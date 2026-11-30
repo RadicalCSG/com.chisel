@@ -29,6 +29,7 @@ namespace Chisel.Editors
         
         public static void Reset()
         {
+            s_OnCorner = s_XFrom = s_ZFrom = -1;
             s_ExtrusionMode = false;
             s_Curve2D = null;
             s_Points.Clear();
@@ -69,14 +70,78 @@ namespace Chisel.Editors
             return (s_Points[s_Points.Count - 1] - s_Points[1])[(int)axis];
         }
 
+        /// <summary>The shape closed at the corners placed so far (the last point follows the mouse), as clicking on its
+        /// first corner closes it: its first corner again, and the point its height is dragged from. False, and the points
+        /// left as they are, with fewer than three corners.</summary>
+        internal static bool Close(List<Vector3> points)
+        {
+            var placed = PointDrawing.PlacedCorners(points);
+            if (placed < 3)
+                return false;
+            points.RemoveRange(placed, points.Count - placed);
+            points.Add(points[0]);
+            points.Add(points[0]);
+            return true;
+        }
+
+        // How near (in pixels) the shape's own corners pull the corner being placed onto them, or into line with them
+        const float kOwnCornerPixels = 10;
+        // which corner the one being placed is on, and which it lines up with along x and z: -1 for none
+        static int s_OnCorner = -1, s_XFrom = -1, s_ZFrom = -1;
+
+        static void SnapToOwnCorners(Matrix4x4 transformation)
+        {
+            s_OnCorner = s_XFrom = s_ZFrom = -1;
+            if (s_Points.Count < 2)
+                return;
+            var last  = s_Points.Count - 1;
+            var world = transformation.MultiplyPoint3x4(s_Points[last]);
+            var scale = ((Vector3)transformation.GetColumn(0)).magnitude;
+            var reach = UnityEditor.HandleUtility.GetHandleSize(world) * kOwnCornerPixels / 80.0f / (scale > 0 ? scale : 1);
+            s_Points[last] = PointDrawing.SnapToOwnCorners(s_Points, reach, out s_OnCorner, out s_XFrom, out s_ZFrom);
+        }
+
+        // the lines the corner being placed lines up along, from the corners it lines up with
+        static void DrawOwnCornerGuides(Matrix4x4 transformation)
+        {
+            if (Event.current.type != EventType.Repaint || (s_XFrom < 0 && s_ZFrom < 0) || s_Points.Count < 2)
+                return;
+            var point = s_Points[s_Points.Count - 1];
+            var color = UnityEditor.Handles.selectedColor;
+            color.a = 0.5f;
+            using (new UnityEditor.Handles.DrawingScope(color, transformation))
+            {
+                if (s_XFrom >= 0) SceneHandles.DrawDottedLine(s_Points[s_XFrom], point, 4.0f);
+                if (s_ZFrom >= 0) SceneHandles.DrawDottedLine(s_Points[s_ZFrom], point, 4.0f);
+            }
+        }
+
+        static bool IsEnter(Event evt) => evt.keyCode == PointDrawing.kCommitKey || evt.keyCode == KeyCode.KeypadEnter;
 
         public static ShapeExtrusionState Do(Rect dragArea, out Curve2D shape, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, Axis axis)
         {
             try
-            { 
+            {
                 if (!s_ExtrusionMode)
                 {
+                    // Enter closes the shape at the corners placed so far; on its release, which would otherwise also
+                    // finish the height straight away
+                    var evt = Event.current;
+                    if ((evt.type == EventType.KeyDown || evt.type == EventType.KeyUp) && IsEnter(evt) &&
+                        PointDrawing.PlacedCorners(s_Points) >= 3)
+                    {
+                        evt.Use();
+                        if (evt.type == EventType.KeyDown || !Close(s_Points))
+                            return ShapeExtrusionState.ShapeMode;
+                        PointDrawing.Release();
+                        s_OnCorner = s_XFrom = s_ZFrom = -1;
+                        s_ExtrusionMode = true;
+                        return ShapeExtrusionState.Create;
+                    }
+
                     PointDrawing.PointDrawHandle(dragArea, ref s_Points, out s_Transformation, out s_ModelBeneathCursor, releaseOnMouseUp: true, Chisel.Editors.SceneHandles.OutlinedDotHandleCap);
+                    SnapToOwnCorners(s_Transformation);
+                    DrawOwnCornerGuides(s_Transformation);
 
                     if (s_Points.Count <= 1)
                         return ShapeExtrusionState.HoverMode;

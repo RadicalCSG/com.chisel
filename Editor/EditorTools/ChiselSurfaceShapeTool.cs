@@ -88,7 +88,7 @@ namespace Chisel.Editors
                 {
                     finish = true;
                     evt.Use();
-                } else if (evt.keyCode == KeyCode.Backspace && RemoveLastCorner(s_Points))
+                } else if (evt.keyCode == KeyCode.Backspace && PointDrawing.RemoveLastCorner(s_Points))
                 {
                     if (s_Points.Count <= 1)
                         ClearDrawing();
@@ -141,20 +141,7 @@ namespace Chisel.Editors
             Create(surface.brush, surface.surfaceIndex, surface.material, surface.normal, outline, right);
         }
 
-        /// <summary>The corners placed so far; the last point follows the mouse and isn't one</summary>
-        internal static int PlacedCorners(List<Vector3> points)
-        {
-            return Mathf.Max(0, points.Count - 1);
-        }
-
-        /// <summary>Takes back the last placed corner, keeping the point that follows the mouse</summary>
-        internal static bool RemoveLastCorner(List<Vector3> points)
-        {
-            if (PlacedCorners(points) == 0)
-                return false;
-            points.RemoveAt(points.Count - 2);
-            return true;
-        }
+        static int PlacedCorners(List<Vector3> points) => PointDrawing.PlacedCorners(points);
 
         static readonly List<Vector3> s_SurfaceOutline = new();
         // How near (in pixels) the surface's corners and edges pull the corner being placed onto them

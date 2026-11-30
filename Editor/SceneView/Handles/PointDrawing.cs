@@ -21,6 +21,53 @@ namespace Chisel.Editors
         }
 
 
+        /// <summary>The corners placed so far; the last point follows the mouse and isn't one</summary>
+        internal static int PlacedCorners(List<Vector3> points)
+        {
+            return Mathf.Max(0, points.Count - 1);
+        }
+
+        /// <summary>The corner following the mouse (the last point) onto a corner placed before it within reach, or else
+        /// its x and z each onto one of theirs within reach, lining up with it along the grid; reach in the points' units.
+        /// Never onto the corner placed just before it, which would be placed twice. Which corner it is on, and which it
+        /// took its x and z from: -1 for none.</summary>
+        internal static Vector3 SnapToOwnCorners(IReadOnlyList<Vector3> points, float reach, out int onCorner, out int xFrom, out int zFrom)
+        {
+            onCorner = xFrom = zFrom = -1;
+            var last = points.Count - 1;
+            if (last < 1)
+                return last < 0 ? Vector3.zero : points[0];
+            var point   = points[last];
+            var nearest = reach;
+            for (int i = 0; i < last - 1; i++)
+            {
+                var distance = new Vector2(points[i].x - point.x, points[i].z - point.z).magnitude;
+                if (distance >= nearest)
+                    continue;
+                nearest  = distance;
+                onCorner = i;
+            }
+            if (onCorner >= 0)
+                return points[onCorner];
+
+            var snapped  = point;
+            var nearestX = reach;
+            var nearestZ = reach;
+            for (int i = 0; i < last; i++)
+            {
+                var dx = Mathf.Abs(points[i].x - point.x);
+                if (dx < nearestX) { nearestX = dx; xFrom = i; snapped.x = points[i].x; }
+                var dz = Mathf.Abs(points[i].z - point.z);
+                if (dz < nearestZ) { nearestZ = dz; zFrom = i; snapped.z = points[i].z; }
+            }
+            if ((snapped - points[last - 1]).sqrMagnitude < kDistanceEpsilon)
+            {
+                xFrom = zFrom = -1;
+                return point;
+            }
+            return snapped;
+        }
+
         public static void Reset()
         {
             s_CurrentPointIndex = 0;
@@ -60,7 +107,7 @@ namespace Chisel.Editors
 
                     var activeGridFromWorldRotation		= Quaternion.LookRotation(activeGridUp, activeGridForward);
                     var worldFromActiveGridRotation		= Quaternion.Inverse(activeGridFromWorldRotation);
-                    var activeGridToSurfaceGridRotation	= ChiselPlacementTurn.SurfaceTurn(activeGridUp, surfaceGridUp);
+                    var activeGridToSurfaceGridRotation	= ChiselPlacementTurn.SurfaceTurn(activeGridUp, Chisel.Editors.Grid.ActiveGrid.Right, surfaceGridUp);
 
 
                     // Make sure the center of the new grid is as close to the active grid center as possible
@@ -110,27 +157,47 @@ namespace Chisel.Editors
         {
             if (point.HasValue)
             {
-                var localPosition = s_InvTransform.MultiplyPoint(point.Value);
-                if (points.Count < s_CurrentPointIndex)
-                    return;
-
-                if (s_CurrentPointIndex > 0 &&
-                    (localPosition - points[s_CurrentPointIndex - 1]).sqrMagnitude < kDistanceEpsilon)
-                    return;
-
-                while (points.Count > 0 && points.Count > s_CurrentPointIndex)
-                    points.RemoveAt(points.Count - 1);
-
-                while (points.Count <= s_CurrentPointIndex)
-                    points.Add(localPosition);
-
-                points[s_CurrentPointIndex] = localPosition;
+                FollowMouse(points, s_CurrentPointIndex, s_InvTransform.MultiplyPoint(point.Value));
             } else
             {
                 while (points.Count > 0 && points.Count >= s_CurrentPointIndex)
                     points.RemoveAt(points.Count - 1);
             }
         }
+
+        /// <summary>The point following the mouse, after the corners placed, moved to where the mouse is now (in the
+        /// drawing grid's space); not where the last corner placed is</summary>
+        internal static void FollowMouse(List<Vector3> points, int placed, Vector3 localPosition)
+        {
+            if (points.Count < placed)
+                return;
+
+            if (placed > 0 &&
+                (localPosition - points[placed - 1]).sqrMagnitude < kDistanceEpsilon)
+                return;
+
+            while (points.Count > 0 && points.Count > placed)
+                points.RemoveAt(points.Count - 1);
+
+            while (points.Count <= placed)
+                points.Add(localPosition);
+
+            points[placed] = localPosition;
+        }
+
+        /// <summary>Takes back the last corner placed, keeping the point that follows the mouse; placed, the number of
+        /// corners placed, goes down with it. False when none is placed.</summary>
+        internal static bool RemoveLastCorner(List<Vector3> points, ref int placed)
+        {
+            if (placed <= 0 || points.Count < placed)
+                return false;
+            points.RemoveAt(placed - 1);
+            placed--;
+            return true;
+        }
+
+        /// <summary>Takes back the last corner placed of what is being drawn (Backspace)</summary>
+        internal static bool RemoveLastCorner(List<Vector3> points) => RemoveLastCorner(points, ref s_CurrentPointIndex);
 
         static void Acquire(int controlID)
         {

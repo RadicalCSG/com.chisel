@@ -35,8 +35,42 @@ namespace Chisel.Editors.Tests
         [Test]
         public void TheGridOnAFloor_IsNotTurned()
         {
-            var turn = ChiselPlacementTurn.SurfaceTurn(Vector3.up, Vector3.up);
+            var turn = ChiselPlacementTurn.SurfaceTurn(Vector3.up, Vector3.right, Vector3.up);
             Assert.AreEqual(0, Quaternion.Angle(turn, Quaternion.identity), 1e-3f);
+        }
+
+        // On any surface the grid's x is x, as seen on the surface: what is drawn there runs the grid's way, a turned grid
+        // turning it, on walls, slopes and ceilings alike
+        [TestCase(0, 0, 1,    0)]
+        [TestCase(0, 0, -1,   0)]
+        [TestCase(0, 1, 1,    0)]
+        [TestCase(0, -1, 0,   0)]
+        [TestCase(0, 0, 1,   30)]
+        [TestCase(1, 1, 0,   30)]
+        [TestCase(0, -1, 0,  30)]
+        public void OnASurface_TheGridsXIsX(float x, float y, float z, float gridAngle)
+        {
+            var normal    = new Vector3(x, y, z).normalized;
+            var gridRight = Quaternion.AngleAxis(gridAngle, Vector3.up) * Vector3.right;
+
+            var turn = ChiselPlacementTurn.SurfaceTurn(Vector3.up, gridRight, normal);
+
+            var expected = Vector3.ProjectOnPlane(gridRight, normal).normalized;
+            Assert.AreEqual(0, Vector3.Angle(turn * gridRight, expected), 1e-2f, "x");
+            Assert.AreEqual(0, Vector3.Angle(turn * Vector3.up, normal), 1e-2f, "up");
+        }
+
+        // a surface facing along the grid's x: x is the grid's z, which lies on it
+        [TestCase(1)]
+        [TestCase(-1)]
+        public void OnASurfaceFacingAlongTheGridsX_TheGridsZIsX(float side)
+        {
+            var normal = Vector3.right * side;
+
+            var turn = ChiselPlacementTurn.SurfaceTurn(Vector3.up, Vector3.right, normal);
+
+            Assert.AreEqual(0, Vector3.Angle(turn * Vector3.right, Vector3.forward), 1e-2f, "x");
+            Assert.AreEqual(0, Vector3.Angle(turn * Vector3.up, normal), 1e-2f, "up");
         }
 
         // Stairs drawn out of a wall stand up, turned (not mirrored), and fill the box that was drawn: from the wall out as
@@ -49,7 +83,7 @@ namespace Chisel.Editors.Tests
         {
             var normal = new Vector3(x, y, z);
             var at     = new Vector3(5, 2, -3);
-            var transformation = Matrix4x4.TRS(at, ChiselPlacementTurn.SurfaceTurn(Vector3.up, normal), Vector3.one);
+            var transformation = Matrix4x4.TRS(at, ChiselPlacementTurn.SurfaceTurn(Vector3.up, Vector3.right, normal), Vector3.one);
             // a square of 2 drawn from its middle on the wall, drawn out 3 from it
             var bounds    = new Bounds(new Vector3(0, 1.5f, 0), new Vector3(2, 3, 2));
             var extrusion = Vector3.up;

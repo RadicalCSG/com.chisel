@@ -34,12 +34,28 @@ namespace Chisel.Editors.Tests
         public void Backspace_RemovesTheLastPlacedCorner()
         {
             var points = new List<Vector3> { Vector3.zero, Vector3.right, Vector3.up, new Vector3(5, 5, 0) };
-            Assert.That(ChiselSurfaceShapeTool.PlacedCorners(points), Is.EqualTo(3));
-            Assert.That(ChiselSurfaceShapeTool.RemoveLastCorner(points), Is.True);
+            var placed = 3;
+            Assert.That(PointDrawing.PlacedCorners(points), Is.EqualTo(3));
+            Assert.That(PointDrawing.RemoveLastCorner(points, ref placed), Is.True);
             Assert.That(points, Is.EqualTo(new[] { Vector3.zero, Vector3.right, new Vector3(5, 5, 0) }));
+            Assert.That(placed, Is.EqualTo(2));
             var onlyMouse = new List<Vector3> { Vector3.zero };
-            Assert.That(ChiselSurfaceShapeTool.RemoveLastCorner(onlyMouse), Is.False);
-            Assert.That(ChiselSurfaceShapeTool.PlacedCorners(new List<Vector3>()), Is.EqualTo(0));
+            var none      = 0;
+            Assert.That(PointDrawing.RemoveLastCorner(onlyMouse, ref none), Is.False);
+            Assert.That(PointDrawing.PlacedCorners(new List<Vector3>()), Is.EqualTo(0));
+        }
+
+        // after Backspace the mouse moving on moves the point following it: where the mouse was isn't kept as a corner
+        [Test]
+        public void Backspace_ThenTheMouseMoving_KeepsNoCornerWhereTheMouseWas()
+        {
+            var points = new List<Vector3> { Vector3.zero, Vector3.right, Vector3.up, new Vector3(5, 5, 0) };
+            var placed = 3;
+            PointDrawing.RemoveLastCorner(points, ref placed);
+
+            PointDrawing.FollowMouse(points, placed, new Vector3(7, 7, 0));
+
+            Assert.That(points, Is.EqualTo(new[] { Vector3.zero, Vector3.right, new Vector3(7, 7, 0) }));
         }
 
         static ChiselDecalComponent DecalOf(ChiselBoxComponent box) => box.GetComponentInChildren<ChiselDecalComponent>(true);
