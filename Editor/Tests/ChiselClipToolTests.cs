@@ -1,3 +1,4 @@
+using Chisel.Components;
 using Chisel.Core;
 using NUnit.Framework;
 using UnityEngine;
@@ -156,16 +157,44 @@ namespace Chisel.Editors.Tests
         static readonly Vector3 kTopStart = new(0, 1, 0.5f);
         static readonly Vector3 kTopEnd   = new(0, 1, -0.5f);
 
-        // the third point is where the cut meets the brush's front face at its bottom, where it is seen, not inside
-        // the brush or on its back
-        [Test]
-        public void TheThirdPoint_IsOnACornerOfTheCutThatIsSeen()
+        static readonly Plane kTopFace = new(Vector3.up, kTopStart);
+
+        static Vector3 ThirdPointOnTop(Plane face, System.Func<Vector3, Ray> viewRay, ChiselClipPicking.Brush[] brushes = null)
         {
             Assert.That(ChiselClipTool.TryGetPlane(kTopStart, kTopEnd, Vector3.up, 1, out var plane), Is.True);
+            return ChiselClipTool.ThirdPoint(kTopStart, Vector3.up, face, plane, brushes ?? Box(), viewRay);
+        }
 
-            var third = ChiselClipTool.ThirdPoint(kTopStart, Vector3.up, plane, Box(), ViewFromAboveInFront);
+        // The cut goes on from each end of the line onto the face beside it; the third point is on the one facing the
+        // camera most, where the cut leaves it: here the front face, at its bottom.
+        [Test]
+        public void TheThirdPoint_IsWhereTheCutLeavesTheEndFaceFacingTheCamera()
+        {
+            var third = ThirdPointOnTop(kTopFace, ViewFromAboveInFront);
 
             Assert.That(Vector3.Distance(third, new Vector3(0, -1, 1)), Is.LessThan(1e-4f), $"{third}");
+        }
+
+        static readonly Vector3 kDownBack = new Vector3(0, -1, 1).normalized;
+        static Ray ViewFromAboveBehind(Vector3 point) => new(point - kDownBack * 20, kDownBack);
+
+        [Test]
+        public void SeenFromBehind_TheThirdPointIsOnTheBackFace()
+        {
+            var third = ThirdPointOnTop(kTopFace, ViewFromAboveBehind);
+
+            Assert.That(Vector3.Distance(third, new Vector3(0, -1, -1)), Is.LessThan(1e-4f), $"{third}");
+        }
+
+        // looking straight down, as in a top view, the end faces are seen edge on: the point is still on one of them
+        [Test]
+        public void SeenFromStraightAbove_TheThirdPointIsOnAnEndFace()
+        {
+            var third = ThirdPointOnTop(kTopFace, point => new Ray(point + Vector3.up * 20, Vector3.down));
+
+            Assert.That(third.x, Is.EqualTo(0).Within(1e-4f), $"{third}");
+            Assert.That(third.y, Is.EqualTo(-1).Within(1e-4f), $"{third}");
+            Assert.That(Mathf.Abs(third.z), Is.EqualTo(1).Within(1e-4f), $"{third}");
         }
 
         // the points still make the plane drawn, facing the same way
@@ -174,21 +203,25 @@ namespace Chisel.Editors.Tests
         {
             Assert.That(ChiselClipTool.TryGetPlane(kTopStart, kTopEnd, Vector3.up, 1, out var plane), Is.True);
 
-            var third = ChiselClipTool.ThirdPoint(kTopStart, Vector3.up, plane, Box(), ViewFromAboveInFront);
+            var third = ThirdPointOnTop(kTopFace, ViewFromAboveInFront);
 
             var through = new Plane(kTopStart, kTopEnd, third);
             Assert.That(Vector3.Distance(through.normal, plane.normal), Is.LessThan(1e-4f), $"{through.normal} {plane.normal}");
         }
 
-        // with no brush to cut, it is below the line's start, into the surface
+        // with no brush face under the line (drawn on something not cut), it is below the line's start, into the surface
         [Test]
-        public void WithoutBrushes_TheThirdPointIsBelowTheStart()
+        public void OffTheBrushes_TheThirdPointIsBelowTheStart()
         {
-            Assert.That(ChiselClipTool.TryGetPlane(kTopStart, kTopEnd, Vector3.up, 1, out var plane), Is.True);
+            var floor = new Plane(Vector3.up, new Vector3(0, 1, 0.5f));
+            var other = new Plane(Vector3.up, new Vector3(0, 5, 0));
 
-            var third = ChiselClipTool.ThirdPoint(kTopStart, Vector3.up, plane, new ChiselClipPicking.Brush[0], ViewFromAboveInFront);
+            var below = kTopStart - Vector3.up;
+            var withoutBrushes = ThirdPointOnTop(floor, ViewFromAboveInFront, new ChiselClipPicking.Brush[0]);
+            var onNoFace       = ThirdPointOnTop(other, ViewFromAboveInFront);
 
-            Assert.That(Vector3.Distance(third, kTopStart - Vector3.up), Is.LessThan(1e-4f), $"{third}");
+            Assert.That(Vector3.Distance(withoutBrushes, below), Is.LessThan(1e-4f), $"without brushes: {withoutBrushes}");
+            Assert.That(Vector3.Distance(onNoFace, below), Is.LessThan(1e-4f), $"on no face of the brush: {onNoFace}");
         }
 
         // the cut the plane makes through a brush, to draw it
@@ -214,6 +247,56 @@ namespace Chisel.Editors.Tests
 
         // looking down -z: x to the right, y up, 100 points a unit
         static Vector2 ToGUI(Vector3 position) => new(position.x * 100, -position.y * 100);
+
+        // where a line clicked there would start is shown while the mouse is over a brush and no line is drawn yet
+        static void WithTool(System.Action<ChiselClipTool> test)
+        {
+            var tool = ScriptableObject.CreateInstance<ChiselClipTool>();
+            try { test(tool); }
+            finally { Object.DestroyImmediate(tool); }
+        }
+
+        [Test]
+        public void OverABrush_WhereTheLineWouldStartIsShown()
+        {
+            WithTool(tool =>
+            {
+                var point = new Vector3(1, 2, 3);
+
+                Assert.That(tool.HoverStart(true, point, onBrush: true), Is.True, "changed");
+
+                Assert.That(tool.StartShown, Is.True);
+                Assert.That(tool.StartUnderMouse, Is.EqualTo(point));
+                Assert.That(tool.HoverStart(true, point, onBrush: true), Is.False, "the same again");
+            });
+        }
+
+        [TestCase(true,  false, TestName = "OffTheBrushes_NoStartIsShown")]
+        [TestCase(false, false, TestName = "OverNothing_NoStartIsShown")]
+        public void NoStartIsShown(bool found, bool onBrush)
+        {
+            WithTool(tool =>
+            {
+                tool.HoverStart(true, Vector3.one, onBrush: true);
+
+                tool.HoverStart(found, Vector3.zero, onBrush);
+
+                Assert.That(tool.StartShown, Is.False);
+            });
+        }
+
+        [Test]
+        public void ALineBeingDrawn_HidesTheStart()
+        {
+            WithTool(tool =>
+            {
+                tool.HoverStart(true, Vector3.one, onBrush: true);
+
+                tool.StartLine(Vector3.one, new ChiselBrushComponent[0]);
+
+                Assert.That(tool.StartShown, Is.False);
+            });
+        }
 
         //        scene view, clip tool -> in use
         [TestCase(true,  true,  true)]

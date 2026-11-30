@@ -54,7 +54,10 @@ namespace Chisel.Editors
             ChiselTopologySelectionManager.DeselectAll(generator);
             s_ActiveOutlines.Remove(generator);
             if (generator.definition.EnsurePlanarPolygons())
+            {
+                generator.NumberSurfacesByFaces(ChiselActiveMaterial.NewSurface);
                 generator.OnValidate();
+            }
         }
 
 		protected override void OnScene(IChiselHandles handles, ChiselBrushComponent generator)
@@ -117,20 +120,8 @@ namespace Chisel.Editors
             {
                 Undo.RecordObjects(activeGenerators.ToArray(), activeGenerators.Count == 1 ? "Modified brush" : "Modified brushes"); ;
 
-                // Remove redundant vertices and fix the selection so that the correct edges/vertices etc. are selected
                 foreach (var generator in activeGenerators)
-                {
-                    var outline = s_ActiveOutlines[generator];
-
-                    // We remove redundant vertices here since in editableOutline we make the assumption that the vertices 
-                    // between the original and the 'fixed' brushMesh are identical. 
-                    // This makes it a lot easier to find 'soft edges'.
-                    outline.vertexRemap = generator.definition.BrushOutline.RemoveUnusedVertices();
-                    ChiselEditableOutline.RemapSelection(generator.definition.BrushOutline, outline.selection, outline.vertexRemap, outline.edgeRemap, outline.polygonRemap);
-
-                    // Ensure Undo registers any changes
-                    generator.definition.BrushOutline = new BrushMesh(generator.definition.BrushOutline);
-                }
+                    Commit(generator, s_ActiveOutlines[generator]);
 
                 // Create new outlines for our generators
                 foreach (var generator in activeGenerators)
@@ -138,6 +129,24 @@ namespace Chisel.Editors
             }
 
             s_GeneratorModified = false;
+        }
+
+        // What an edit leaves once it is done: no unused vertices, the selection following them, and the surfaces in the
+        // order of the faces (ChiselBrushComponent.NumberSurfacesByFaces)
+        internal static void Commit(ChiselBrushComponent generator, ChiselEditableOutline outline)
+        {
+            // We remove redundant vertices here since in editableOutline we make the assumption that the vertices
+            // between the original and the 'fixed' brushMesh are identical.
+            // This makes it a lot easier to find 'soft edges'.
+            outline.vertexRemap = generator.definition.BrushOutline.RemoveUnusedVertices();
+            ChiselEditableOutline.RemapSelection(generator.definition.BrushOutline, outline.selection, outline.vertexRemap, outline.edgeRemap, outline.polygonRemap);
+
+            var renumbered = generator.NumberSurfacesByFaces(ChiselActiveMaterial.NewSurface);
+
+            // Ensure Undo registers any changes
+            generator.definition.BrushOutline = new BrushMesh(generator.definition.BrushOutline);
+            if (renumbered)
+                generator.OnValidate();
         }
 
         void CancelChanges()

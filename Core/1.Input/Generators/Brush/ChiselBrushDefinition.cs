@@ -109,6 +109,31 @@ namespace Chisel.Core
         public IChiselGeneratorParts Parts => null;
         public bool IsSurfaceUsed(int index) { return true; }
 
+        /// <summary>Whether every face is numbered with one of that many surfaces. While an edit goes on its faces keep the
+        /// surfaces they had, and the brush its surfaces, a face gone included; once it is done they are put in the order
+        /// of the faces, one each (ChiselBrushComponent.NumberSurfacesByFaces).</summary>
+        public bool NumbersFit(int surfaceCount)
+        {
+            if (IsGivenAsPlanes || brushOutline?.polygons == null || surfaceCount <= 0)
+                return false;
+            foreach (var polygon in brushOutline.polygons)
+            {
+                if (polygon.descriptionIndex < 0 || polygon.descriptionIndex >= surfaceCount)
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>A surface per face, in the order of the faces, for numbers that don't fit the surfaces (a new brush, an
+        /// outline made elsewhere). Not for a brush given as planes, whose faces have their plane's.</summary>
+        public void NumberFacesInOrder()
+        {
+            if (IsGivenAsPlanes || brushOutline?.polygons == null)
+                return;
+            for (int p = 0; p < brushOutline.polygons.Length; p++)
+                brushOutline.polygons[p].descriptionIndex = p;
+        }
+
         public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition)
         {
             if (surfaceDefinition.surfaces == null ||
@@ -116,11 +141,9 @@ namespace Chisel.Core
                 return;
 
             // given as planes: each face already has its plane's index, and the surfaces are one per plane
-            if (IsGivenAsPlanes)
+            if (IsGivenAsPlanes || NumbersFit(surfaceDefinition.surfaces.Length))
                 return;
-
-            for (int p = 0; p < brushOutline.polygons.Length; p++)
-                brushOutline.polygons[p].descriptionIndex = p;
+            NumberFacesInOrder();
         }
 
 		bool ValidatePlanes()

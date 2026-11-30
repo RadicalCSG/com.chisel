@@ -161,7 +161,7 @@ namespace Chisel.Editors
         // surface's description index), of variations
         static uint VariationOf(uint seed, int descriptionIndex, int variations)
         {
-            var hashed = Unity.Mathematics.math.hash(new Unity.Mathematics.uint2(seed, (uint)descriptionIndex));
+            var hashed = HotspotSurface.MatchSeed(seed, descriptionIndex);
             return Unity.Mathematics.math.hash(new Unity.Mathematics.uint2(hashed, 0x9E3779B9u)) % (uint)variations;
         }
 

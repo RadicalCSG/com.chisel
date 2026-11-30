@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Chisel.Components;
 using Chisel.Core;
 using NUnit.Framework;
@@ -62,6 +63,104 @@ namespace Chisel.Editors.Tests
             Assert.That(editable.brushMesh.vertices.Length, Is.EqualTo(6), "a wedge");
             Assert.That(editable.brushMesh.polygons.Length, Is.EqualTo(5));
             Assert.That(editable.selection.selectedVertices, Is.Empty, "nothing selected after");
+        }
+
+        static int FaceFacing(BrushMesh mesh, float3 normal)
+        {
+            for (int p = 0; p < mesh.polygons.Length; p++)
+                if (math.dot(mesh.planes[p].xyz, math.normalize(normal)) > 0.9999f) return p;
+            Assert.Fail($"no face facing {normal}");
+            return -1;
+        }
+
+        static ChiselSurface SurfaceOf(ChiselBrushComponent brush, int face) =>
+            brush.SurfaceDefinition.GetSurface(brush.definition.BrushOutline.polygons[face].descriptionIndex);
+
+        static readonly float3[] kSides = { new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1) };
+
+        // The face that closes where a corner was gets a surface of its own with the active material; the others keep theirs
+        [Test]
+        public void DeletingACorner_TheNewFaceGetsTheActiveMaterial_TheOthersKeepTheirSurfaces()
+        {
+            var editable = EditableBox(out var before);
+            var brush    = editable.brush;
+            var surfaces = new Dictionary<float3, ChiselSurface>();
+            foreach (var side in kSides)
+                surfaces[side] = SurfaceOf(brush, FaceFacing(before, side));
+            for (int v = 0; v < before.vertices.Length; v++)
+            {
+                if (math.all(before.vertices[v] == new float3(1, 1, 1)))
+                    editable.SelectVertex(v, SelectionType.Replace);
+            }
+
+            WithActiveMaterial(material =>
+            {
+                Assert.That(editable.DeleteSelectedVertices(), Is.True);
+
+                var outline = brush.definition.BrushOutline;
+                Assert.That(outline.polygons.Length, Is.EqualTo(7));
+                Assert.That(brush.SurfaceDefinition.surfaces.Length, Is.EqualTo(7), "a surface per face");
+                for (int p = 0; p < outline.polygons.Length; p++)
+                    Assert.That(outline.polygons[p].descriptionIndex, Is.EqualTo(p), $"face {p}'s number");
+                foreach (var side in kSides)
+                    Assert.That(SurfaceOf(brush, FaceFacing(outline, side)), Is.SameAs(surfaces[side]), $"the face facing {side}");
+                var cut = SurfaceOf(brush, FaceFacing(outline, new float3(1, 1, 1)));
+                Assert.That(surfaces.Values, Has.None.SameAs(cut), "its own surface");
+                Assert.That(cut.RenderMaterial, Is.EqualTo(material), "the active material");
+                Assert.That(editable.brushMesh.polygons[FaceFacing(outline, new float3(1, 1, 1))].descriptionIndex,
+                            Is.EqualTo(outline.polygons[FaceFacing(outline, new float3(1, 1, 1))].descriptionIndex), "the outline being edited is numbered the same");
+            });
+        }
+
+        // Once an edit is done, the faces' surfaces are put in the order of the faces, one each
+        [Test]
+        public void Committed_TheSurfacesAreInTheOrderOfTheFaces()
+        {
+            var editable = EditableBox(out _);
+            var brush    = editable.brush;
+            var surfaces = (ChiselSurface[])brush.SurfaceDefinition.surfaces.Clone();
+            var edited   = new BrushMesh(brush.definition.BrushOutline);
+            for (int p = 0; p < edited.polygons.Length; p++)
+                edited.polygons[p].descriptionIndex = 5 - p;
+            brush.definition.BrushOutline = edited;
+            brush.OnValidate();
+
+            ChiselBrushEditor.Commit(brush, editable);
+
+            var outline = brush.definition.BrushOutline;
+            for (int p = 0; p < 6; p++)
+            {
+                Assert.That(outline.polygons[p].descriptionIndex, Is.EqualTo(p), $"face {p}'s number");
+                Assert.That(brush.SurfaceDefinition.surfaces[p], Is.SameAs(surfaces[5 - p]), $"face {p}'s surface");
+            }
+        }
+
+        const string kFolder = "Assets/__ChiselEditableOutlineTests";
+
+        // runs with a material of its own as the active one, the preferences put back after
+        static void WithActiveMaterial(System.Action<Material> test)
+        {
+            var saved = new Dictionary<string, string>();
+            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
+                saved[key] = EditorPrefs.GetString(key, null);
+            if (!AssetDatabase.IsValidFolder(kFolder))
+                AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
+            try
+            {
+                var material = new Material(ChiselProjectSettings.DefaultWallMaterial);
+                AssetDatabase.CreateAsset(material, kFolder + "/Active.mat");
+                ChiselSurfaceBrowserPrefs.ActiveMaterial = material;
+                test(material);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(kFolder);
+                foreach (var (key, value) in saved)
+                {
+                    if (value == null) EditorPrefs.DeleteKey(key);
+                    else EditorPrefs.SetString(key, value);
+                }
+            }
         }
 
         ChiselEditableOutline EditableBox(out BrushMesh before)

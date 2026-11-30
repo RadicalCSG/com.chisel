@@ -431,22 +431,28 @@ namespace Chisel.Editors
 
         #region Modification Methods
         // The selected vertices removed: those of a selected edge or polygon too, so an edge goes with its vertices. Left
-        // as it is when too few would be left, or all in one plane (BrushMesh.RemoveVertices)
+        // as it is when too few would be left, or all in one plane (BrushMesh.RemoveVertices). The faces left keep their
+        // surfaces, a face that closes where the vertices were gets the active material; the brush is given the result
+        // at once, the surfaces in the order of its faces
         internal bool DeleteSelectedVertices()
         {
             if (selection.selectedVertices.Count == 0)
                 return false;
             var removed = new HashSet<int>(selection.selectedVertices);
-            var before  = new BrushMesh(brushMesh);
-            if (!before.RemoveVertices(removed))
+            var after   = new BrushMesh(brushMesh);
+            if (!after.RemoveVertices(removed, brush.SurfaceDefinition?.surfaces?.Length ?? 0))
                 return false;
 
             Undo.RecordObjects(new UnityEngine.Object[] { brush, ChiselTopologySelectionManager.Selection }, "Delete selected vertices");
-            brushMesh.vertices               = before.vertices;
-            brushMesh.halfEdges              = before.halfEdges;
-            brushMesh.polygons               = before.polygons;
-            brushMesh.planes                 = before.planes;
-            brushMesh.halfEdgePolygonIndices = before.halfEdgePolygonIndices;
+            brush.definition.BrushOutline = after;
+            brush.NumberSurfacesByFaces(ChiselActiveMaterial.NewSurface);
+            brush.OnValidate();
+            var edited = new BrushMesh(after);
+            brushMesh.vertices               = edited.vertices;
+            brushMesh.halfEdges              = edited.halfEdges;
+            brushMesh.polygons               = edited.polygons;
+            brushMesh.planes                 = edited.planes;
+            brushMesh.halfEdgePolygonIndices = edited.halfEdgePolygonIndices;
             brushMesh.halfEdgeUVs            = null;
             brushMesh.halfEdgeNormals        = null;
             ClearSelection();

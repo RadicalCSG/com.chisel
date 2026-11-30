@@ -131,6 +131,9 @@ namespace Chisel.Components
             base.OnResetInternal(); 
         }
 
+        // How many surfaces the generator has once validated
+        private protected virtual int SurfacesNeeded() => definition.RequiredSurfaceCount;
+
         protected bool OnValidateDefinition(bool logErrors = false)
 		{
             bool success = true;
@@ -143,7 +146,7 @@ namespace Chisel.Components
                     surfaceArray.Reset();
                 }
                 var prevLength = surfaceArray.surfaces?.Length ?? 0;
-                if (surfaceArray.EnsureSize(definition.RequiredSurfaceCount))
+                if (surfaceArray.EnsureSize(SurfacesNeeded()))
                 {
                     // new surfaces take the generator's own defaults, the wall material where it has none
                     for (int i = prevLength; i < surfaceArray.surfaces.Length; i++)
@@ -248,6 +251,27 @@ namespace Chisel.Components
 
         /// <summary>Called after the values of a surface's paint were changed in place</summary>
         public void PaintChanged() => ChiselPaintManager.SetDirty(this);
+
+        // After the surfaces were put in a new order: the paint and displacement of surface s go to newIndex[s], and go
+        // where that is -1 (no face has the surface any more)
+        private protected void RenumberSurfacePaint(int[] newIndex)
+        {
+            Renumber(surfacePaint, newIndex);
+            Renumber(surfaceDisplacement, newIndex);
+        }
+
+        static void Renumber(System.Collections.Generic.List<ChiselSurfacePaint> grids, int[] newIndex)
+        {
+            for (int i = grids.Count - 1; i >= 0; i--)
+            {
+                var from = grids[i]?.surfaceIndex ?? -1;
+                var to   = from >= 0 && from < newIndex.Length ? newIndex[from] : -1;
+                if (to < 0)
+                    grids.RemoveAt(i);
+                else
+                    grids[i].surfaceIndex = to;
+            }
+        }
 
         // The displaced surfaces, a grid of heights each, X along the surface's normal (ChiselDisplacement)
         [SerializeField, HideInInspector] System.Collections.Generic.List<ChiselSurfacePaint> surfaceDisplacement = new();

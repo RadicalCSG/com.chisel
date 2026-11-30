@@ -36,6 +36,69 @@ namespace Chisel.Components
 
         public override bool SupportsDisplacement => true;
 
+        // Faces numbered with the brush's surfaces keep them, and the brush keeps them all, while an edit goes on; other
+        // numbers become a surface per face
+        private protected override int SurfacesNeeded()
+        {
+            var count = surfaceArray?.surfaces?.Length ?? 0;
+            if (definition.NumbersFit(count))
+                return count;
+            definition.NumberFacesInOrder();
+            return definition.RequiredSurfaceCount;
+        }
+
+        /// <summary>
+        /// Once an edit of the outline is done: its surfaces put in the order of its faces, one each. A face keeps the
+        /// surface it is numbered with; a face numbered as an earlier one (a face split in two) gets a copy of that
+        /// surface, and one numbered with none of them (a face the edit made) gets newSurface(). The paint and
+        /// displacement of a surface go with it; those of a surface no face has any more go. True when anything changed.
+        /// </summary>
+        public bool NumberSurfacesByFaces(System.Func<ChiselSurface> newSurface)
+        {
+            var outline = definition.BrushOutline;
+            if (definition.IsGivenAsPlanes || outline?.polygons == null || surfaceArray == null)
+                return false;
+            var surfaces = surfaceArray.surfaces ?? System.Array.Empty<ChiselSurface>();
+            var polygons = outline.polygons;
+            if (surfaces.Length == polygons.Length)
+            {
+                var inOrder = true;
+                for (int p = 0; p < polygons.Length && inOrder; p++)
+                    inOrder = polygons[p].descriptionIndex == p;
+                if (inOrder)
+                    return false;
+            }
+
+            var newIndex = new int[surfaces.Length];
+            System.Array.Fill(newIndex, -1);
+            var ordered  = new ChiselSurface[polygons.Length];
+            for (int p = 0; p < polygons.Length; p++)
+            {
+                var from = polygons[p].descriptionIndex;
+                polygons[p].descriptionIndex = p;
+                if (from < 0 || from >= surfaces.Length || surfaces[from] == null)
+                {
+                    ordered[p] = newSurface();
+                    continue;
+                }
+                if (newIndex[from] >= 0)
+                    ordered[p] = CopyOf(surfaces[from]);
+                else
+                {
+                    newIndex[from] = p;
+                    ordered[p] = surfaces[from];
+                }
+                // its hotspot tiles as they were, the seed being hashed with the surface's number
+                ordered[p].surfaceDetails.hotspot.seed = HotspotSurface.SeedMovedTo(ordered[p].surfaceDetails.hotspot.seed, from, p);
+            }
+            surfaceArray.surfaces = ordered;
+            RenumberSurfacePaint(newIndex);
+            return true;
+        }
+
+        static ChiselSurface CopyOf(ChiselSurface surface) =>
+            new() { chiselMaterial = surface.chiselMaterial, surfaceDetails = surface.surfaceDetails, paintSpacing = surface.paintSpacing };
+
         /// <summary>The outline the brush itself is made as: its definition's, with its displaced surfaces moved in
         /// (<see cref="ChiselGeneratorComponent.DisplacedInset"/>)</summary>
         internal BrushMesh OwnBrushOutline

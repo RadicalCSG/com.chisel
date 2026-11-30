@@ -150,6 +150,32 @@ namespace Chisel.Editors.Tests
             AssertCutFaceHasTheActiveMaterial(other, Vector3.left);
         }
 
+        // paint is kept by surface: it goes with its face's surface when the cut puts the surfaces in a new order
+        [Test]
+        public void Clipped_EachFaceKeepsItsPaint()
+        {
+            var brush = Box(new Vector3(5, 0, 0));
+            var was   = new Dictionary<Vector3, int>();
+            foreach (var side in kKeptSides)
+                was[side] = brush.definition.BrushOutline.polygons[CutFace(brush, side)].descriptionIndex;
+            for (int s = 0; s < brush.SurfaceDefinition.surfaces.Length; s++)
+                brush.SetSurfacePaint(ChiselSurfacePaint.Create(s, ChiselPaintAttribute.Color, ChiselPaintComponents.X, new Vector4(s, 0, 0, 0),
+                                                                Vector3.zero, Vector3.right, Vector3.forward, new Vector2Int(2, 2)));
+
+            ChiselBrushClip.Apply(new[] { brush }, kPlane, ChiselClipMode.KeepBehind);
+
+            foreach (var side in kKeptSides)
+            {
+                var surface = brush.definition.BrushOutline.polygons[CutFace(brush, side)].descriptionIndex;
+                var paint   = brush.GetSurfacePaint(surface, ChiselPaintAttribute.Color);
+                Assert.That(paint, Is.Not.Null, $"the paint of the face facing {side}");
+                Assert.That(paint.defaultValue.x, Is.EqualTo(was[side]), $"the paint of the face facing {side}");
+            }
+            var cut = brush.definition.BrushOutline.polygons[CutFace(brush, Vector3.right)].descriptionIndex;
+            Assert.That(brush.GetSurfacePaint(cut, ChiselPaintAttribute.Color), Is.Null, "the cut has none");
+            Assert.That(brush.SurfacePaint.Count, Is.EqualTo(kKeptSides.Length), "the paint of the face cut away goes");
+        }
+
         [TestCase(ChiselClipMode.KeepBehind)]
         [TestCase(ChiselClipMode.Split)]
         public void ABrushWhollyBehindThePlane_IsLeftAsItWas(ChiselClipMode mode)

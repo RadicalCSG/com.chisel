@@ -55,6 +55,32 @@ namespace Chisel.Core
 		public float2 offset;
 
 		public readonly float Density => density > 0 ? density : 1;
+
+		/// <summary>What tile matching is seeded with: the surface's seed hashed with its number, so surfaces with the same
+		/// seed are told apart</summary>
+		public static uint MatchSeed(uint seed, int descriptionIndex) => math.hash(new uint2(seed, (uint)descriptionIndex));
+
+		/// <summary>The seed that, on the surface numbered to, matches as this one does on the surface numbered from, for a
+		/// surface whose number changes. The hash of a uint2 is a * k1 + b * k2 + c, so the change in number is made up in
+		/// the seed; k1 and k2 are taken from the hash itself.</summary>
+		public static uint SeedMovedTo(uint seed, int from, int to)
+		{
+			if (from == to)
+				return seed;
+			unchecked
+			{
+				var origin = math.hash(new uint2(0, 0));
+				var k1     = math.hash(new uint2(1, 0)) - origin;
+				var k2     = math.hash(new uint2(0, 1)) - origin;
+				if ((k1 & 1) == 0)
+					return seed;
+				// the inverse of k1 modulo 2^32, by Newton's iteration: each step doubles the bits that are right
+				var inverse = k1;
+				for (int i = 0; i < 5; i++)
+					inverse *= 2 - k1 * inverse;
+				return seed + (uint)(from - to) * k2 * inverse;
+			}
+		}
 	}
 
 	/// <summary>
