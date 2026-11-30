@@ -105,7 +105,9 @@ namespace Chisel.Editors
                 TransformSettings &= ~flag;
         }
 
-        internal static bool	SnappingToggled			{ get { return EditorGUI.actionKey; } }
+        // the action key toggles snapping, unless a tool uses it for something else while it is held
+        internal static bool	SnappingToggled			{ get { return EditorGUI.actionKey && !ActionKeyTaken; } }
+        internal static bool    ActionKeyTaken;
 
         #region BoundsSnappingEnabled
         public static bool		BoundsSnappingEnabled

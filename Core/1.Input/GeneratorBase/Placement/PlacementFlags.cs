@@ -32,6 +32,5 @@ namespace Chisel.Core
         [ToggleFlag(ignore: true)] None = 0,
         [ToggleFlag(ignore: true)] AlwaysFaceUp         = 32,
         [ToggleFlag(ignore: true)] AlwaysFaceCameraXZ   = 64,
-        [ToggleFlag(ignore: true)] UseLastHeight        = 128,
     }
 }

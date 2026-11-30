@@ -107,6 +107,35 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselPlacementToolInstance.DrawnOperation(-1, null), Is.EqualTo(CSGOperationType.Additive));
         }
 
+        // a box made straight away from where it is placed (the last box placed again) gets the operation it is drawn with:
+        // pushed into the surface it cuts, as a box dragged into it does
+        [TestCase( 1, CSGOperationType.Additive)]
+        [TestCase(-1, CSGOperationType.Subtractive)]
+        public void ABoxMadeAtOnce_GetsTheOperationItIsDrawnWith(float height, CSGOperationType expected)
+        {
+            var tool = ChiselGeneratorManager.s_GeneratorModes.OfType<ChiselBoundsPlacementToolInstance<ChiselBoxPlacementTool, ChiselBoxDefinition, ChiselBoxComponent>>().FirstOrDefault();
+            Assert.That(tool, Is.Not.Null, "the box's create tool");
+            var activeModel = ChiselModelManager.Instance.ActiveModel;
+            var model       = Model(subtractiveWorkflow: false);
+            ChiselNodeGeneratorComponent<ChiselBoxDefinition> box = null;
+            try
+            {
+                var bounds = new Bounds(new Vector3(0, height * 0.5f, 0), new Vector3(2, height, 2));
+
+                box = tool.Create(Matrix4x4.identity, bounds, height, model, PlacementFlags.None);
+
+                Assert.That(box, Is.Not.Null);
+                Assert.That(box.Operation, Is.EqualTo(expected));
+            }
+            finally
+            {
+                if (box) Object.DestroyImmediate(box.gameObject);
+                Object.DestroyImmediate(model.gameObject);
+                if (activeModel)
+                    ChiselModelManager.Instance.ActiveModel = activeModel;
+            }
+        }
+
         static T Tool<T>() where T : ScriptableObject { return ScriptableObject.CreateInstance<T>(); }
 
         [Test]

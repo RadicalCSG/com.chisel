@@ -21,11 +21,19 @@ namespace Chisel.Editors
             bounds = new Bounds(back * bounds.center, new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)));
         }
 
-        // The grid on a surface: the active grid tipped the least way that puts its up on the surface's normal, so on a
-        // surface that faces the way the grid does it is the grid itself, not turned round its up
-        public static Quaternion SurfaceTurn(Vector3 gridUp, Vector3 surfaceNormal)
+        // The turn that puts the active grid on a surface: its up on the surface's normal, its x along the grid's x as seen
+        // on the surface (its z, when its x is along the normal), so what is drawn runs the grid's way on every surface. On a
+        // surface that faces the way the grid does it is the grid itself
+        public static Quaternion SurfaceTurn(Vector3 gridUp, Vector3 gridRight, Vector3 surfaceNormal)
         {
-            return Quaternion.FromToRotation(gridUp, surfaceNormal);
+            const float kAlongNormal = 1e-6f;
+            var normal      = surfaceNormal.normalized;
+            var gridForward = Vector3.Cross(gridRight, gridUp);
+            var right       = Vector3.ProjectOnPlane(gridRight, normal);
+            if (right.sqrMagnitude < kAlongNormal)
+                right = Vector3.ProjectOnPlane(gridForward, normal);
+            var forward = Vector3.Cross(right.normalized, normal);
+            return Quaternion.LookRotation(forward, normal) * Quaternion.Inverse(Quaternion.LookRotation(gridForward, gridUp));
         }
 
         // A generator that always stands up: its frame turned so its y is the axis of the frame closest to up, that
@@ -204,6 +212,33 @@ namespace Chisel.Editors
         }
 
 
+        /// <summary>The generator made in the box drawn so far, in the model beneath it (else the active one): pulled out of
+        /// or pushed into the surface as the height says, as when it is dragged (a box placed again is made and finished
+        /// at once)</summary>
+        internal ChiselNodeGeneratorComponent<DefinitionType> Create(Matrix4x4 transformation, Bounds bounds, float height, ChiselModelComponent modelBeneathCursor, PlacementFlags flags)
+        {
+            Transform parentTransform = null;
+            var model = ChiselModelManager.Instance.GetActiveModelOrCreate(modelBeneathCursor);
+            if (model != null) parentTransform = model.transform;
+            generatedComponent  = ChiselComponentFactory.Create(generatorType, ToolName, parentTransform, transformation)
+                                as ChiselNodeGeneratorComponent<DefinitionType>;
+            componentPosition   = generatedComponent.transform.localPosition;
+            upAxis              = generatedComponent.transform.up;
+
+            generatedComponent.definition.Reset();
+            generatedComponent.surfaceArray?.Reset();
+            generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
+            PlacementToolDefinition.OnCreate(ref generatedComponent.definition);
+            PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, bounds);
+            generatedComponent.OnValidate();
+            ChiselActiveMaterial.GiveTo(generatedComponent);
+            ChiselDefaultUVScale.GiveTo(generatedComponent);
+
+            Lift(flags, height);
+            generatedComponent.ResetTreeNodes();
+            return generatedComponent;
+        }
+
         public override void OnSceneGUI(SceneView sceneView, Rect dragArea)
         {
             // thinner than this along any axis the generator can't be built
@@ -213,10 +248,8 @@ namespace Chisel.Editors
             if ((generatoreModeFlags & (PlacementFlags.HeightEqualsHalfXZ | PlacementFlags.HeightEqualsXZ)) != 0)
                 generatoreModeFlags |= PlacementFlags.SameLengthXZ;
 
-            if (Event.current.shift)
-                generatoreModeFlags |= PlacementFlags.UseLastHeight;
-
-            var state = RectangleExtrusionHandle.Do(dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, generatoreModeFlags, Axis.Y);
+            var state = RectangleExtrusionHandle.Do(dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, generatoreModeFlags, Axis.Y,
+                                                    shift: Event.current.shift, control: EditorGUI.actionKey);
             if (PlacementToolDefinition.AlongLongSide)
                 ChiselPlacementTurn.AlongLongSide(ref transformation, ref bounds);
 
@@ -230,28 +263,7 @@ namespace Chisel.Editors
                         if (Mathf.Abs(size.x) >= minimumAxisLength &&
                             Mathf.Abs(size.y) >= minimumAxisLength &&
                             Mathf.Abs(size.z) >= minimumAxisLength)
-                        {
-                            // Create the generator GameObject
-                            Transform parentTransform = null;
-                            var model = ChiselModelManager.Instance.GetActiveModelOrCreate(modelBeneathCursor);
-                            if (model != null) parentTransform = model.transform;
-                            generatedComponent  = ChiselComponentFactory.Create(generatorType, ToolName, parentTransform, transformation) 
-                                                as ChiselNodeGeneratorComponent<DefinitionType>;
-                            componentPosition   = generatedComponent.transform.localPosition;
-                            upAxis              = generatedComponent.transform.up;
-
-                            generatedComponent.definition.Reset();
-                            generatedComponent.surfaceArray?.Reset();
-                            generatedComponent.Operation = forceOperation ?? CSGOperationType.Additive;
-                            PlacementToolDefinition.OnCreate(ref generatedComponent.definition);
-                            PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, bounds);
-                            generatedComponent.OnValidate();
-                            ChiselActiveMaterial.GiveTo(generatedComponent);
-                            ChiselDefaultUVScale.GiveTo(generatedComponent);
-
-                            Lift(generatoreModeFlags, height);
-                            generatedComponent.ResetTreeNodes();
-                        }
+                            Create(transformation, bounds, height, modelBeneathCursor, generatoreModeFlags);
                     } else
                     {
                         // flat along any axis there is no shape: it is hidden until it has a size again, and finishing
@@ -268,10 +280,7 @@ namespace Chisel.Editors
                         // Update the generator GameObject
                         ChiselComponentFactory.SetTransform(generatedComponent, transformation);
                         componentPosition = generatedComponent.transform.localPosition;
-                        if ((generatoreModeFlags & PlacementFlags.AlwaysFaceUp) == PlacementFlags.AlwaysFaceCameraXZ)
-                            generatedComponent.Operation = forceOperation ?? CSGOperationType.Additive;
-                        else
-                            generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
+                        generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
                         PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, bounds);
                         generatedComponent.OnValidate();
                         ChiselActiveMaterial.GiveTo(generatedComponent);
