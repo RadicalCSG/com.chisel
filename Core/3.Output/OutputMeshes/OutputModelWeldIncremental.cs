@@ -138,13 +138,14 @@ namespace Chisel.Core
     {
         public NativeList<WeldSlot>  slots;     // by brush slot (BrushSlots.Of)
         public NativeList<WeldBrush> brushes;   // by brush slot, as long as slots
-        // the relation's index over every input triangle
-        public NativeParallelMultiHashMap<int3, WeldTriangle> atPosition;
-        public NativeParallelMultiHashMap<int3, WeldShortLink> shortLinks;
+        // the relation's index over every input triangle; positions mixed (MixedKey), as they lie on a grid, and only
+        // ever looked up
+        public NativeParallelMultiHashMap<MixedKey<int3>, WeldTriangle> atPosition;
+        public NativeParallelMultiHashMap<MixedKey<int3>, WeldShortLink> shortLinks;
         // (slot, surface) -> the input triangles its splits started from
         public NativeParallelMultiHashMap<long, int> splitRoots;
         // the surfaces whose triangles the rounds rewrote or added have a corner here: (slot, surface), once per corner
-        public NativeParallelMultiHashMap<int3, long> roundsAt;
+        public NativeParallelMultiHashMap<MixedKey<int3>, long> roundsAt;
         // the collapse's moves, by the position moved
         public NativeParallelHashMap<int3, float3x2> moves;
         // this update: the corners of the triangles the rounds were done again for, before and after (their point groups
@@ -175,10 +176,10 @@ namespace Chisel.Core
             {
                 slots       = new NativeList<WeldSlot>(64, allocator),
                 brushes     = new NativeList<WeldBrush>(64, allocator),
-                atPosition  = new NativeParallelMultiHashMap<int3, WeldTriangle>(256, allocator),
-                shortLinks  = new NativeParallelMultiHashMap<int3, WeldShortLink>(64, allocator),
+                atPosition  = new NativeParallelMultiHashMap<MixedKey<int3>, WeldTriangle>(256, allocator),
+                shortLinks  = new NativeParallelMultiHashMap<MixedKey<int3>, WeldShortLink>(64, allocator),
                 splitRoots  = new NativeParallelMultiHashMap<long, int>(16, allocator),
-                roundsAt    = new NativeParallelMultiHashMap<int3, long>(64, allocator),
+                roundsAt    = new NativeParallelMultiHashMap<MixedKey<int3>, long>(64, allocator),
                 moves       = new NativeParallelHashMap<int3, float3x2>(64, allocator),
                 touched     = new NativeList<int3>(64, allocator),
                 valid       = new NativeReference<bool>(allocator),
