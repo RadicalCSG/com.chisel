@@ -79,12 +79,34 @@ namespace Chisel.Editors
         readonly Vector3[] points = new Vector3[3];
         // 0: nothing placed yet, 1: the line is being drawn, 2: the plane is placed
         int     placed;
+        // the surface the plane is at right angles to; face, the one the line starts on (they differ in an
+        // orthographic view, where the plane goes along the view)
         Plane   surface;
+        Plane   face;
         Plane   clipPlane;
         // while the line is drawn, whether it has a plane yet: it has none while it has no length
         bool    lineHasPlane;
 
+        // where a line clicked under the mouse would start, while it is over a brush
+        Vector3 startUnderMouse;
+        bool    startOverBrush;
+
         internal bool HasPlane => placed == 2;
+        // the start is shown until a line is begun
+        internal bool    StartShown      => startOverBrush && placed == 0;
+        internal Vector3 StartUnderMouse => startUnderMouse;
+
+        /// <summary>What is under the mouse now: found, the point a line clicked there starts at (TryGetPointUnderMouse),
+        /// shown when it is on a brush. True when what is shown changed.</summary>
+        internal bool HoverStart(bool found, Vector3 point, bool onBrush)
+        {
+            var overBrush = found && onBrush;
+            if (overBrush == startOverBrush && (!overBrush || point == startUnderMouse))
+                return false;
+            startOverBrush  = overBrush;
+            startUnderMouse = point;
+            return true;
+        }
         // the plane is shown, and the brushes cut by it, from as soon as the line being drawn has one
         bool ShowsPlane => placed == 2 || (placed == 1 && lineHasPlane);
 
@@ -108,35 +130,77 @@ namespace Chisel.Editors
             return Vector3.Cross(b - a, c - a).sqrMagnitude > 1e-10f;
         }
 
-        /// <summary>The plane's third point, besides the line: of the corners of the cut the plane makes through the
-        /// brushes, those below the surface the line is on (so the points make the plane facing the same way), the one
-        /// seen from the camera furthest from the line's start; viewRay gives the ray from the camera through a point.
-        /// Without one, depth below the line's start, into the surface.</summary>
-        internal static Vector3 ThirdPoint(Vector3 start, Vector3 surfaceNormal, Plane plane, IReadOnlyList<ChiselClipPicking.Brush> brushes,
+        /// <summary>The plane's third point, besides the line drawn on a brush's face. The cut crosses that face from
+        /// edge to edge, and goes on at each end onto the face beside it; of those two, on the one facing the camera most,
+        /// the cut runs to another edge, and the third point is there, furthest from the line. viewRay gives the ray from
+        /// the camera through a point. When the line isn't on a face of the brushes, depth below its start, into the
+        /// surface with that normal.</summary>
+        internal static Vector3 ThirdPoint(Vector3 start, Vector3 surfaceNormal, Plane face, Plane plane, IReadOnlyList<ChiselClipPicking.Brush> brushes,
                                            System.Func<Vector3, Ray> viewRay)
         {
-            var normal   = surfaceNormal.normalized;
-            var best     = start - normal * kDepth;
-            var furthest = 0f;
+            var best       = start - surfaceNormal.normalized * kDepth;
+            var bestFacing = float.NegativeInfinity;
             for (int b = 0; b < brushes.Count; b++)
             {
                 var corners = CutFace(brushes[b], plane);
                 if (corners == null)
                     continue;
-                foreach (var local in corners)
+                var toWorld = brushes[b].toWorld;
+                for (int c = 0; c < corners.Length; c++)
+                    corners[c] = toWorld.MultiplyPoint(corners[c]);
+
+                // the cut's edge on the face the line is on: two corners next to each other on it
+                var onFace = -1;
+                for (int c = 0; c < corners.Length; c++)
                 {
-                    var corner = brushes[b].toWorld.MultiplyPoint(local);
-                    if (Vector3.Dot(corner - start, normal) > -kMinLineLength)
-                        continue;
-                    var distance = (corner - start).sqrMagnitude;
-                    if (distance <= furthest || ChiselClipPicking.IsHidden(corner, viewRay(corner), brushes))
-                        continue;
-                    furthest = distance;
-                    best     = corner;
+                    var next = (c + 1) % corners.Length;
+                    if (IsOn(face, corners[c]) && IsOn(face, corners[next]))
+                    {
+                        onFace = c;
+                        break;
+                    }
                 }
+                if (onFace < 0)
+                    continue;
+
+                // each end of that edge, and the corner the cut goes on to from it, over the face beside it
+                var endA = onFace;
+                var endB = (onFace + 1) % corners.Length;
+                var farA = (endA + corners.Length - 1) % corners.Length;
+                var farB = (endB + 1) % corners.Length;
+                ConsiderEndFace(brushes[b], corners[endA], corners[farA], face, viewRay, ref best, ref bestFacing);
+                ConsiderEndFace(brushes[b], corners[endB], corners[farB], face, viewRay, ref best, ref bestFacing);
             }
             return best;
         }
+
+        // the cut runs from end to far over a face of the brush beside the one the line is on: far is the third point
+        // when that face faces the camera more than those considered before
+        static void ConsiderEndFace(ChiselClipPicking.Brush brush, Vector3 end, Vector3 far, Plane face,
+                                    System.Func<Vector3, Ray> viewRay, ref Vector3 best, ref float bestFacing)
+        {
+            if (IsOn(face, far))
+                return;
+            var planes = brush.mesh.planes;
+            for (int p = 0; p < planes.Length; p++)
+            {
+                var side = brush.toWorld.TransformPlane(new Plane(new Vector3(planes[p].x, planes[p].y, planes[p].z), planes[p].w));
+                if (!IsOn(side, end) || !IsOn(side, far))
+                    continue;
+                var facing = -Vector3.Dot(side.normal, viewRay((end + far) * 0.5f).direction.normalized);
+                if (facing > bestFacing)
+                {
+                    bestFacing = facing;
+                    best       = far;
+                }
+                return;
+            }
+        }
+
+        // how near a point is to a plane to be on it
+        const float kOnPlane = 1e-4f;
+
+        static bool IsOn(Plane plane, Vector3 point) => Mathf.Abs(plane.GetDistanceToPoint(point)) < kOnPlane;
 
         /// <summary>The corners of the face the plane, in the world, cuts through the brush, in the brush's space;
         /// null when it passes by.</summary>
@@ -171,15 +235,17 @@ namespace Chisel.Editors
         void LetGoOfPlane()
         {
             cut.Cancel();
-            placed       = 0;
-            lineHasPlane = false;
+            placed         = 0;
+            lineHasPlane   = false;
+            // shown again once the mouse moves
+            startOverBrush = false;
             previewDirty = true;
             if (GUIUtility.hotControl == s_PlaneID)
                 GUIUtility.hotControl = 0;
             SceneView.RepaintAll();
         }
 
-        void StartLine(Vector3 point, ChiselBrushComponent[] targets)
+        internal void StartLine(Vector3 point, ChiselBrushComponent[] targets)
         {
             points[0] = points[1] = point;
             placed       = 1;
@@ -211,7 +277,7 @@ namespace Chisel.Editors
                 LetGoOfPlane();
                 return;
             }
-            points[2] = ThirdPoint(points[0], surface.normal, clipPlane, cut.Originals, s_ViewRay);
+            points[2] = ThirdPoint(points[0], surface.normal, face, clipPlane, cut.Originals, s_ViewRay);
             placed    = 2;
         }
         #endregion
@@ -398,8 +464,9 @@ namespace Chisel.Editors
 
         // The point under the mouse, on the brushes cut, else on what is nearest under the mouse as the scene view shows
         // it (a brush, a generator, a mesh), else on the grid. With nothing selected, the brush under the mouse is the one
-        // cut, so it is picked on as well.
-        static bool TryGetPointUnderMouse(Camera camera, Vector2 mousePosition, out Vector3 point, out Plane surface, out ChiselBrushComponent brush)
+        // cut, so it is picked on as well. face is the surface the point is on; surface the one the plane is at right
+        // angles to, which in an orthographic view is the view's.
+        static bool TryGetPointUnderMouse(Camera camera, Vector2 mousePosition, out Vector3 point, out Plane surface, out Plane face, out ChiselBrushComponent brush)
         {
             var targets = Targets();
             PlaneIntersection underMouse = null;
@@ -416,6 +483,7 @@ namespace Chisel.Editors
                                     () => underMouse ??= ChiselClickSelectionManager.GetPlaneIntersection(mousePosition),
                                     out point, out surface, out var picked);
             brush = picked >= 0 ? s_PickOwners[picked] : underMouse?.node as ChiselBrushComponent;
+            face  = surface;
 
             // in an orthographic view the plane goes along the view
             if (found && camera.orthographic)
@@ -469,7 +537,18 @@ namespace Chisel.Editors
                 {
                     if (placed == 1)
                         UpdateLineEnd(camera, evt.mousePosition);
+                    else if (placed == 0 && GUIUtility.hotControl == 0)
+                    {
+                        var found = TryGetPointUnderMouse(camera, evt.mousePosition, out var point, out _, out _, out var brush);
+                        HoverStart(found, point, brush);
+                    }
                     SceneView.RepaintAll();
+                    break;
+                }
+                case EventType.MouseLeaveWindow:
+                {
+                    if (HoverStart(false, default, false))
+                        SceneView.RepaintAll();
                     break;
                 }
                 case EventType.MouseDown:
@@ -484,7 +563,7 @@ namespace Chisel.Editors
                         evt.Use();
                         break;
                     }
-                    if (!TryGetPointUnderMouse(camera, evt.mousePosition, out var point, out surface, out var brush))
+                    if (!TryGetPointUnderMouse(camera, evt.mousePosition, out var point, out surface, out face, out var brush))
                         break;
                     // with nothing selected, the brush clicked on is cut
                     var targets = Targets();
@@ -690,7 +769,14 @@ namespace Chisel.Editors
         void DrawPlaneAndPreview()
         {
             if (placed == 0)
+            {
+                if (StartShown && !SceneHandles.InCameraOrbitMode)
+                {
+                    using (new Handles.DrawingScope(Handles.preselectionColor))
+                        Handles.DotHandleCap(0, startUnderMouse, Quaternion.identity, HandleUtility.GetHandleSize(startUnderMouse) * HandleRendering.kPointScale, EventType.Repaint);
+                }
                 return;
+            }
 
             using (new Handles.DrawingScope(Handles.selectedColor))
             {

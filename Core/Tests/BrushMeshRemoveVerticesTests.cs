@@ -6,11 +6,13 @@ using UnityEngine;
 namespace Chisel.Core.Tests
 {
     // A brush without some of its vertices is the convex hull of the ones left: its faces keep their surfaces, the face
-    // closing where the vertices were takes one of the faces they were on, and too few vertices left, or all in one plane,
-    // leave the brush as it was
+    // closing where the vertices were is numbered as a new one, and too few vertices left, or all in one plane, leave the
+    // brush as it was
     [TestFixture]
     public class BrushMeshRemoveVerticesTests
     {
+        const int kNewFace = 99;
+
         static BrushMesh Box()
         {
             BrushMeshFactory.CreateBox(-Vector3.one, Vector3.one, out var box);
@@ -56,7 +58,7 @@ namespace Chisel.Core.Tests
             var before = Box();
             var after  = new BrushMesh(before);
 
-            Assert.That(after.RemoveVertices(new[] { VertexAt(after, new float3(1, 1, 1)) }), Is.True);
+            Assert.That(after.RemoveVertices(new[] { VertexAt(after, new float3(1, 1, 1)) }, kNewFace), Is.True);
 
             Assert.That(after.ValidateShape(out var error), Is.True, error);
             Assert.That(after.vertices.Length, Is.EqualTo(7));
@@ -65,12 +67,10 @@ namespace Chisel.Core.Tests
             foreach (var normal in new[] { new float3(1, 0, 0), new float3(-1, 0, 0), new float3(0, 1, 0), new float3(0, -1, 0), new float3(0, 0, 1), new float3(0, 0, -1) })
                 AssertKept(before, after, normal);
 
-            // the cut, facing the corner, with the surface of one of the faces the corner was on
+            // the cut, facing the corner, numbered as a new face
             var cut = FaceFacing(after, new float3(1, 1, 1));
             Assert.That(cut, Is.Not.EqualTo(-1), "the cut");
-            var touched = new[] { FaceFacing(before, new float3(1, 0, 0)), FaceFacing(before, new float3(0, 1, 0)), FaceFacing(before, new float3(0, 0, 1)) };
-            var touchedSurfaces = new[] { before.polygons[touched[0]].descriptionIndex, before.polygons[touched[1]].descriptionIndex, before.polygons[touched[2]].descriptionIndex };
-            Assert.That(touchedSurfaces, Does.Contain(after.polygons[cut].descriptionIndex), "the cut's surface");
+            Assert.That(after.polygons[cut].descriptionIndex, Is.EqualTo(kNewFace), "the cut's surface");
         }
 
         [Test]
@@ -79,7 +79,7 @@ namespace Chisel.Core.Tests
             var before = Box();
             var after  = new BrushMesh(before);
 
-            Assert.That(after.RemoveVertices(new[] { VertexAt(after, new float3(1, 1, 1)), VertexAt(after, new float3(1, 1, -1)) }), Is.True);
+            Assert.That(after.RemoveVertices(new[] { VertexAt(after, new float3(1, 1, 1)), VertexAt(after, new float3(1, 1, -1)) }, kNewFace), Is.True);
 
             // a wedge: the faces either side of the edge are gone, a slope in their place
             Assert.That(after.ValidateShape(out var error), Is.True, error);
@@ -88,7 +88,9 @@ namespace Chisel.Core.Tests
             AssertCornersWereTheBrushes(before, after);
             foreach (var normal in new[] { new float3(-1, 0, 0), new float3(0, -1, 0), new float3(0, 0, 1), new float3(0, 0, -1) })
                 AssertKept(before, after, normal);
-            Assert.That(FaceFacing(after, new float3(1, 1, 0)), Is.Not.EqualTo(-1), "the slope");
+            var slope = FaceFacing(after, new float3(1, 1, 0));
+            Assert.That(slope, Is.Not.EqualTo(-1), "the slope");
+            Assert.That(after.polygons[slope].descriptionIndex, Is.EqualTo(kNewFace), "the slope's surface");
         }
 
         [TestCase(5, TestName = "TooFewLeft_LeaveTheBrushAsItWas")]
@@ -104,7 +106,7 @@ namespace Chisel.Core.Tests
             if (count == 5)
                 removed.Add(VertexAt(after, new float3(-1, -1, -1)));
 
-            Assert.That(after.RemoveVertices(removed), Is.False);
+            Assert.That(after.RemoveVertices(removed, kNewFace), Is.False);
 
             Assert.That(after.vertices, Is.EqualTo(before.vertices));
             Assert.That(after.polygons.Length, Is.EqualTo(before.polygons.Length));

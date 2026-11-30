@@ -74,41 +74,21 @@ namespace Chisel.Editors
             return copy.GetComponent<ChiselBrushComponent>();
         }
 
-        // A brush's surfaces are one per face, in the order of its faces: they are put in the order of the faces the cut
-        // leaves, each face keeping its own, the cut's a new one with the active material
+        // The faces the cut leaves keep their surfaces, the cut's is a new one with the active material
         static void Clip(ChiselBrushComponent brush, float4 plane)
         {
             Undo.RecordObject(brush, kUndoName);
-            var surfaceArray = brush.SurfaceDefinition;
-            var surfaces     = surfaceArray.surfaces ?? System.Array.Empty<ChiselSurface>();
-            var cutIndex     = surfaces.Length;
+            var cutIndex = brush.SurfaceDefinition.surfaces?.Length ?? 0;
 
             var outline = new BrushMesh(brush.definition.BrushOutline);
             if (!outline.Clip(plane, cutIndex))
                 return;
 
-            var polygons    = outline.polygons;
-            var newSurfaces = new ChiselSurface[polygons.Length];
-            for (int p = 0; p < polygons.Length; p++)
-            {
-                var from = polygons[p].descriptionIndex;
-                newSurfaces[p] = from >= 0 && from < cutIndex ? surfaces[from] : CutSurface();
-                polygons[p].descriptionIndex = p;
-            }
-            surfaceArray.surfaces = newSurfaces;
             brush.definition.BrushOutline = outline;
+            brush.NumberSurfacesByFaces(ChiselActiveMaterial.NewSurface);
             // the indices the brush's vertex, edge and face selection holds are of the outline it had
             ChiselTopologySelectionManager.DeselectAll(brush);
             brush.OnValidate();
-        }
-
-        static ChiselSurface CutSurface()
-        {
-            var surface  = ChiselSurfaceArray.CreateNewSurface();
-            var material = ChiselSurfaceBrowserPrefs.ActiveMaterial;
-            if (material != null)
-                surface.SetMaterial(material);
-            return surface;
         }
     }
 }

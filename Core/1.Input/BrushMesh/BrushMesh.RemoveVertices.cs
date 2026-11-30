@@ -14,9 +14,9 @@ namespace Chisel.Core
 
         /// <summary>The brush without the vertices: the convex hull of the ones left, which must be at least four, not all in
         /// one plane. A face in the plane of one of the brush's faces keeps that face's surface; a face that closes where the
-        /// vertices were takes the surface of the face it turns least from, of those they were on. The vertices left keep
-        /// their positions. False when it can't be done, and the brush is left as it was.</summary>
-        public bool RemoveVertices(ICollection<int> removed)
+        /// vertices were takes newDescriptionIndex. The vertices left keep their positions. False when it can't be done, and
+        /// the brush is left as it was.</summary>
+        public bool RemoveVertices(ICollection<int> removed, int newDescriptionIndex)
         {
             if (vertices == null || polygons == null || halfEdges == null || removed == null || removed.Count == 0)
                 return false;
@@ -75,43 +75,17 @@ namespace Chisel.Core
             }
             hull.CalculatePlanes();
 
-            // the faces the removed vertices were on
             CalculatePlanes();
-            var touched = new List<int>();
-            for (int p = 0; p < polygons.Length; p++)
-            {
-                for (int e = polygons[p].firstEdge; e < polygons[p].firstEdge + polygons[p].edgeCount; e++)
-                {
-                    if (!removed.Contains(halfEdges[e].vertexIndex))
-                        continue;
-                    touched.Add(p);
-                    break;
-                }
-            }
-
             for (int p = 0; p < hull.polygons.Length; p++)
             {
-                var plane = hull.planes[p];
-                int samePlane = -1, closest = -1;
-                var closestCosine = float.MinValue;
+                var plane     = hull.planes[p];
+                var samePlane = -1;
                 for (int q = 0; q < polygons.Length && samePlane < 0; q++)
                 {
                     if (math.dot(planes[q].xyz, plane.xyz) > kSamePlaneCosine && math.abs(planes[q].w - plane.w) < kSamePlaneDistance)
                         samePlane = q;
                 }
-                if (samePlane < 0)
-                {
-                    foreach (var q in touched)
-                    {
-                        var cosine = math.dot(planes[q].xyz, plane.xyz);
-                        if (cosine <= closestCosine)
-                            continue;
-                        closestCosine = cosine;
-                        closest = q;
-                    }
-                }
-                var from = samePlane >= 0 ? samePlane : closest;
-                hull.polygons[p].descriptionIndex = from >= 0 ? polygons[from].descriptionIndex : 0;
+                hull.polygons[p].descriptionIndex = samePlane >= 0 ? polygons[samePlane].descriptionIndex : newDescriptionIndex;
             }
 
             vertices               = hull.vertices;

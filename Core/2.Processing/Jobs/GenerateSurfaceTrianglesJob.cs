@@ -150,7 +150,7 @@ namespace Chisel.Core
 				}
 				// measured in the brush's own units when locked: a scaled brush's texture scales with it
 				var density = (baseSurfaces[lead].hotspotDensity > 0 ? baseSurfaces[lead].hotspotDensity : 1) * ownUnits;
-				var seed   = math.hash(new uint2(baseSurfaces[lead].hotspotSeed, (uint)baseSurfaces[lead].descriptionIndex));
+				var seed   = HotspotSurface.MatchSeed(baseSurfaces[lead].hotspotSeed, baseSurfaces[lead].descriptionIndex);
 				var choice = HotspotMatcher.Choose(hotspotTiles, layout, shape, seed, baseSurfaces[lead].hotspotPinned, density: density,
 													pinnedSheet: baseSurfaces[lead].hotspotPinnedSheet);
 				// coplanar neighbours with this layout and frame, of any brush, are matched again together (HotspotGroups)
