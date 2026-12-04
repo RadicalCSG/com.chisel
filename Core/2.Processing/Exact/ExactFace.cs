@@ -154,6 +154,7 @@ namespace Chisel.Core
         public ExactList<int>               signs;
         public ExactList<ExactRegion>       regions;
         public ExactList<ExactLine>         lines;
+        public ExactLineIndex               lineIndex;          // lines by where they lie, for a face with many edges
         public ExactList<ExactLineOwner>    owners;
         public ExactList<ExactLineEvent>    events;
         public ExactList<int>               order;
@@ -176,6 +177,9 @@ namespace Chisel.Core
 
         public int  routingErrors;
 
+        // a face with more edges than this finds the line each lies on in lineIndex
+        const int kIndexedEdges = 32;
+
         public static ExactFaceBuilder Create()
         {
             return new ExactFaceBuilder
@@ -185,6 +189,7 @@ namespace Chisel.Core
                 signs               = new ExactList<int>(64),
                 regions             = new ExactList<ExactRegion>(16),
                 lines               = new ExactList<ExactLine>(32),
+                lineIndex           = ExactLineIndex.Create(),
                 owners              = new ExactList<ExactLineOwner>(64),
                 events              = new ExactList<ExactLineEvent>(64),
                 order               = new ExactList<int>(64),
@@ -206,7 +211,7 @@ namespace Chisel.Core
 
         public void Dispose()
         {
-            planes.Dispose(); polygonPool.Dispose(); signs.Dispose(); regions.Dispose(); lines.Dispose(); owners.Dispose();
+            planes.Dispose(); polygonPool.Dispose(); signs.Dispose(); regions.Dispose(); lines.Dispose(); lineIndex.Dispose(); owners.Dispose();
             events.Dispose(); order.Dispose(); intervals.Dispose(); nearFace.Dispose(); coverage.Dispose(); coveredCategory.Dispose(); planeSame.Dispose(); ties.Dispose(); regionOrientation.Dispose();
             leftInside.Dispose(); rightInside.Dispose(); vertices.Dispose(); alignedEdges.Dispose(); reverseAlignedEdges.Dispose();
             discardedEdges.Dispose();
@@ -359,7 +364,14 @@ namespace Chisel.Core
             for (int t = 0; t < touching.Length; t++)
                 leftInside[t] = rightInside[t] = 0;
 
-            // Every distinct line an edge of the face or of a region lies on, and who owns an edge there.
+            // Every distinct line an edge of the face or of a region lies on, and who owns an edge there. With many edges the
+            // line an edge lies on is looked up (ExactLineIndex) instead of compared with every line: the same line either way.
+            int edgeCount = 0;
+            for (int r = 0; r < regions.Length; r++)
+                edgeCount += regions[r].polygon.count;
+            bool indexed = edgeCount > kIndexedEdges;
+            if (indexed)
+                lineIndex.Clear();
             for (int r = 0; r < regions.Length; r++)
             {
                 var polygon = regions[r].polygon;
@@ -367,17 +379,23 @@ namespace Chisel.Core
                 {
                     ref var edge = ref polygonPool[polygon.offset + e];
                     int line = -1, orientation = 0;
-                    for (int l = 0; l < lines.Length; l++)
+                    if (indexed)
+                        line = lineIndex.Find(face, ref lines, edge.plane, edge.planeId, out orientation);
+                    else
                     {
-                        orientation = lines[l].planeId == edge.planeId ? ExactPredicates.SamePlane(lines[l].plane, edge.plane)
-                                                                       : ExactPredicates.SameLine(face, lines[l].plane, edge.plane);
-                        if (orientation != 0) { line = l; break; }
+                        for (int l = 0; l < lines.Length; l++)
+                        {
+                            orientation = ExactLineIndex.Match(face, lines[l], edge.plane, edge.planeId);
+                            if (orientation != 0) { line = l; break; }
+                        }
                     }
                     if (line < 0)
                     {
                         line = lines.Length;
                         orientation = 1;
                         lines.Add(new ExactLine { plane = edge.plane, planeId = edge.planeId });
+                        if (indexed)
+                            lineIndex.Add(face, edge.plane, line);
                     }
                     owners.Add(new ExactLineOwner { line = line, owner = r, orientation = orientation });
                 }

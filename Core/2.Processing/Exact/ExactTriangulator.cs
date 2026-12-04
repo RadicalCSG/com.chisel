@@ -23,6 +23,11 @@ namespace Chisel.Core
             public bool removed;
         }
 
+        struct EdgeEntry
+        {
+            public int a, b, next;
+        }
+
         struct Ray
         {
             public int  edge;
@@ -45,6 +50,27 @@ namespace Chisel.Core
                                             // edge in the triangle across it, -1 where it may not be flipped
         ExactList<int>    edgeRecords, edgeRecordsSorted, vertexCounts;
         ExactList<int>    flipStack;
+        // The nodes of the loop being clipped by where their vertices are (nodeBounds), for a loop with many: a uniform grid,
+        // each node in the cell of its vertex, a cell's nodes from gridStart[cell] in gridNodes. gridLoop: -1 when none.
+        ExactList<int>    gridStart, gridNodes;
+        double gridMinU, gridMinV, gridScaleU, gridScaleV;
+        int    gridSizeU, gridSizeV, gridLoop;
+        // A hole's bridge candidates in the order Bridge tries them, for a face with many nodes: by approximate u (nodeBounds),
+        // largest first
+        ExactList<double> candidateU;
+        ExactList<int>    candidateOrder, candidateMerge;
+        // Every edge of every loop by the cells its box covers, for bridging a face with many nodes: a uniform grid, each
+        // cell a list from edgeHead[cell] through edgeCells (an edge's two vertices and the next entry, -1 at the end). edgeSlack
+        // is the largest slack BoxesMayMeet takes on this face; edgeSize is 0 when there is no grid.
+        ExactList<int>    edgeHead;
+        ExactList<EdgeEntry> edgeCells;
+        double edgeMinU, edgeMinV, edgeScaleU, edgeScaleV, edgeSlack;
+        int    edgeSize;
+
+        // a face with more nodes than gridAbove is bridged with candidateOrder and the edge grid, a loop with more is clipped
+        // with the grid of its nodes: the same triangles either way
+        const int kGridAbove = 64;
+        internal int gridAbove;
 
         int axisU, axisV;
         ExactPlane plane;
@@ -72,6 +98,15 @@ namespace Chisel.Core
                 edgeRecordsSorted = new ExactList<int>(64),
                 vertexCounts      = new ExactList<int>(64),
                 flipStack         = new ExactList<int>(64),
+                gridStart         = new ExactList<int>(64),
+                gridNodes         = new ExactList<int>(64),
+                candidateU        = new ExactList<double>(64),
+                candidateOrder    = new ExactList<int>(64),
+                candidateMerge    = new ExactList<int>(64),
+                edgeHead          = new ExactList<int>(64),
+                edgeCells         = new ExactList<EdgeEntry>(64),
+                gridLoop          = -1,
+                gridAbove         = kGridAbove,
             };
         }
 
@@ -80,7 +115,8 @@ namespace Chisel.Core
             nodes.Dispose(); outCount.Dispose(); inCount.Dispose(); firstOut.Dispose(); outList.Dispose(); nextEdge.Dispose();
             edgeNode.Dispose(); rays.Dispose(); loopStart.Dispose(); loopState.Dispose(); loopLeftmost.Dispose(); holes.Dispose();
             candidates.Dispose(); nodeBounds.Dispose(); twins.Dispose(); edgeRecords.Dispose(); edgeRecordsSorted.Dispose();
-            vertexCounts.Dispose(); flipStack.Dispose();
+            vertexCounts.Dispose(); flipStack.Dispose(); gridStart.Dispose(); gridNodes.Dispose();
+            candidateU.Dispose(); candidateOrder.Dispose(); candidateMerge.Dispose(); edgeHead.Dispose(); edgeCells.Dispose();
         }
 
         // ---- exact helpers ----------------------------------------------------------------------------------------
@@ -442,6 +478,9 @@ namespace Chisel.Core
                 }
                 holes[j + 1] = item;
             }
+            edgeSize = 0;
+            if (holes.Length > 0 && nodes.Length > gridAbove)
+                BuildEdgeGrid();
             for (int h = 0; h < holes.Length; h++)
             {
                 var failure = Bridge(ref vertices, holes[h], loopLeftmost[holes[h]]);
@@ -464,6 +503,8 @@ namespace Chisel.Core
                     continue;
                 candidates.Add(n);
             }
+            if (nodes.Length > gridAbove)
+                return BridgeSorted(ref vertices, hole, from);
             // Tried nearest first (largest u), and among equals in the order they were found: the order a stable sort would
             // give, taken one at a time, since the first visible one is usually among the first few
             while (candidates.Length > 0)
@@ -486,6 +527,75 @@ namespace Chisel.Core
             return ExactTriangulationFailure.NoBridge;
         }
 
+        // Bridge's tries in the same order, for many candidates: sorted once by approximate u (nodeBounds), largest first.
+        // Where neighbours in that order lie within the approximations' error of each other they may be in another order
+        // exactly: such a run is sorted exactly (by u, then the earliest found) when the tries reach it. A candidate after a
+        // run lies further than the error below all of the run, so exactly below it.
+        ExactTriangulationFailure BridgeSorted(ref ExactList<ExactOutputVertex> vertices, int hole, int from)
+        {
+            int count = candidates.Length;
+            candidateU.Clear(); candidateOrder.Clear();
+            double scale = Math.Abs(nodeBounds[nodes[from].vertex * 2]);
+            for (int c = 0; c < count; c++)
+            {
+                double u = nodeBounds[nodes[candidates[c]].vertex * 2];
+                candidateU.Add(u);
+                candidateOrder.Add(c);
+                scale = Math.Max(scale, Math.Abs(u));
+            }
+            SortCandidates(ref vertices, 0, count, false);
+            double slack = FilterSlack(scale);
+            int runEnd = 0;
+            for (int k = 0; k < count; k++)
+            {
+                if (k == runEnd)
+                {
+                    runEnd = k + 1;
+                    while (runEnd < count && candidateU[candidateOrder[runEnd]] >= candidateU[candidateOrder[runEnd - 1]] - slack)
+                        runEnd++;
+                    if (runEnd - k > 1)
+                        SortCandidates(ref vertices, k, runEnd, true);
+                }
+                int target = candidates[candidateOrder[k]];
+                if (!BridgeVisible(ref vertices, from, target))
+                    continue;
+                Splice(from, target, nodes[target].loop);
+                loopState[hole] = 2;
+                return ExactTriangulationFailure.None;
+            }
+            return ExactTriangulationFailure.NoBridge;
+        }
+
+        // candidateOrder from start to end sorted, largest u first and by position among equals: by approximate u
+        // (candidateU), or exactly. A merge sort, bottom up.
+        void SortCandidates(ref ExactList<ExactOutputVertex> vertices, int start, int end, bool exact)
+        {
+            int count = end - start;
+            candidateMerge.Clear(); candidateMerge.Resize(count);
+            for (int width = 1; width < count; width *= 2)
+            {
+                for (int first = 0; first < count; first += 2 * width)
+                {
+                    int middle = Math.Min(first + width, count), last = Math.Min(first + 2 * width, count);
+                    int i = first, j = middle, o = first;
+                    while (i < middle && j < last)
+                    {
+                        int a = candidateOrder[start + i], b = candidateOrder[start + j];
+                        // b before a only when its u is larger: equal ones keep their order, by position within each half
+                        bool larger = exact ? ExactPredicates.CompareCoordinate(vertices[nodes[candidates[b]].vertex].vertex,
+                                                                                vertices[nodes[candidates[a]].vertex].vertex, axisU) > 0
+                                            : candidateU[b] > candidateU[a];
+                        if (larger) { candidateMerge[o++] = b; j++; }
+                        else        { candidateMerge[o++] = a; i++; }
+                    }
+                    while (i < middle) candidateMerge[o++] = candidateOrder[start + i++];
+                    while (j < last)   candidateMerge[o++] = candidateOrder[start + j++];
+                }
+                for (int k = 0; k < count; k++)
+                    candidateOrder[start + k] = candidateMerge[k];
+            }
+        }
+
         // A bridge from node `from` to node `to` is usable when it leaves and arrives inside the region's sectors and meets
         // no edge of any loop anywhere but at its own two endpoints.
         bool BridgeVisible(ref ExactList<ExactOutputVertex> vertices, int from, int to)
@@ -493,6 +603,21 @@ namespace Chisel.Core
             int a = nodes[from].vertex, b = nodes[to].vertex;
             if (!InSector(ref vertices, from, vertices[b]) || !InSector(ref vertices, to, vertices[a]))
                 return false;
+            if (edgeSize > 0)
+            {
+                // the edges in the cells of the bridge's box, widened as BoxesMayMeet widens it: every edge it may meet
+                EdgeCells(a, b, edgeSlack, out int u0, out int u1, out int v0, out int v1);
+                for (int cv = v0; cv <= v1; cv++)
+                for (int cu = u0; cu <= u1; cu++)
+                {
+                    for (int e = edgeHead[cv * edgeSize + cu]; e >= 0; e = edgeCells[e].next)
+                    {
+                        if (SegmentsMeet(ref vertices, a, b, edgeCells[e].a, edgeCells[e].b))
+                            return false;
+                    }
+                }
+                return true;
+            }
             for (int n = 0; n < nodes.Length; n++)
             {
                 if (nodes[n].removed)
@@ -502,6 +627,61 @@ namespace Chisel.Core
             }
             return true;
         }
+
+        // The grid of every edge of every loop: about two edges per cell
+        void BuildEdgeGrid()
+        {
+            double minU = double.MaxValue, minV = double.MaxValue, maxU = double.MinValue, maxV = double.MinValue;
+            int count = 0;
+            for (int n = 0; n < nodes.Length; n++)
+            {
+                if (nodes[n].removed)
+                    continue;
+                int v = nodes[n].vertex;
+                minU = Math.Min(minU, nodeBounds[v * 2]);     maxU = Math.Max(maxU, nodeBounds[v * 2]);
+                minV = Math.Min(minV, nodeBounds[v * 2 + 1]); maxV = Math.Max(maxV, nodeBounds[v * 2 + 1]);
+                count++;
+            }
+            if (count == 0)
+                return;
+            edgeSize   = Math.Max(1, (int)Math.Sqrt(count * 0.5));
+            edgeMinU   = minU; edgeMinV = minV;
+            edgeScaleU = maxU > minU ? edgeSize / (maxU - minU) : 0;
+            edgeScaleV = maxV > minV ? edgeSize / (maxV - minV) : 0;
+            edgeSlack  = FilterSlack(Math.Max(Math.Max(Math.Abs(minU), Math.Abs(maxU)), Math.Max(Math.Abs(minV), Math.Abs(maxV))));
+            edgeHead.Clear(); edgeHead.Resize(edgeSize * edgeSize);
+            for (int c = 0; c < edgeHead.Length; c++)
+                edgeHead[c] = -1;
+            edgeCells.Clear();
+            for (int n = 0; n < nodes.Length; n++)
+            {
+                if (!nodes[n].removed)
+                    AddEdge(nodes[n].vertex, nodes[nodes[n].next].vertex);
+            }
+        }
+
+        void AddEdge(int a, int b)
+        {
+            EdgeCells(a, b, 0, out int u0, out int u1, out int v0, out int v1);
+            for (int cv = v0; cv <= v1; cv++)
+            for (int cu = u0; cu <= u1; cu++)
+            {
+                int cell = cv * edgeSize + cu;
+                edgeCells.Add(new EdgeEntry { a = a, b = b, next = edgeHead[cell] });
+                edgeHead[cell] = edgeCells.Length - 1;
+            }
+        }
+
+        // The cells of the box of (a, b) widened by slack; a cell is never smaller for a larger position
+        void EdgeCells(int a, int b, double slack, out int u0, out int u1, out int v0, out int v1)
+        {
+            double au = nodeBounds[a * 2], av = nodeBounds[a * 2 + 1], bu = nodeBounds[b * 2], bv = nodeBounds[b * 2 + 1];
+            u0 = EdgeCell(Math.Min(au, bu) - slack, edgeMinU, edgeScaleU); u1 = EdgeCell(Math.Max(au, bu) + slack, edgeMinU, edgeScaleU);
+            v0 = EdgeCell(Math.Min(av, bv) - slack, edgeMinV, edgeScaleV); v1 = EdgeCell(Math.Max(av, bv) + slack, edgeMinV, edgeScaleV);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        int EdgeCell(double x, double min, double scale) => (int)Math.Floor(Math.Max(0.0, Math.Min((x - min) * scale, edgeSize - 1)));
 
         // Earcut's splice: the loop through `to` continues into the hole at `from`, around it, and back:
         //   to -> from -> (around the hole) -> from' -> to' -> (the rest of to's loop)
@@ -518,6 +698,12 @@ namespace Chisel.Core
             int n = from;
             do { nodes[n].loop = loop; n = nodes[n].next; } while (n != from);
 
+            if (edgeSize > 0)
+            {
+                // the bridge, both ways; every other edge keeps its two vertices
+                AddEdge(nodes[to].vertex, nodes[from].vertex);
+                AddEdge(nodes[from].vertex, nodes[to].vertex);
+            }
             nodes[to].next = from;          nodes[from].prev = to;
             nodes[fromPrev].next = from2;   nodes[from2].prev = fromPrev;
             nodes[from2].next = to2;        nodes[to2].prev = from2;
@@ -534,6 +720,10 @@ namespace Chisel.Core
                 int remaining = 0;
                 int n = start;
                 do { remaining++; n = nodes[n].next; } while (n != start);
+
+                gridLoop = -1;
+                if (remaining > gridAbove)
+                    BuildGrid(l, start, remaining);
 
                 int current = start;
                 int sinceLastEar = 0;
@@ -586,19 +776,108 @@ namespace Chisel.Core
             // the diagonal a -> c has to leave a inside the region and arrive at c from inside it
             if (!InSector(ref vertices, node.prev, c) || !InSector(ref vertices, node.next, a))
                 return false;
-            // and no other vertex may lie in the triangle, its edges included
+            // and no other vertex may lie in the triangle, its edges included: of every node of the loop but these three, or
+            // of those the grid has in the cells of the box PointMayBeInTriangle accepts a point in
+            if (gridLoop == node.loop)
+            {
+                BoxCells(ia, ib, ic, out int u0, out int u1, out int v0, out int v1);
+                for (int cv = v0; cv <= v1; cv++)
+                for (int cu = u0; cu <= u1; cu++)
+                {
+                    int cell = cv * gridSizeU + cu;
+                    for (int g = gridStart[cell]; g < gridStart[cell + 1]; g++)
+                    {
+                        int m = gridNodes[g];
+                        if (m == n || m == node.prev || m == node.next || nodes[m].removed)
+                            continue;
+                        if (PointInTriangle(ref vertices, ia, ib, ic, nodes[m].vertex))
+                            return false;
+                    }
+                }
+                return true;
+            }
             for (int m = nodes[node.next].next; m != node.prev; m = nodes[m].next)
             {
-                int ip = nodes[m].vertex;
-                if (ip == ia || ip == ib || ip == ic)
-                    continue;
-                if (!PointMayBeInTriangle(ia, ib, ic, ip))
-                    continue;
-                ref var p = ref vertices[ip];
-                if (Orientation(a, b, p) >= 0 && Orientation(b, c, p) >= 0 && Orientation(c, a, p) >= 0)
+                if (PointInTriangle(ref vertices, ia, ib, ic, nodes[m].vertex))
                     return false;
             }
             return true;
+        }
+
+        // Whether vertex ip, none of the triangle's corners, lies in the triangle (a, b, c), its edges included
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        bool PointInTriangle(ref ExactList<ExactOutputVertex> vertices, int ia, int ib, int ic, int ip)
+        {
+            if (ip == ia || ip == ib || ip == ic)
+                return false;
+            if (!PointMayBeInTriangle(ia, ib, ic, ip))
+                return false;
+            ref var p = ref vertices[ip];
+            return Orientation(vertices[ia], vertices[ib], p) >= 0 && Orientation(vertices[ib], vertices[ic], p) >= 0 &&
+                   Orientation(vertices[ic], vertices[ia], p) >= 0;
+        }
+
+        // The grid of the count nodes of loop `loop`, from node start on: about two nodes per cell
+        void BuildGrid(int loop, int start, int count)
+        {
+            double minU = double.MaxValue, minV = double.MaxValue, maxU = double.MinValue, maxV = double.MinValue;
+            int n = start;
+            do
+            {
+                int v = nodes[n].vertex;
+                minU = Math.Min(minU, nodeBounds[v * 2]);     maxU = Math.Max(maxU, nodeBounds[v * 2]);
+                minV = Math.Min(minV, nodeBounds[v * 2 + 1]); maxV = Math.Max(maxV, nodeBounds[v * 2 + 1]);
+                n = nodes[n].next;
+            } while (n != start);
+            int side = Math.Max(1, (int)Math.Sqrt(count * 0.5));
+            gridSizeU = gridSizeV = side;
+            gridMinU = minU; gridMinV = minV;
+            gridScaleU = maxU > minU ? side / (maxU - minU) : 0;
+            gridScaleV = maxV > minV ? side / (maxV - minV) : 0;
+
+            int cells = side * side;
+            gridStart.Clear(); gridStart.Resize(cells + 1);
+            for (int c = 0; c <= cells; c++)
+                gridStart[c] = 0;
+            do
+            {
+                int v = nodes[n].vertex;
+                gridStart[CellV(nodeBounds[v * 2 + 1]) * side + CellU(nodeBounds[v * 2]) + 1]++;
+                n = nodes[n].next;
+            } while (n != start);
+            for (int c = 0; c < cells; c++)
+                gridStart[c + 1] += gridStart[c];
+            // each cell filled from its end down, which leaves gridStart[cell + 1] at the cell's start: moved down by one
+            gridNodes.Clear(); gridNodes.Resize(count);
+            do
+            {
+                int v = nodes[n].vertex;
+                int cell = CellV(nodeBounds[v * 2 + 1]) * side + CellU(nodeBounds[v * 2]);
+                gridNodes[--gridStart[cell + 1]] = n;
+                n = nodes[n].next;
+            } while (n != start);
+            for (int c = 0; c < cells; c++)
+                gridStart[c] = gridStart[c + 1];
+            gridStart[cells] = count;
+            gridLoop = loop;
+        }
+
+        // A position's cell, never smaller for a larger position: the cells of a box hold every node inside it
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        int CellU(double u) => (int)Math.Floor(Math.Max(0.0, Math.Min((u - gridMinU) * gridScaleU, gridSizeU - 1)));
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        int CellV(double v) => (int)Math.Floor(Math.Max(0.0, Math.Min((v - gridMinV) * gridScaleV, gridSizeV - 1)));
+
+        // The cells of the box PointMayBeInTriangle accepts a point in
+        void BoxCells(int a, int b, int c, out int u0, out int u1, out int v0, out int v1)
+        {
+            double minU = Math.Min(nodeBounds[a * 2], Math.Min(nodeBounds[b * 2], nodeBounds[c * 2]));
+            double maxU = Math.Max(nodeBounds[a * 2], Math.Max(nodeBounds[b * 2], nodeBounds[c * 2]));
+            double minV = Math.Min(nodeBounds[a * 2 + 1], Math.Min(nodeBounds[b * 2 + 1], nodeBounds[c * 2 + 1]));
+            double maxV = Math.Max(nodeBounds[a * 2 + 1], Math.Max(nodeBounds[b * 2 + 1], nodeBounds[c * 2 + 1]));
+            double slack = FilterSlack(Math.Max(Math.Max(Math.Abs(minU), Math.Abs(maxU)), Math.Max(Math.Abs(minV), Math.Abs(maxV))));
+            u0 = CellU(minU - slack); u1 = CellU(maxU + slack);
+            v0 = CellV(minV - slack); v1 = CellV(maxV + slack);
         }
 
         // ---- Lawson's flips (step 4) ------------------------------------------------------------------------------
