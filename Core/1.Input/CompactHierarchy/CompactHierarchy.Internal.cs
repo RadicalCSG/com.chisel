@@ -1531,6 +1531,74 @@ namespace Chisel.Core
             hierarchy->GetTreeNodes(*nodes, *brushes);
         }
 
+        // A tree's brushes, as GetTreeNodes gives them
+        public static unsafe void Get(CSGTree tree, NativeList<CompactNodeID> brushes)
+        {
+            var nodes = default(NativeList<CompactNodeID>);
+            fixed (CompactHierarchy* hierarchy = &CompactHierarchyManager.GetHierarchy(tree))
+                Get(hierarchy, &nodes, &brushes);
+        }
+
+        // A tree's brushes whose bounds a ray may meet (AlongRay below)
+        public static unsafe void AlongRay(CSGTree tree, float3 start, float3 end, NativeList<CompactNodeID> brushes)
+        {
+            fixed (CompactHierarchy* hierarchy = &CompactHierarchyManager.GetHierarchy(tree))
+                AlongRay(hierarchy, start, end, &brushes);
+        }
+
+        // The tree's brushes, in GetTreeNodes' order, whose bounds the ray from start through end (on past end, as
+        // UnityEngine.Bounds.IntersectRay takes it) may meet. The bounds are tested a little larger than they are, so
+        // every brush whose bounds the ray meets is among them; a brush without finite bounds always is. A ray of no length
+        // meets none: a raycast finds nothing along it (no plane is crossed between start and end)
+        [BurstCompile]
+        public static unsafe void AlongRay(CompactHierarchy* hierarchy, in float3 start, in float3 end, NativeList<CompactNodeID>* brushes)
+        {
+            hierarchy->GetTreeNodes(default, *brushes);
+            var direction = end - start;
+            if (math.all(direction == 0))
+            {
+                brushes->Clear();
+                return;
+            }
+            var count = 0;
+            for (int i = 0; i < brushes->Length; i++)
+            {
+                var brush = (*brushes)[i];
+                if (!MayMeet(hierarchy->GetChildRef(brush).bounds, start, direction))
+                    continue;
+                (*brushes)[count] = brush;
+                count++;
+            }
+            brushes->Length = count;
+        }
+
+        // Whether the ray from origin along direction may meet the bounds: a slab test against the bounds grown by a
+        // margin, so rounding never leaves out a ray that touches them
+        static bool MayMeet(in MinMaxAABB bounds, in float3 origin, in float3 direction)
+        {
+            if (!math.all(math.isfinite(bounds.Min) & math.isfinite(bounds.Max)) ||
+                !math.all(math.isfinite(origin) & math.isfinite(direction)))
+                return true;
+            var margin = 1e-4f * (1.0f + math.cmax(math.max(math.abs(bounds.Min), math.abs(bounds.Max))));
+            var min = bounds.Min - margin;
+            var max = bounds.Max + margin;
+            float near = 0, far = float.PositiveInfinity;
+            for (int axis = 0; axis < 3; axis++)
+            {
+                if (direction[axis] == 0)
+                {
+                    if (origin[axis] < min[axis] || origin[axis] > max[axis])
+                        return false;
+                    continue;
+                }
+                var t0 = (min[axis] - origin[axis]) / direction[axis];
+                var t1 = (max[axis] - origin[axis]) / direction[axis];
+                near = math.max(near, math.min(t0, t1));
+                far  = math.min(far,  math.max(t0, t1));
+            }
+            return near <= far;
+        }
+
         // the flags of the tree and of its first brushCount brushes
         [BurstCompile]
         public static unsafe void ClearStatusFlags(CompactHierarchy* hierarchy, in CompactNodeID tree, NativeList<IndexOrder>* brushes, int brushCount)

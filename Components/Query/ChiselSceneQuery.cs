@@ -466,8 +466,9 @@ namespace Chisel.Components
 
                 foundIntersections.Clear();
 
+			    // only the brushes whose bounds the ray may meet; each is still tested below as every brush was
 			    using var treeBrushes = new NativeList<CompactNodeID>(Allocator.Temp);
-			    CompactHierarchyManager.GetHierarchy(tree).GetTreeNodes(default, treeBrushes);
+			    CompactHierarchyTreeNodes.AlongRay(tree, treeSpaceRayStart, treeSpaceRayEnd, treeBrushes);
 
 			    var brushCount = treeBrushes.Length;
 			    if (brushCount == 0)
@@ -546,7 +547,7 @@ namespace Chisel.Components
             }
 
 			using var treeBrushes = new NativeList<CompactNodeID>(Allocator.Temp);
-			CompactHierarchyManager.GetHierarchy(tree).GetTreeNodes(default, treeBrushes);
+			CompactHierarchyTreeNodes.Get(tree, treeBrushes);
 
 			var brushCount = treeBrushes.Length;
 			if (brushCount == 0)
