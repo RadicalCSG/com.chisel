@@ -1,5 +1,7 @@
-﻿using UnityEditor;
+﻿using System;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 using Chisel.Components;
 using UnityEditor.Toolbars;
 
@@ -7,6 +9,14 @@ namespace Chisel.Editors
 {
     static class ChiselToolbarUtility
     {
+        // listen runs when the element is shown and stopListening when it no longer is: the editor's events are static,
+        // so an element that listened for its whole life would be kept, and called, after its toolbar is gone
+        public static void ListenWhileShown(VisualElement element, Action listen, Action stopListening)
+        {
+            element.RegisterCallback<AttachToPanelEvent>(_ => listen());
+            element.RegisterCallback<DetachFromPanelEvent>(_ => stopListening());
+        }
+
         public static void SetupToolbarElement(EditorToolbarToggle element, ChiselIcon icon, string tooltipName)
         {
             element.text   = string.Empty;

@@ -183,6 +183,80 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // Pixels this transparent or more are not seen, so they don't count for where an icon's drawing is
+        const byte kMaxUnseenAlpha = 8;
+
+        // The middle of what an icon's file draws, in pixels from the middle of the image, left to right
+        static float HorizontalOffCenter(Color32[] pixels, int width, int height)
+        {
+            int left = width, right = -1;
+            for (int y = 0; y < height; y++)
+            {
+                int row = y * width;
+                for (int x = 0; x < width; x++)
+                {
+                    if (pixels[row + x].a <= kMaxUnseenAlpha)
+                        continue;
+                    if (x < left)  left  = x;
+                    if (x > right) right = x;
+                }
+            }
+            if (right < left)
+                return float.NaN;
+            return (left + right + 1) * 0.5f - width * 0.5f;
+        }
+
+        // Every icon is drawn in the middle of its image, so it sits in the middle of its button: at most half a pixel
+        // off, when its drawing and its image differ by an odd number of pixels in width
+        [Test]
+        public void EveryIconFile_IsDrawnInTheMiddleOfItsImage()
+        {
+            var folder = PackageFolderOnDisk() + "Editor Resources/Icons/";
+            var wrong = new List<string>();
+            var texture = new Texture2D(2, 2);
+            try
+            {
+                foreach (var file in FileNamesOnDisk("Editor Resources/Icons").Where(file => file.EndsWith(".png", StringComparison.Ordinal)).OrderBy(file => file, StringComparer.Ordinal))
+                {
+                    if (!texture.LoadImage(File.ReadAllBytes(folder + file)))
+                    {
+                        wrong.Add($"{file}: does not load");
+                        continue;
+                    }
+                    var offCenter = HorizontalOffCenter(texture.GetPixels32(), texture.width, texture.height);
+                    if (float.IsNaN(offCenter))
+                        wrong.Add($"{file}: draws nothing");
+                    else if (Mathf.Abs(offCenter) > 0.5f)
+                        wrong.Add($"{file}: drawn {offCenter:+0.0;-0.0}px off the middle of its {texture.width}px");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+            Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
+        }
+
+        // The middle is found from what is seen, by the drawing's left and right ends
+        [TestCase(16, 0, 15, -0.5f)]
+        [TestCase(16, 1, 15,  0.0f)]
+        [TestCase(16, 1, 16,  0.5f)]
+        [TestCase(32, 2, 28, -1.0f)]
+        public void AnIconsMiddle_IsFoundFromItsDrawnEnds(int width, int left, int rightEnd, float expected)
+        {
+            var pixels = new Color32[width * 2];
+            var seen   = new Color32(255, 255, 255, 255);
+            var unseen = new Color32(255, 255, 255, kMaxUnseenAlpha);
+            pixels[left]                 = seen;
+            pixels[width + rightEnd - 1] = seen;
+            // unseen pixels further out don't count
+            if (left > 0)
+                pixels[0] = unseen;
+            if (rightEnd < width)
+                pixels[width + width - 1] = unseen;
+            Assert.That(HorizontalOffCenter(pixels, width, 2), Is.EqualTo(expected));
+        }
+
         // Unity loads a component's [Icon] by the path given, which on Linux must name the file exactly
         [Test]
         public void EveryIconAttribute_NamesItsFileExactly()
