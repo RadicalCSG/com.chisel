@@ -231,6 +231,156 @@ namespace Chisel.Components.Tests
             AssertValuesAt(mesh, VertexAttribute.Color, new Vector3(0.5f, 1, 0.5f), new Vector4(0, 0, 0, 1), "the middle point's own value");
         }
 
+        // How many vertices the box's top has in the render meshes (one per material): its 4 corners when it isn't cut
+        static int TopVertices(ChiselModelComponent model)
+        {
+            var count = 0;
+            foreach (var renderable in model.generated.renderables)
+            {
+                if (renderable == null || !renderable.HasGeometry || (renderable.query & SurfaceDestinationFlags.Renderable) == 0)
+                    continue;
+                foreach (var normal in renderable.sharedMesh.normals)
+                {
+                    if (normal.y > 0.99f)
+                        count++;
+                }
+            }
+            return count;
+        }
+
+        // A grid of quarter-metre cells on the box's top, painted black in its middle only
+        static ChiselSurfacePaint PaintMiddle(ChiselBoxComponent box, int top, ChiselPaintAttribute attribute, ChiselPaintComponents components)
+        {
+            var paint = ChiselSurfacePaint.Create(top, attribute, components, Vector4.one,
+                                                  new Vector3(0, 1, 0), Vector3.right * 0.25f, Vector3.forward * 0.25f, new Vector2Int(5, 5));
+            paint[2, 2] = new Vector4(0, 0, 0, 1);
+            box.SetSurfacePaint(paint);
+            return paint;
+        }
+
+        // Erased back to the default, a surface has nothing painted on it: it's built as it was before it was painted, not
+        // cut by its paint's grid. The grid is kept, to be painted again
+        [Test]
+        public void ASurfaceErasedBackToTheDefault_IsNoLongerCutByItsGrid()
+        {
+            var model = Model();
+            var box   = Box(model, Vector3.zero);
+            var top   = SurfaceFacing(box, new float3(0, 1, 0));
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(4), "never painted");
+
+            var mode   = ChiselPaintMode.Color("Color");
+            var paint  = ChiselPaintBrush.PaintFor(box, top, mode);
+            var middle = new Vector3(0.5f, 1, 0.5f);
+            ChiselPaintBrush.Dab(paint, mode, ChiselPaintOperation.Paint, new Vector4(1, 0, 0, 1), middle, 0.3f, 1, 1);
+            box.PaintChanged();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(25), "painted: cut at every grid point");
+
+            // a soft brush, as a stroke goes: every dab takes the paint part of the way back
+            for (int i = 0; i < 20; i++)
+                ChiselPaintBrush.Dab(paint, mode, ChiselPaintOperation.Erase, Vector4.zero, middle, 10, 0.5f, 0);
+            box.PaintChanged();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(4), "erased");
+            Assert.That(box.GetSurfacePaint(top, ChiselPaintAttribute.Color), Is.SameAs(paint), "the grid is kept");
+            AssertValuesAt(RenderMesh(model), VertexAttribute.Color, new Vector3(1, 1, 1), Vector4.one, "the default");
+        }
+
+        // With paint left on part of it, a surface is still cut by its grid
+        [Test]
+        public void ASurfacePartlyErased_IsStillCutByItsGrid()
+        {
+            var model  = Model();
+            var box    = Box(model, Vector3.zero);
+            var top    = SurfaceFacing(box, new float3(0, 1, 0));
+            var mode   = ChiselPaintMode.Color("Color");
+            var paint  = ChiselPaintBrush.PaintFor(box, top, mode);
+            var middle = new Vector3(0.5f, 1, 0.5f);
+            ChiselPaintBrush.Dab(paint, mode, ChiselPaintOperation.Paint, new Vector4(1, 0, 0, 1), middle, 2, 1, 1);
+            ChiselPaintBrush.Dab(paint, mode, ChiselPaintOperation.Erase, Vector4.zero, middle, 0.3f, 1, 1);
+            box.PaintChanged();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(25));
+        }
+
+        // Paint set back to the default some other way (undone, or its values changed) leaves the surface uncut as well;
+        // paint left in another attribute of the surface still cuts it
+        [Test]
+        public void ASurfaceWithNoAttributePaintedLeft_IsNoLongerCut()
+        {
+            var model = Model();
+            var box   = Box(model, Vector3.zero);
+            var top   = SurfaceFacing(box, new float3(0, 1, 0));
+            var color = PaintMiddle(box, top, ChiselPaintAttribute.Color, ChiselPaintComponents.XYZW);
+            var mask  = PaintMiddle(box, top, ChiselPaintAttribute.TexCoord3, ChiselPaintComponents.Y);
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(25), "painted");
+
+            mask[2, 2] = mask.defaultValue;
+            box.PaintChanged();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(25), "the color is still painted");
+
+            color[2, 2] = color.defaultValue;
+            box.PaintChanged();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(4), "nothing painted");
+            Assert.That(box.SurfacePaint.Count, Is.EqualTo(2), "the grids are kept");
+
+            color[2, 2] = new Vector4(0, 0, 0, 1);
+            box.PaintChanged();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(25), "painted again");
+        }
+
+        // Painted alike all over, a surface takes the paint everywhere without being cut: there's nothing to cut it at
+        [Test]
+        public void ASurfacePaintedAlikeAllOver_IsNotCut()
+        {
+            var model = Model();
+            var box   = Box(model, Vector3.zero);
+            var top   = SurfaceFacing(box, new float3(0, 1, 0));
+            var paint = PaintMiddle(box, top, ChiselPaintAttribute.Color, ChiselPaintComponents.XYZW);
+            var red   = new Vector4(1, 0, 0, 1);
+            ChiselPaintBrush.Fill(paint, ChiselPaintMode.Color("Color"), red);
+            box.PaintChanged();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(4), "one color");
+            AssertValuesAt(RenderMesh(model), VertexAttribute.Color, new Vector3(1, 1, 1), red, "the paint");
+
+            paint[2, 2] = new Vector4(0, 0, 0, 1);
+            box.PaintChanged();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(25), "painted unevenly");
+            AssertValuesAt(RenderMesh(model), VertexAttribute.Color, new Vector3(0.5f, 1, 0.5f), new Vector4(0, 0, 0, 1), "the middle");
+        }
+
+        // Given a material whose shader takes no paint, as the surface browser or a drop gives it (the surface's material
+        // set, the generator marked dirty), a painted surface is no longer cut by its paint
+        [Test]
+        public void ASurfaceGivenAMaterialThatTakesNoPaint_IsNoLongerCut()
+        {
+            var model = Model();
+            var box   = Box(model, Vector3.zero);
+            var top   = SurfaceFacing(box, new float3(0, 1, 0));
+            PaintMiddle(box, top, ChiselPaintAttribute.Color, ChiselPaintComponents.XYZW);
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(25), "painted");
+
+            var unpaintable = new Material(Shader.Find("Hidden/InternalErrorShader")) { name = "NotPaintable" };
+            created.Add(unpaintable);
+            box.SurfaceDefinition.surfaces[top].RenderMaterial = unpaintable;
+            box.SetDirty();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(4), "not paintable");
+
+            box.SurfaceDefinition.surfaces[top].RenderMaterial = s_Material;
+            box.SetDirty();
+            Update();
+            Assert.That(TopVertices(model), Is.EqualTo(25), "paintable again");
+        }
+
         // Painted for the first time, a surface gets a grid of its paint spacing; a dab in its middle paints there, and
         // the mesh shows it
         [Test]

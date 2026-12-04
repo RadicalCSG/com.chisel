@@ -1451,6 +1451,8 @@ namespace Chisel.Components
 
             TopTreeNode.SetDirty();
             UpdateMeshesWhenModified();
+            // a surface's material may have changed, and with it whether its paint is drawn
+            ChiselPaintManager.SetDirty(this);
         }
 
 
