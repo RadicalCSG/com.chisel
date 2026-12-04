@@ -52,10 +52,25 @@ namespace Chisel.Components
                 if (mesh.polygons[p].descriptionIndex == surfaceIndex)
                     polygonIndex = p;
             }
-            if (polygonIndex < 0)
+            return PolygonOutline(brush, treeBrush, polygonIndex, outline, out plane);
+        }
+
+        /// <summary>The outline of one polygon of a brush in world space, in order, and its plane (normal out of the brush);
+        /// node is the component the brush is of. False when the brush has no such polygon.</summary>
+        public static bool PolygonOutline(ChiselNodeComponent node, CSGTreeBrush treeBrush, int polygonIndex, List<Vector3> outline, out Plane plane)
+        {
+            outline.Clear();
+            plane = default;
+            if (node == null || !treeBrush.Valid || !treeBrush.BrushMesh.Valid)
+                return false;
+            var blob = BrushMeshManager.GetBrushMeshBlob(treeBrush.BrushMesh);
+            if (!blob.IsCreated)
+                return false;
+            ref var mesh = ref blob.Value;
+            if (polygonIndex < 0 || polygonIndex >= mesh.polygons.Length)
                 return false;
 
-            var model   = brush.hierarchyItem.Model;
+            var model   = node.hierarchyItem.Model;
             var toWorld = math.mul(model != null ? (float4x4)model.transform.localToWorldMatrix : float4x4.identity, treeBrush.NodeToTreeSpaceMatrix);
             ref var polygon = ref mesh.polygons[polygonIndex];
             for (int e = 0; e < polygon.edgeCount; e++)

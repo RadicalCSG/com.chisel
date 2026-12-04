@@ -28,7 +28,8 @@ namespace Chisel.Editors
                 typeof(ChiselUVScaleTool),
                 typeof(ChiselUVConnectTool),
                 typeof(ChiselPaintTool),
-                typeof(ChiselSurfaceShapeTool)
+                typeof(ChiselSurfaceShapeTool),
+                typeof(ChiselExtrudeTool)
             };
         }
 
