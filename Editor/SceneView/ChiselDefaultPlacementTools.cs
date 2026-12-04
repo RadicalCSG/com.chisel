@@ -137,6 +137,7 @@ namespace Chisel.Editors
                                                                                   transformation * Matrix4x4.TRS(center3D, Quaternion.identity, Vector3.one))
                                                 as ChiselNodeGeneratorComponent<DefinitionType>;
                             shape.Center = Vector2.zero;
+                            surfaceBeneath = PointDrawing.SurfaceBeneath;
                             generatedComponent.definition.Reset();
                             generatedComponent.SurfaceDefinition?.Reset();
                             generatedComponent.Operation = forceOperation ?? CSGOperationType.Additive;
@@ -153,8 +154,7 @@ namespace Chisel.Editors
                         generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
                         PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, height);
                         generatedComponent.OnValidate();
-                        ChiselActiveMaterial.GiveTo(generatedComponent);
-                        ChiselDefaultUVScale.GiveTo(generatedComponent);
+                        ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
                         generatedComponent.ClearHashes();
                     }
                     break;
@@ -214,9 +214,11 @@ namespace Chisel.Editors
 
         /// <summary>The generator made in the box drawn so far, in the model beneath it (else the active one): pulled out of
         /// or pushed into the surface as the height says, as when it is dragged (a box placed again is made and finished
-        /// at once)</summary>
-        internal ChiselNodeGeneratorComponent<DefinitionType> Create(Matrix4x4 transformation, Bounds bounds, float height, ChiselModelComponent modelBeneathCursor, PlacementFlags flags)
+        /// at once). Drawn on a Chisel surface (surfaceBeneath), it takes its material and UV scale (ChiselMatchSurface).</summary>
+        internal ChiselNodeGeneratorComponent<DefinitionType> Create(Matrix4x4 transformation, Bounds bounds, float height, ChiselModelComponent modelBeneathCursor, PlacementFlags flags,
+                                                                     ChiselSurface surfaceBeneath = null)
         {
+            this.surfaceBeneath = surfaceBeneath;
             Transform parentTransform = null;
             var model = ChiselModelManager.Instance.GetActiveModelOrCreate(modelBeneathCursor);
             if (model != null) parentTransform = model.transform;
@@ -231,8 +233,7 @@ namespace Chisel.Editors
             PlacementToolDefinition.OnCreate(ref generatedComponent.definition);
             PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, bounds);
             generatedComponent.OnValidate();
-            ChiselActiveMaterial.GiveTo(generatedComponent);
-            ChiselDefaultUVScale.GiveTo(generatedComponent);
+            ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
 
             Lift(flags, height);
             generatedComponent.ResetTreeNodes();
@@ -263,7 +264,7 @@ namespace Chisel.Editors
                         if (Mathf.Abs(size.x) >= minimumAxisLength &&
                             Mathf.Abs(size.y) >= minimumAxisLength &&
                             Mathf.Abs(size.z) >= minimumAxisLength)
-                            Create(transformation, bounds, height, modelBeneathCursor, generatoreModeFlags);
+                            Create(transformation, bounds, height, modelBeneathCursor, generatoreModeFlags, PointDrawing.SurfaceBeneath);
                     } else
                     {
                         // flat along any axis there is no shape: it is hidden until it has a size again, and finishing
@@ -283,8 +284,7 @@ namespace Chisel.Editors
                         generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
                         PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, bounds);
                         generatedComponent.OnValidate();
-                        ChiselActiveMaterial.GiveTo(generatedComponent);
-                        ChiselDefaultUVScale.GiveTo(generatedComponent);
+                        ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
 
                         Lift(generatoreModeFlags, height);
 

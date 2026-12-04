@@ -21,6 +21,7 @@ namespace Chisel.Editors
             this.plane = chiselIntersection.worldPlane;
             this.node = chiselIntersection.treeNode;
             this.model = chiselIntersection.model;
+            this.surface = SurfaceOf(chiselIntersection);
         }
 
         public Vector3 point;
@@ -28,6 +29,17 @@ namespace Chisel.Editors
         public Quaternion Orientation { get { return Quaternion.LookRotation(plane.normal); } }
         public ChiselNodeComponent node;
         public ChiselModelComponent model;
+        // the surface of the Chisel brush that was hit; null on anything else
+        public ChiselSurface surface;
+
+        static ChiselSurface SurfaceOf(ChiselIntersection intersection)
+        {
+            if (intersection.treeNode is not ChiselGeneratorComponent generator || !intersection.brushIntersection.brush.Valid)
+                return null;
+            var index    = ChiselTrimDecals.SurfaceOf(intersection.brushIntersection.brush, intersection.brushIntersection.surfaceIndex);
+            var surfaces = generator.SurfaceDefinition?.surfaces;
+            return surfaces != null && index >= 0 && index < surfaces.Length ? surfaces[index] : null;
+        }
     }
 
 	public static class ChiselClickSelectionManager

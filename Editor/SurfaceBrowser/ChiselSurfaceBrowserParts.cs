@@ -7,7 +7,8 @@ using UnityEngine;
 namespace Chisel.Editors
 {
     // The parts of the selected generators (their surfaces by name: tread, riser, step nose...) and the material each
-    // has; a material is put on a part by dropping it on its row, or from a material's menu
+    // has, under a row for all of them (or the surfaces selected on their own); a material is put on a row by dropping
+    // it there, or picked with the row selected
     public sealed partial class ChiselSurfaceBrowserWindow
     {
         public struct Part
@@ -69,8 +70,109 @@ namespace Chisel.Editors
             return parts;
         }
 
-        // the part clicked last, -1 for none; the footer's button then puts the selected material on it
+        // the part clicked last; -1 for the row above the parts (All, or Selected surfaces), which a material picked
+        // then goes on
         [SerializeField] int selectedPart = -1;
+
+        /// <summary>Whether the selected surfaces stand for the generators as a whole: none are selected, or all of theirs
+        /// are, as selecting a generator selects all its surfaces</summary>
+        public static bool SelectsAll(IReadOnlyList<ChiselGeneratorComponent> generators, HashSet<SurfaceReference> selected)
+        {
+            if (selected == null || selected.Count == 0)
+                return true;
+            var all   = new List<SurfaceReference>();
+            var count = 0;
+            foreach (var generator in generators)
+            {
+                all.Clear();
+                if (!ChiselSurfaceSelectionManager.GetAllSurfaceReferences(generator, all))
+                    continue;
+                foreach (var surface in all)
+                {
+                    if (!selected.Contains(surface))
+                        return false;
+                    count++;
+                }
+            }
+            return count == selected.Count;
+        }
+
+        /// <summary>The row above the parts: every side of the generators, or only the surfaces selected</summary>
+        public static string TopRowName(bool all) => all ? "All" : "Selected surfaces";
+
+        /// <summary>Puts a material on every surface of each generator, undoably</summary>
+        public static void ApplyToAllParts(IReadOnlyList<ChiselGeneratorComponent> generators, Material material)
+        {
+            if (material == null || generators == null)
+                return;
+            var changed = new List<Object>();
+            foreach (var generator in generators)
+            {
+                if (generator != null && generator.SurfaceDefinition?.surfaces != null)
+                    changed.Add(generator);
+            }
+            Undo.RecordObjects(changed.ToArray(), "Apply Material To All Parts");
+            foreach (ChiselGeneratorComponent generator in changed)
+            {
+                foreach (var surface in generator.SurfaceDefinition.surfaces)
+                {
+                    if (surface != null)
+                        surface.RenderMaterial = material;
+                }
+                generator.SetDirty();
+                EditorUtility.SetDirty(generator);
+            }
+            ChiselSurfaceBrowserPrefs.MarkUsed(ChiselSurfaceBrowserPrefs.ItemOf(material));
+            ChiselSceneMaterialUsage.SetDirty();
+        }
+
+        /// <summary>With the row above the parts selected and the generators selected as a whole, puts a material on every
+        /// side of them; false otherwise</summary>
+        bool ApplyToAllOfSelected(Material material)
+        {
+            if (material == null || selectedPart >= 0)
+                return false;
+            var generators = SelectedGenerators();
+            if (generators.Count == 0 || !SelectsAll(generators, ChiselSurfaceSelectionManager.Selection))
+                return false;
+            ApplyToAllParts(generators, material);
+            MarkDirty();
+            return true;
+        }
+
+        // the material the top row's surfaces share; null and mixed when they differ
+        static Material TopRowMaterial(List<Part> parts, bool all, out bool mixed)
+        {
+            mixed = false;
+            Material shared = null;
+            var first = true;
+            if (all)
+            {
+                foreach (var part in parts)
+                {
+                    if (part.mixed || (!first && part.material != shared))
+                    {
+                        mixed = true;
+                        return null;
+                    }
+                    shared = part.material;
+                    first  = false;
+                }
+                return shared;
+            }
+            foreach (var surface in ChiselSurfaceSelectionManager.Selection)
+            {
+                var material = surface.RenderMaterial;
+                if (!first && material != shared)
+                {
+                    mixed = true;
+                    return null;
+                }
+                shared = material;
+                first  = false;
+            }
+            return shared;
+        }
 
         /// <summary>The parts the selected surfaces are of: those of the generators' surfaces that are selected</summary>
         public static HashSet<int> PartsOfSurfaces(IReadOnlyList<ChiselGeneratorComponent> generators, IEnumerable<SurfaceReference> surfaces)
@@ -181,77 +283,135 @@ namespace Chisel.Editors
             GUILayout.Label(new GUIContent("PARTS OF " + title.ToUpperInvariant(), "Drop a material on a part to put it there"), EditorStyles.miniBoldLabel);
             PresetButtonsGUI(generators);
             var evt = Event.current;
+            var selection = ChiselSurfaceSelectionManager.Selection;
+
+            // above the parts: every side, or the surfaces selected on their own; a material picked goes there
+            var all = SelectsAll(generators, selection);
+            var topMaterial = TopRowMaterial(parts, all, out var topMixed);
+            switch (RowGUI(TopRowName(all), topMaterial, topMixed, selectedPart < 0, false, 0))
+            {
+                case RowEvent.Clicked:   SelectTopRow(generators, topMaterial); break;
+                case RowEvent.Dropped:
+                {
+                    var material = (Material)DragAndDrop.objectReferences[0];
+                    if (all) ApplyToAllParts(generators, material);
+                    else     Apply(material);
+                    MarkDirty();
+                    break;
+                }
+            }
+
             // the parts the surfaces selected in the scene are of, lighter than the one clicked
-            var inScene = PartsOfSurfaces(generators, ChiselSurfaceSelectionManager.Selection);
+            var inScene = PartsOfSurfaces(generators, selection);
             foreach (var part in parts)
             {
-                var rect = GUILayoutUtility.GetRect(new GUIContent(part.name), EditorStyles.label, GUILayout.ExpandWidth(true), GUILayout.Height(20));
-                var hovering = rect.Contains(evt.mousePosition);
-                var dragged = hovering && DragAndDrop.objectReferences.Length == 1 && DragAndDrop.objectReferences[0] is Material;
-                if (evt.type == EventType.Repaint)
+                switch (RowGUI(part.name, part.material, part.mixed, part.index == selectedPart, inScene.Contains(part.index), kPartIndent))
                 {
-                    if (part.index == selectedPart)
-                        EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.5f));
-                    else if (inScene.Contains(part.index))
-                        EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.22f));
-                    if (dragged)
-                        EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.35f));
-                }
-
-                // the material itself, as in the grid: its preview, or a decal's image flat
-                var thumb = new Rect(rect.x + 6, rect.y + 2, 16, 16);
-                if (evt.type == EventType.Repaint && part.material != null)
-                {
-                    if (ChiselSurfaceBrowserDecals.IsDecal(part.material))
-                        DrawImage(thumb, part.material, 0);
-                    else
-                    {
-                        // never the generic material icon: nothing until the preview has loaded
-                        var sheetTexture = IsSheet(part.material) ? ChiselTextureScale.MainTextureOf(part.material) : null;
-                        var preview = sheetTexture != null ? sheetTexture : AssetPreview.GetAssetPreview(part.material);
-                        if (preview != null)
-                            GUI.DrawTexture(thumb, preview, ScaleMode.ScaleToFit);
-                        else if (AssetPreview.IsLoadingAssetPreview(part.material.GetEntityId()))
-                            Repaint();
-                    }
-                }
-                var materialName = part.mixed ? "(mixed)" : part.material != null ? part.material.name : "(none)";
-                GUI.Label(new Rect(thumb.xMax + 4, rect.y, rect.width * 0.45f, rect.height), part.name);
-                GUI.Label(new Rect(rect.x + rect.width * 0.5f, rect.y, rect.width * 0.5f - 4, rect.height), new GUIContent(materialName, materialName),
-                          new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip });
-
-                switch (evt.type)
-                {
-                    case EventType.DragUpdated when dragged:
-                        DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
-                        evt.Use();
+                    // selected (again: back to the row above)
+                    case RowEvent.Clicked:
+                        if (selectedPart == part.index) SelectTopRow(generators, topMaterial);
+                        else                            SelectPart(generators, part);
                         break;
-                    case EventType.DragPerform when dragged:
-                        DragAndDrop.AcceptDrag();
+                    case RowEvent.Dropped:
                         ApplyToPart(generators, part.index, (Material)DragAndDrop.objectReferences[0]);
                         MarkDirty();
-                        evt.Use();
-                        break;
-                    case EventType.MouseDown when evt.button == 0 && hovering:
-                        // selected (again: no longer); the list takes the keys
-                        partsFocused = true;
-                        GUIUtility.keyboardControl = 0;
-                        if (selectedPart == part.index) DeselectPart();
-                        else                            SelectPart(generators, part);
-                        evt.Use();
                         break;
                 }
             }
 
-            // up and down go through the parts while the list has the keys
+            // up and down go through the rows while the list has the keys
             if (partsFocused && evt.type == EventType.KeyDown && !EditorGUIUtility.editingTextField &&
                 (evt.keyCode == KeyCode.UpArrow || evt.keyCode == KeyCode.DownArrow))
             {
-                var at = parts.FindIndex(part => part.index == selectedPart);
-                var next = at < 0 ? 0 : Mathf.Clamp(at + (evt.keyCode == KeyCode.DownArrow ? 1 : -1), 0, parts.Count - 1);
-                SelectPart(generators, parts[next]);
+                var at   = parts.FindIndex(part => part.index == selectedPart);
+                var next = Mathf.Clamp(at + (evt.keyCode == KeyCode.DownArrow ? 1 : -1), -1, parts.Count - 1);
+                if (next < 0) SelectTopRow(generators, topMaterial);
+                else          SelectPart(generators, parts[next]);
                 evt.Use();
             }
+        }
+
+        const float kPartIndent = 12;
+
+        enum RowEvent { None, Clicked, Dropped }
+
+        // one row of the list: the material's thumbnail, the name, and the material's name
+        RowEvent RowGUI(string name, Material material, bool mixed, bool selected, bool inScene, float indent)
+        {
+            var evt = Event.current;
+            var rect = GUILayoutUtility.GetRect(new GUIContent(name), EditorStyles.label, GUILayout.ExpandWidth(true), GUILayout.Height(20));
+            var hovering = rect.Contains(evt.mousePosition);
+            var dragged = hovering && DragAndDrop.objectReferences.Length == 1 && DragAndDrop.objectReferences[0] is Material;
+            if (evt.type == EventType.Repaint)
+            {
+                if (selected)
+                    EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.5f));
+                else if (inScene)
+                    EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.22f));
+                if (dragged)
+                    EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.35f));
+            }
+
+            // the material itself, as in the grid: its preview, or a decal's image flat
+            var thumb = new Rect(rect.x + 6 + indent, rect.y + 2, 16, 16);
+            if (evt.type == EventType.Repaint && material != null)
+            {
+                if (ChiselSurfaceBrowserDecals.IsDecal(material))
+                    DrawImage(thumb, material, 0);
+                else
+                {
+                    // never the generic material icon: nothing until the preview has loaded
+                    var sheetTexture = IsSheet(material) ? ChiselTextureScale.MainTextureOf(material) : null;
+                    var preview = sheetTexture != null ? sheetTexture : AssetPreview.GetAssetPreview(material);
+                    if (preview != null)
+                        GUI.DrawTexture(thumb, preview, ScaleMode.ScaleToFit);
+                    else if (AssetPreview.IsLoadingAssetPreview(material.GetEntityId()))
+                        Repaint();
+                }
+            }
+            var materialName = mixed ? "(mixed)" : material != null ? material.name : "(none)";
+            GUI.Label(new Rect(thumb.xMax + 4, rect.y, rect.width * 0.5f - (thumb.xMax + 4 - rect.x), rect.height), name);
+            GUI.Label(new Rect(rect.x + rect.width * 0.5f, rect.y, rect.width * 0.5f - 4, rect.height), new GUIContent(materialName, materialName),
+                      new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip });
+
+            switch (evt.type)
+            {
+                case EventType.DragUpdated when dragged:
+                    DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
+                    evt.Use();
+                    return RowEvent.None;
+                case EventType.DragPerform when dragged:
+                    DragAndDrop.AcceptDrag();
+                    evt.Use();
+                    return RowEvent.Dropped;
+                case EventType.MouseDown when evt.button == 0 && hovering:
+                    // the list takes the keys
+                    partsFocused = true;
+                    GUIUtility.keyboardControl = 0;
+                    evt.Use();
+                    return RowEvent.Clicked;
+            }
+            return RowEvent.None;
+        }
+
+        // the row above the parts selected: with a part selected before, the generators are selected as a whole again
+        void SelectTopRow(IReadOnlyList<ChiselGeneratorComponent> generators, Material material)
+        {
+            if (selectedPart >= 0)
+            {
+                var all  = new HashSet<SurfaceReference>();
+                var list = new List<SurfaceReference>();
+                foreach (var generator in generators)
+                {
+                    list.Clear();
+                    if (ChiselSurfaceSelectionManager.GetAllSurfaceReferences(generator, list))
+                        all.UnionWith(list);
+                }
+                ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, all);
+            }
+            DeselectPart();
+            if (material != null)
+                Select(ChiselSurfaceBrowserPrefs.ItemOf(material));
         }
 
         // the parts as they are saved as a new preset; a preset is put on them by picking it in the presets' mode

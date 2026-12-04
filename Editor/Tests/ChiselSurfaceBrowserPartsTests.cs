@@ -131,6 +131,54 @@ namespace Chisel.Editors.Tests
             Assert.That(parts, Is.EquivalentTo(new[] { (int)Chisel.Core.StairsSurface.RiserFront }));
         }
 
+        // Above the parts: All, while no surfaces are selected or all of the generators' are (selecting a generator
+        // selects all its surfaces); Selected surfaces once only some are
+        [Test]
+        public void TheTopRow_IsAll_UntilOnlySomeSurfacesAreSelected()
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            created.Add(model.gameObject);
+            var stairs = new GameObject("Stairs").AddComponent<ChiselLinearStairsComponent>();
+            stairs.transform.SetParent(model.transform, false);
+            UpdateModels();
+
+            var generators = new[] { stairs };
+            var all = new List<SurfaceReference>();
+            Assert.That(ChiselSurfaceSelectionManager.GetAllSurfaceReferences(stairs, all), Is.True);
+            var tread = ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, (int)Chisel.Core.StairsSurface.TreadTop);
+
+            Assert.That(ChiselSurfaceBrowserWindow.SelectsAll(generators, new HashSet<SurfaceReference>()), Is.True, "nothing selected");
+            Assert.That(ChiselSurfaceBrowserWindow.SelectsAll(generators, new HashSet<SurfaceReference>(all)), Is.True, "all its surfaces");
+            Assert.That(ChiselSurfaceBrowserWindow.SelectsAll(generators, tread), Is.False, "the treads only");
+            Assert.That(ChiselSurfaceBrowserWindow.TopRowName(true), Is.EqualTo("All"));
+            Assert.That(ChiselSurfaceBrowserWindow.TopRowName(false), Is.EqualTo("Selected surfaces"));
+        }
+
+        // All puts a material on every side of every generator, in one undo step
+        [Test]
+        public void All_PutsTheMaterialOnEverySide_AndCanBeUndone()
+        {
+            var a = Stairs();
+            var b = Stairs();
+            b.SurfaceDefinition.surfaces[(int)Chisel.Core.StairsSurface.TreadTop].RenderMaterial = NewMaterial();
+            var before = new List<Material>();
+            foreach (var surface in b.SurfaceDefinition.surfaces)
+                before.Add(surface.RenderMaterial);
+
+            var material = NewMaterial();
+            Undo.IncrementCurrentGroup();
+            ChiselSurfaceBrowserWindow.ApplyToAllParts(new[] { a, b }, material);
+            foreach (var stairs in new[] { a, b })
+            {
+                foreach (var surface in stairs.SurfaceDefinition.surfaces)
+                    Assert.That(surface.RenderMaterial, Is.SameAs(material), stairs.name);
+            }
+
+            Undo.PerformUndo();
+            for (int i = 0; i < before.Count; i++)
+                Assert.That(b.SurfaceDefinition.surfaces[i].RenderMaterial, Is.SameAs(before[i]), i.ToString());
+        }
+
         // With several generators, a part whose materials differ is mixed; applying sets it on all of them
         [Test]
         public void SeveralGenerators_ShowMixed_AndAllTakeTheMaterial()
