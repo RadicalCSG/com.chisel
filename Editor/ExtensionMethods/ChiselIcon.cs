@@ -55,6 +55,7 @@ namespace Chisel.Editors
         public static readonly ChiselIcon PaintSmooth       = new("paint_smooth");
         public static readonly ChiselIcon PaintErase        = new("paint_erase");
         public static readonly ChiselIcon SurfaceShapeTool  = new("free_draw");
+        public static readonly ChiselIcon ExtrudeTool       = new("drag_to_height");
 
         // Windows
         public static readonly ChiselIcon SurfaceBrowser    = new("box_surfaces");

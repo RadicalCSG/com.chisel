@@ -127,65 +127,19 @@ namespace Chisel.Components
             if (brush == null)
                 return null;
 
-            // where its surface has it now; the extruded shape's outline lies in its XZ plane and is extruded along its Y:
-            // the surface's normal
+            // where its surface has it now, extruded along the surface's normal
             var corners  = new List<Vector2>(polygon.Count);
             ChiselSurfaceShapes.Resolve(this, out var onSurface, corners);
-            var normal   = -onSurface.GetColumn(2).normalized;
-            var frame    = Matrix4x4.TRS(onSurface.GetColumn(3), Quaternion.LookRotation(onSurface.GetColumn(1), normal), Vector3.one);
-            var toFrame  = frame.inverse;
-            var points   = new CurveControlPoint2D[corners.Count];
-            var twiceArea = 0.0f;
-            for (int i = 0; i < corners.Count; i++)
-            {
-                var local = toFrame.MultiplyPoint3x4(onSurface.MultiplyPoint3x4(corners[i]));
-                points[i] = new CurveControlPoint2D(local.x, local.z);
-            }
-            for (int i = 0; i < points.Length; i++)
-            {
-                var a = points[i].position;
-                var b = points[(i + 1) % points.Length].position;
-                twiceArea += a.x * b.y - b.x * a.y;
-            }
-            // the same way round whichever way it was drawn
-            if (twiceArea < 0)
-                System.Array.Reverse(points);
-
-            var parent    = brush.transform.parent;
-            var extruded  = ChiselComponentFactory.Create(typeof(ChiselExtrudedShapeComponent), ChiselExtrudedShapeComponent.kNodeTypeName,
-                                                          parent, frame) as ChiselExtrudedShapeComponent;
-            if (extruded == null)
-                return null;
-            if (parent == brush.transform.parent)
-                extruded.transform.SetSiblingIndex(brush.transform.GetSiblingIndex() + 1);
-            extruded.definition.Reset();
-            extruded.SurfaceDefinition?.Reset();
-            extruded.definition.path  = new ChiselPath(ChiselPath.Default);
-            extruded.definition.shape = new Curve2D(points);
-            SetExtrusionHeight(extruded, height);
-            if (material != null && extruded.SurfaceDefinition?.surfaces != null)
-            {
-                foreach (var surface in extruded.SurfaceDefinition.surfaces)
-                    surface.SetMaterial(material);
-            }
-            extruded.ResetTreeNodes();
-            return extruded;
+            var outline  = new List<Vector3>(corners.Count);
+            foreach (var corner in corners)
+                outline.Add(onSurface.MultiplyPoint3x4(corner));
+            return ChiselFaceExtrusion.ExtrudeOutline(brush.transform, outline, onSurface.GetColumn(3), -onSurface.GetColumn(2).normalized,
+                                                      onSurface.GetColumn(1), height, material);
         }
 
-        /// <summary>How far a brush <see cref="ExtrudeIntoBrush"/> made reaches out of its surface (into it below zero),
-        /// adding or cutting to match (<see cref="ChiselModelComponent.OperationOutOfSurface"/>)</summary>
-        public static void SetExtrusionHeight(ChiselExtrudedShapeComponent extruded, float height)
-        {
-            if (extruded == null)
-                return;
-            var model = extruded.GetComponentInParent<ChiselModelComponent>();
-            extruded.Operation = model ? model.OperationOutOfSurface(height) :
-                                 height > 0 ? CSGOperationType.Additive : CSGOperationType.Subtractive;
-            extruded.definition.path.segments[1].position = ChiselPathPoint.DefaultDirection * height;
-            extruded.OnValidate();
-            // as the placement tools do while dragging, so it is built again
-            extruded.ClearHashes();
-        }
+        /// <summary>How far a brush <see cref="ExtrudeIntoBrush"/> made reaches out of its surface (see
+        /// <see cref="ChiselFaceExtrusion.SetHeight"/>)</summary>
+        public static void SetExtrusionHeight(ChiselExtrudedShapeComponent extruded, float height) => ChiselFaceExtrusion.SetHeight(extruded, height);
 
         // How far a shape drawn on a surface reaches either side of it
         public const float kSurfaceShapeDepth = 0.02f;
