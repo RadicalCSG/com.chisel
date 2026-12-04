@@ -7,6 +7,72 @@ using UnityEngine;
 
 namespace Chisel.Editors.Tests
 {
+    // What a material dropped on a surface goes on
+    [TestFixture]
+    public class ChiselDragAndDropTargetsTests
+    {
+        GameObject go;
+        SurfaceReference a, b, c, other;
+        List<SurfaceReference> wholeObject;
+
+        [SetUp]
+        public void SetUp()
+        {
+            go = new GameObject("targets test");
+            var node = go.AddComponent<ChiselBoxComponent>();
+            a = new SurfaceReference(node, 0, default, 0);
+            b = new SurfaceReference(node, 1, default, 1);
+            c = new SurfaceReference(node, 2, default, 2);
+            other = new SurfaceReference(node, 3, default, 3);
+            wholeObject = new List<SurfaceReference> { a, b, c, other };
+        }
+
+        [TearDown]
+        public void TearDown() => Object.DestroyImmediate(go);
+
+        SurfaceReference[] Targets(SurfaceReference hovered, bool shift, bool inverted, params SurfaceReference[] selected)
+        {
+            return ChiselDragAndDropMaterial.Targets(wholeObject, hovered, shift, inverted, new HashSet<SurfaceReference>(selected));
+        }
+
+        [Test]
+        public void OnAnUnselectedSurface_OnlyThatSurface_InvertedAllTheOthers()
+        {
+            Assert.That(Targets(other, false, false, a, b), Is.EquivalentTo(new[] { other }));
+            Assert.That(Targets(other, false, true,  a, b), Is.EquivalentTo(new[] { a, b, c }));
+            Assert.That(Targets(a,     false, true),        Is.EquivalentTo(new[] { b, c, other }), "nothing selected");
+        }
+
+        [Test]
+        public void OnASelectedSurface_AllTheSelectedSurfaces_InvertedAllTheOthers()
+        {
+            Assert.That(Targets(a, false, false, a, b), Is.EquivalentTo(new[] { a, b }));
+            Assert.That(Targets(a, false, true,  a, b), Is.EquivalentTo(new[] { c, other }));
+        }
+
+        // a brush selected in a surface tool has all its surfaces selected: all of them, inverted none
+        [Test]
+        public void OnAWholeObjectSelected_AllOfIt_InvertedNothing()
+        {
+            Assert.That(Targets(a, false, false, a, b, c, other), Is.EquivalentTo(wholeObject));
+            Assert.That(Targets(a, false, true,  a, b, c, other), Is.Empty);
+        }
+
+        [Test]
+        public void WithShift_EverySurfaceOfTheObject_WhateverIsSelected()
+        {
+            Assert.That(Targets(a, true, false), Is.EquivalentTo(wholeObject));
+            Assert.That(Targets(a, true, false, a, b), Is.EquivalentTo(wholeObject));
+            Assert.That(Targets(a, true, true,  a, b), Is.EquivalentTo(wholeObject));
+        }
+
+        [Test]
+        public void OverNothing_Nothing()
+        {
+            Assert.That(ChiselDragAndDropMaterial.Targets(new List<SurfaceReference>(), null, false, true, new HashSet<SurfaceReference> { a }), Is.Empty);
+        }
+    }
+
     // Dragging a material over surfaces shows it there, and puts the old materials back when the drag moves on or is
     // cancelled
     [TestFixture]

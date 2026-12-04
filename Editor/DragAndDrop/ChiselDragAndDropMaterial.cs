@@ -107,47 +107,50 @@ namespace Chisel.Editors
             return true;
         }
 
-        SurfaceReference[] AddSelectedSurfaces(SurfaceReference[] surfaceReferences)
+        /// <summary>
+        /// What a dragged material goes on, of the brush or generator under the mouse (<paramref name="objectSurfaces"/>):
+        /// the surface under the mouse, or all the selected surfaces when it's one of them. Inverted (the action key held),
+        /// every surface of the object but those. With shift, every surface of the object
+        /// </summary>
+        internal static SurfaceReference[] Targets(List<SurfaceReference> objectSurfaces, SurfaceReference hovered, bool shift,
+                                                   bool inverted, HashSet<SurfaceReference> selection)
         {
-            if (surfaceReferences == null ||
-                surfaceReferences.Length != 1)
-                return surfaceReferences;
-
-            if (ChiselUVMoveTool.IsActive() ||
-                ChiselUVRotateTool.IsActive() ||
-                ChiselUVScaleTool.IsActive() ||
-                ChiselUVConnectTool.IsActive())
-                return surfaceReferences;
-
-            if (!ChiselSurfaceSelectionManager.IsSelected(surfaceReferences[0]))
-                return surfaceReferences;
-
-            var surfaceHashSet = new HashSet<SurfaceReference>();
-            surfaceHashSet.AddRange(ChiselSurfaceSelectionManager.Selection);
-            surfaceHashSet.AddRange(surfaceReferences);
-            return surfaceHashSet.ToArray();
+            if (hovered == null)
+                return System.Array.Empty<SurfaceReference>();
+            if (shift)
+                return objectSurfaces.ToArray();
+            var targets = selection != null && selection.Contains(hovered)
+                        ? new HashSet<SurfaceReference>(selection) { hovered }
+                        : new HashSet<SurfaceReference> { hovered };
+            if (!inverted)
+                return targets.ToArray();
+            var others = new List<SurfaceReference>(objectSurfaces.Count);
+            foreach (var surface in objectSurfaces)
+            {
+                if (!targets.Contains(surface))
+                    others.Add(surface);
+            }
+            return others.ToArray();
         }
-
 
         public void UpdateDrag()
         {
-            var selectAllSurfaces = UnityEngine.Event.current.shift;
-
-			{
-				var foundSurfaceReferences = ListPool<SurfaceReference>.Get();
-                ChiselClickSelectionManager.FindSurfaceReferences(Event.current.mousePosition, selectAllSurfaces, foundSurfaceReferences, out _, out _);
-                var surfaceReferences = foundSurfaceReferences.ToArray();
-				ListPool<SurfaceReference>.Release(foundSurfaceReferences);
-                if (!Equals(prevSurfaceReferences, surfaceReferences))
-                {
-                    UndoPrevSurfaceReference();
-
-                    // Handle situation where we're hovering over a selected surface, then apply to all selected surfaces
-                    if (!selectAllSurfaces)
-                        surfaceReferences = AddSelectedSurfaces(surfaceReferences);
-
-                    ApplyMaterialToSurface(surfaceReferences);
-                }
+            var evt   = Event.current;
+            var found = ListPool<SurfaceReference>.Get();
+            try
+            {
+                // every surface of the object under the mouse, to choose from
+                ChiselClickSelectionManager.FindSurfaceReferences(evt.mousePosition, true, found, out _, out var hovered);
+                var inverted = Application.platform == RuntimePlatform.OSXEditor ? evt.command : evt.control;
+                var surfaceReferences = Targets(found, hovered, evt.shift, inverted, ChiselSurfaceSelectionManager.Selection);
+                if (Equals(prevSurfaceReferences, surfaceReferences))
+                    return;
+                UndoPrevSurfaceReference();
+                ApplyMaterialToSurface(surfaceReferences);
+            }
+            finally
+            {
+                ListPool<SurfaceReference>.Release(found);
             }
         }
 

@@ -100,6 +100,27 @@ namespace Chisel.Editors
         /// <summary>The row above the parts: every side of the generators, or only the surfaces selected</summary>
         public static string TopRowName(bool all) => all ? "All" : "Selected surfaces";
 
+        // the surfaces selected before a part was clicked: a part clicked selects its own surfaces (for the tools to show
+        // them), and those selected before are selected again back on the row above
+        HashSet<SurfaceReference> surfacesBeforePart;
+        static readonly HashSet<SurfaceReference> s_NoSurfaces = new();
+
+        /// <summary>The surfaces selected of one's own: while a part clicked has its surfaces selected, the ones selected
+        /// before it was</summary>
+        HashSet<SurfaceReference> OwnSurfaceSelection(IReadOnlyList<ChiselGeneratorComponent> generators)
+        {
+            var selection = ChiselSurfaceSelectionManager.Selection;
+            if (selectedPart < 0 || !selection.SetEquals(SurfacesOfPart(generators, selectedPart)))
+                return selection;
+            return surfacesBeforePart ?? s_NoSurfaces;
+        }
+
+        /// <summary>Whether the row above the parts stands for every side of the generators (All)</summary>
+        internal bool TopRowIsAll(IReadOnlyList<ChiselGeneratorComponent> generators)
+        {
+            return SelectsAll(generators, OwnSurfaceSelection(generators));
+        }
+
         /// <summary>Puts a material on every surface of each generator, undoably</summary>
         public static void ApplyToAllParts(IReadOnlyList<ChiselGeneratorComponent> generators, Material material)
         {
@@ -141,7 +162,7 @@ namespace Chisel.Editors
         }
 
         // the material the top row's surfaces share; null and mixed when they differ
-        static Material TopRowMaterial(List<Part> parts, bool all, out bool mixed)
+        static Material TopRowMaterial(List<Part> parts, bool all, HashSet<SurfaceReference> ownSelection, out bool mixed)
         {
             mixed = false;
             Material shared = null;
@@ -160,7 +181,7 @@ namespace Chisel.Editors
                 }
                 return shared;
             }
-            foreach (var surface in ChiselSurfaceSelectionManager.Selection)
+            foreach (var surface in ownSelection)
             {
                 var material = surface.RenderMaterial;
                 if (!first && material != shared)
@@ -281,13 +302,13 @@ namespace Chisel.Editors
             GUILayout.Space(6);
             var title = generators.Count == 1 ? generators[0].name : $"{generators.Count} generators";
             GUILayout.Label(new GUIContent("PARTS OF " + title.ToUpperInvariant(), "Drop a material on a part to put it there"), EditorStyles.miniBoldLabel);
-            PresetButtonsGUI(generators);
             var evt = Event.current;
             var selection = ChiselSurfaceSelectionManager.Selection;
 
             // above the parts: every side, or the surfaces selected on their own; a material picked goes there
-            var all = SelectsAll(generators, selection);
-            var topMaterial = TopRowMaterial(parts, all, out var topMixed);
+            var ownSelection = OwnSurfaceSelection(generators);
+            var all = SelectsAll(generators, ownSelection);
+            var topMaterial = TopRowMaterial(parts, all, ownSelection, out var topMixed);
             switch (RowGUI(TopRowName(all), topMaterial, topMixed, selectedPart < 0, false, 0))
             {
                 case RowEvent.Clicked:   SelectTopRow(generators, topMaterial); break;
@@ -295,7 +316,7 @@ namespace Chisel.Editors
                 {
                     var material = (Material)DragAndDrop.objectReferences[0];
                     if (all) ApplyToAllParts(generators, material);
-                    else     Apply(material);
+                    else     ApplyTo(material, ownSelection);
                     MarkDirty();
                     break;
                 }
@@ -318,6 +339,8 @@ namespace Chisel.Editors
                         break;
                 }
             }
+            GUILayout.Space(2);
+            PresetButtonsGUI(generators);
 
             // up and down go through the rows while the list has the keys
             if (partsFocused && evt.type == EventType.KeyDown && !EditorGUIUtility.editingTextField &&
@@ -332,6 +355,15 @@ namespace Chisel.Editors
         }
 
         const float kPartIndent = 12;
+        const float kNameMaterialGap = 6;
+
+        /// <summary>A row's name gets the width it needs (up to the row's end), the material's name the rest after it</summary>
+        internal static Rect NameAndMaterialRects(ref Rect nameRect, float rowEnd, float nameWidth)
+        {
+            nameRect.width = Mathf.Max(0, Mathf.Min(nameWidth, rowEnd - nameRect.x));
+            var materialX = nameRect.xMax + kNameMaterialGap;
+            return new Rect(materialX, nameRect.y, Mathf.Max(0, rowEnd - materialX), nameRect.height);
+        }
 
         enum RowEvent { None, Clicked, Dropped }
 
@@ -369,9 +401,12 @@ namespace Chisel.Editors
                         Repaint();
                 }
             }
+            // the name as wide as it is, the material's name in what's left
             var materialName = mixed ? "(mixed)" : material != null ? material.name : "(none)";
-            GUI.Label(new Rect(thumb.xMax + 4, rect.y, rect.width * 0.5f - (thumb.xMax + 4 - rect.x), rect.height), name);
-            GUI.Label(new Rect(rect.x + rect.width * 0.5f, rect.y, rect.width * 0.5f - 4, rect.height), new GUIContent(materialName, materialName),
+            var nameRect = new Rect(thumb.xMax + 4, rect.y, 0, rect.height);
+            var materialRect = NameAndMaterialRects(ref nameRect, rect.xMax - 4, EditorStyles.label.CalcSize(new GUIContent(name)).x);
+            GUI.Label(nameRect, name);
+            GUI.Label(materialRect, new GUIContent(materialName, "Its material: " + materialName),
                       new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip });
 
             switch (evt.type)
@@ -394,21 +429,11 @@ namespace Chisel.Editors
             return RowEvent.None;
         }
 
-        // the row above the parts selected: with a part selected before, the generators are selected as a whole again
-        void SelectTopRow(IReadOnlyList<ChiselGeneratorComponent> generators, Material material)
+        // the row above the parts selected: with a part selected before, the surfaces selected before it are again
+        internal void SelectTopRow(IReadOnlyList<ChiselGeneratorComponent> generators, Material material)
         {
             if (selectedPart >= 0)
-            {
-                var all  = new HashSet<SurfaceReference>();
-                var list = new List<SurfaceReference>();
-                foreach (var generator in generators)
-                {
-                    list.Clear();
-                    if (ChiselSurfaceSelectionManager.GetAllSurfaceReferences(generator, list))
-                        all.UnionWith(list);
-                }
-                ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, all);
-            }
+                ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference>(OwnSurfaceSelection(generators)));
             DeselectPart();
             if (material != null)
                 Select(ChiselSurfaceBrowserPrefs.ItemOf(material));
@@ -438,8 +463,9 @@ namespace Chisel.Editors
         bool partsFocused;
 
         // a part selected: all its surfaces selected in the scene (shown in any tool), its material in the grid
-        void SelectPart(IReadOnlyList<ChiselGeneratorComponent> generators, Part part)
+        internal void SelectPart(IReadOnlyList<ChiselGeneratorComponent> generators, Part part)
         {
+            surfacesBeforePart = new HashSet<SurfaceReference>(OwnSurfaceSelection(generators));
             selectedPart = part.index;
             ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, SurfacesOfPart(generators, part.index));
             UpdatePartHighlight();
@@ -451,6 +477,7 @@ namespace Chisel.Editors
         void DeselectPart()
         {
             selectedPart = -1;
+            surfacesBeforePart = null;
             UpdatePartHighlight();
             Repaint();
         }
