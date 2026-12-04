@@ -146,25 +146,35 @@ namespace Chisel.Components
 
             ChiselPaintBrush.Respace(generator);
             var space = SpaceOf(generator, model);
-            var layerCount = 0;
+            var all = generator.SurfacePaint;
+            // the grids drawn, and whether each is alike all over
+            NativeList<int2> drawn;
+            using var _drawn = drawn = new NativeList<int2>(all.Count, Allocator.Temp);
             var valueCount = 0;
-            foreach (var paint in generator.SurfacePaint)
+            for (int p = 0; p < all.Count; p++)
             {
+                var paint = all[p];
                 if (!Drawn(generator, paint))
                     continue;
-                layerCount++;
-                valueCount += paint.values.Length;
+                var uniform = paint.IsUniform;
+                // nothing painted: the surface is built as if it had no paint
+                if (uniform && paint[0].Equals(paint.defaultValue))
+                    continue;
+                drawn.Add(new int2(p, uniform ? 1 : 0));
+                valueCount += uniform ? paint.Stride : paint.values.Length;
             }
 
             NativeArray<ChiselPaintLayer> layers;
-            using var _layers = layers = new NativeArray<ChiselPaintLayer>(layerCount, Allocator.Temp);
+            using var _layers = layers = new NativeArray<ChiselPaintLayer>(drawn.Length, Allocator.Temp);
             NativeArray<float> values;
             using var _values = values = new NativeArray<float>(valueCount, Allocator.Temp);
             int l = 0, v = 0;
-            foreach (var paint in generator.SurfacePaint)
+            foreach (var entry in drawn)
             {
-                if (!Drawn(generator, paint))
-                    continue;
+                var paint = all[entry.x];
+                // painted alike all over, it's given as one point: its value everywhere, no grid to cut the surface at
+                var uniform    = entry.y != 0;
+                var valuesUsed = uniform ? paint.Stride : paint.values.Length;
                 layers[l++] = new ChiselPaintLayer
                 {
                     entityID     = entityID,
@@ -175,11 +185,11 @@ namespace Chisel.Components
                     origin       = space.MultiplyPoint3x4(paint.origin),
                     cellU        = space.MultiplyVector(paint.cellU),
                     cellV        = space.MultiplyVector(paint.cellV),
-                    resolution   = new int2(paint.resolution.x, paint.resolution.y),
+                    resolution   = uniform ? new int2(1, 1) : new int2(paint.resolution.x, paint.resolution.y),
                     valueStart   = v
                 };
-                NativeArray<float>.Copy(paint.values, 0, values, v, paint.values.Length);
-                v += paint.values.Length;
+                NativeArray<float>.Copy(paint.values, 0, values, v, valuesUsed);
+                v += valuesUsed;
             }
             s_Given[generator] = new Given { entityID = entityID, tree = tree, space = space };
             // the brushes of a generator whose grids changed are built again, with them; new values on the same grids only

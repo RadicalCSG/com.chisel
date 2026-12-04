@@ -208,6 +208,8 @@ namespace Chisel.Components.Tests
             var paint = ChiselPaintBrush.PaintFor(cylinder, 2, profile.modes[0]);
             Assert.That(paint, Is.Not.Null);
             ChiselPaintBrush.Dab(paint, profile.modes[0], ChiselPaintOperation.Fill, new Vector4(1, 0, 0, 1), Vector3.zero, 1, 1, 1);
+            // painted unevenly, so the surface is cut at the paint's grid (paint alike all over doesn't cut it)
+            paint[0] = new Vector4(0, 1, 0, 1);
             cylinder.PaintChanged();
             Update();
 

@@ -27,8 +27,9 @@ namespace Chisel.Core
             {
                 var layer  = paint.layers[l];
                 var normal = math.normalizesafe(math.cross(layer.cellU, layer.cellV));
-                // only a surface in the grid's plane, or parallel to it
-                if (math.abs(math.dot(normal, surfaceNormal)) < 0.999f)
+                // only a surface in the grid's plane, or parallel to it; a single point is paint alike all over, nothing
+                // to cut at
+                if (math.abs(math.dot(normal, surfaceNormal)) < 0.999f || IsUniform(layer))
                     continue;
                 if (gridLayer < 0)
                     gridLayer = l;
@@ -54,7 +55,7 @@ namespace Chisel.Core
             {
                 var layer  = paint.layers[l];
                 var normal = math.normalizesafe(math.cross(layer.cellU, layer.cellV));
-                if (math.abs(math.dot(normal, surfaceNormal)) < 0.999f)
+                if (math.abs(math.dot(normal, surfaceNormal)) < 0.999f || IsUniform(layer))
                     continue;
                 AddOutlineCrossings(indices, mapper.surfaceColliderVertices, layer, crossings);
             }
@@ -67,6 +68,8 @@ namespace Chisel.Core
             triangulation.FixCellDiagonals(ref mapper, paint.layers[gridLayer]);
             triangulation.Dispose();
         }
+
+        static bool IsUniform(in ChiselPaintLayer layer) => math.all(layer.resolution <= 1);
 
         // Where the grid's lines (whole numbers of cells along cellU or cellV) cross the edges of the outline (the edges
         // only one triangle has), away from the edges' ends

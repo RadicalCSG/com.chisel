@@ -56,6 +56,27 @@ namespace Chisel.Components
 
         public bool IsValid => resolution.x > 0 && resolution.y > 0 && Stride > 0 && values != null && values.Length == PointCount * Stride;
 
+        /// <summary>Whether every grid point has the same value: the surface is painted alike all over (its first point's
+        /// value), or not at all when that's the default</summary>
+        public bool IsUniform
+        {
+            get
+            {
+                if (!IsValid)
+                    return false;
+                var stride = Stride;
+                for (int at = stride; at < values.Length; at += stride)
+                {
+                    for (int c = 0; c < stride; c++)
+                    {
+                        if (values[at + c] != values[c])
+                            return false;
+                    }
+                }
+                return true;
+            }
+        }
+
         /// <summary>A grid point's value, the default in the components the paint doesn't have</summary>
         public Vector4 this[int point]
         {

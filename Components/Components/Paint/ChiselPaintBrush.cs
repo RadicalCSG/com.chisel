@@ -530,9 +530,9 @@ namespace Chisel.Components
                     {
                         case ChiselPaintOperation.Add:      result = value + target * weight; break;
                         case ChiselPaintOperation.Subtract: result = value - target * weight; break;
-                        case ChiselPaintOperation.Erase:    result = Vector4.Lerp(value, mode.defaultValue, weight); break;
+                        case ChiselPaintOperation.Erase:    result = Settle(Vector4.Lerp(value, mode.defaultValue, weight), mode.defaultValue, mode); break;
                         case ChiselPaintOperation.Smooth:   result = Vector4.Lerp(value, Average(before, paint.resolution, i, j), weight); break;
-                        default:                            result = Vector4.Lerp(value, target, weight); break;
+                        default:                            result = Settle(Vector4.Lerp(value, target, weight), target, mode); break;
                     }
                     if (mode.kind == ChiselPaintKind.Value)
                         result = Vector4.Max(Vector4.Min(result, Vector4.one * mode.range.y), Vector4.one * mode.range.x);
@@ -544,6 +544,21 @@ namespace Chisel.Components
                 }
             }
             return changed;
+        }
+
+        // How close (a part of the mode's range) paint taken towards a value has to come to land on it: soft dabs only ever
+        // come closer, so paint erased would never be back at the default, nor the surface uncut (ChiselSurfacePaint.IsUniform)
+        const float kSettled = 1e-4f;
+
+        static Vector4 Settle(Vector4 result, Vector4 towards, in ChiselPaintMode mode)
+        {
+            var tolerance = kSettled * (mode.kind == ChiselPaintKind.Value ? Mathf.Max(mode.range.y - mode.range.x, 0) : 1);
+            for (int c = 0; c < 4; c++)
+            {
+                if (Mathf.Abs(result[c] - towards[c]) <= tolerance)
+                    result[c] = towards[c];
+            }
+            return result;
         }
 
         /// <summary>The whole surface set to the brush's color or value, in the mode's components</summary>
