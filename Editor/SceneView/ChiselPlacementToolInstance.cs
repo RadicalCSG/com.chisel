@@ -86,9 +86,18 @@ namespace Chisel.Editors
                     GUI.changed = prevGUIChanged;
                 }
                 ChiselCompositeGUI.ChooseGeneratorOperation(ref forceOperation);
+                var matchSurface = EditorGUILayout.Toggle(kMatchSurface, ChiselEditorSettings.MatchSurface);
+                if (matchSurface != ChiselEditorSettings.MatchSurface)
+                {
+                    ChiselEditorSettings.MatchSurface = matchSurface;
+                    ChiselEditorSettings.Save();
+                }
             }
             GUILayout.EndVertical();
         }
+
+        static readonly GUIContent kMatchSurface = new("Match Surface", "Drawn on a surface, a brush takes its material and UV scale; " +
+                                                                        "off, or drawn anywhere else, it gets the active material and the default UV scale");
     }
 
 #if UNITY_6000_7_OR_NEWER
@@ -161,9 +170,14 @@ namespace Chisel.Editors
 
         public virtual void     Reset()
         {
+            surfaceBeneath = null;
             RectangleExtrusionHandle.Reset();
             ShapeExtrusionHandle.Reset();
         }
+
+        // the Chisel surface the generator being made was drawn on, whose material and UV scale it takes
+        // (ChiselMatchSurface); null when it wasn't drawn on one
+        protected ChiselSurface surfaceBeneath;
 
         public void Commit(ChiselGeneratorComponent generatorComponent, bool createAsBrush)
         {
@@ -174,8 +188,7 @@ namespace Chisel.Editors
                 return;
             }
 
-            ChiselActiveMaterial.GiveTo(generatorComponent);
-            ChiselDefaultUVScale.GiveTo(generatorComponent);
+            ChiselMatchSurface.GiveTo(generatorComponent, surfaceBeneath);
             if (createAsBrush)
             {
                 ConvertToBrushesButton.ConvertToBrushes(generatorComponent);

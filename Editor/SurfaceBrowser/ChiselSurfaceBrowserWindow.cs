@@ -910,19 +910,11 @@ namespace Chisel.Editors
             switch (evt.type)
             {
                 case EventType.MouseDown when evt.button == 0:
-                    // a click on the name of the one already selected: renamed when the mouse then stays still
-                    pendingRenameGuid = null;
-                    if (evt.clickCount == 1 && item.guid == selectedGuid && nameRect.Contains(evt.mousePosition) && IsEditable(item.path))
+                    if (ClickCard(item.guid, item.path, material, evt.clickCount == 1 && nameRect.Contains(evt.mousePosition)))
                     {
-                        pendingRenameGuid  = item.guid;
                         pendingRenameTime  = EditorApplication.timeSinceStartup;
                         pendingRenameMouse = GUIUtility.GUIToScreenPoint(evt.mousePosition);
                     }
-                    var changedMaterial = item.guid != selectedGuid;
-                    partsFocused = false;   // the grid takes the arrow keys again
-                    Select(item.guid);
-                    if (changedMaterial)
-                        ApplyOnSelection(material);
                     GUIUtility.hotControl = 0;
                     evt.Use();
                     break;
@@ -1526,14 +1518,30 @@ namespace Chisel.Editors
                 ChiselSurfaceBrowserPrefs.ActiveMaterial = null;
         }
 
-        /// <summary>A material picked is the active material, and goes on what's selected: the part clicked, else the
-        /// selected surfaces. A decal material is placed only on asking</summary>
+        /// <summary>A card clicked is selected and put on the selection, also when it was selected already; a click on the
+        /// name of the one selected renames it instead (when the mouse then stays still): true then</summary>
+        internal bool ClickCard(string guid, string path, Material material, bool onName)
+        {
+            var rename = onName && guid == selectedGuid && IsEditable(path);
+            pendingRenameGuid = rename ? guid : null;
+            partsFocused = false;   // the grid takes the arrow keys again
+            Select(guid);
+            if (!rename)
+                ApplyOnSelection(material);
+            return rename;
+        }
+
+        /// <summary>A material picked is the active material, and goes on what's selected: the part clicked; else, with
+        /// generators selected as a whole, every side of them; else the selected surfaces. A decal material is placed only
+        /// on asking</summary>
         internal void ApplyOnSelection(Material material)
         {
             if (material == null || ChiselSurfaceBrowserDecals.IsDecal(material))
                 return;
             ChiselSurfaceBrowserPrefs.ActiveMaterial = material;
             if (ApplyToSelectedPart(material))
+                return;
+            if (ApplyToAllOfSelected(material))
                 return;
             if (ChiselSurfaceSelectionManager.Selection.Count > 0)
                 Apply(material);

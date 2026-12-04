@@ -12,9 +12,15 @@ namespace Chisel.Editors
         /// sets the scale rather than multiplying it, so giving it again changes nothing.</summary>
         public static void GiveTo(ChiselGeneratorComponent generator)
         {
+            var defaultScale = ChiselEditorSettings.DefaultUVScale;
+            GiveTo(generator, new Vector2(defaultScale, defaultScale));
+        }
+
+        /// <summary>Gives every surface of a new generator this UV scale, keeping its translation and rotation</summary>
+        public static void GiveTo(ChiselGeneratorComponent generator, Vector2 uvScale)
+        {
             if (!generator)
                 return;
-            var defaultScale = ChiselEditorSettings.DefaultUVScale;
             if (generator.SurfaceDefinition?.surfaces == null)
                 generator.OnValidate();
             var surfaces = generator.SurfaceDefinition?.surfaces;
@@ -27,9 +33,9 @@ namespace Chisel.Editors
                     continue;
                 var uv0 = surface.surfaceDetails.UV0;
                 uv0.Decompose(out var translation, out var rotation, out var scale);
-                if (Mathf.Approximately(scale.x, defaultScale) && Mathf.Approximately(scale.y, defaultScale))
+                if (Mathf.Approximately(scale.x, uvScale.x) && Mathf.Approximately(scale.y, uvScale.y))
                     continue;
-                surface.surfaceDetails.UV0 = UVMatrix.TRS(translation, uv0.PlaneNormal, rotation, new Vector2(defaultScale, defaultScale));
+                surface.surfaceDetails.UV0 = UVMatrix.TRS(translation, uv0.PlaneNormal, rotation, uvScale);
                 changed = true;
             }
             if (changed)

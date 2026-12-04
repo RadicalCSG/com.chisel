@@ -1,6 +1,7 @@
 using Chisel.Components;
 using Chisel.Core;
 using UnityEditor;
+using UnityEngine;
 
 namespace Chisel.Editors
 {
@@ -18,9 +19,11 @@ namespace Chisel.Editors
         }
 
         /// <summary>Gives every surface of a new generator the active material; false when there is none</summary>
-        public static bool GiveTo(ChiselGeneratorComponent generator)
+        public static bool GiveTo(ChiselGeneratorComponent generator) => GiveTo(generator, ChiselSurfaceBrowserPrefs.ActiveMaterial);
+
+        /// <summary>Gives every surface of a new generator this material; false when there is none</summary>
+        public static bool GiveTo(ChiselGeneratorComponent generator, Material material)
         {
-            var material = ChiselSurfaceBrowserPrefs.ActiveMaterial;
             if (material == null || !generator)
                 return false;
             if (generator.SurfaceDefinition?.surfaces == null)

@@ -21,6 +21,9 @@ namespace Chisel.Editors
         }
 
 
+        /// <summary>The surface of the Chisel brush drawing started on; null on anything else</summary>
+        internal static ChiselSurface SurfaceBeneath => s_StartIntersection?.surface;
+
         /// <summary>The corners placed so far; the last point follows the mouse and isn't one</summary>
         internal static int PlacedCorners(List<Vector3> points)
         {

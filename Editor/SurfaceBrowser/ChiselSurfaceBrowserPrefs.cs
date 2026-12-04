@@ -18,8 +18,44 @@ namespace Chisel.Editors
         const string kRecentKey    = "Chisel.SurfaceBrowser.Recent";
         const string kActiveKey    = "Chisel.SurfaceBrowser.ActiveMaterial";
 
-        // per project: preferences are shared by every project on the machine
-        static string Key(string name) { return name + "." + Application.dataPath.GetHashCode().ToString("x8"); }
+        static readonly string[] kNames = { kFavoritesKey, kRecentKey, kActiveKey };
+
+        // per project, as preferences are shared by every project on the machine. Not string.GetHashCode, which
+        // differs between runs of the editor on CoreCLR
+        internal static string ProjectName(string dataPath) { return Hash128.Compute(dataPath).ToString(); }
+
+        static string s_ProjectName;
+
+        static string Key(string name)
+        {
+            if (s_ProjectName == null)
+            {
+                s_ProjectName = ProjectName(Application.dataPath);
+                MoveOldKeys();
+            }
+            return name + "." + s_ProjectName;
+        }
+
+        // where they were kept before, with string.GetHashCode: the same in every run only on Mono
+        static string OldKey(string name) { return name + "." + Application.dataPath.GetHashCode().ToString("x8"); }
+
+        /// <summary>Moves what is stored under the old keys to the new ones, unless something is stored there already</summary>
+        internal static void MoveOldKeys()
+        {
+            foreach (var name in kNames)
+            {
+                var oldKey = OldKey(name);
+                if (!EditorPrefs.HasKey(oldKey))
+                    continue;
+                var key = Key(name);
+                if (!EditorPrefs.HasKey(key))
+                {
+                    EditorPrefs.SetString(key, EditorPrefs.GetString(oldKey));
+                    Version++;
+                }
+                EditorPrefs.DeleteKey(oldKey);
+            }
+        }
 
         public static string ItemOf(UnityEngine.Object asset, int tile = 0)
         {
@@ -96,6 +132,8 @@ namespace Chisel.Editors
         }
 
         // where they're kept, so a test can put back what was there
-        internal static string[] StorageKeys => new[] { Key(kFavoritesKey), Key(kRecentKey), Key(kActiveKey) };
+        internal static string[] StorageKeys => new[] { Key(kFavoritesKey), Key(kRecentKey), Key(kActiveKey), OldKey(kFavoritesKey), OldKey(kRecentKey), OldKey(kActiveKey) };
+
+        internal static string[] OldKeys => new[] { OldKey(kFavoritesKey), OldKey(kRecentKey), OldKey(kActiveKey) };
     }
 }
