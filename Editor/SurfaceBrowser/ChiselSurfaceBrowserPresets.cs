@@ -204,7 +204,7 @@ namespace Chisel.Editors
                       new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip });
 
             if (evt.type == EventType.MouseMove && pendingRenameGuid != null &&
-                (GUIUtility.GUIToScreenPoint(evt.mousePosition) - pendingRenameMouse).sqrMagnitude > kRenameStillPixels * kRenameStillPixels)
+                !StayedStill(pendingRenameMouse, GUIUtility.GUIToScreenPoint(evt.mousePosition)))
                 pendingRenameGuid = null;
             if (!rect.Contains(evt.mousePosition))
                 return;

@@ -851,9 +851,16 @@ namespace Chisel.Editors
                 return;
             }
             var evt = Event.current;
+            var id = GUIUtility.GetControlID(kCardHash, FocusType.Passive, rect);
             var selected = item.guid == selectedGuid;
             if (selected)
                 EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.45f));
+            // pressed, or being dragged from here: the card shows it's held
+            if (evt.type == EventType.Repaint && (GUIUtility.hotControl == id || draggedCardGuid == item.guid))
+            {
+                EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.25f));
+                DrawBorder(rect, ChiselEditorColors.Accent);
+            }
             var thumbRect = new Rect(rect.x + 4, rect.y + 4, thumbSize, thumbSize);
             var material = Load(item);
             if (evt.type == EventType.Repaint)
@@ -903,19 +910,45 @@ namespace Chisel.Editors
                       new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip });
 
             if (evt.type == EventType.MouseMove && pendingRenameGuid != null &&
-                (GUIUtility.GUIToScreenPoint(evt.mousePosition) - pendingRenameMouse).sqrMagnitude > kRenameStillPixels * kRenameStillPixels)
+                !StayedStill(pendingRenameMouse, GUIUtility.GUIToScreenPoint(evt.mousePosition)))
                 pendingRenameGuid = null;
+            // a press takes the mouse, so its drag and release come back here wherever the mouse goes; it's a click or
+            // the start of a drag, and nothing is picked until it's known which
+            if (GUIUtility.hotControl == id)
+            {
+                switch (evt.GetTypeForControl(id))
+                {
+                    case EventType.MouseDrag:
+                        // a drag is started from a drag event not yet used, else Unity refuses it
+                        if (!StayedStill(pressedCardMouse, GUIUtility.GUIToScreenPoint(evt.mousePosition)))
+                        {
+                            GUIUtility.hotControl = 0;
+                            StartCardDrag(item, material, cardIsDecal);
+                        }
+                        evt.Use();
+                        return;
+                    case EventType.MouseUp:
+                        GUIUtility.hotControl = 0;
+                        evt.Use();
+                        if (rect.Contains(evt.mousePosition) &&
+                            StayedStill(pressedCardMouse, GUIUtility.GUIToScreenPoint(evt.mousePosition)) &&
+                            ClickCard(item.guid, item.path, material, pressedCardOnName))
+                        {
+                            pendingRenameTime  = EditorApplication.timeSinceStartup;
+                            pendingRenameMouse = pressedCardMouse;
+                        }
+                        return;
+                }
+            }
             if (!rect.Contains(evt.mousePosition))
                 return;
             switch (evt.type)
             {
                 case EventType.MouseDown when evt.button == 0:
-                    if (ClickCard(item.guid, item.path, material, evt.clickCount == 1 && nameRect.Contains(evt.mousePosition)))
-                    {
-                        pendingRenameTime  = EditorApplication.timeSinceStartup;
-                        pendingRenameMouse = GUIUtility.GUIToScreenPoint(evt.mousePosition);
-                    }
-                    GUIUtility.hotControl = 0;
+                    GUIUtility.hotControl = id;
+                    pressedCardMouse  = GUIUtility.GUIToScreenPoint(evt.mousePosition);
+                    pressedCardOnName = evt.clickCount == 1 && nameRect.Contains(evt.mousePosition);
+                    draggedCardGuid   = null;
                     evt.Use();
                     break;
                 case EventType.ContextClick when material != null:
@@ -923,23 +956,57 @@ namespace Chisel.Editors
                     MaterialMenu(item, material).ShowAsContext();
                     evt.Use();
                     break;
-                case EventType.MouseDrag when evt.button == 0 && material != null && cardIsDecal:
-                    // dropped in the scene view, a decal is placed there
-                    Select(item.guid);
-                    var image = SelectedImage;
-                    if (image != null)
-                        ChiselSurfaceBrowserDecals.StartDrag(image);
-                    evt.Use();
-                    break;
-                case EventType.MouseDrag when evt.button == 0 && material != null:
-                    // dropped on a surface in the scene view, it's applied there
-                    DragAndDrop.PrepareStartDrag();
-                    DragAndDrop.objectReferences = new UnityEngine.Object[] { material };
-                    DragAndDrop.StartDrag(item.name);
-                    ChiselSurfaceBrowserPrefs.MarkUsed(item.guid);
-                    evt.Use();
-                    break;
             }
+        }
+
+        void StartCardDrag(ChiselSurfaceBrowserModel.Item item, Material material, bool isDecal)
+        {
+            if (material == null)
+                return;
+            if (isDecal)
+            {
+                // dropped in the scene view, a decal is placed there; which tile is dragged is the one selected
+                Select(item.guid);
+                var image = SelectedImage;
+                if (image == null)
+                    return;
+                ChiselSurfaceBrowserDecals.StartDrag(image);
+            }
+            else
+            {
+                // dropped on a surface in the scene view, it's applied there only, whatever is selected
+                DragAndDrop.PrepareStartDrag();
+                DragAndDrop.objectReferences = new UnityEngine.Object[] { material };
+                DragAndDrop.SetGenericData(kCardDragKey, item.guid);
+                startDrag(item.name);
+                ChiselSurfaceBrowserPrefs.MarkUsed(item.guid);
+            }
+            draggedCardGuid = item.guid;
+            Repaint();
+        }
+
+        // starts the drag; a test sees what starting it is asked for without the operating system's drag taking the mouse
+        internal Action<string> startDrag = DragAndDrop.StartDrag;
+
+        static readonly int kCardHash = "ChiselSurfaceBrowserCard".GetHashCode();
+        const string kCardDragKey = "ChiselSurfaceBrowserCard";
+
+        // where the card the mouse holds (the hot control) was pressed, and whether on its name
+        Vector2 pressedCardMouse;
+        bool    pressedCardOnName;
+
+        // the card a drag was started from, marked until the drag ends (its data is cleared then)
+        string  draggedCardGuid;
+        internal string DraggedCardGuid => draggedCardGuid;
+
+        void ForgetEndedDrag()
+        {
+            if (draggedCardGuid == null ||
+                DragAndDrop.GetGenericData(kCardDragKey) != null ||
+                DragAndDrop.GetGenericData(ChiselSurfaceBrowserDecals.kDragKey) != null)
+                return;
+            draggedCardGuid = null;
+            Repaint();
         }
 
         GenericMenu MaterialMenu(ChiselSurfaceBrowserModel.Item item, Material material)
@@ -1008,7 +1075,6 @@ namespace Chisel.Editors
 
         // renaming in place on a card
         const double kRenameDelay       = 1.0;
-        const float  kRenameStillPixels = 4;
         string  cardRenameGuid;
         string  cardRenameText;
         bool    focusCardRename;
@@ -1016,10 +1082,18 @@ namespace Chisel.Editors
         double  pendingRenameTime;
         Vector2 pendingRenameMouse;
 
+        // a mouse moved this far or less stayed still: a press let go is a click, not a drag
+        const float kStillPixels = 4;
+
+        internal static bool StayedStill(Vector2 from, Vector2 to)
+        {
+            return (to - from).sqrMagnitude <= kStillPixels * kStillPixels;
+        }
+
         /// <summary>A click on a selected item's name starts renaming it when the mouse stays still long enough</summary>
         internal static bool ShouldStartRename(double clickTime, double now, Vector2 clickMouse, Vector2 mouse)
         {
-            return now - clickTime >= kRenameDelay && (mouse - clickMouse).sqrMagnitude <= kRenameStillPixels * kRenameStillPixels;
+            return now - clickTime >= kRenameDelay && StayedStill(clickMouse, mouse);
         }
 
         internal void StartRename(ChiselSurfaceBrowserModel.Item item)
@@ -1034,6 +1108,7 @@ namespace Chisel.Editors
         void Update()
         {
             LearnAndKeepUp();
+            ForgetEndedDrag();
             if (pendingRenameGuid == null)
                 return;
             if (pendingRenameGuid != selectedGuid)
@@ -1518,28 +1593,36 @@ namespace Chisel.Editors
                 ChiselSurfaceBrowserPrefs.ActiveMaterial = null;
         }
 
-        /// <summary>A card clicked is selected and put on the selection, also when it was selected already; a click on the
-        /// name of the one selected renames it instead (when the mouse then stays still): true then</summary>
-        internal bool ClickCard(string guid, string path, Material material, bool onName)
+        /// <summary>A card clicked is selected and picked (<see cref="ApplyOnSelection(Material, bool)"/>), also when it was
+        /// selected already; a click on the name of the one selected renames it instead (when the mouse then stays still):
+        /// true then</summary>
+        internal bool ClickCard(string guid, string path, Material material, bool onName) =>
+            ClickCard(guid, path, material, onName, ChiselSurfaceTools.IsActive);
+
+        internal bool ClickCard(string guid, string path, Material material, bool onName, bool surfaceTool)
         {
             var rename = onName && guid == selectedGuid && IsEditable(path);
             pendingRenameGuid = rename ? guid : null;
             partsFocused = false;   // the grid takes the arrow keys again
             Select(guid);
             if (!rename)
-                ApplyOnSelection(material);
+                ApplyOnSelection(material, surfaceTool);
             return rename;
         }
 
-        /// <summary>A material picked is the active material, and goes on what's selected: the part clicked; else, with
-        /// generators selected as a whole, every side of them; else the selected surfaces. A decal material is placed only
-        /// on asking</summary>
-        internal void ApplyOnSelection(Material material)
+        /// <summary>A material picked is the active material, and goes on the part clicked. With a surface tool in use it
+        /// goes on what's selected otherwise too: with generators selected as a whole, every side of them; else the
+        /// selected surfaces. A decal material is placed only on asking</summary>
+        internal void ApplyOnSelection(Material material) => ApplyOnSelection(material, ChiselSurfaceTools.IsActive);
+
+        internal void ApplyOnSelection(Material material, bool surfaceTool)
         {
             if (material == null || ChiselSurfaceBrowserDecals.IsDecal(material))
                 return;
             ChiselSurfaceBrowserPrefs.ActiveMaterial = material;
             if (ApplyToSelectedPart(material))
+                return;
+            if (!surfaceTool)
                 return;
             if (ApplyToAllOfSelected(material))
                 return;

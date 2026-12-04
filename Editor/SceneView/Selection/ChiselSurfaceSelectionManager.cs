@@ -74,15 +74,18 @@ namespace Chisel.Editors
         public static Action SelectionChanged;
         public static Action HoverChanged;
 
-        protected override void Initialize() 
+        protected override void Initialize()
         {
             UnityEditor.Selection.selectionChanged -= OnSelectionChanged;
             UnityEditor.Selection.selectionChanged += OnSelectionChanged;
+            UnityEditor.EditorTools.ToolManager.activeToolChanged -= OnActiveToolChanged;
+            UnityEditor.EditorTools.ToolManager.activeToolChanged += OnActiveToolChanged;
         }
-        
+
         protected override void Shutdown()
         {
             UnityEditor.Selection.selectionChanged -= OnSelectionChanged;
+            UnityEditor.EditorTools.ToolManager.activeToolChanged -= OnActiveToolChanged;
         }
 
         public static bool HaveSelection
@@ -336,7 +339,22 @@ namespace Chisel.Editors
 
         readonly static List<SurfaceReference> s_TempSurfaces = new List<SurfaceReference>();
 
-        static void OnSelectionChanged()
+        static void OnSelectionChanged() => FollowSelectedObjects(ChiselSurfaceTools.IsActive);
+
+        static void OnActiveToolChanged()
+        {
+            if (ChiselSurfaceTools.IsActive)
+                FollowSelectedObjects(wholeObjects: true);
+            else
+                DeselectWholeObjects();
+        }
+
+        /// <summary>
+        /// Keeps the surfaces of the selected objects selected, and drops those of objects no longer selected. With
+        /// <paramref name="wholeObjects"/> (a surface tool in use) a selected brush or generator without surfaces selected
+        /// of its own has all of them selected. The selected objects are left as they are
+        /// </summary>
+        internal static void FollowSelectedObjects(bool wholeObjects)
         {
             var gameObjects			= new HashSet<GameObject>(UnityEditor.Selection.gameObjects);
             var usedGameObjects		= new HashSet<GameObject>();
@@ -353,27 +371,59 @@ namespace Chisel.Editors
                 usedGameObjects.Add(gameObject);
             }
 
-            foreach(var gameObject in gameObjects)
+            if (wholeObjects)
             {
-                if (usedGameObjects.Contains(gameObject))
-                    continue;
+                foreach(var gameObject in gameObjects)
+                {
+                    if (usedGameObjects.Contains(gameObject))
+                        continue;
 
-                var chiselNode = gameObject.GetComponent<ChiselNodeComponent>();
-                if (chiselNode == null || !(chiselNode is ChiselGeneratorComponent))
-                    continue;
+                    var chiselNode = gameObject.GetComponent<ChiselNodeComponent>();
+                    if (chiselNode == null || !(chiselNode is ChiselGeneratorComponent))
+                        continue;
 
+                    s_TempSurfaces.Clear();
+                    if (!GetAllSurfaceReferences(chiselNode, s_TempSurfaces))
+                        continue;
+
+                    // It's possible that the node has not (yet) been set up correctly ...
+                    if (s_TempSurfaces.Count == 0)
+                        continue;
+
+                    newSelectedSurfaces.AddRange(s_TempSurfaces);
+                }
                 s_TempSurfaces.Clear();
-                if (!GetAllSurfaceReferences(chiselNode, s_TempSurfaces))
-                    continue;
+            }
+            if (newSelectedSurfaces.SetEquals(Data.selectedSurfaces))
+                return;
+            DeselectAllInternal();
+            SelectInternal(newSelectedSurfaces);
+            SelectionChanged?.Invoke();
+        }
 
-                // It's possible that the node has not (yet) been set up correctly ...
-                if (s_TempSurfaces.Count == 0)
+        /// <summary>Deselects the surfaces of every object that has all of them selected: an object selected as a whole</summary>
+        internal static void DeselectWholeObjects()
+        {
+            var whole = new HashSet<SurfaceReference>();
+            foreach (var node in SelectedNodes)
+            {
+                s_TempSurfaces.Clear();
+                if (!GetAllSurfaceReferences(node, s_TempSurfaces))
                     continue;
-
-                newSelectedSurfaces.AddRange(s_TempSurfaces);
+                var all = true;
+                foreach (var surface in s_TempSurfaces)
+                {
+                    if (!Data.selectedSurfaces.Contains(surface))
+                    {
+                        all = false;
+                        break;
+                    }
+                }
+                if (all)
+                    whole.AddRange(s_TempSurfaces);
             }
             s_TempSurfaces.Clear();
-            UpdateSelection(SelectionType.Replace, newSelectedSurfaces);
+            Deselect(whole);
         }
 
         public static bool UpdateSelection(SelectionType selectionType, HashSet<SurfaceReference> surfaces)

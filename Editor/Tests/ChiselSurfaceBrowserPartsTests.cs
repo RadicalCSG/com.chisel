@@ -16,9 +16,16 @@ namespace Chisel.Editors.Tests
         {
             for (int i = created.Count - 1; i >= 0; i--)
             {
-                if (created[i]) Object.DestroyImmediate(created[i]);
+                if (created[i] is EditorWindow window) window.Close();
+                else if (created[i]) Object.DestroyImmediate(created[i]);
             }
             created.Clear();
+            if (savedSurfaces != null)
+            {
+                Selection.objects = savedSelection;
+                ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, savedSurfaces);
+                savedSurfaces = null;
+            }
         }
 
         ChiselLinearStairsComponent Stairs()
@@ -152,6 +159,75 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselSurfaceBrowserWindow.SelectsAll(generators, tread), Is.False, "the treads only");
             Assert.That(ChiselSurfaceBrowserWindow.TopRowName(true), Is.EqualTo("All"));
             Assert.That(ChiselSurfaceBrowserWindow.TopRowName(false), Is.EqualTo("Selected surfaces"));
+        }
+
+        // A part clicked selects its surfaces for the tools to show; that's not a selection of surfaces of one's own, so
+        // the row above the parts stays All, and back on that row, the surfaces selected before are selected again
+        [Test]
+        public void APartClicked_LeavesTheTopRowAsItWas()
+        {
+            var window = PartsWindowWithStairs(out var generators);
+            var tread = ChiselSurfaceBrowserWindow.PartsOf(generators).Find(part => part.index == (int)Chisel.Core.StairsSurface.TreadTop);
+
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference>());
+            Assert.That(window.TopRowIsAll(generators), Is.True, "nothing selected");
+            window.SelectPart(generators, tread);
+            Assert.That(ChiselSurfaceSelectionManager.Selection, Is.EquivalentTo(ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, tread.index)), "the part's surfaces show");
+            Assert.That(window.TopRowIsAll(generators), Is.True, "still nothing selected of one's own");
+            window.SelectTopRow(generators, null);
+            Assert.That(ChiselSurfaceSelectionManager.Selection, Is.Empty, "as before the part was clicked");
+            Assert.That(window.TopRowIsAll(generators), Is.True);
+        }
+
+        [Test]
+        public void APartClicked_KeepsTheSurfacesSelectedBefore()
+        {
+            var window = PartsWindowWithStairs(out var generators);
+            var tread = ChiselSurfaceBrowserWindow.PartsOf(generators).Find(part => part.index == (int)Chisel.Core.StairsSurface.TreadTop);
+            var risers = ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, (int)Chisel.Core.StairsSurface.RiserFront);
+            Assume.That(risers, Is.Not.Empty);
+
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, risers);
+            Assert.That(window.TopRowIsAll(generators), Is.False, "the risers selected");
+            window.SelectPart(generators, tread);
+            Assert.That(window.TopRowIsAll(generators), Is.False, "the row above still stands for the risers");
+            window.SelectTopRow(generators, null);
+            Assert.That(ChiselSurfaceSelectionManager.Selection, Is.EquivalentTo(risers));
+        }
+
+        ChiselSurfaceBrowserWindow PartsWindowWithStairs(out ChiselGeneratorComponent[] generators)
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            created.Add(model.gameObject);
+            var stairs = new GameObject("Stairs").AddComponent<ChiselLinearStairsComponent>();
+            stairs.transform.SetParent(model.transform, false);
+            UpdateModels();
+            generators = new ChiselGeneratorComponent[] { stairs };
+            savedSelection = Selection.objects;
+            savedSurfaces  = new HashSet<SurfaceReference>(ChiselSurfaceSelectionManager.Selection);
+            Selection.activeGameObject = stairs.gameObject;
+            var window = EditorWindow.CreateWindow<ChiselSurfaceBrowserWindow>();
+            created.Add(window);
+            return window;
+        }
+
+        Object[] savedSelection;
+        HashSet<SurfaceReference> savedSurfaces;
+
+        // A row's name isn't cut off while there's room: it gets the width it needs, the material's name what's left
+        [Test]
+        public void ARowsName_GetsTheWidthItNeeds()
+        {
+            var name = new Rect(30, 0, 0, 20);
+            var material = ChiselSurfaceBrowserWindow.NameAndMaterialRects(ref name, 230, 110);
+            Assert.That(name.width, Is.EqualTo(110), "more than half the row");
+            Assert.That(material.x, Is.GreaterThan(name.xMax), "the material's name after it");
+            Assert.That(material.xMax, Is.EqualTo(230));
+
+            name = new Rect(30, 0, 0, 20);
+            material = ChiselSurfaceBrowserWindow.NameAndMaterialRects(ref name, 100, 110);
+            Assert.That(name.xMax, Is.EqualTo(100), "no wider than the row");
+            Assert.That(material.width, Is.Zero);
         }
 
         // All puts a material on every side of every generator, in one undo step
