@@ -32,10 +32,20 @@ namespace Chisel.Editors
             : base(icon, tooltipName)
         {
             settingsFlag = flags;
-            ToolManager.activeToolChanged -= OnToolModeChanged;
-            ToolManager.activeToolChanged += OnToolModeChanged;
-            ChiselEditToolBase.SnapSettingChanged -= OnSnapSettingChanged;
+            ChiselToolbarUtility.ListenWhileShown(this, Listen, StopListening);
+        }
+
+        void Listen()
+        {
+            ToolManager.activeToolChanged         += OnToolModeChanged;
             ChiselEditToolBase.SnapSettingChanged += OnSnapSettingChanged;
+            UpdateEnabledState();
+        }
+
+        void StopListening()
+        {
+            ToolManager.activeToolChanged         -= OnToolModeChanged;
+            ChiselEditToolBase.SnapSettingChanged -= OnSnapSettingChanged;
         }
 
         private void OnToolModeChanged() { this.UpdateEnabledState(); }

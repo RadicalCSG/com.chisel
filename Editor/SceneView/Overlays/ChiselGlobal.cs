@@ -60,8 +60,9 @@ namespace Chisel.Editors
         {
             ChiselToolbarUtility.SetupToolbarElement(this, ChiselIcon.CenterPivotOnSelectionCenter, kTooltip);
             this.clicked += OnClicked;
-            ChiselSelectionManager.GeneratorSelectionUpdated += UpdateEnabledState;
-            UpdateEnabledState();
+            ChiselToolbarUtility.ListenWhileShown(this,
+                () => { ChiselSelectionManager.GeneratorSelectionUpdated += UpdateEnabledState; UpdateEnabledState(); },
+                () => ChiselSelectionManager.GeneratorSelectionUpdated -= UpdateEnabledState);
         }
 
         protected void UpdateEnabledState()
@@ -88,8 +89,9 @@ namespace Chisel.Editors
         {
             ChiselToolbarUtility.SetupToolbarElement(this, ChiselIcon.CenterPivotOnEach, kTooltip);
             this.clicked += OnClicked;
-            ChiselSelectionManager.GeneratorSelectionUpdated += UpdateEnabledState;
-            UpdateEnabledState();
+            ChiselToolbarUtility.ListenWhileShown(this,
+                () => { ChiselSelectionManager.GeneratorSelectionUpdated += UpdateEnabledState; UpdateEnabledState(); },
+                () => ChiselSelectionManager.GeneratorSelectionUpdated -= UpdateEnabledState);
         }
 
         protected void UpdateEnabledState()
@@ -137,8 +139,9 @@ namespace Chisel.Editors
         {
             ChiselToolbarUtility.SetupToolbarElement(this, ChiselIcon.ConvertToBrush, kTooltip);
             this.clicked += OnClicked;
-            ChiselSelectionManager.GeneratorSelectionUpdated += UpdateEnabledState;
-            UpdateEnabledState();
+            ChiselToolbarUtility.ListenWhileShown(this,
+                () => { ChiselSelectionManager.GeneratorSelectionUpdated += UpdateEnabledState; UpdateEnabledState(); },
+                () => ChiselSelectionManager.GeneratorSelectionUpdated -= UpdateEnabledState);
         }
 
         void UpdateEnabledState()
@@ -292,154 +295,73 @@ namespace Chisel.Editors
         }
     }
 
-    [EditorToolbarElement(id, typeof(SceneView))]
-    class ChiselSetAdditiveOperationToggle : EditorToolbarToggle
+    // On when every selected node has this operation; switching it on gives them all this operation
+    abstract class ChiselOperationToggle : ChiselToggle
     {
-        public const string     id          = nameof(ChiselGlobalToolbar) + "/" + nameof(ChiselSetAdditiveOperationToggle);
-        const CSGOperationType  kType       = CSGOperationType.Additive;
-        const string            kName       = nameof(CSGOperationType.Additive);
-        public const string     kTooltip    = kName + " boolean Operation";
+        readonly CSGOperationType operation;
 
-        public ChiselSetAdditiveOperationToggle()
+        protected ChiselOperationToggle(CSGOperationType operation, ChiselIcon icon)
+            : base(icon, operation + " boolean Operation")
         {
-            UpdateEnabledState();
-            ChiselSelectionManager.OperationNodesSelectionUpdated -= UpdateEnabledState;
+            this.operation = operation;
+            ChiselToolbarUtility.ListenWhileShown(this, Listen, StopListening);
+        }
+
+        void Listen()
+        {
             ChiselSelectionManager.OperationNodesSelectionUpdated += UpdateEnabledState;
+            ChiselSelectionManager.NodeOperationUpdated           += UpdateValue;
+            UpdateEnabledState();
             UpdateValue();
-            ChiselSelectionManager.NodeOperationUpdated -= UpdateValue;
-            ChiselSelectionManager.NodeOperationUpdated += UpdateValue;
-            InitLabel();
         }
 
-        protected override void InitLabel()
+        void StopListening()
         {
-            ChiselToolbarUtility.SetupToolbarElement(this, ChiselIcon.Additive, kTooltip);
-            base.InitLabel();
+            ChiselSelectionManager.OperationNodesSelectionUpdated -= UpdateEnabledState;
+            ChiselSelectionManager.NodeOperationUpdated           -= UpdateValue;
         }
 
-        public override void SetValueWithoutNotify(bool newValue)
+        protected override void SetValue(bool newValue)
         {
-            base.SetValueWithoutNotify(newValue);
             if (newValue)
-                ChiselSelectionManager.SetOperationForSelection(kType);
+                ChiselSelectionManager.SetOperationForSelection(operation);
         }
 
-        protected void UpdateEnabledState()
+        protected override void UpdateEnabledState()
         {
             bool enabled = ChiselSelectionManager.AreOperationNodesSelected;
             if (this.enabledSelf != enabled)
                 this.SetEnabled(enabled);
         }
 
-        protected void UpdateValue()
+        void UpdateValue()
         {
             var currentOperation = ChiselSelectionManager.OperationOfSelectedNodes;
-            var mixedValue = !currentOperation.HasValue;
-            //this.showMixedValue = mixedValue;
-            bool newValue = !mixedValue && currentOperation.Value == kType;
+            bool newValue = currentOperation.HasValue && currentOperation.Value == operation;
             if (this.value != newValue)
                 this.SetValueWithoutNotify(newValue);
         }
     }
 
     [EditorToolbarElement(id, typeof(SceneView))]
-    class ChiselSetSubtractiveOperationToggle : EditorToolbarToggle
+    class ChiselSetAdditiveOperationToggle : ChiselOperationToggle
     {
-        public const string     id          = nameof(ChiselGlobalToolbar) + "/" + nameof(ChiselSetSubtractiveOperationToggle);
-        const CSGOperationType  kType       = CSGOperationType.Subtractive;
-        const string            kName       = nameof(CSGOperationType.Subtractive);
-        public const string     kTooltip    = kName + " boolean Operation";
-
-        public ChiselSetSubtractiveOperationToggle()
-        {
-            UpdateEnabledState();
-            ChiselSelectionManager.OperationNodesSelectionUpdated -= UpdateEnabledState;
-            ChiselSelectionManager.OperationNodesSelectionUpdated += UpdateEnabledState;
-            UpdateValue();
-            ChiselSelectionManager.NodeOperationUpdated -= UpdateValue;
-            ChiselSelectionManager.NodeOperationUpdated += UpdateValue;
-            InitLabel();
-        }
-
-        protected override void InitLabel()
-        {
-            ChiselToolbarUtility.SetupToolbarElement(this, ChiselIcon.Subtractive, kTooltip);
-            base.InitLabel();
-        }
-
-        public override void SetValueWithoutNotify(bool newValue)
-        {
-            base.SetValueWithoutNotify(newValue);
-            if (newValue)
-                ChiselSelectionManager.SetOperationForSelection(kType);
-        }
-
-        protected void UpdateEnabledState()
-        {
-            bool enabled = ChiselSelectionManager.AreOperationNodesSelected;
-            if (this.enabledSelf != enabled)
-                this.SetEnabled(enabled);
-        }
-
-        protected void UpdateValue()
-        {
-            var currentOperation = ChiselSelectionManager.OperationOfSelectedNodes;
-            var mixedValue = !currentOperation.HasValue;
-            //this.showMixedValue = mixedValue;
-            bool newValue = !mixedValue && currentOperation.Value == kType;
-            if (this.value != newValue)
-                this.SetValueWithoutNotify(newValue);
-        }
+        public const string id = nameof(ChiselGlobalToolbar) + "/" + nameof(ChiselSetAdditiveOperationToggle);
+        public ChiselSetAdditiveOperationToggle() : base(CSGOperationType.Additive, ChiselIcon.Additive) { }
     }
 
     [EditorToolbarElement(id, typeof(SceneView))]
-    class ChiselSetIntersectingOperationToggle : EditorToolbarToggle
+    class ChiselSetSubtractiveOperationToggle : ChiselOperationToggle
     {
-        public const string     id          = nameof(ChiselGlobalToolbar) + "/" + nameof(ChiselSetIntersectingOperationToggle);
-        const CSGOperationType  kType       = CSGOperationType.Intersecting;
-        const string            kName       = nameof(CSGOperationType.Intersecting);
-        public const string     kTooltip    = kName + " boolean Operation";
+        public const string id = nameof(ChiselGlobalToolbar) + "/" + nameof(ChiselSetSubtractiveOperationToggle);
+        public ChiselSetSubtractiveOperationToggle() : base(CSGOperationType.Subtractive, ChiselIcon.Subtractive) { }
+    }
 
-        public ChiselSetIntersectingOperationToggle()
-        {
-            UpdateEnabledState();
-            ChiselSelectionManager.OperationNodesSelectionUpdated -= UpdateEnabledState;
-            ChiselSelectionManager.OperationNodesSelectionUpdated += UpdateEnabledState;
-            UpdateValue();
-            ChiselSelectionManager.NodeOperationUpdated -= UpdateValue;
-            ChiselSelectionManager.NodeOperationUpdated += UpdateValue;
-            InitLabel();
-        }
-
-        protected override void InitLabel()
-        {
-            ChiselToolbarUtility.SetupToolbarElement(this, ChiselIcon.Intersecting, kTooltip);
-            base.InitLabel();
-        }
-
-        public override void SetValueWithoutNotify(bool newValue)
-        {
-            base.SetValueWithoutNotify(newValue);
-            if (newValue)
-                ChiselSelectionManager.SetOperationForSelection(kType);
-        }
-
-        protected void UpdateEnabledState()
-        {
-            bool enabled = ChiselSelectionManager.AreOperationNodesSelected;
-            if (this.enabledSelf != enabled)
-                this.SetEnabled(enabled);
-        }
-
-        protected void UpdateValue()
-        {
-            var currentOperation = ChiselSelectionManager.OperationOfSelectedNodes;
-            var mixedValue = !currentOperation.HasValue;
-            //this.showMixedValue = mixedValue;
-            bool newValue = !mixedValue && currentOperation.Value == kType;
-            if (this.value != newValue)
-                this.SetValueWithoutNotify(newValue);
-        }
+    [EditorToolbarElement(id, typeof(SceneView))]
+    class ChiselSetIntersectingOperationToggle : ChiselOperationToggle
+    {
+        public const string id = nameof(ChiselGlobalToolbar) + "/" + nameof(ChiselSetIntersectingOperationToggle);
+        public ChiselSetIntersectingOperationToggle() : base(CSGOperationType.Intersecting, ChiselIcon.Intersecting) { }
     }
 
     // on, a generator being edited shows no move gizmo

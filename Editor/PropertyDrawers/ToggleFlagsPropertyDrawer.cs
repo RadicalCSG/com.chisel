@@ -52,7 +52,7 @@ namespace Chisel.Editors
             public Dictionary<Type, ToggleIcons[]>  toggleIconLookup    = new Dictionary<Type, ToggleIcons[]>();
         }
 
-        class Styles
+        internal sealed class Styles
         {
             public const int kButtonSize = 32 + (kButtonPadding * 2);
             public const int kButtonMargin = 1;
@@ -67,28 +67,28 @@ namespace Chisel.Editors
             {
                 toggleStyle = new GUIStyle("AppCommand")
                 {
-                    padding     = new RectOffset(kButtonPadding, kButtonPadding + kButtonMargin, kButtonPadding, kButtonPadding),
+                    padding     = new RectOffset(kButtonPadding, kButtonPadding, kButtonPadding, kButtonPadding),
                     margin      = new RectOffset(0, 0, kButtonMargin + 2, 0),
                     fixedWidth  = kButtonSize + kButtonMargin - 1,
                     fixedHeight = kButtonSize,
                 };
                 toggleStyleLeft = new GUIStyle("AppCommandLeft")
                 {
-                    padding     = new RectOffset(kButtonPadding, kButtonPadding + kButtonMargin, kButtonPadding, kButtonPadding),
+                    padding     = new RectOffset(kButtonPadding, kButtonPadding, kButtonPadding, kButtonPadding),
                     margin      = new RectOffset(0, 0, kButtonMargin + 2, 0),
                     fixedWidth  = kButtonSize + kButtonMargin - 1,
                     fixedHeight = kButtonSize,
                 };
                 toggleStyleMid = new GUIStyle("AppCommandMid")
                 {
-                    padding     = new RectOffset(kButtonPadding, kButtonPadding + kButtonMargin, kButtonPadding, kButtonPadding),
+                    padding     = new RectOffset(kButtonPadding, kButtonPadding, kButtonPadding, kButtonPadding),
                     margin      = new RectOffset(0, 0, kButtonMargin + 2, 0),
                     fixedWidth  = kButtonSize + kButtonMargin - 1,
                     fixedHeight = kButtonSize,
                 };
                 toggleStyleRight = new GUIStyle("AppCommandMid")
                 {
-                    padding     = new RectOffset(kButtonPadding, kButtonPadding + kButtonMargin, kButtonPadding, kButtonPadding),
+                    padding     = new RectOffset(kButtonPadding, kButtonPadding, kButtonPadding, kButtonPadding),
                     margin      = new RectOffset(0, 0, kButtonMargin + 2, 0),
                     fixedWidth  = kButtonSize + kButtonMargin - 1,
                     fixedHeight = kButtonSize,
