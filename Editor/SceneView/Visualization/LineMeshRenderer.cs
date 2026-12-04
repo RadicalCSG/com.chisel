@@ -280,30 +280,10 @@ namespace Chisel.Editors
             while (lineMeshIndex >= lineMeshes.Count) lineMeshes.Add(new LineMesh());
             if (lineMeshes[lineMeshIndex].VertexCount + (indices.Length * 2) <= LineMesh.MaxVertexCount)
             {
-                var lineMesh	= lineMeshes[lineMeshIndex];
-                var vertices1	= lineMesh.vertices1;
-                var vertices2	= lineMesh.vertices2;
-                var lineParams	= lineMesh.lineParams;
-                var colors		= lineMesh.colors;
-
-                var n = lineMesh.vertexCount;
-                for (int i = 0; i < indices.Length; i += 2)
-                {
-                    var A = matrix.MultiplyPoint(vertices[indices[i + 0]]);
-                    var B = matrix.MultiplyPoint(vertices[indices[i + 1]]);
-                    
-                    if (float.IsInfinity(A.x) || float.IsInfinity(A.y) || float.IsInfinity(A.z) ||
-                        float.IsInfinity(B.x) || float.IsInfinity(B.y) || float.IsInfinity(B.z) ||
-                        float.IsNaN(A.x) || float.IsNaN(A.y) || float.IsNaN(A.z) ||
-                        float.IsNaN(B.x) || float.IsNaN(B.y) || float.IsNaN(B.z))
-                        continue;
-
-                    vertices1[n] = B; vertices2[n] = A; lineParams[n] = corner1; colors[n] = color; n++;
-                    vertices1[n] = B; vertices2[n] = A; lineParams[n] = corner2; colors[n] = color; n++;
-                    vertices1[n] = A; vertices2[n] = B; lineParams[n] = corner3; colors[n] = color; n++;
-                    vertices1[n] = A; vertices2[n] = B; lineParams[n] = corner4; colors[n] = color; n++;
-                }
-                lineMesh.vertexCount = n;
+                // all of them fit in this mesh: written in one go (Burst compiled, the same corners to the bit)
+                var lineMesh = lineMeshes[lineMeshIndex];
+                lineMesh.vertexCount = LineQuads.Add(matrix, vertices, indices, lineMesh.vertices1, lineMesh.vertices2, lineMesh.lineParams, lineMesh.colors,
+                                                     lineMesh.vertexCount, corner1, corner2, color);
             } else
             {
                 for (int i = 0; i < indices.Length; i += 2)
