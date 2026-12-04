@@ -3,6 +3,7 @@ using Chisel.Components;
 using Chisel.Core;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.EditorTools;
 using UnityEngine;
 
 namespace Chisel.Editors.Tests
@@ -18,6 +19,7 @@ namespace Chisel.Editors.Tests
         Color subtractiveColor, intersectingColor;
         bool subtractiveColorSet, intersectingColorSet;
         Object[] selection;
+        System.Type previousContext, previousTool;
 
         ChiselModelComponent model;
         ChiselBoxComponent   additive, subtractive, intersecting, inSubtractiveComposite;
@@ -36,6 +38,8 @@ namespace Chisel.Editors.Tests
             intersectingColor    = ChiselColors.IntersectingOutline.Value;
             selection            = Selection.objects;
             Selection.objects    = new Object[0];
+            previousContext      = ToolManager.activeContextType;
+            previousTool         = ToolManager.activeToolType;
 
             ChiselColors.SubtractiveOutline.Value  = new Color(0.9f, 0.1f, 0.1f, 1);
             ChiselColors.IntersectingOutline.Value = new Color(0.1f, 0.9f, 0.1f, 1);
@@ -56,6 +60,10 @@ namespace Chisel.Editors.Tests
         public void TearDown()
         {
             Selection.objects = selection;
+            if (ToolManager.activeContextType != previousContext)
+                ToolManager.SetActiveContext(previousContext);
+            if (ToolManager.activeToolType != previousTool && previousTool != null)
+                ToolManager.SetActiveTool(previousTool);
             Undo.RevertAllDownToGroup(undoGroup);
             for (int i = created.Count - 1; i >= 0; i--)
             {
@@ -158,9 +166,12 @@ namespace Chisel.Editors.Tests
             AssertDrawn(intersecting, ColorManager.IntersectingOutlineColor);
         }
 
+        // outside the UV tools, which draw a selected brush in the selected color
         [Test]
         public void ASelectedSubtractiveBrush_IsDrawnAsSelected()
         {
+            ToolManager.SetActiveContext<GameObjectToolContext>();
+            Tools.current = Tool.Move;
             Show(true, true);
             Selection.objects = new Object[] { subtractive.gameObject };
             ChiselOutlineRenderer.Instance.UpdateBrushOutlinesNow();
