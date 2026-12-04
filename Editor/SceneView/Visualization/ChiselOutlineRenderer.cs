@@ -2,6 +2,7 @@ using System.Linq;
 using System.Collections.Generic;
 using Chisel.Core;
 using Chisel.Components;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -128,6 +129,12 @@ namespace Chisel.Editors
         // kept from one update to the next, so they're not made again every time
         readonly Dictionary<CSGTreeBrush, BrushOutline>      carvingOutlines	    = new();
         readonly HashSet<CSGTreeBrush>		                 generatorBrushes	    = new();
+        // the brushes of brushOutlines and their states, in its order (GetOutlineStates)
+        NativeList<NodeID>                                   outlineNodeIDs;
+        NativeList<BrushOutlineState>                        outlineStates;
+        // the brush outlines of a pass drawn at once (FlushOutlineLines)
+        NativeList<OutlineLines>                             outlineLines;
+        NativeList<float4x4>                                 outlineMatrices;
 
         // A generator built from several brushes, outlined as its shape (unless its pieces are shown), in its own space
         sealed class ShapeOutline
@@ -185,6 +192,10 @@ namespace Chisel.Editors
             brushOutlineRenderer	= new ChiselRenderer();
             surfaceOutlineRenderer	= new ChiselRenderer();
             handleRenderers.Clear();
+            outlineNodeIDs          = new NativeList<NodeID>(Allocator.Persistent);
+            outlineStates           = new NativeList<BrushOutlineState>(Allocator.Persistent);
+            outlineLines            = new NativeList<OutlineLines>(Allocator.Persistent);
+            outlineMatrices         = new NativeList<float4x4>(Allocator.Persistent);
         }
 
         void OnDisable()
@@ -197,6 +208,20 @@ namespace Chisel.Editors
 
             brushOutlines	.Clear();
             surfaceOutlines	.Clear();
+            if (outlineNodeIDs.IsCreated) outlineNodeIDs.Dispose();
+            if (outlineStates.IsCreated)  outlineStates.Dispose();
+            if (outlineLines.IsCreated)    outlineLines.Dispose();
+            if (outlineMatrices.IsCreated) outlineMatrices.Dispose();
+        }
+
+        // The states of the brushes of brushOutlines, in the order brushOutlines goes through them while it isn't changed
+        void GetOutlineStates()
+        {
+            outlineNodeIDs.Clear();
+            foreach (var outline in brushOutlines.Keys)
+                outlineNodeIDs.Add(outline.brush.NodeID);
+            outlineStates.ResizeUninitialized(outlineNodeIDs.Length);
+            CompactHierarchyManager.GetBrushOutlineStates(outlineNodeIDs.AsArray(), outlineStates.AsArray());
         }
 
         internal void OnReset()
@@ -634,30 +659,32 @@ namespace Chisel.Editors
 
         void UpdateBrushWireframe()
         {
+            GetOutlineStates();
+            var index = 0;
             foreach (var pair in brushOutlines)
             {
+                var state = outlineStates[index++];
                 var wireframe = pair.Value;
                 var outline = pair.Key;
                 var brush = outline.brush;
+                var hasMesh = state.valid && state.hasMesh;
                 if (wireframe == null)
                 {
-                    if (brush.Valid &&
-                        brush.BrushMesh != BrushMeshInstance.InvalidInstance)
+                    if (hasMesh)
                         brushOutlineFixes[outline] = ChiselWireframe.CreateWireframe(brush);
                     else
                         brushOutlineFixes[outline] = null;
                     continue;
                 } else
                 {
-                    if (!brush.Valid ||
-                        brush.BrushMesh == BrushMeshInstance.InvalidInstance)
+                    if (!hasMesh)
                     {
                         brushOutlineFixes[outline] = null;
                         continue;
                     }
                 }
-                
-                if (!wireframe.Dirty)
+
+                if (!wireframe.IsDirty(in state))
                     continue;
                 
                 wireframe.UpdateWireframe();
@@ -798,6 +825,14 @@ namespace Chisel.Editors
             }
         }
 
+        // draws the brush outlines collected so far
+        void FlushOutlineLines()
+        {
+            brushOutlineRenderer.DrawOutlines(outlineLines.AsArray(), outlineMatrices.AsArray());
+            outlineLines.Clear();
+            outlineMatrices.Clear();
+        }
+
         void UpdateBrushState()
         {
             UpdateBrushOutlines();
@@ -805,40 +840,72 @@ namespace Chisel.Editors
             {
                 s_UpdateBrushLineCache = false;
                 brushOutlineRenderer.Begin();
+                GetOutlineStates();
+                OutlineColor(true, CSGOperationType.Additive, out var selectedColor, out var selectedThickness);
 
                 // the carving brushes first, so the selected ones are drawn over them
                 for (int pass = 0; pass < 2; pass++)
                 {
+                    var index = 0;
                     foreach (var pair in brushOutlines)
                     {
+                        var state = outlineStates[index++];
                         var wireframe = pair.Value;
                         if (wireframe == null)
                             continue;
 
-                        var outline = pair.Key;
-                        if (!outline.brush.Valid)
+                        if (!state.valid)
                             continue;
 
-                        var brush = outline.brush;
-                        if (brushSelected.Contains(brush) != (pass == 1))
+                        // as TryGetOutlineColor
+                        var outline  = pair.Key;
+                        var brush    = outline.brush;
+                        var selected = brushSelected.Contains(brush);
+                        if (selected != (pass == 1))
                             continue;
-                        if (!TryGetOutlineColor(brush, out var color, out var thickness))
-                            continue;
+                        Color color;
+                        float thickness;
+                        if (selected)
+                        {
+                            color     = selectedColor;
+                            thickness = selectedThickness;
+                        } else
+                        {
+                            if (!brushCarving.TryGetValue(brush, out var carving))
+                                carving = CSGOperationType.Additive;
+                            if (!OutlineColor(false, carving, out color, out thickness))
+                                continue;
+                        }
 
-                        var wireframeValue	= pair.Value;
                         var modelTransform	= outline.transform;
                         Matrix4x4 transformation;
                         if (modelTransform)
-                            transformation = modelTransform.localToWorldMatrix * (Matrix4x4)brush.NodeToTreeSpaceMatrix;
+                            transformation = modelTransform.localToWorldMatrix * (Matrix4x4)state.nodeToTree;
                         else
-                            transformation = brush.NodeToTreeSpaceMatrix;
+                            transformation = state.nodeToTree;
 
-                        if ((VisualizationMode & VisualizationMode.Outline) == VisualizationMode.Outline)
-                            brushOutlineRenderer.DrawOutlines(transformation, wireframeValue, color, thickness: thickness, onlyInnerLines: false);
+                        var drawOutline       = (VisualizationMode & VisualizationMode.Outline) == VisualizationMode.Outline;
+                        var drawSimpleOutline = (VisualizationMode & VisualizationMode.SimpleOutline) == VisualizationMode.SimpleOutline;
+                        var simpleColor       = selected ? ColorManager.UnselectedOutlineColor : color;
 
-                        if ((VisualizationMode & VisualizationMode.SimpleOutline) == VisualizationMode.SimpleOutline)
-                            brushOutlineRenderer.DrawSimpleOutlines(transformation, wireframeValue, brushSelected.Contains(brush) ? ColorManager.UnselectedOutlineColor : color);
+                        // the wireframe is a copy of the brush's outline, unless it's out of date
+                        if (state.hasOutline && wireframe.outlineHash == state.outlineHash)
+                        {
+                            var matrixIndex = outlineMatrices.Length;
+                            outlineMatrices.Add(transformation);
+                            if (drawOutline)       ChiselRenderer.AddOutlineLines(outlineLines, state.outline, matrixIndex, color, thickness);
+                            if (drawSimpleOutline) ChiselRenderer.AddSimpleOutlineLines(outlineLines, state.outline, matrixIndex, simpleColor);
+                            continue;
+                        }
+
+                        FlushOutlineLines();
+                        if (drawOutline)
+                            brushOutlineRenderer.DrawOutlines(transformation, wireframe, color, thickness: thickness, onlyInnerLines: false);
+
+                        if (drawSimpleOutline)
+                            brushOutlineRenderer.DrawSimpleOutlines(transformation, wireframe, simpleColor);
                     }
+                    FlushOutlineLines();
 
                     foreach (var shape in shapeOutlines.Values)
                     {
