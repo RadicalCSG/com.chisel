@@ -20,6 +20,10 @@ namespace Chisel.Core
 
         public bool	Dirty { get { return originNode.Valid ? outlineHash != ChiselShapeOutline.Hash(originNode) : outlineHash != GetOutlineHash(originBrush); }  }
 
+        // Dirty for a brush's outline, from its state (CompactHierarchyManager.GetBrushOutlineStates); the brush is asked
+        // when its outline wasn't made yet, which makes it
+        internal bool IsDirty(in BrushOutlineState state) { return state.hasOutline ? outlineHash != state.outlineHash : Dirty; }
+
         public static ChiselWireframe CreateWireframe(CSGTreeBrush brush) { if (!brush.Valid) return null; return CreateBrushWireframe(brush); }
         public static ChiselWireframe CreateWireframe(CSGTreeBrush brush, int surfaceIndex) { if (!brush.Valid) return null; return CreateSurfaceWireframe(brush, surfaceIndex); }
         public static ChiselWireframe CreateShapeWireframe(CSGTreeNode node) { if (!node.Valid) return null; var wireframe = new ChiselWireframe { originNode = node }; return UpdateShapeWireframe(wireframe) ? wireframe : null; }
