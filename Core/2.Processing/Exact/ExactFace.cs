@@ -1,5 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 
 namespace Chisel.Core
@@ -165,6 +167,18 @@ namespace Chisel.Core
         public ExactList<sbyte>             planeSame;          // per plane: SamePlane with the face (Coverage), where it was asked
         public ExactList<int2>              ties;               // the touching brushes (x) the face gives way to, and their level (y)
         public ExactList<int>               regionOrientation;  // per region, for the current line
+        public ExactList<int>               lineRegions;        // the regions whose brush meets the current line
+        // Route's category for each set of brushes a segment lies inside, kept for the current face when its routing has
+        // many lookups (RouteSegment): the set's brushes from start in routeSetBrushes, sorted; errors: the routing errors
+        // Route counted for it; next: the entry before it with the same hash
+        struct RouteSet { public int start, count, category, errors, next; }
+        UnsafeHashMap<ulong, int>   routeSetOf;
+        ExactList<RouteSet>         routeSets;
+        ExactList<int>              routeSetBrushes, routeKey;
+        bool                        routeSetsKept;
+        // the vertices by their float position, for a face with many edges (VertexOf): equal points round to equal floats
+        UnsafeParallelMultiHashMap<MixedKey<int3>, int> vertexAt;
+        bool                        verticesIndexed;
         public ExactList<byte>              leftInside;         // per touching brush: membership of the left side
         public ExactList<byte>              rightInside;
 
@@ -179,6 +193,8 @@ namespace Chisel.Core
 
         // a face with more edges than this finds the line each lies on in lineIndex
         const int kIndexedEdges = 32;
+        // a face whose routing has more lookups than this keeps Route's category per set of brushes (RouteSegment)
+        const int kRouteSetsAbove = 32;
 
         public static ExactFaceBuilder Create()
         {
@@ -200,6 +216,12 @@ namespace Chisel.Core
                 planeSame           = new ExactList<sbyte>(64),
                 ties                = new ExactList<int2>(4),
                 regionOrientation   = new ExactList<int>(16),
+                lineRegions         = new ExactList<int>(16),
+                routeSetOf          = new UnsafeHashMap<ulong, int>(64, Allocator.Temp),
+                routeSets           = new ExactList<RouteSet>(64),
+                routeSetBrushes     = new ExactList<int>(64),
+                routeKey            = new ExactList<int>(16),
+                vertexAt            = new UnsafeParallelMultiHashMap<MixedKey<int3>, int>(64, Allocator.Temp),
                 leftInside          = new ExactList<byte>(16),
                 rightInside         = new ExactList<byte>(16),
                 vertices            = new ExactList<ExactOutputVertex>(64),
@@ -212,7 +234,10 @@ namespace Chisel.Core
         public void Dispose()
         {
             planes.Dispose(); polygonPool.Dispose(); signs.Dispose(); regions.Dispose(); lines.Dispose(); lineIndex.Dispose(); owners.Dispose();
-            events.Dispose(); order.Dispose(); intervals.Dispose(); nearFace.Dispose(); coverage.Dispose(); coveredCategory.Dispose(); planeSame.Dispose(); ties.Dispose(); regionOrientation.Dispose();
+            events.Dispose(); order.Dispose(); intervals.Dispose(); nearFace.Dispose(); coverage.Dispose(); coveredCategory.Dispose(); planeSame.Dispose(); ties.Dispose(); regionOrientation.Dispose(); lineRegions.Dispose();
+            if (routeSetOf.IsCreated) routeSetOf.Dispose();
+            routeSets.Dispose(); routeSetBrushes.Dispose(); routeKey.Dispose();
+            if (vertexAt.IsCreated) vertexAt.Dispose();
             leftInside.Dispose(); rightInside.Dispose(); vertices.Dispose(); alignedEdges.Dispose(); reverseAlignedEdges.Dispose();
             discardedEdges.Dispose();
         }
@@ -370,8 +395,12 @@ namespace Chisel.Core
             for (int r = 0; r < regions.Length; r++)
                 edgeCount += regions[r].polygon.count;
             bool indexed = edgeCount > kIndexedEdges;
+            verticesIndexed = indexed;
             if (indexed)
+            {
                 lineIndex.Clear();
+                vertexAt.Clear();
+            }
             for (int r = 0; r < regions.Length; r++)
             {
                 var polygon = regions[r].polygon;
@@ -402,6 +431,7 @@ namespace Chisel.Core
             }
 
             regionOrientation.Resize(regions.Length);
+            StartRouteSets(ref routing);
             for (int l = 0; l < lines.Length; l++)
             {
                 var result = ProcessLine(l, faceId, ref touching, ref routing);
@@ -777,6 +807,18 @@ namespace Chisel.Core
             bool leftInFace  = regionOrientation[0] >= 0;
             bool rightInFace = regionOrientation[0] <= 0;
 
+            // A region whose brush does not meet this line covers none of its segments: its brush is outside on both
+            // sides of every one. Only the others are looked at per segment.
+            lineRegions.Clear();
+            for (int r = 1; r < regions.Length; r++)
+            {
+                int brush = regions[r].brush;
+                if (intervals[brush].IsEmpty)
+                    leftInside[brush] = rightInside[brush] = 0;
+                else
+                    lineRegions.Add(r);
+            }
+
             // The elementary segments inside the face, in order along the line (whose negative side is its left).
             for (int i = 0; i + 1 < order.Length; i++)
             {
@@ -785,8 +827,9 @@ namespace Chisel.Core
                 if (rankA == rankB || rankA < faceEntryRank || rankB > faceExitRank)
                     continue;
 
-                for (int r = 1; r < regions.Length; r++)
+                for (int k = 0; k < lineRegions.Length; k++)
                 {
+                    int r = lineRegions[k];
                     int brush = regions[r].brush;
                     var interval = intervals[brush];
                     bool covers = !interval.IsEmpty && events[interval.entry].rank <= rankA && events[interval.exit].rank >= rankB;
@@ -796,8 +839,8 @@ namespace Chisel.Core
                     rightInside[brush] = (byte)(covers && orientation <= 0 ? 1 : 0);
                 }
 
-                int leftCategory  = leftInFace  ? Route(ref leftInside,  ref routing) : -1;
-                int rightCategory = rightInFace ? Route(ref rightInside, ref routing) : -1;
+                int leftCategory  = leftInFace  ? RouteSegment(ref leftInside,  ref routing) : -1;
+                int rightCategory = rightInFace ? RouteSegment(ref rightInside, ref routing) : -1;
                 if (leftCategory == rightCategory)
                     continue;
                 Emit(leftCategory, rightCategory, (int)CategoryIndex.SelfAligned,        a, b, lineIndex, ref alignedEdges);
@@ -868,16 +911,35 @@ namespace Chisel.Core
             float x = ExactPredicates.RoundToFloat(e.point.X, e.point.W);
             float y = ExactPredicates.RoundToFloat(e.point.Y, e.point.W);
             float z = ExactPredicates.RoundToFloat(e.point.Z, e.point.W);
-            // the same point reached along another line: equal points round to equal floats, so only those are compared
-            for (int v = 0; v < vertices.Length; v++)
+            // the same point reached along another line: equal points round to equal floats, so only those are compared;
+            // the vertices are distinct points, so at most one is the same
+            if (verticesIndexed)
             {
-                ref var existing = ref vertices[v];
-                if (existing.x != x || existing.y != y || existing.z != z)
-                    continue;
-                if (ExactPredicates.SamePoint(existing.vertex, e.point))
+                var key = new MixedKey<int3>(math.asint(new float3(x, y, z) + 0.0f));
+                if (vertexAt.TryGetFirstValue(key, out int v, out var it))
                 {
-                    e.vertexIndex = v;
-                    return v;
+                    do
+                    {
+                        if (ExactPredicates.SamePoint(vertices[v].vertex, e.point))
+                        {
+                            e.vertexIndex = v;
+                            return v;
+                        }
+                    } while (vertexAt.TryGetNextValue(out v, ref it));
+                }
+                vertexAt.Add(key, vertices.Length);
+            } else
+            {
+                for (int v = 0; v < vertices.Length; v++)
+                {
+                    ref var existing = ref vertices[v];
+                    if (existing.x != x || existing.y != y || existing.z != z)
+                        continue;
+                    if (ExactPredicates.SamePoint(existing.vertex, e.point))
+                    {
+                        e.vertexIndex = v;
+                        return v;
+                    }
                 }
             }
             e.vertexIndex = vertices.Length;
@@ -894,7 +956,7 @@ namespace Chisel.Core
         // The category routing gives a piece of the face, from its membership in each touching brush. A piece drawn
         // where a face it gives way to is drawn the same way is not drawn: of two coplanar faces of different types,
         // facing the same way, only the winner's is.
-        int Route(ref ExactList<byte> inside, ref ExactRouting routing)
+        internal int Route(ref ExactList<byte> inside, ref ExactRouting routing)
         {
             int category = RouteLevel(0, ref inside, ref routing);
             if (!IsDrawn(category))
@@ -904,6 +966,69 @@ namespace Chisel.Core
                 if (inside[ties[i].x] != 0 && RouteLevel(ties[i].y, ref inside, ref routing) == category)
                     return (int)CategoryIndex.Inside;
             }
+            return category;
+        }
+
+        // The face's routing, for RouteSegment: its categories are kept per set of brushes when it has many lookups
+        internal void StartRouteSets(ref ExactRouting routing)
+        {
+            routeSetsKept = routing.levels[0].y - routing.levels[0].x > kRouteSetsAbove;
+            if (routeSetsKept)
+            {
+                routeSetOf.Clear(); routeSets.Clear(); routeSetBrushes.Clear();
+            }
+        }
+
+        // Route for a segment of the current line. Its category depends only on which brushes it lies inside, all of them
+        // brushes of regions that meet this line (lineRegions; every other brush is outside), so with many lookups it is
+        // looked up by that set and routed only the first time; the routing errors that counted are counted again each time.
+        internal int RouteSegment(ref ExactList<byte> inside, ref ExactRouting routing)
+        {
+            if (!routeSetsKept)
+                return Route(ref inside, ref routing);
+            routeKey.Clear();
+            for (int k = 0; k < lineRegions.Length; k++)
+            {
+                int brush = regions[lineRegions[k]].brush;
+                if (inside[brush] == 0)
+                    continue;
+                // sorted, each brush once (a brush can have several regions)
+                int at = routeKey.Length;
+                while (at > 0 && routeKey[at - 1] > brush) at--;
+                if (at > 0 && routeKey[at - 1] == brush)
+                    continue;
+                routeKey.Add(brush);
+                for (int m = routeKey.Length - 1; m > at; m--)
+                    routeKey[m] = routeKey[m - 1];
+                routeKey[at] = brush;
+            }
+            ulong hash = 0xcbf29ce484222325ul;
+            for (int k = 0; k < routeKey.Length; k++)
+                hash = (hash ^ (uint)routeKey[k]) * 0x100000001b3ul;
+            if (routeSetOf.TryGetValue(hash, out int head))
+            {
+                for (int e = head; e >= 0; e = routeSets[e].next)
+                {
+                    var set = routeSets[e];
+                    if (set.count != routeKey.Length)
+                        continue;
+                    bool same = true;
+                    for (int k = 0; k < set.count && same; k++)
+                        same = routeSetBrushes[set.start + k] == routeKey[k];
+                    if (!same)
+                        continue;
+                    routingErrors += set.errors;
+                    return set.category;
+                }
+            } else
+                head = -1;
+            int errorsBefore = routingErrors;
+            int category = Route(ref inside, ref routing);
+            routeSets.Add(new RouteSet { start = routeSetBrushes.Length, count = routeKey.Length, category = category,
+                                         errors = routingErrors - errorsBefore, next = head });
+            for (int k = 0; k < routeKey.Length; k++)
+                routeSetBrushes.Add(routeKey[k]);
+            routeSetOf[hash] = routeSets.Length - 1;
             return category;
         }
 

@@ -116,6 +116,36 @@ namespace Chisel.Core.Tests
 			}
 		}
 
+		// A floor touched by many brushes: pits cut before it, which it fills again, and boxes standing in it after it, in a
+		// checkerboard, the last row and column over its edge. Along a line of its top as many segments lie inside one pit
+		// as inside one box, only the ones inside a box are not drawn, and some lines end inside a brush.
+		[Test]
+		public void AFloorWithBoxesAndFilledPitsInIt_IsCutAsTheSceneIs()
+		{
+			var scene = new ContentsScene();
+			for (int x = 0; x < 9; x++)
+				for (int z = (x + 1) % 2; z < 9; z += 2)
+				{
+					var min = new float3(x * 3, 0, z * 3);
+					scene.Add(ContentsSceneNode.Brush(ContentsScene.BoxPlanes(min + new float3(0, -0.5f, 0), min + new float3(1.25f, 0.5f, 1.5f)),
+													  operation: CSGOperationType.Subtractive, name: $"pit {x} {z}"));
+				}
+			scene.Add(ContentsSceneNode.Brush(ContentsScene.BoxPlanes(new float3(-1, -1, -1), new float3(25, 0.25f, 25)), name: "floor"));
+			for (int x = 0; x < 9; x++)
+				for (int z = x % 2; z < 9; z += 2)
+				{
+					var min = new float3(x * 3, 0, z * 3);
+					scene.Add(ContentsSceneNode.Brush(ContentsScene.BoxPlanes(min, min + new float3(1.5f, 1, 1.25f)), name: $"box {x} {z}"));
+				}
+			using (var harness = BuildAndUpdate(scene))
+			{
+				var mismatches = ExactJudge.FindMismatches(harness, 100, out var judged);
+				Assert.That(judged, Is.GreaterThan(0), "the judge judged nothing");
+				Assert.That(mismatches, Is.Empty, string.Join("; ", mismatches.Select(m => m.Format(""))));
+				ContentsComparison.AssertMatchesOracle(harness, "the floor, its boxes and pits");
+			}
+		}
+
 		[Test]
 		public void TheCheck_ReportsTheDiagonalThatShouldHaveBeenFlipped()
 		{
