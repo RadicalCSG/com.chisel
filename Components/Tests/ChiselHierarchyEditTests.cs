@@ -204,6 +204,43 @@ namespace Chisel.Components.Tests
             Assert.That(TreeOrder(model), Is.EqualTo(SceneOrder(group.transform)), "a duplicated brush");
         }
 
+        // What listens to the hierarchy (the Hierarchy window's rows, the scene's material counts) isn't told of every
+        // frame of a drag: a node that only moved is a transformation change
+        [Test]
+        public void MovingANode_IsATransformationChange_NotAHierarchyChange()
+        {
+            var model = Model("moved");
+            var a = Box("a", model.transform, Vector3.zero);
+            var group = Child("group", model.transform, new Vector3(6, 0, 0));
+            Update();
+
+            int hierarchy = 0, transformation = 0;
+            System.Action onHierarchy = () => hierarchy++, onTransformation = () => transformation++;
+            ChiselNodeHierarchyManager.NodeHierarchyModified += onHierarchy;
+            ChiselNodeHierarchyManager.TransformationChanged += onTransformation;
+            try
+            {
+                a.transform.position += new Vector3(0, 0, 0.5f);
+                ChiselNodeHierarchyManager.UpdateTreeNodeTransformation(a.GetComponent<ChiselNodeComponent>());
+                Update();
+                Assert.That(transformation, Is.EqualTo(1), "the move is told");
+                Assert.That(hierarchy, Is.EqualTo(0), "a move doesn't change the hierarchy");
+
+                Box("b", model.transform, new Vector3(3, 0, 0));
+                Update();
+                Assert.That(hierarchy, Is.EqualTo(1), "a node added");
+
+                a.transform.SetParent(group.transform, true);
+                Update();
+                Assert.That(hierarchy, Is.EqualTo(2), "a node given another parent");
+            }
+            finally
+            {
+                ChiselNodeHierarchyManager.NodeHierarchyModified -= onHierarchy;
+                ChiselNodeHierarchyManager.TransformationChanged -= onTransformation;
+            }
+        }
+
         [Test]
         public void ReorderingUnderAModel_KeepsTheSceneOrder()
         {

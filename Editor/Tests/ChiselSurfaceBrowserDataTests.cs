@@ -144,6 +144,47 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // Moving something can't change what the scene uses: the counts aren't made again on every frame of a drag.
+        // Anything else, a brush's properties among it, can
+        [Test]
+        public void SceneUsage_IsNotCountedAgain_ForMoves()
+        {
+            var brushObject = new UnityEngine.GameObject("Brush");
+            try
+            {
+                var brush = brushObject.AddComponent<Chisel.Components.ChiselBrushComponent>();
+                var transformChange = new ChangeGameObjectOrComponentPropertiesEventArgs(brushObject.transform.GetEntityId(), brushObject.scene);
+                var brushChange     = new ChangeGameObjectOrComponentPropertiesEventArgs(brush.GetEntityId(), brushObject.scene);
+                var created         = new CreateGameObjectHierarchyEventArgs(brushObject.GetEntityId(), brushObject.scene);
+
+                Assert.That(MayChangeUsage((ref ObjectChangeEventStream.Builder b) => { b.PushChangeGameObjectOrComponentPropertiesEvent(ref transformChange); b.PushChangeGameObjectOrComponentPropertiesEvent(ref transformChange); }),
+                            Is.False, "moves");
+                Assert.That(MayChangeUsage((ref ObjectChangeEventStream.Builder b) => { b.PushChangeGameObjectOrComponentPropertiesEvent(ref transformChange); b.PushChangeGameObjectOrComponentPropertiesEvent(ref brushChange); }),
+                            Is.True, "a brush's properties");
+                Assert.That(MayChangeUsage((ref ObjectChangeEventStream.Builder b) => b.PushCreateGameObjectHierarchyEvent(ref created)), Is.True, "something made");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(brushObject);
+                ChiselSceneMaterialUsage.SetDirty();
+            }
+        }
+
+        delegate void PushChanges(ref ObjectChangeEventStream.Builder builder);
+
+        static bool MayChangeUsage(PushChanges push)
+        {
+            var builder = new ObjectChangeEventStream.Builder(Unity.Collections.Allocator.Temp);
+            try
+            {
+                push(ref builder);
+                var stream = builder.ToStream(Unity.Collections.Allocator.Temp);
+                try { return ChiselSceneMaterialUsage.MayChangeUsage(ref stream); }
+                finally { stream.Dispose(); }
+            }
+            finally { builder.Dispose(); }
+        }
+
         // Unity's undo doesn't cover labels; adding and removing them here can be undone and redone
         [Test]
         public void Labels_CanBeUndoneAndRedone()

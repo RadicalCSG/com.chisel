@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Chisel.Editors
 {
     // How many surfaces of the open scenes use each material, and how many placed decals each decal image. Counted
-    // again only when something in a scene has changed since, never on every repaint
+    // again only when something in a scene that can change them has changed since, never on every repaint
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -52,7 +52,25 @@ namespace Chisel.Editors
 
         static void OnSceneOpened(UnityEngine.SceneManagement.Scene scene, UnityEditor.SceneManagement.OpenSceneMode mode) { SetDirty(); }
 
-        static void OnChangesPublished(ref ObjectChangeEventStream stream) { SetDirty(); }
+        static void OnChangesPublished(ref ObjectChangeEventStream stream)
+        {
+            if (MayChangeUsage(ref stream))
+                SetDirty();
+        }
+
+        /// <summary>Whether published changes can change the counts: moving, turning or scaling something can't</summary>
+        internal static bool MayChangeUsage(ref ObjectChangeEventStream stream)
+        {
+            for (int i = 0; i < stream.length; i++)
+            {
+                if (stream.GetEventType(i) != ObjectChangeKind.ChangeGameObjectOrComponentProperties)
+                    return true;
+                stream.GetChangeGameObjectOrComponentPropertiesEvent(i, out var change);
+                if (Resources.EntityIdToObject(change.entityId) is not Transform)
+                    return true;
+            }
+            return false;
+        }
 
         /// <summary>Counts again the next time they're asked for</summary>
         public static void SetDirty() { s_Dirty = true; }

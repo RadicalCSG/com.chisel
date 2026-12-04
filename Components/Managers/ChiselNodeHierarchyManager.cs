@@ -131,6 +131,8 @@ namespace Chisel.Components
         public static bool firstStart = false;
         public static bool prefabInstanceUpdatedEvent = false;
 
+        // After an update that changed the hierarchy: nodes added, removed, moved in it or rebuilt. Not after one that
+        // only moved nodes in space, which TransformationChanged tells
         public static event Action NodeHierarchyModified;
         public static event Action NodeHierarchyReset;
         public static event Action TransformationChanged;
@@ -1026,6 +1028,18 @@ namespace Chisel.Components
                 rebuildBrushMeshes.Count == 0)
                 return;
 
+            // nodes that only moved: TransformationChanged tells, the hierarchy itself is the same
+            var onlyTransformations = registerQueue.Count == 0 &&
+                                      unregisterQueue.Count == 0 &&
+                                      sortChildrenQueue.Count == 0 &&
+                                      findChildrenQueue.Count == 0 &&
+                                      hierarchyUpdateQueue.Count == 0 &&
+                                      updateChildrenQueue.Count == 0 &&
+                                      addToHierarchyQueue.Count == 0 &&
+                                      destroyNodesList.Count == 0 &&
+                                      rebuildTreeNodes.Count == 0 &&
+                                      rebuildBrushMeshes.Count == 0;
+
 ForceRerun:
             bool forceRerun = false;
             TransformNodeLookupClear();
@@ -1720,6 +1734,7 @@ ForceRerun:
                 if (forceRerun)
                 {
                     forceRerun = false;
+                    onlyTransformations = false;
                     goto ForceRerun;
                 }
 
@@ -1744,7 +1759,8 @@ ForceRerun:
                 ListPool<KeyValuePair<SceneHandle, ChiselSceneHierarchy>>.Release(prevSceneHierarchy);
 
                 // Used to redraw windows etc.
-                NodeHierarchyModified?.Invoke();
+                if (!onlyTransformations)
+                    NodeHierarchyModified?.Invoke();
                 Profiler.EndSample();
             }
             finally

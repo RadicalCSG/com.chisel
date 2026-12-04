@@ -629,12 +629,15 @@ namespace Chisel.Editors
 
             ChiselNodeHierarchyManager.NodeHierarchyModified -= OnNodeHierarchyModified;
             ChiselNodeHierarchyManager.NodeHierarchyModified += OnNodeHierarchyModified;
+            ChiselNodeHierarchyManager.TransformationChanged -= OnNodeHierarchyModified;
+            ChiselNodeHierarchyManager.TransformationChanged += OnNodeHierarchyModified;
         }
 
         protected virtual void ShutdownInspector()
         {
             Grid.GridModified -= OnGridModified;
             ChiselNodeHierarchyManager.NodeHierarchyModified -= OnNodeHierarchyModified;
+            ChiselNodeHierarchyManager.TransformationChanged -= OnNodeHierarchyModified;
         }
 
         private void OnNodeHierarchyModified()
