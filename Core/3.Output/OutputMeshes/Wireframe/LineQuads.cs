@@ -1,65 +1,155 @@
+using System.Runtime.InteropServices;
 using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Entities;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 
 namespace Chisel.Core
 {
-    // Indexed lines turned into the four corners of a quad each, as the editor's line meshes hold them: per corner the end
-    // it's at, the other end, which side it's on (with the dash size) and the color. Burst compiled with strict float math,
-    // so the corners are what UnityEngine's Matrix4x4.MultiplyPoint makes of them, to the bit
-    [BurstCompile(FloatMode = FloatMode.Strict)]
-    public static class LineQuads
+    // One corner of a line's quad, as the editor's line shaders read it. The fields are in the order Unity wants the
+    // attributes of one vertex stream in: position, color, then the texture coordinates
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct LineVertex
     {
-        // Writes the lines of indices (pairs of indices into vertices), transformed by matrix, from corner n on, and returns
-        // the corner after the last one written. A line with an end that isn't finite is left out. The arrays need room for
-        // four corners a line from n on
-        public static unsafe int Add(Matrix4x4 matrix, float3[] vertices, int[] indices,
-                                     Vector3[] ends, Vector3[] others, Vector4[] sides, Color32[] colors,
-                                     int n, Vector4 left, Vector4 right, Color32 color)
-        {
-            if (indices.Length < 2)
-                return n;
-            var required = n + (indices.Length / 2) * 4;
-            if (n < 0 || required > ends.Length || required > others.Length || required > sides.Length || required > colors.Length)
-                throw new System.ArgumentOutOfRangeException(nameof(n), "not enough room for the lines");
+        public float3  position;    // the end of the line the corner is at
+        public Color32 color;
+        public float3  other;       // the other end
+        public float4  side;        // the thickness in pixels, negative on one side of the line, the dash size and dash offset
+    }
 
+    // The lines of an outline to write into one of two lists of corners (LineQuads.AddOutlines)
+    internal struct OutlineLines
+    {
+        public BlobAssetReference<NativeWireframeBlob> outline;    // its visible outer lines
+        public int     matrixIndex;
+        public float   thickness;   // in pixels
+        public float   dashSize;
+        public Color32 color;
+        public bool    second;      // into the second list rather than the first
+    }
+
+    // Indexed lines turned into the four corners of a quad each. Burst compiled with strict float math, so the corners are
+    // what UnityEngine's Matrix4x4.MultiplyPoint makes of them, to the bit
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    internal static class LineQuads
+    {
+        // Adds the lines of indices (pairs of indices into vertices), transformed by matrix. A line with an end that isn't
+        // finite is left out
+        public static unsafe void Add(NativeList<LineVertex> output, Matrix4x4 matrix, float3[] vertices, int[] indices,
+                                      float thickness, float dashSize, Color32 color)
+        {
+            var lineCount = indices.Length / 2;
+            if (lineCount == 0)
+                return;
+            var start = output.Length;
+            output.ResizeUninitialized(start + lineCount * 4);
             float4x4 m = matrix;
             int written;
             fixed (float3* vertexPtr = vertices)
             fixed (int* indexPtr = indices)
-            fixed (Vector3* endPtr = ends)
-            fixed (Vector3* otherPtr = others)
-            fixed (Vector4* sidePtr = sides)
-            fixed (Color32* colorPtr = colors)
-                written = Add(&m, vertexPtr, vertices.Length, indexPtr, indices.Length / 2, endPtr, otherPtr, sidePtr, colorPtr, n, &left, &right, &color);
+                written = Write(&m, vertexPtr, vertices.Length, indexPtr, lineCount, output.GetUnsafePtr() + start, thickness, dashSize, &color);
+            output.ResizeUninitialized(start + math.max(0, written));
             if (written < 0)
                 throw new System.ArgumentOutOfRangeException(nameof(indices), "an index outside the vertices");
-            return written;
         }
 
-        // -1 when an index is outside the vertices, before anything is written
+        // Adds the lines of each item's outline, transformed by its matrix, to its list, in the order of the items. An outline
+        // with an index outside its vertices is left out
+        public static void AddOutlines(NativeArray<OutlineLines> items, NativeArray<float4x4> matrices, NativeList<LineVertex> first, NativeList<LineVertex> second)
+        {
+            new AddOutlinesJob { items = items, matrices = matrices, first = first, second = second }.Run();
+        }
+
+        // The bounds of the positions of count corners from start on
+        public static unsafe Bounds BoundsOf(NativeArray<LineVertex> vertices, int start, int count)
+        {
+            if (start < 0 || count < 0 || start + count > vertices.Length)
+                throw new System.ArgumentOutOfRangeException(nameof(count));
+            float3 min, max;
+            BoundsOf((LineVertex*)vertices.GetUnsafeReadOnlyPtr() + start, count, &min, &max);
+            var bounds = new Bounds();
+            bounds.SetMinMax(min, max);
+            return bounds;
+        }
+
         [BurstCompile(FloatMode = FloatMode.Strict)]
-        static unsafe int Add(float4x4* matrix, float3* vertices, int vertexCount, int* indices, int lineCount,
-                              Vector3* ends, Vector3* others, Vector4* sides, Color32* colors,
-                              int n, Vector4* left, Vector4* right, Color32* color)
+        struct AddOutlinesJob : IJob
+        {
+            [ReadOnly] public NativeArray<OutlineLines> items;
+            [ReadOnly] public NativeArray<float4x4>     matrices;
+            public NativeList<LineVertex> first;
+            public NativeList<LineVertex> second;
+
+            public unsafe void Execute()
+            {
+                var matrixPtr = (float4x4*)matrices.GetUnsafeReadOnlyPtr();
+                for (int i = 0; i < items.Length; i++)
+                {
+                    var item = items[i];
+                    ref var outline = ref item.outline.Value;
+                    var lineCount = outline.visibleOuterLines.Length / 2;
+                    if (lineCount == 0)
+                        continue;
+                    var output = item.second ? second : first;
+                    var start  = output.Length;
+                    output.ResizeUninitialized(start + lineCount * 4);
+                    var written = Write(matrixPtr + item.matrixIndex,
+                                        (float3*)outline.vertices.GetUnsafePtr(), outline.vertices.Length,
+                                        (int*)outline.visibleOuterLines.GetUnsafePtr(), lineCount,
+                                        output.GetUnsafePtr() + start, item.thickness, item.dashSize, &item.color);
+                    output.ResizeUninitialized(start + math.max(0, written));
+                }
+            }
+        }
+
+        // Writes the corners and returns how many, or -1 when an index is outside the vertices
+        [BurstCompile(FloatMode = FloatMode.Strict)]
+        static unsafe int Write(float4x4* matrix, float3* vertices, int vertexCount, int* indices, int lineCount,
+                                LineVertex* output, float thickness, float dashSize, Color32* color)
         {
             for (int i = 0; i < lineCount * 2; i++)
             {
                 if ((uint)indices[i] >= (uint)vertexCount)
                     return -1;
             }
+            var left  = new float4(-thickness, dashSize, 0, 0);
+            var right = new float4( thickness, dashSize, 0, 0);
+            var c = *color;
+            int n = 0;
             for (int l = 0; l < lineCount; l++)
             {
                 var a = MultiplyPoint(matrix, vertices[indices[l * 2 + 0]]);
                 var b = MultiplyPoint(matrix, vertices[indices[l * 2 + 1]]);
                 if (!math.all(math.isfinite(a)) || !math.all(math.isfinite(b)))
                     continue;
-                ends[n] = b; others[n] = a; sides[n] = *left;  colors[n] = *color; n++;
-                ends[n] = b; others[n] = a; sides[n] = *right; colors[n] = *color; n++;
-                ends[n] = a; others[n] = b; sides[n] = *left;  colors[n] = *color; n++;
-                ends[n] = a; others[n] = b; sides[n] = *right; colors[n] = *color; n++;
+                output[n++] = new LineVertex { position = b, color = c, other = a, side = left  };
+                output[n++] = new LineVertex { position = b, color = c, other = a, side = right };
+                output[n++] = new LineVertex { position = a, color = c, other = b, side = left  };
+                output[n++] = new LineVertex { position = a, color = c, other = b, side = right };
             }
             return n;
+        }
+
+        [BurstCompile(FloatMode = FloatMode.Strict)]
+        static unsafe void BoundsOf(LineVertex* vertices, int count, float3* min, float3* max)
+        {
+            if (count == 0)
+            {
+                *min = *max = float3.zero;
+                return;
+            }
+            var lo = vertices[0].position;
+            var hi = lo;
+            for (int i = 1; i < count; i++)
+            {
+                lo = math.min(lo, vertices[i].position);
+                hi = math.max(hi, vertices[i].position);
+            }
+            *min = lo;
+            *max = hi;
         }
 
         // Matrix4x4.MultiplyPoint, term for term in its order, as the editor's Mono runs it: each expression in double

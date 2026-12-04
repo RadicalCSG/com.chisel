@@ -132,6 +132,9 @@ namespace Chisel.Editors
         // the brushes of brushOutlines and their states, in its order (GetOutlineStates)
         NativeList<NodeID>                                   outlineNodeIDs;
         NativeList<BrushOutlineState>                        outlineStates;
+        // the brush outlines of a pass drawn at once (FlushOutlineLines)
+        NativeList<OutlineLines>                             outlineLines;
+        NativeList<float4x4>                                 outlineMatrices;
 
         // A generator built from several brushes, outlined as its shape (unless its pieces are shown), in its own space
         sealed class ShapeOutline
@@ -191,6 +194,8 @@ namespace Chisel.Editors
             handleRenderers.Clear();
             outlineNodeIDs          = new NativeList<NodeID>(Allocator.Persistent);
             outlineStates           = new NativeList<BrushOutlineState>(Allocator.Persistent);
+            outlineLines            = new NativeList<OutlineLines>(Allocator.Persistent);
+            outlineMatrices         = new NativeList<float4x4>(Allocator.Persistent);
         }
 
         void OnDisable()
@@ -205,6 +210,8 @@ namespace Chisel.Editors
             surfaceOutlines	.Clear();
             if (outlineNodeIDs.IsCreated) outlineNodeIDs.Dispose();
             if (outlineStates.IsCreated)  outlineStates.Dispose();
+            if (outlineLines.IsCreated)    outlineLines.Dispose();
+            if (outlineMatrices.IsCreated) outlineMatrices.Dispose();
         }
 
         // The states of the brushes of brushOutlines, in the order brushOutlines goes through them while it isn't changed
@@ -818,6 +825,14 @@ namespace Chisel.Editors
             }
         }
 
+        // draws the brush outlines collected so far
+        void FlushOutlineLines()
+        {
+            brushOutlineRenderer.DrawOutlines(outlineLines.AsArray(), outlineMatrices.AsArray());
+            outlineLines.Clear();
+            outlineMatrices.Clear();
+        }
+
         void UpdateBrushState()
         {
             UpdateBrushOutlines();
@@ -869,12 +884,28 @@ namespace Chisel.Editors
                         else
                             transformation = state.nodeToTree;
 
-                        if ((VisualizationMode & VisualizationMode.Outline) == VisualizationMode.Outline)
+                        var drawOutline       = (VisualizationMode & VisualizationMode.Outline) == VisualizationMode.Outline;
+                        var drawSimpleOutline = (VisualizationMode & VisualizationMode.SimpleOutline) == VisualizationMode.SimpleOutline;
+                        var simpleColor       = selected ? ColorManager.UnselectedOutlineColor : color;
+
+                        // the wireframe is a copy of the brush's outline, unless it's out of date
+                        if (state.hasOutline && wireframe.outlineHash == state.outlineHash)
+                        {
+                            var matrixIndex = outlineMatrices.Length;
+                            outlineMatrices.Add(transformation);
+                            if (drawOutline)       ChiselRenderer.AddOutlineLines(outlineLines, state.outline, matrixIndex, color, thickness);
+                            if (drawSimpleOutline) ChiselRenderer.AddSimpleOutlineLines(outlineLines, state.outline, matrixIndex, simpleColor);
+                            continue;
+                        }
+
+                        FlushOutlineLines();
+                        if (drawOutline)
                             brushOutlineRenderer.DrawOutlines(transformation, wireframe, color, thickness: thickness, onlyInnerLines: false);
 
-                        if ((VisualizationMode & VisualizationMode.SimpleOutline) == VisualizationMode.SimpleOutline)
-                            brushOutlineRenderer.DrawSimpleOutlines(transformation, wireframe, selected ? ColorManager.UnselectedOutlineColor : color);
+                        if (drawSimpleOutline)
+                            brushOutlineRenderer.DrawSimpleOutlines(transformation, wireframe, simpleColor);
                     }
+                    FlushOutlineLines();
 
                     foreach (var shape in shapeOutlines.Values)
                     {

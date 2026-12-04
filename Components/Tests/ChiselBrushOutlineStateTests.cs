@@ -114,6 +114,7 @@ namespace Chisel.Components.Tests
                             $"brush {i}: {states[i].nodeToTree} is not {brush.NodeToTreeSpaceMatrix}");
                 Assert.That(states[i].hasOutline, Is.True, $"brush {i}");
                 Assert.That(states[i].outlineHash, Is.EqualTo(brush.Outline.Value.hash), $"brush {i}");
+                Assert.That(states[i].outline == brush.Outline, Is.True, $"brush {i}: its own outline");
             }
             Assert.That(SameBits(states[0].nodeToTree, brushes[0].LocalTransformation), Is.True, "right under the model it's its own transformation");
         }
@@ -128,12 +129,14 @@ namespace Chisel.Components.Tests
             var state = States(new[] { brush })[0];
             Assert.That(state.valid && state.hasMesh, Is.True);
             Assert.That(state.hasOutline, Is.False);
+            Assert.That(state.outline.IsCreated, Is.False);
             Assert.That(States(new[] { brush })[0].hasOutline, Is.False, "asking for the state made no outline");
 
             var hash = brush.Outline.Value.hash;
             state = States(new[] { brush })[0];
             Assert.That(state.hasOutline, Is.True);
             Assert.That(state.outlineHash, Is.EqualTo(hash));
+            Assert.That(state.outline == brush.Outline, Is.True);
         }
 
         // A destroyed brush and no brush at all are not valid, a brush without a mesh is but has none, and asking for them

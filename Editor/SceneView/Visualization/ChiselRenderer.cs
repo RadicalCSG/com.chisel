@@ -1,5 +1,7 @@
 ﻿using System.Collections.Generic;
 using Chisel.Core;
+using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -326,6 +328,36 @@ namespace Chisel.Editors
             if (outline.invalidLines != null && outline.invalidLines.Length > 0)
                 _noZTestLinesManager.DrawDottedLines(transformation, outline.vertices, outline.invalidLines, Color.red, dashSize: GUIConstants.invalidLineDots);
 #endif
+        }
+
+        // The lines DrawOutlines draws of an outline, given as items for DrawOutlines(items, matrices)
+        internal static void AddOutlineLines(NativeList<OutlineLines> items, BlobAssetReference<NativeWireframeBlob> outline, int matrixIndex, Color wireframeColor, float thickness)
+        {
+            if (thickness <= 0)
+                thickness = GUIConstants.kDefaultLineScale;
+            Color innerOccludedColor = wireframeColor;
+            innerOccludedColor.a *= 0.5f * GUIConstants.kInnerFactor;
+            thickness *= LineMeshManager.PixelsPerPoint;
+            items.Add(new OutlineLines { outline = outline, matrixIndex = matrixIndex, thickness = thickness, dashSize = 0, color = wireframeColor });
+            items.Add(new OutlineLines { outline = outline, matrixIndex = matrixIndex, thickness = thickness, dashSize = GUIConstants.kInvisibleInnerLineDots, color = innerOccludedColor, second = true });
+        }
+
+        // The lines DrawSimpleOutlines draws of an outline, given as items for DrawOutlines(items, matrices)
+        internal static void AddSimpleOutlineLines(NativeList<OutlineLines> items, BlobAssetReference<NativeWireframeBlob> outline, int matrixIndex, Color color)
+        {
+            color.a *= 0.5f;
+            var thickness = 0.5f * LineMeshManager.PixelsPerPoint;
+            items.Add(new OutlineLines { outline = outline, matrixIndex = matrixIndex, thickness = thickness, dashSize = 0, color = color });
+            items.Add(new OutlineLines { outline = outline, matrixIndex = matrixIndex, thickness = thickness, dashSize = GUIConstants.kInvisibleInnerLineDots, color = color, second = true });
+        }
+
+        // Draws the lines of many outlines at once, the same as drawing them one by one; second puts an item's lines with
+        // the ones drawn without depth test
+        internal void DrawOutlines(NativeArray<OutlineLines> items, NativeArray<float4x4> matrices)
+        {
+            if (items.Length == 0)
+                return;
+            LineQuads.AddOutlines(items, matrices, zTestLinesManager.Vertices, noZTestLinesManager.Vertices);
         }
 
         public void Begin()

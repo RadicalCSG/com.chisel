@@ -1,6 +1,7 @@
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Entities;
 using Unity.Mathematics;
 
 namespace Chisel.Core
@@ -13,6 +14,7 @@ namespace Chisel.Core
         public bool     valid;          // the brush exists (CSGTreeBrush.Valid)
         public bool     hasMesh;        // it has a mesh (CSGTreeBrush.BrushMesh isn't BrushMeshInstance.InvalidInstance)
         public bool     hasOutline;     // its outline was made; when not, CSGTreeBrush.Outline makes it
+        public BlobAssetReference<NativeWireframeBlob> outline;    // that outline, until the brush changes
     }
 
     public static partial class CompactHierarchyManager
@@ -60,6 +62,7 @@ namespace Chisel.Core
             {
                 state.hasOutline  = true;
                 state.outlineHash = outline.Value.hash;
+                state.outline     = outline;
             }
             return state;
         }
