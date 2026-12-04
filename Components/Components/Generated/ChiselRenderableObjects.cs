@@ -983,12 +983,22 @@ namespace Chisel.Components
         }
 
 #if UNITY_EDITOR
+        // How many times a visibility mesh was brought up to date or found to be (UpdateVisibilityMesh); for tests
+        internal static int VisibilityMeshUpdates { get; private set; }
+
+        // the copy without the hidden brushes is what UpdateVisibilityMesh would make of it
+        internal bool VisibilityMeshIsCurrent(in BrushVisibilityLookup visibilityLookup, bool showMesh)
+        {
+            return !partialMeshDirty &&
+                   partialMeshShown == showMesh &&
+                   partialMeshVisibilityVersion == visibilityLookup.Version;
+        }
+
         internal void UpdateVisibilityMesh(BrushVisibilityLookup visibilityLookup, bool showMesh)
         {
+            VisibilityMeshUpdates++;
             EnsureMeshesAllocated();
-            if (!partialMeshDirty &&
-                partialMeshShown == showMesh &&
-                partialMeshVisibilityVersion == visibilityLookup.Version)
+            if (VisibilityMeshIsCurrent(in visibilityLookup, showMesh))
                 return;
             partialMeshDirty             = false;
             partialMeshShown             = showMesh;
