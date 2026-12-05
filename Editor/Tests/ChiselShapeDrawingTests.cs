@@ -72,6 +72,41 @@ namespace Chisel.Editors.Tests
             Assert.That(points, Is.EqualTo(new[] { Vector3.zero, new Vector3(4, 0, 0), new Vector3(4, 0, 4), Vector3.zero, Vector3.zero }));
         }
 
+        // a shape with no area, its corners on one line or thinner than a generator can be, stops the generator: it has
+        // no height to be drawn
+        [Test]
+        public void CornersOnOneLine_AreFlat()
+        {
+            var points = new List<Vector3> { Vector3.zero, new(2, 0, 2), new(5, 0, 5), new(1, 0, 1) };
+
+            Assert.That(ShapeExtrusionHandle.IsFlat(points, points.Count, Chisel.Core.ChiselGeneratorLimits.kMinSize), Is.True);
+        }
+
+        [Test]
+        public void AThinnerShapeThanAGeneratorCanBe_IsFlat()
+        {
+            var points = new List<Vector3> { Vector3.zero, new(6, 0, 0), new(6, 0, 0.005f), new(0, 0, 0.005f) };
+
+            Assert.That(ShapeExtrusionHandle.IsFlat(points, points.Count, Chisel.Core.ChiselGeneratorLimits.kMinSize), Is.True);
+        }
+
+        [Test]
+        public void AShapeWithArea_IsNotFlat()
+        {
+            var points = new List<Vector3> { Vector3.zero, new(6, 0, 0), new(6, 0, 0.5f), new(3, 0, 0.1f) };
+
+            Assert.That(ShapeExtrusionHandle.IsFlat(points, points.Count, Chisel.Core.ChiselGeneratorLimits.kMinSize), Is.False);
+        }
+
+        // only the corners counted: the point following the mouse is left out
+        [Test]
+        public void OnlyTheCornersCounted_AreLookedAt()
+        {
+            var points = new List<Vector3> { Vector3.zero, new(4, 0, 0), new(8, 0, 0), new(4, 0, 4) };
+
+            Assert.That(ShapeExtrusionHandle.IsFlat(points, 3, Chisel.Core.ChiselGeneratorLimits.kMinSize), Is.True);
+        }
+
         [Test]
         public void WithFewerThanThreeCorners_TheShapeIsNotClosed()
         {

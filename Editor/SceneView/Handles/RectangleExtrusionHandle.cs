@@ -128,6 +128,22 @@ namespace Chisel.Editors
             return longest * heightOfLongestSide * (dragged != 0 ? Mathf.Sign(dragged) : lastSign);
         }
 
+        /// <summary>The base drawn by these points (its start and its other corner, squared or drawn from its middle as
+        /// flags say) has no area: thinner than minimumSize along either of its sides</summary>
+        internal static bool BaseIsFlat(List<Vector3> points, PlacementFlags flags, Axis upAxis, float minimumSize)
+        {
+            if (points.Count <= 1)
+                return true;
+            var corner = (flags & PlacementFlags.SameLengthXZ) == PlacementFlags.SameLengthXZ ? SquaredCorner(points[0], points[1]) : points[1];
+            var side   = corner - points[0];
+            var axis1  = (((int)upAxis) + 1) % 3;
+            var axis2  = (((int)upAxis) + 2) % 3;
+            // drawn from its middle, the points give half the base's sides
+            var scale  = (flags & PlacementFlags.GenerateFromCenterXZ) == PlacementFlags.GenerateFromCenterXZ ? 2 : 1;
+            return Mathf.Abs(side[axis1]) * scale < minimumSize ||
+                   Mathf.Abs(side[axis2]) * scale < minimumSize;
+        }
+
         /// <summary>The points of the last box finished, started at a point: its base from there, and its height</summary>
         internal static void Repeat(Vector3 at, Vector3 baseFromStart, float height, Axis upAxis, List<Vector3> points)
         {
@@ -187,7 +203,7 @@ namespace Chisel.Editors
         /// <summary>Drawing a box: its base, then its height, with Shift and Control doing what KeysFor says for the phase it
         /// is in; Control held with Shift doesn't switch snapping.</summary>
         public static GeneratorModeState Do(Rect dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, PlacementFlags flags, Axis upAxis, float? snappingSteps = null,
-                                            bool shift = false, bool control = false, float heightOfLongestSide = 1)
+                                            bool shift = false, bool control = false, float heightOfLongestSide = 1, float minimumSize = ChiselGeneratorLimits.kMinSize)
         {
             // the last box placed again is finished as it was, whatever is held
             var phase = s_RepeatPlaced || s_Points.Count <= 1 ? BoxDrawingPhase.BeforeDrawing :
@@ -251,6 +267,9 @@ namespace Chisel.Editors
                         // the base as it is shown when it is finished: squared, it stays square
                         if ((flags & PlacementFlags.SameLengthXZ) == PlacementFlags.SameLengthXZ)
                             s_Points[1] = SquaredCorner(s_Points[0], s_Points[1]);
+                        // a base without area has no height to be drawn: the generator is stopped
+                        if (BaseIsFlat(s_Points, flags, upAxis, minimumSize))
+                            return GeneratorModeState.Cancel;
                         // a height set by the base: the box is finished with its base
                         if (SetsHeight(flags) && HeightOf(s_Points, flags, upAxis, heightFromBase, s_LastSign) != 0)
                         {

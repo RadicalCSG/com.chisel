@@ -175,7 +175,9 @@ namespace Chisel.Editors
             if (points.Count < placed)
                 return;
 
-            if (placed > 0 &&
+            // on the corner placed last the point following the mouse stays where it is; there is always one, or what
+            // is drawn is only finished when the mouse next moves
+            if (placed > 0 && points.Count > placed &&
                 (localPosition - points[placed - 1]).sqrMagnitude < kDistanceEpsilon)
                 return;
 

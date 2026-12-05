@@ -251,7 +251,8 @@ namespace Chisel.Editors
 
             var state = RectangleExtrusionHandle.Do(dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, generatoreModeFlags, Axis.Y,
                                                     shift: Event.current.shift, control: EditorGUI.actionKey,
-                                                    heightOfLongestSide: PlacementToolDefinition.HeightOfLongestSide);
+                                                    heightOfLongestSide: PlacementToolDefinition.HeightOfLongestSide,
+                                                    minimumSize: minimumAxisLength);
             if (PlacementToolDefinition.AlongLongSide)
                 ChiselPlacementTurn.AlongLongSide(ref transformation, ref bounds);
 
