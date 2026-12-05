@@ -88,6 +88,46 @@ namespace Chisel.Editors.Tests
             Assert.That(Selection.gameObjects, Is.EquivalentTo(GameObjectsOf(boxes)));
         }
 
+        // Every generator type Chisel has
+        static IEnumerable<System.Type> Generators()
+        {
+            foreach (var type in TypeCache.GetTypesDerivedFrom<ChiselGeneratorComponent>())
+            {
+                if (!type.IsAbstract && !type.ContainsGenericParameters && type.Assembly == typeof(ChiselGeneratorComponent).Assembly)
+                    yield return type;
+            }
+        }
+
+        // Made as the create tool makes it (its own undo group, then selected) one Undo takes a generator away again: the
+        // surface selection following the selected objects isn't an undo step of its own, in a surface tool (where it
+        // selects the new generator's surfaces) or out of one (where it lets go of the surface picked before)
+        [Test]
+        public void OneUndo_TakesAwayAGeneratorJustMade([ValueSource(nameof(Generators))] System.Type type, [Values] bool inASurfaceTool)
+        {
+            var boxes = Boxes(1);
+            Selection.objects = GameObjectsOf(boxes);
+            var picked = AllSurfacesOf(boxes[0]);
+            var one = default(SurfaceReference);
+            foreach (var surface in picked) { one = surface; break; }
+            ChiselSurfaceSelectionManager.Select(new HashSet<SurfaceReference> { one });
+            Undo.IncrementCurrentGroup();
+
+            var generator = ChiselComponentFactory.Create(type, null, boxes[0].transform.parent, Matrix4x4.Translate(new Vector3(0, 0, 10)));
+            for (int i = 0; i < 3; i++)
+            {
+                ChiselNodeHierarchyManager.Update();
+                ChiselModelManager.Instance.UpdateModels();
+            }
+            Selection.activeGameObject = generator.gameObject;
+            Undo.IncrementCurrentGroup();
+            // what Unity's selectionChanged does, after the tool is done
+            ChiselSurfaceSelectionManager.FollowSelectedObjects(inASurfaceTool);
+            Assert.That(ChiselSurfaceSelectionManager.Selection.Count > 0, Is.EqualTo(inASurfaceTool), "the surfaces followed the selection");
+
+            Undo.PerformUndo();
+            Assert.That(generator == null, Is.True, "one Undo takes the generator away");
+        }
+
         // Out of a surface tool, the surfaces selected with their objects are let go; surfaces picked on their own stay
         [Test]
         public void LeavingASurfaceTool_KeepsOnlyTheSurfacesPickedOnTheirOwn()

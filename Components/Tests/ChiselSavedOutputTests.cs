@@ -212,6 +212,62 @@ namespace Chisel.Components.Tests
             Assert.That(IsMarked(models[1]), Is.True, "the model that didn't change was built too");
         }
 
+        // A brush added to a model that kept its meshes (duplicated, pasted, created) is drawn: the meshes it kept don't
+        // have it
+        [Test]
+        public void AModelThatKeptItsMeshes_IsBuiltWhenABrushIsAdded()
+        {
+            Save();
+            MarkSavedMeshes();
+            Reopen();
+            Assume.That(ChiselModelManager.HasNoNodes(models[0]), Is.True, "nothing was skipped");
+            var added = new GameObject("Added");
+            added.transform.SetParent(roots[0].transform, false);
+            added.transform.localPosition = new Vector3(0, 4, 0);
+            added.AddComponent<ChiselBoxComponent>();
+            Update();
+            Assert.That(IsMarked(models[0]), Is.False, "the model the brush was added to kept its old meshes");
+            Assert.That(IsMarked(models[1]), Is.True, "the other model was built too");
+        }
+
+        // A brush deleted from a model that kept its meshes isn't drawn any longer
+        [Test]
+        public void AModelThatKeptItsMeshes_IsBuiltWhenABrushIsDeleted()
+        {
+            var second = new GameObject("Second");
+            second.transform.SetParent(roots[0].transform, false);
+            second.transform.localPosition = new Vector3(0, 4, 0);
+            second.AddComponent<ChiselBoxComponent>();
+            Update();
+            Save();
+            MarkSavedMeshes();
+            Reopen();
+            Assume.That(ChiselModelManager.HasNoNodes(models[0]), Is.True, "nothing was skipped");
+            UnityEngine.Object.DestroyImmediate(second);
+            Update();
+            Assert.That(IsMarked(models[0]), Is.False, "the model the brush was deleted from kept its old meshes");
+            Assert.That(IsMarked(models[1]), Is.True, "the other model was built too");
+        }
+
+        // A brush moved from one model that kept its meshes to another: neither draws what it kept any longer
+        [Test]
+        public void ModelsThatKeptTheirMeshes_AreBuiltWhenABrushMovesBetweenThem()
+        {
+            var third = new GameObject("Third");
+            third.transform.SetParent(roots[1].transform, false);
+            third.transform.localPosition = new Vector3(4, 4, 0);
+            third.AddComponent<ChiselBoxComponent>();
+            Update();
+            Save();
+            MarkSavedMeshes();
+            Reopen();
+            Assume.That(ChiselModelManager.HasNoNodes(models[0]) && ChiselModelManager.HasNoNodes(models[1]), Is.True, "nothing was skipped");
+            third.transform.SetParent(roots[0].transform, true);
+            Update();
+            Assert.That(IsMarked(models[0]), Is.False, "the model the brush moved to kept its old meshes");
+            Assert.That(IsMarked(models[1]), Is.False, "the model the brush moved from kept its old meshes");
+        }
+
         [Test]
         public void AModelThatChangedWhileClosed_IsBuiltWhenItOpens()
         {

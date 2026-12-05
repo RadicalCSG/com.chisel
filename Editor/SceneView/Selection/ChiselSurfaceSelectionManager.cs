@@ -236,30 +236,36 @@ namespace Chisel.Editors
 
 
 
-        static bool SelectInternal(HashSet<SurfaceReference> surfaces)
+        // record: an undo step of its own. Not when the surfaces only follow the selected objects: undoing the objects'
+        // selection has them follow again, and a step of their own would have to be undone first (after making a
+        // generator, before it goes)
+        static bool SelectInternal(HashSet<SurfaceReference> surfaces, bool record = true)
         {
             if (surfaces.Count == 0)
                 return false;
-            RecordUndo("Modified Surface Selection");
+            if (record)
+                RecordUndo("Modified Surface Selection");
             bool modified = Data.selectedSurfaces.AddRange(surfaces);
             return modified;
         }
-        
-        static bool DeselectInternal(HashSet<SurfaceReference> surfaces)
+
+        static bool DeselectInternal(HashSet<SurfaceReference> surfaces, bool record = true)
         {
             if (surfaces.Count == 0)
                 return false;
-            RecordUndo("Modified Surface Selection");
+            if (record)
+                RecordUndo("Modified Surface Selection");
             bool modified = Data.selectedSurfaces.RemoveRange(surfaces);
             return modified;
         }
 
-        static bool DeselectAllInternal()
+        static bool DeselectAllInternal(bool record = true)
         {
             if (Data.selectedSurfaces.Count == 0)
                 return false;
-            
-            RecordUndo("Deselected All Surfaces");
+
+            if (record)
+                RecordUndo("Deselected All Surfaces");
             Data.selectedSurfaces.Clear();
             return true;
         }
@@ -396,8 +402,8 @@ namespace Chisel.Editors
             }
             if (newSelectedSurfaces.SetEquals(Data.selectedSurfaces))
                 return;
-            DeselectAllInternal();
-            SelectInternal(newSelectedSurfaces);
+            DeselectAllInternal(record: false);
+            SelectInternal(newSelectedSurfaces, record: false);
             SelectionChanged?.Invoke();
         }
 
@@ -423,7 +429,9 @@ namespace Chisel.Editors
                     whole.AddRange(s_TempSurfaces);
             }
             s_TempSurfaces.Clear();
-            Deselect(whole);
+            // they only followed the selected objects into the surface tool
+            if (DeselectInternal(whole, record: false))
+                SelectionChanged?.Invoke();
         }
 
         public static bool UpdateSelection(SelectionType selectionType, HashSet<SurfaceReference> surfaces)

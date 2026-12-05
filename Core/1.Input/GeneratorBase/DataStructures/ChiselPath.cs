@@ -32,6 +32,16 @@ namespace Chisel.Core
 
         public ChiselPathPoint[]  segments;
 
+        // What it is, for the input hash of what is made of it; the version too, which resets the rotations
+        public void AppendTo(ref Hash128 hash)
+        {
+            var count = segments?.Length ?? 0;
+            hash.Append(ref version);
+            hash.Append(ref count);
+            if (count > 0)
+                hash.Append(segments);
+        }
+
         public readonly static ChiselPath Default = new( new[]
         {
             new ChiselPathPoint(Vector3.zero),

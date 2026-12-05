@@ -29,6 +29,15 @@ namespace Chisel.Core
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<float4x4>                  pathMatrices;
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<SegmentVertex>             polygonVerticesList;
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<int>                       polygonVerticesSegments;
+
+        // These settings as they are saved, without what building them makes
+        public readonly ChiselRevolvedShape Saved => new()
+        {
+            curveSegments   = curveSegments,
+            revolveSegments = revolveSegments,
+            startAngle      = startAngle,
+            totalAngle      = totalAngle
+        };
                 
         #region Generate
         public int PrepareAndCountRequiredBrushMeshes()
@@ -156,6 +165,15 @@ namespace Chisel.Core
         {
             settings.curveBlob = ChiselCurve2DBlob.Convert(shape, defaultAllocator);
             return base.GetBranchGenerator();
+        }
+
+        public override UnityEngine.Hash128 GetInputHash()
+        {
+            var saved = settings.Saved;
+            var hash  = new UnityEngine.Hash128();
+            hash.Append(ref saved);
+            shape.AppendTo(ref hash);
+            return hash;
         }
 
         #region OnEdit

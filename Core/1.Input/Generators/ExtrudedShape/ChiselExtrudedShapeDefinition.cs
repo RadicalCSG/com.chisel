@@ -25,7 +25,10 @@ namespace Chisel.Core
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<SegmentVertex>            polygonVerticesList;
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<int>                      polygonVerticesSegments;
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<float4x4>                 pathMatrices;
-         
+
+        // These settings as they are saved, without what building them makes
+        public readonly ChiselExtrudedShape Saved => new() { curveSegments = curveSegments };
+
         #region Generate
         // a brush for each piece of the shape along each step of the path, from one of its matrices to the next
         public int PrepareAndCountRequiredBrushMeshes()
@@ -172,6 +175,16 @@ namespace Chisel.Core
             settings.pathBlob = ChiselPathBlob.Convert(path, defaultAllocator);
             settings.curveBlob = ChiselCurve2DBlob.Convert(shape, defaultAllocator);
             return base.GetBranchGenerator();
+        }
+
+        public override UnityEngine.Hash128 GetInputHash()
+        {
+            var saved = settings.Saved;
+            var hash  = new UnityEngine.Hash128();
+            hash.Append(ref saved);
+            shape.AppendTo(ref hash);
+            path.AppendTo(ref hash);
+            return hash;
         }
 
         #region OnEdit

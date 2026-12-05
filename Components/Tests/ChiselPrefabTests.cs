@@ -82,6 +82,14 @@ namespace Chisel.Components.Tests
 
         GameObject BoxPrefab(string name, float3 min, float3 max) => Save(BoxModel(name, min, max), name);
 
+        // Back to the scene, dropping what a failed test left unsaved instead of asking whether to save it
+        static void LeavePrefabMode(UnityEditor.SceneManagement.PrefabStage stage)
+        {
+            if (stage != null)
+                stage.ClearDirtiness();
+            UnityEditor.SceneManagement.StageUtility.GoToMainStage();
+        }
+
         ChiselModelComponent Instantiate(GameObject prefab)
         {
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
@@ -517,6 +525,88 @@ namespace Chisel.Components.Tests
             AreEqual(new Vector3(2, 5, 2), DrawnBounds(model).size, "redone");
         }
 
+        // Every generator type Chisel has
+        static IEnumerable<System.Type> Generators()
+        {
+            foreach (var type in TypeCache.GetTypesDerivedFrom<ChiselGeneratorComponent>())
+            {
+                if (!type.IsAbstract && !type.ContainsGenericParameters && type.Assembly == typeof(ChiselGeneratorComponent).Assembly)
+                    yield return type;
+            }
+        }
+
+        static int DrawnVertices(ChiselModelComponent model)
+        {
+            var count = 0;
+            foreach (var renderable in model.generated.renderables)
+            {
+                if (renderable != null && !renderable.invalid && renderable.sharedMesh != null)
+                    count += renderable.sharedMesh.vertexCount;
+            }
+            return count;
+        }
+
+        // A generator in a prefab, in prefab mode: duplicated and deleted as the editor does it, the model draws the copy and
+        // then only what is left; saved, the prefab keeps exactly the meshes it uses
+        [TestCaseSource(nameof(Generators))]
+        public void AGeneratorInPrefabMode_CanBeDuplicatedAndDeleted(System.Type type)
+        {
+            var root = new GameObject(type.Name);
+            roots.Add(root);
+            root.AddComponent<ChiselModelComponent>();
+            var placed = new GameObject(type.Name);
+            placed.transform.SetParent(root.transform, false);
+            placed.AddComponent(type);
+            Update();
+            var prefab = Save(root, type.Name);
+            var path   = AssetDatabase.GetAssetPath(prefab);
+
+            var savedSelection = Selection.objects;
+            var stage = UnityEditor.SceneManagement.PrefabStageUtility.OpenPrefab(path);
+            try
+            {
+                Assert.That(stage, Is.Not.Null, "prefab mode opened");
+                Update();
+                var model     = stage.prefabContentsRoot.GetComponent<ChiselModelComponent>();
+                var generator = (ChiselGeneratorComponent)stage.prefabContentsRoot.GetComponentInChildren(type);
+                var one       = DrawnVertices(model);
+                Assert.That(one, Is.GreaterThan(0), "the generator is drawn");
+                var bounds    = DrawnBounds(model);
+
+                Selection.activeGameObject = generator.gameObject;
+                Unsupported.DuplicateGameObjectsUsingPasteboard();
+                var copy = Selection.activeGameObject;
+                Assert.That(copy, Is.Not.Null.And.Not.SameAs(generator.gameObject), "duplicated");
+                Assert.That(copy.transform.parent, Is.SameAs(generator.transform.parent), "the copy is next to it");
+                // moved apart, so the two don't make one shape; the editor's change events tell Chisel it moved
+                copy.transform.position += Vector3.right * (bounds.size.x + 10);
+                ChiselNodeHierarchyManager.NotifyTransformationChanged(new HashSet<ChiselNodeComponent>(copy.GetComponentsInChildren<ChiselNodeComponent>()));
+                Update();
+                Assert.That(DrawnVertices(model), Is.EqualTo(2 * one), "the copy is drawn as well");
+
+                Selection.activeGameObject = generator.gameObject;
+                Unsupported.DeleteGameObjectSelection();
+                Update();
+                Assert.That(generator == null, Is.True, "deleted");
+                Assert.That(DrawnVertices(model), Is.EqualTo(one), "only the copy is drawn");
+                AreEqual(bounds.size, DrawnBounds(model).size, "the copy's size");
+
+                PrefabUtility.SaveAsPrefabAsset(stage.prefabContentsRoot, path);
+            }
+            finally
+            {
+                LeavePrefabMode(stage);
+                Selection.objects = savedSelection;
+            }
+            Update();
+
+            prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var prefabModel = prefab.GetComponent<ChiselModelComponent>();
+            Assert.That(prefab.GetComponentsInChildren(type).Length, Is.EqualTo(1), "the prefab has the copy only");
+            Assert.That(MeshSubAssets(prefab), Is.EquivalentTo(GeneratedMeshes(prefabModel).Distinct()), "the prefab keeps exactly the meshes it uses");
+            Assert.That(DrawnVertices(prefabModel), Is.GreaterThan(0), "the prefab draws the copy");
+        }
+
         [Test]
         public void SavingInPrefabMode_StoresTheMeshesOfWhatWasEdited()
         {
@@ -538,7 +628,7 @@ namespace Chisel.Components.Tests
             }
             finally
             {
-                UnityEditor.SceneManagement.StageUtility.GoToMainStage();
+                LeavePrefabMode(stage);
             }
             Update();
 
