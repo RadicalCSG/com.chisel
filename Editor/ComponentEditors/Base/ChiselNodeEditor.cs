@@ -13,7 +13,7 @@ namespace Chisel.Editors
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
-    public abstract class ChiselNodeEditorBase : Editor
+    public abstract class ChiselNodeEditorBase : ChiselEditorBase
 	{
 		protected const string kGameObjectMenuPath              = "GameObject/Chisel/";
 		protected const int    kGameObjectMenuPriority          = 1;
@@ -55,14 +55,14 @@ namespace Chisel.Editors
             var generator = gameObject.GetComponent<ChiselGeneratorComponent>();
             if (generator && generator.Operation != operationType)
             {
-                Undo.RecordObject(generator, "Modified Operation");
-                generator.Operation = operationType;
+                if (ChiselEditability.TryRecord(generator, "Modified Operation"))
+                    generator.Operation = operationType;
             }
             var composite = gameObject.GetComponent<ChiselCompositeComponent>();
             if (composite && composite.Operation != operationType)
             {
-                Undo.RecordObject(composite, "Modified Operation");
-                composite.Operation = operationType;
+                if (ChiselEditability.TryRecord(composite, "Modified Operation"))
+                    composite.Operation = operationType;
             }
         }
 
@@ -366,7 +366,7 @@ namespace Chisel.Editors
 
         public static void ForceUpdateNodeContents(SerializedObject serializedObject)
         {
-            serializedObject.ApplyModifiedProperties();
+            ChiselEditability.TryApply(serializedObject);
             foreach (var target in serializedObject.targetObjects)
             {
                 var node = target as ChiselModelComponent;
@@ -652,7 +652,7 @@ namespace Chisel.Editors
             Repaint();
         }
 
-        public override void OnInspectorGUI()
+        protected override void OnChiselInspectorGUI()
         {
             Profiler.BeginSample("OnInspectorGUI");
             CheckForTransformationChanges(serializedObject);
@@ -663,6 +663,10 @@ namespace Chisel.Editors
         static SceneHandles.PositionHandleIDs s_HandleIDs = new SceneHandles.PositionHandleIDs();
         static void OnMoveTool()
         {
+            // a locked object isn't moved by Chisel, so a selection with one gets no move handle
+            if (ChiselLockGUI.LockReason(Selection.transforms) != null)
+                return;
+
             var position = Tools.handlePosition;
             var rotation = Tools.handleRotation;
 
@@ -711,7 +715,8 @@ namespace Chisel.Editors
 
         static void MoveTransformsTo(Transform[] transforms, Vector3 delta)
         {
-            Undo.RecordObjects(transforms, "Move Transforms");
+            if (!ChiselEditability.TryRecord(transforms, "Move Transforms"))
+                return;
             foreach (var transform in transforms)
                 transform.position += delta;
         }
@@ -875,7 +880,7 @@ namespace Chisel.Editors
                 }
                 if (EditorGUI.EndChangeCheck())
                 {
-                    serializedObject.ApplyModifiedProperties();
+                    ChiselEditability.TryApply(serializedObject);
                     OnTargetModifiedInInspector();
                 }
             }
@@ -1057,9 +1062,9 @@ namespace Chisel.Editors
             var turnedOff = false;
             foreach (var target in targets)
             {
-                if (target is not T generator || !isOn(generator))
+                if (target is not T generator || !isOn(generator) ||
+                    !ChiselEditability.TryRecord(generator, property.displayName))
                     continue;
-                Undo.RecordObject(generator, property.displayName);
                 turnOff(generator);
                 turnedOff = true;
             }
@@ -1242,14 +1247,14 @@ namespace Chisel.Editors
         // whether what the brushes are made of can be picked; things like stairs are always solid
         protected virtual bool ShowsContents => true;
 
-        public override void OnInspectorGUI()
+        protected override void OnChiselInspectorGUI()
         {
             if (!target)
                 return;
             Profiler.BeginSample("OnInspectorGUI");
             serializedObject.Update();
 
-            base.OnInspectorGUI();
+            base.OnChiselInspectorGUI();
             try
             {
                 EditorGUI.BeginChangeCheck();
@@ -1261,7 +1266,7 @@ namespace Chisel.Editors
                 }
                 if (EditorGUI.EndChangeCheck())
                 {
-                    serializedObject.ApplyModifiedProperties();
+                    ChiselEditability.TryApply(serializedObject);
                 }
                 ChiselGeneratorMaterialPresets.InspectorGUI(targets);
             }
@@ -1274,11 +1279,19 @@ namespace Chisel.Editors
         }
 
 		readonly static ChiselEditorHandles s_Handles = new();
+		readonly static ChiselLockedHandles s_LockedHandles = new(s_Handles);
+
+        // What a locked generator shows in the scene, with handles that show but change nothing: nothing by default
+        protected virtual void OnLockedScene(IChiselHandles lockedHandles, T generator) { }
 
         public override void OnSceneGUI()
         {
             if (!target)
                 return;
+
+            var generator = target as T;
+            if (Event.current.type == EventType.Repaint && ChiselEditability.IsLocked(generator))
+                ChiselLockGUI.SceneLabel(generator.transform.position);
 
             if (Tools.current != Tool.Custom || !ChiselEditGeneratorTool.IsActive())
             {
@@ -1310,7 +1323,6 @@ namespace Chisel.Editors
                 }
             }
 
-            var generator   = target as T;
             var sceneView   = SceneView.currentDrawingSceneView;
             
             // NOTE: allow invalid nodes to be edited to be able to recover from invalid state
@@ -1339,6 +1351,13 @@ namespace Chisel.Editors
                                 OnGeneratorDeselected(generator);
                                 validTargets.Add(generator);
                             }
+                        }
+
+                        if (ChiselEditability.IsLocked(generator))
+                        {
+                            try { OnLockedScene(s_LockedHandles, generator); }
+                            finally { s_Handles.End(); }
+                            return;
                         }
 
                         EditorGUI.BeginChangeCheck();

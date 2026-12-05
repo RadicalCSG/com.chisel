@@ -55,9 +55,9 @@ namespace Chisel.Editors
 				if (EditorGUI.EndChangeCheck())
 				{
 #if MATERIAL_IS_SCRIPTABLEOBJECT
-                    materialObject.ApplyModifiedProperties();
+                    ChiselEditability.TryApply(materialObject);
 #else
-					chiselMaterialProp.serializedObject.ApplyModifiedProperties();
+					ChiselEditability.TryApply(chiselMaterialProp.serializedObject);
 #endif
 				}
 			}

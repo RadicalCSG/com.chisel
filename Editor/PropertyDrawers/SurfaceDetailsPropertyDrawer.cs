@@ -143,7 +143,7 @@ namespace Chisel.Editors
         internal static void Refresh(SerializedObject serializedObject)
         {
             if (serializedObject.hasModifiedProperties)
-                serializedObject.ApplyModifiedProperties();
+                ChiselEditability.TryApply(serializedObject);
             serializedObject.Update();
         }
 
@@ -201,7 +201,7 @@ namespace Chisel.Editors
                 }
                 if (EditorGUI.EndChangeCheck())
                 {
-                    property.serializedObject.ApplyModifiedProperties();
+                    ChiselEditability.TryApply(property.serializedObject);
                     // Lock texture to object toggled: the texture stays where it is
                     if (ChiselTextureLockEdit.KeepLook(surfaces, wasWorld, "Modified surface"))
                         property.serializedObject.Update();

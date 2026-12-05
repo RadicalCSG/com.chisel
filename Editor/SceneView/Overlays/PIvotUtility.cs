@@ -67,7 +67,8 @@ namespace Chisel.Editors
                 }
             }
 
-            Undo.RecordObjects(nodesWithChildObjects.ToArray(), "Move Pivot");
+            if (!ChiselEditability.TryRecord(nodesWithChildObjects.ToArray(), "Move Pivot"))
+                return;
             foreach (var node in nodesWithChildren)
                 node.SetPivot(newPosition);
         }
@@ -87,7 +88,8 @@ namespace Chisel.Editors
                 }
             }
 
-            Undo.RecordObjects(nodesWithChildObjects.ToArray(), "Move Pivot");
+            if (!ChiselEditability.TryRecord(nodesWithChildObjects.ToArray(), "Move Pivot"))
+                return;
             foreach (var node in nodesWithChildren)
             {
                 var newPosition = PIvotUtility.FindSelectionWorldSpaceCenter(node);

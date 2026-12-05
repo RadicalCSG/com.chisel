@@ -21,7 +21,7 @@ namespace Chisel.Editors
             if (property.propertyType == SerializedPropertyType.Float  ) property.floatValue   = 1;
             if (property.propertyType == SerializedPropertyType.Vector2) property.vector2Value = Vector2.one;
             if (property.propertyType == SerializedPropertyType.Vector3) property.vector3Value = Vector3.one;
-            property.serializedObject.ApplyModifiedProperties();
+            ChiselEditability.TryApply(property.serializedObject);
         }
 
         static readonly GUIContent kResetValuesContent = new("Reset Values");

@@ -810,7 +810,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             position = newPosition;
             this.modified = true;
             return true;
@@ -893,7 +894,8 @@ namespace Chisel.Editors
 			if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             distance = Vector3.Dot(newPosition - center, direction); 
             //Debug.Log(distance);
             this.modified = true;
@@ -1023,7 +1025,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck() || angle == newAngle)
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             angle = newAngle;
             this.modified = true;
             return true;
@@ -1149,7 +1152,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck() || distance == newDistance)
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             distance = newDistance;
             this.modified = true;
             return true;
@@ -1178,7 +1182,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             position = newPosition;
             this.modified = true;
             return true;
@@ -1255,22 +1260,17 @@ namespace Chisel.Editors
             ChiselOutlineRenderer.DrawLineLoop(points, 0, points.Length, lineMode, thickness, dashSize);
         }
 
-        void RecordUndo(string undoMessage, params UnityEngine.Object[] targets)
+        // Every change a handle makes goes through here, before it is made: false when it may not be made (a target is
+        // locked, or checking it out failed)
+        bool RecordUndo(string undoMessage, params UnityEngine.Object[] targets)
         {
-            if (targets == null ||
-                targets.Length == 0)
-                return;
-            if (targets.Length == 1)
-            {
-                Undo.RecordObject(targets[0], undoMessage);
-            } else
-                Undo.RecordObjects(targets, undoMessage);
+            return ChiselEditability.TryRecord(targets, undoMessage);
         }
 
-        void RecordUndo(string undoMessage)
+        // without a generator (a placement tool's preview) there is nothing to record or lock
+        bool RecordUndo(string undoMessage)
         {
-            if (generator)
-                RecordUndo(undoMessage ?? $"Modified {generator.ChiselNodeTypeName}", generator);
+            return !generator || RecordUndo(undoMessage ?? $"Modified {generator.ChiselNodeTypeName}", generator);
         }
 
         public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false)
@@ -1280,7 +1280,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             bounds = newBounds;
             this.modified = true;
             return true;
@@ -1293,7 +1294,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             shape = newShape;
             this.modified = true;
             return true;
@@ -1306,7 +1308,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             shape = newShape;
             this.modified = true;
             return true;
@@ -1319,7 +1322,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             outerRadius = newOuterRadius;
             this.modified = true;
             return true;
@@ -1333,7 +1337,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             radius = newRadius;
             this.modified = true;
             return true;
@@ -1348,7 +1353,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             radius1 = newRadius1;
             radius2 = newRadius2;
             this.modified = true;
@@ -1367,7 +1373,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             angle = newAngle;
             this.modified = true;
             return true;
@@ -1386,7 +1393,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck() || newAngle == angle)
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             angle = newAngle;
             this.modified = true;
             return true;
@@ -1399,7 +1407,8 @@ namespace Chisel.Editors
                 changed = Measurements.DrawLengths(ref bounds, editable: true);
             if (!changed)
                 return false;
-            RecordUndo(undoMessage ?? "Typed a length");
+            if (!RecordUndo(undoMessage ?? "Typed a length"))
+                return false;
             GUI.changed = true;
             this.modified = true;
             return true;
@@ -1423,7 +1432,8 @@ namespace Chisel.Editors
             var moved = UnityEditor.Handles.PositionHandle(point, rotation);
             if (!EditorGUI.EndChangeCheck())
                 return false;
-            Undo.RecordObject(generatorTransform, "Move Generator");
+            if (!ChiselEditability.TryRecord(generatorTransform, "Move Generator"))
+                return false;
             generatorTransform.position += UnityEditor.Handles.matrix.MultiplyVector(moved - point);
             return true;
         }
@@ -1432,7 +1442,8 @@ namespace Chisel.Editors
         {
             if (!Measurements.DoLength(from, to, ref distance, offsetDirection, name))
                 return false;
-            RecordUndo(undoMessage ?? "Typed a length");
+            if (!RecordUndo(undoMessage ?? "Typed a length"))
+                return false;
             GUI.changed = true;
             this.modified = true;
             return true;
@@ -1451,7 +1462,8 @@ namespace Chisel.Editors
             {
                 case TurnState.ClockWise:
                 {
-                    RecordUndo(undoMessage ?? "Rotated transform", generatorTransform, generator);
+                    if (!RecordUndo(undoMessage ?? "Rotated transform", generatorTransform, generator))
+                        return false;
                     var newSize = bounds.size;
                     var t = newSize.x; newSize.x = newSize.z; newSize.z = t;
                     bounds.size = newSize;
@@ -1467,7 +1479,8 @@ namespace Chisel.Editors
                 }
                 case TurnState.AntiClockWise:
                 {
-                    RecordUndo(undoMessage ?? "Rotated transform", generatorTransform, generator);
+                    if (!RecordUndo(undoMessage ?? "Rotated transform", generatorTransform, generator))
+                        return false;
                     var newSize = bounds.size;
                     var t = newSize.x; newSize.x = newSize.z; newSize.z = t;
                     bounds.size = newSize;
@@ -1500,7 +1513,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             this.modified = true;
             return true;
         }
@@ -1518,7 +1532,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             this.modified = true;
             return true;
         }
@@ -1537,7 +1552,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             this.modified = true;
             return true;
         }
@@ -1560,7 +1576,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
             
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             position = newPosition;
             this.modified = true;
             return true;
@@ -1575,7 +1592,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             rotation = newRotation;
             this.modified = true;
             return true;
@@ -1588,7 +1606,8 @@ namespace Chisel.Editors
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
-            RecordUndo(undoMessage);
+            if (!RecordUndo(undoMessage))
+                return false;
             scale2D = new Vector2(scale3D.x, scale3D.z);
             this.modified = true;
             return true;

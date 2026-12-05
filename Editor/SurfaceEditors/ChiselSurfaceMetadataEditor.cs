@@ -8,7 +8,7 @@ using UnityEngine.Profiling;
 namespace Chisel.Editors
 {
 	[CustomEditor(typeof(ChiselSurfaceMetadata))]
-	public sealed class ChiselSurfaceMetadataEditor : Editor
+	public sealed class ChiselSurfaceMetadataEditor : ChiselEditorBase
 	{
 		static readonly GUIContent   kLightmapContents = new("Lightmap", "How many lightmap texels the surfaces with this material get");
 		const string kAutomaticLightmapTooltip = "Texels in proportion to the surface's size, or none when the material's shader can't sample a lightmap (an unlit one)";
@@ -260,7 +260,7 @@ namespace Chisel.Editors
 			}
 			if (!changed)
 				return;
-			serializedObject.ApplyModifiedProperties();
+			ChiselEditability.TryApply(serializedObject);
 			foreach (var metadata in targets)
 				ChiselHotspotLayoutWindow.RefreshSurfacesUsing(MaterialOf(metadata));
 		}
@@ -431,7 +431,7 @@ namespace Chisel.Editors
 		/// <summary>Whether the edited material is a decal material (mixed counts as not)</summary>
 		public bool IsDecal => isDecalProp != null && !isDecalProp.hasMultipleDifferentValues && isDecalProp.boolValue;
 
-		public override void OnInspectorGUI()
+		protected override void OnChiselInspectorGUI()
 		{
 			Profiler.BeginSample("OnInspectorGUI");
 			try
@@ -476,7 +476,7 @@ namespace Chisel.Editors
 				}
 				if (EditorGUI.EndChangeCheck())
 				{
-					serializedObject.ApplyModifiedProperties();
+					ChiselEditability.TryApply(serializedObject);
 					// a changed uv scale is measured again, so the surfaces using the material are built with it
 					ChiselMaterialWatcher.Refresh();
 					// the surfaces drawn with the material take its settings again; nothing else is rebuilt

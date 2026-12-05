@@ -19,7 +19,7 @@ namespace Chisel.Editors
         {
             var property = (SerializedProperty)userdata;
             property.quaternionValue = Quaternion.identity;
-            property.serializedObject.ApplyModifiedProperties();
+            ChiselEditability.TryApply(property.serializedObject);
         }
 
         static readonly GUIContent kResetValuesContent = new("Reset Values");

@@ -206,9 +206,9 @@ namespace Chisel.Editors
 	// The default inspector would let an entry be moved or deleted from the middle, which changes the type of
 	// every brush with a later index, so the asset gets the same narrow editor as the settings page.
 	[CustomEditor(typeof(ChiselContentsList))]
-	class ChiselContentsListEditor : Editor
+	class ChiselContentsListEditor : ChiselEditorBase
 	{
-		public override void OnInspectorGUI()
+		protected override void OnChiselInspectorGUI()
 		{
 			var list = (ChiselContentsList)target;
 			if (list != ChiselProjectSettings.ContentsList)

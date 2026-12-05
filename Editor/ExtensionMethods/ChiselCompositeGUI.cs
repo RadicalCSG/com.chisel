@@ -1,4 +1,5 @@
 ﻿using Chisel.Core;
+using Chisel.Core;
 using UnityEngine;
 using UnityEditor;
 
@@ -107,7 +108,7 @@ namespace Chisel.Editors
             if (EditorGUI.EndChangeCheck() && result.HasValue)
             {
                 operationProp.enumValueIndex = (int)result.Value;
-                operationProp.serializedObject.ApplyModifiedProperties();
+                ChiselEditability.TryApply(operationProp.serializedObject);
                 GUI.changed = true;
             }
         }

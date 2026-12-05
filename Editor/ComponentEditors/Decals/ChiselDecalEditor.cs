@@ -11,7 +11,7 @@ namespace Chisel.Editors
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
-    public sealed class ChiselDecalEditor : Editor
+    public sealed class ChiselDecalEditor : ChiselEditorBase
     {
         const string kCreateMenuPath = "GameObject/Chisel/Create Decal";
 
@@ -142,7 +142,7 @@ namespace Chisel.Editors
             sceneView.Frame(bounds, false);
         }
 
-        public override void OnInspectorGUI()
+        protected override void OnChiselInspectorGUI()
         {
             serializedObject.Update();
 
@@ -209,7 +209,7 @@ namespace Chisel.Editors
             if (trim && !serializedObject.isEditingMultipleObjects && ((ChiselDecalComponent)target).Targets.Count < 2)
                 EditorGUILayout.HelpBox(kTrimNeedsTwoMessage, MessageType.Info);
 
-            serializedObject.ApplyModifiedProperties();
+            ChiselEditability.TryApply(serializedObject);
         }
 
         // A box decal's projections; a polygon decal's own is set from its shape
@@ -317,7 +317,7 @@ namespace Chisel.Editors
             EditorGUI.indentLevel = indent;
             if (turn == 0)
                 return;
-            serializedObject.ApplyModifiedProperties();
+            ChiselEditability.TryApply(serializedObject);
             foreach (var decalObject in serializedObject.targetObjects)
             {
                 using var decal = new SerializedObject(decalObject);
@@ -333,7 +333,7 @@ namespace Chisel.Editors
                     var repeat = decal.FindProperty(ChiselDecalComponent.kRepeatName);
                     repeat.vector2Value = new Vector2(repeat.vector2Value.y, repeat.vector2Value.x);
                 }
-                decal.ApplyModifiedProperties();
+                ChiselEditability.TryApply(decal);
             }
             serializedObject.Update();
         }

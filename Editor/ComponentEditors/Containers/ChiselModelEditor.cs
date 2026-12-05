@@ -283,7 +283,7 @@ namespace Chisel.Editors
 			menu.AddItem(new GUIContent("Reset"), false, () =>
 			{
 				propertyCopy.floatValue = SerializableUnwrapParam.GetDefaultPackMarginPixels();
-				propertyCopy.serializedObject.ApplyModifiedProperties();
+				ChiselEditability.TryApply(propertyCopy.serializedObject);
 				foreach (var target in propertyCopy.serializedObject.targetObjects)
 				{
 					if (target is ChiselModelComponent model)
@@ -887,9 +887,8 @@ namespace Chisel.Editors
             mask = EditorGUI.MaskField(rect, kRenderingLayerMaskStyle, mask, LayerNames);
             EditorGUI.EndProperty();
 
-            if (EditorGUI.EndChangeCheck())
+            if (EditorGUI.EndChangeCheck() && ChiselEditability.TryRecord(targets, "Set rendering layer mask"))
             {
-                Undo.RecordObjects(targets, "Set rendering layer mask");
                 foreach (var t in targets)
                 {
                     var m = t as ChiselModelComponent;
@@ -1018,7 +1017,7 @@ namespace Chisel.Editors
             EditorGUILayout.EndFoldoutHeaderGroup();
 
 
-            serializedObject.ApplyModifiedProperties();
+            ChiselEditability.TryApply(serializedObject);
 
 
             if (showLighting            != oldShowLighting          ) EditorPrefs.SetBool(kDisplayLightingKey, showLighting);
@@ -1051,7 +1050,7 @@ namespace Chisel.Editors
 
         }
 
-		public override void OnInspectorGUI()
+		protected override void OnChiselInspectorGUI()
         {
             Profiler.BeginSample("OnInspectorGUI");
             try
@@ -1127,9 +1126,9 @@ namespace Chisel.Editors
                 if (EditorGUI.EndChangeCheck())
                 {
                     if (gameObjectsSerializedObject != null)
-                        gameObjectsSerializedObject.ApplyModifiedProperties();
+                        ChiselEditability.TryApply(gameObjectsSerializedObject);
                     if (serializedObject != null)
-                        serializedObject.ApplyModifiedProperties();
+                        ChiselEditability.TryApply(serializedObject);
                     foreach (var t in targets)
                     {
                         if (t is ChiselModelComponent model)

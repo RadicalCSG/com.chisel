@@ -321,5 +321,13 @@ namespace Chisel.Editors
             }
             finally { Measurements.EndLabels(); }
         }
+
+        // a locked generator's measurements, as labels
+        protected override void OnLockedScene(IChiselHandles lockedHandles, ComponentType generator)
+        {
+            Measurements.BeginLabels();
+            try { generator.definition.OnEdit(lockedHandles); }
+            finally { Measurements.EndLabels(); }
+        }
     }
 }

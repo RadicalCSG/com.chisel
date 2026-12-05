@@ -59,13 +59,13 @@ namespace Chisel.Editors
             ShowInspectorHeader(operationProp);
         }
 
-        public override void OnInspectorGUI()
+        protected override void OnChiselInspectorGUI()
         {
             if (!target)
                 return;
 
             Profiler.BeginSample("OnInspectorGUI");
-            base.OnInspectorGUI();
+            base.OnChiselInspectorGUI();
             try
             {
                 bool passThroughChanged = false;
@@ -81,7 +81,7 @@ namespace Chisel.Editors
                 }
                 if (EditorGUI.EndChangeCheck())
                 {
-                    serializedObject.ApplyModifiedProperties();
+                    ChiselEditability.TryApply(serializedObject);
                     if (passThroughChanged)
                     {
                         foreach (var target in serializedObject.targetObjects)
