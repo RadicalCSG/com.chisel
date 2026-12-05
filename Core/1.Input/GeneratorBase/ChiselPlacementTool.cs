@@ -35,6 +35,17 @@ namespace Chisel.Core
         public virtual void OnCreate(ref PlacementToolType definition) { }
         public abstract void OnUpdate(ref PlacementToolType definition, Bounds bounds);
         public abstract void OnPaint(IChiselHandleRenderer renderer, Bounds bounds);
+
+        /// <summary>While its base is drawn, thinner than it can be built: its base's outline with segments sides, as a
+        /// cylinder's (its own outline would lie flat as rings and spokes). True when it was drawn.</summary>
+        protected bool PaintRoundBase(IChiselHandleRenderer renderer, Bounds bounds, int segments)
+        {
+            if (Mathf.Abs(bounds.size[(int)Axis.Y]) >= MinimumSize)
+                return false;
+            renderer.RenderCylinder(bounds, segments);
+            renderer.RenderBoxMeasurements(bounds);
+            return true;
+        }
     }
 
 

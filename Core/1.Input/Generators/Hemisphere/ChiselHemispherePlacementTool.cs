@@ -33,17 +33,20 @@ namespace Chisel.Core
             definition.settings.diameterXYZ = bounds.size;
         }
 
-        // the hemisphere that fills the box, outlined as when it's edited; its vertices are made where it stands and put
-        // in the box by the matrix (they don't take a move)
+        // the hemisphere that fills the box, in its base's outline, as the cylinder is; its vertices are made where it
+        // stands and put in the box by the matrix (they don't take a move)
         public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
         {
             var sides    = math.max(horizontalSegments, 3);
+            if (PaintRoundBase(renderer, bounds, sides))
+                return;
             var segments = math.max(verticalSegments, 1);
             BrushMeshFactory.GenerateHemisphereVertices(bounds.size, Matrix4x4.identity, sides, segments, ref previewVertices);
             var matrix = renderer.matrix;
             renderer.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
-            ChiselHemisphereDefinition.DrawOutline(renderer, sides, segments, previewVertices, LineMode.NoZTest);
+            ChiselHemisphereDefinition.DrawOutline(renderer, sides, segments, previewVertices, LineMode.NoZTest, dotted: true);
             renderer.matrix = matrix;
+            renderer.RenderBaseOutline(bounds);
             renderer.RenderBoxMeasurements(bounds);
         }
     }

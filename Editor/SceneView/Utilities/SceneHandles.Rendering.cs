@@ -410,6 +410,28 @@ namespace Chisel.Editors
             }
         }
 
+        public static void RenderLine(Matrix4x4 transformation, Vector3 from, Vector3 to)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+
+            using (new SceneHandles.DrawingScope(transformation))
+                SceneHandles.DrawDottedLine(from, to, 1.0f);
+        }
+
+        public static void RenderOutline(Matrix4x4 transformation, Vector3[] points, int startIndex, int count)
+        {
+            if (Event.current.type != EventType.Repaint ||
+                points == null || count < 2)
+                return;
+
+            using (new SceneHandles.DrawingScope(transformation))
+            {
+                for (int n0 = count - 1, n1 = 0; n1 < count; n0 = n1, n1++)
+                    SceneHandles.DrawDottedLine(points[startIndex + n0], points[startIndex + n1], 1.0f);
+            }
+        }
+
 
         public static void RenderDistance(Matrix4x4 transformation, Vector3 from, Vector3 to)
         {

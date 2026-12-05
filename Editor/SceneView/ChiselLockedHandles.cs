@@ -27,6 +27,8 @@ namespace Chisel.Editors
         public void RenderBox(Bounds bounds) => handles.RenderBox(bounds);
         public void RenderBoxMeasurements(Bounds bounds) => handles.RenderBoxMeasurements(bounds);
         public void RenderCylinder(Bounds bounds, int segments) => handles.RenderCylinder(bounds, segments);
+        public void RenderOutline(Vector3[] points, int startIndex, int count) => handles.RenderOutline(points, startIndex, count);
+        public void RenderLine(Vector3 from, Vector3 to) => handles.RenderLine(from, to);
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to) => handles.RenderDistanceMeasurement(from, to);
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null) => handles.RenderDistanceMeasurement(from, to, forceValue, name);
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name, float secondValue, string secondName) => handles.RenderDistanceMeasurement(from, to, forceValue, name, secondValue, secondName);

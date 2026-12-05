@@ -222,7 +222,8 @@ namespace Chisel.Core
 
         // its rings and the lines from end to end through them, of vertices from BrushMeshFactory.GenerateCapsuleVertices;
         // the loops at its ends only with drawEnds (they're drawn with the handles when it's edited)
-        internal static void DrawOutline(IChiselHandleRenderer renderer, in ChiselCapsule settings, Vector3[] vertices, LineMode lineMode, bool drawEnds = false)
+        // dotted, as a placement preview: drawn as the cylinder's is
+        internal static void DrawOutline(IChiselHandleRenderer renderer, in ChiselCapsule settings, Vector3[] vertices, LineMode lineMode, bool drawEnds = false, bool dotted = false)
         {
             var sides			    = settings.sides;
 
@@ -249,20 +250,31 @@ namespace Chisel.Core
                 if (isCapRing && !drawEnds)
                     continue;
                 renderer.color = (isCapRing ? prevColor : color);
-                renderer.DrawLineLoop(vertices, j, sides, lineMode: lineMode, thickness: (isCapRing ? kCapLineThickness : kHorzLineThickness), dashSize: (isCapRing ? 0 : kLineDash));
+                if (dotted)
+                    renderer.RenderOutline(vertices, j, sides);
+                else
+                    renderer.DrawLineLoop(vertices, j, sides, lineMode: lineMode, thickness: (isCapRing ? kCapLineThickness : kHorzLineThickness), dashSize: (isCapRing ? 0 : kLineDash));
             }
 
             renderer.color = color;
             for (int k = 0; k < sides; k++)
             {
                 if (topHemisphere)
-                    renderer.DrawLine(vertices[topVertex], vertices[extraVertices + k], lineMode: lineMode, thickness: kVertLineThickness);
+                    Line(renderer, vertices[topVertex], vertices[extraVertices + k], lineMode, dotted);
                 for (int i = 0, j = extraVertices; i < rings - 1; i++, j += sides)
-                    renderer.DrawLine(vertices[j + k], vertices[j + k + sides], lineMode: lineMode, thickness: kVertLineThickness);
+                    Line(renderer, vertices[j + k], vertices[j + k + sides], lineMode, dotted);
                 if (bottomHemisphere)
-                    renderer.DrawLine(vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)], lineMode: lineMode, thickness: kVertLineThickness);
+                    Line(renderer, vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)], lineMode, dotted);
             }
             renderer.color = prevColor;
+        }
+
+        static void Line(IChiselHandleRenderer renderer, Vector3 from, Vector3 to, LineMode lineMode, bool dotted)
+        {
+            if (dotted)
+                renderer.RenderLine(from, to);
+            else
+                renderer.DrawLine(from, to, lineMode: lineMode, thickness: kVertLineThickness);
         }
 
         static Vector3[] vertices = null;

@@ -39,6 +39,23 @@ namespace Chisel.Core.Tests
         }
 
         public readonly List<(Vector3 from, Vector3 to)> lines = new();
+        // the cylinders drawn by RenderCylinder, in the matrix's space
+        public readonly List<(Bounds bounds, int segments)> cylinders = new();
+        // the lines of the outlines drawn by RenderOutline, through the matrix
+        public readonly List<(Vector3 from, Vector3 to)> outlines = new();
+
+        // the outlines but the sides of the base of bounds (RenderBaseOutline): the lines of the shape drawn in it
+        public List<(Vector3 from, Vector3 to)> ShapeOutlines(Bounds bounds)
+        {
+            const float kEpsilon = 1e-4f;
+            bool IsBaseCorner(Vector3 point)
+            {
+                return Mathf.Abs(point.y - bounds.min.y) < kEpsilon &&
+                       (Mathf.Abs(point.x - bounds.min.x) < kEpsilon || Mathf.Abs(point.x - bounds.max.x) < kEpsilon) &&
+                       (Mathf.Abs(point.z - bounds.min.z) < kEpsilon || Mathf.Abs(point.z - bounds.max.z) < kEpsilon);
+            }
+            return outlines.FindAll(line => !IsBaseCorner(line.from) || !IsBaseCorner(line.to));
+        }
         // where a 2D shape handle was put, if one was
         public Matrix4x4? shapeHandleTransformation;
         public Vector3 dragAxis;
@@ -75,8 +92,14 @@ namespace Chisel.Core.Tests
         public bool      IsIn2DMode    => false;
         public Color GetStateColor(Color baseColor, bool hasFocus, bool isBackfaced) { return baseColor; }
         public void RenderBox(Bounds bounds) { }
+        public void RenderLine(Vector3 from, Vector3 to) { outlines.Add((matrix.MultiplyPoint(from), matrix.MultiplyPoint(to))); }
+        public void RenderOutline(Vector3[] points, int startIndex, int count)
+        {
+            for (int i = 0; i < count; i++)
+                outlines.Add((matrix.MultiplyPoint(points[startIndex + i]), matrix.MultiplyPoint(points[startIndex + (i + 1) % count])));
+        }
         public void RenderBoxMeasurements(Bounds bounds) { }
-        public void RenderCylinder(Bounds bounds, int segments) { }
+        public void RenderCylinder(Bounds bounds, int segments) { cylinders.Add((bounds, segments)); }
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to) { }
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null) { }
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name, float secondValue, string secondName) { }

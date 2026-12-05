@@ -22,12 +22,13 @@ namespace Chisel.Core.Tests
                 var renderer = new FakeChiselHandles();
                 tool.OnPaint(renderer, bounds);
 
-                Assert.That(renderer.lines, Is.Not.Empty, "a preview is drawn");
+                var lines = renderer.ShapeOutlines(bounds);
+                Assert.That(lines, Is.Not.Empty, "a preview is drawn");
                 var bandBottom = bounds.min.y + endHeight;
                 var bandTop    = bounds.max.y - endHeight;
                 float top = float.NegativeInfinity, bottom = float.PositiveInfinity;
                 var onAnEnd = 0;
-                foreach (var (from, to) in renderer.lines)
+                foreach (var (from, to) in lines)
                 {
                     foreach (var point in new[] { from, to })
                     {

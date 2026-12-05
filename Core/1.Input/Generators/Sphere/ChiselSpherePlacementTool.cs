@@ -32,15 +32,18 @@ namespace Chisel.Core
             definition.settings.diameterXYZ = bounds.size;
         }
 
-        // the sphere that fills the box, outlined as when it's edited
+        // the sphere that fills the box, in its base's outline, as the cylinder is
         public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
         {
             var sides = math.max(horizontalSegments, 3);
+            if (PaintRoundBase(renderer, bounds, sides))
+                return;
             BrushMeshFactory.CreateSphereVertices(bounds.size, 0, false, sides, math.max(verticalSegments, 2), ref previewVertices);
             var matrix = renderer.matrix;
             renderer.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
-            ChiselSphereDefinition.DrawOutline(renderer, sides, previewVertices, LineMode.NoZTest);
+            ChiselSphereDefinition.DrawOutline(renderer, sides, previewVertices, LineMode.NoZTest, dotted: true);
             renderer.matrix = matrix;
+            renderer.RenderBaseOutline(bounds);
             renderer.RenderBoxMeasurements(bounds);
         }
     }

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Chisel.Core
@@ -32,10 +33,33 @@ namespace Chisel.Core
             definition.settings.bottomLength = ends;
         }
 
+        // the stadium that is made in the box, in its base's outline as the cylinder is; its vertices are where it stands,
+        // put in the box by the matrix
         public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
         {
-            renderer.RenderBox(bounds);
+            renderer.RenderBaseOutline(bounds);
+            // as drawn, not as validated: a base drawn as a line is a line, not the smallest stadium
+            previewDefinition ??= new ChiselStadiumDefinition();
+            previewDefinition.settings = ChiselStadium.DefaultSettings;
+            OnCreate(ref previewDefinition);
+            OnUpdate(ref previewDefinition, bounds);
+            if (BrushMeshFactory.GenerateStadiumVertices(previewDefinition, ref previewVertices))
+            {
+                var sides  = previewDefinition.settings.Sides;
+                var matrix = renderer.matrix;
+                renderer.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+                renderer.RenderOutline(previewVertices, 0, sides);
+                if (Mathf.Abs(bounds.size[(int)Axis.Y]) >= MinimumSize)
+                {
+                    renderer.RenderOutline(previewVertices, sides, sides);
+                    ChiselStadiumDefinition.DrawOutline(renderer, previewDefinition, previewVertices, LineMode.NoZTest, dotted: true);
+                }
+                renderer.matrix = matrix;
+            }
             renderer.RenderBoxMeasurements(bounds);
         }
+
+        [NonSerialized] ChiselStadiumDefinition previewDefinition;
+        [NonSerialized] Vector3[] previewVertices;
     }
 }
