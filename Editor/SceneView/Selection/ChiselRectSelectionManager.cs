@@ -161,8 +161,10 @@ namespace Chisel.Editors
             return selectionType;
         }
         
-        static bool RemoveGeneratedMeshesFromArray(ref Object[] selection)
+        internal static bool RemoveGeneratedMeshesFromArray(ref Object[] selection)
         {
+            if (selection == null)
+                return false;
             var found = new List<Object>();
             for (int i = selection.Length - 1; i >= 0; i--)
             {
@@ -321,7 +323,9 @@ namespace Chisel.Editors
                     if (currentSelection != null && RemoveGeneratedMeshesFromArray(ref currentSelection))
                         modified = true;
 
-                    if ((Event.current.commandName == "ModifierKeysChanged" || modified))
+                    // nothing found while Unity's rect selection tracks nothing yet: there's no selection to update
+                    if (currentSelection != null &&
+                        (Event.current.commandName == "ModifierKeysChanged" || modified))
                     {
                         var foundObjects = currentSelection;
 

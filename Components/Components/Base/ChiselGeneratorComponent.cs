@@ -252,6 +252,65 @@ namespace Chisel.Components
         /// <summary>Called after the values of a surface's paint were changed in place</summary>
         public void PaintChanged() => ChiselPaintManager.SetDirty(this);
 
+        /// <summary>
+        /// The surfaces put in a new order: surface n is the one that was surface from[n], a copy of it when an earlier
+        /// one took it already, and newSurface() where from[n] is no surface. The paint, displacement and hotspot tiles
+        /// of a surface go with it; those of a surface nothing took go.
+        /// </summary>
+        private protected void ReorderSurfaces(int[] from, System.Func<ChiselSurface> newSurface)
+        {
+            var surfaceArray = SurfaceDefinition;
+            if (surfaceArray == null)
+                return;
+            var surfaces = surfaceArray.surfaces ?? System.Array.Empty<ChiselSurface>();
+            var newIndex = new int[surfaces.Length];
+            System.Array.Fill(newIndex, -1);
+            var ordered  = new ChiselSurface[from.Length];
+            for (int n = 0; n < from.Length; n++)
+            {
+                var was = from[n];
+                if (was < 0 || was >= surfaces.Length || surfaces[was] == null)
+                {
+                    ordered[n] = newSurface();
+                    continue;
+                }
+                if (newIndex[was] >= 0)
+                    ordered[n] = CopyOf(surfaces[was]);
+                else
+                {
+                    newIndex[was] = n;
+                    ordered[n] = surfaces[was];
+                }
+                // its hotspot tiles as they were, the seed being hashed with the surface's number
+                ordered[n].surfaceDetails.hotspot.seed = HotspotSurface.SeedMovedTo(ordered[n].surfaceDetails.hotspot.seed, was, n);
+            }
+            surfaceArray.surfaces = ordered;
+            RenumberSurfacePaint(newIndex);
+        }
+
+        static ChiselSurface CopyOf(ChiselSurface surface) =>
+            new() { chiselMaterial = surface.chiselMaterial, surfaceDetails = surface.surfaceDetails, paintSpacing = surface.paintSpacing };
+
+        /// <summary>
+        /// After a point was put on a side of the 2D shape this generator's sides are made of (side i drawn with surface
+        /// firstSide + i), from the points before to those after: every side keeps its surface, and the two halves of the
+        /// side split both have its surface, one a copy. To be called before the generator is validated. True when the
+        /// surfaces were moved.
+        /// </summary>
+        public bool KeepSurfacesOfSides(CurveControlPoint2D[] before, CurveControlPoint2D[] after, int firstSide)
+        {
+            var sides = CurveControlPoint2D.SidesAfterInserting(before, after);
+            if (sides == null || (SurfaceDefinition?.surfaces?.Length ?? 0) != firstSide + before.Length)
+                return false;
+            var from = new int[firstSide + sides.Length];
+            for (int s = 0; s < firstSide; s++)
+                from[s] = s;
+            for (int t = 0; t < sides.Length; t++)
+                from[firstSide + t] = firstSide + sides[t];
+            ReorderSurfaces(from, ChiselSurfaceArray.CreateNewSurface);
+            return true;
+        }
+
         // After the surfaces were put in a new order: the paint and displacement of surface s go to newIndex[s], and go
         // where that is -1 (no face has the surface any more)
         private protected void RenumberSurfacePaint(int[] newIndex)
