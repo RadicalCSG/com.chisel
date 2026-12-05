@@ -69,7 +69,8 @@ namespace Chisel.Editors
         // From a material: a layout without a texture of its own takes the material's
         public static void Open(ChiselHotspotLayout layout, Material material)
         {
-            if (layout != null && layout.texture == null && material != null && ChiselTextureScale.MainTextureOf(material) is Texture2D texture)
+            if (layout != null && layout.texture == null && material != null && !ChiselEditability.IsLocked(layout) &&
+                ChiselTextureScale.MainTextureOf(material) is Texture2D texture)
                 EditLayout(layout, "Hotspot Layout Texture", () => layout.texture = texture);
             var window = GetWindow<ChiselHotspotLayoutWindow>();
             window.titleContent = new GUIContent("Hotspot Layout");
@@ -91,10 +92,10 @@ namespace Chisel.Editors
                 return new LayoutDrag { layout = layout, undoGroup = Undo.GetCurrentGroup() };
             }
 
+            // false, with nothing moved, when the layout is locked
             public bool Move(string name, System.Func<bool> move)
             {
-                Undo.RecordObject(layout, name);
-                if (!move())
+                if (!ChiselLockGUI.TryRecord(layout, name) || !move())
                     return false;
                 moved = true;
                 EditorUtility.SetDirty(layout);
@@ -112,13 +113,16 @@ namespace Chisel.Editors
             }
         }
 
-        // Records the layout for undo, and afterwards tells the models it changed
-        internal static void EditLayout(ChiselHotspotLayout layout, string name, System.Action edit)
+        // Records the layout for undo, and afterwards tells the models it changed; false, with edit not done, when the
+        // layout is locked
+        internal static bool EditLayout(ChiselHotspotLayout layout, string name, System.Action edit)
         {
-            Undo.RecordObject(layout, name);
+            if (!ChiselLockGUI.TryRecord(layout, name))
+                return false;
             edit();
             EditorUtility.SetDirty(layout);
             layout.NotifyChanged();
+            return true;
         }
 
         internal ChiselHotspotLayout Layout => layout;
@@ -162,17 +166,22 @@ namespace Chisel.Editors
             Repaint();
         }
 
+        // why the layout can't be changed, null when it can; its tiles can still be looked at and selected
+        string lockReason;
+
         void OnGUI()
         {
+            lockReason = layout != null ? ChiselEditability.LockReason(layout) : null;
             Toolbar();
             if (layout == null)
             {
                 EditorGUILayout.HelpBox("Select a Hotspot Layout asset (Assets > Create > Chisel > Hotspot Layout), or drop one in the field above.", MessageType.Info);
                 return;
             }
-            if (layout.tiles.Count == 0 && !layout.HasCuts)
+            // a new layout starts as one tile; a locked one is shown as it is
+            if (layout.tiles.Count == 0 && !layout.HasCuts && lockReason == null &&
+                ChiselEditability.TryRecord(layout, "New Hotspot Layout"))
             {
-                Undo.RecordObject(layout, "New Hotspot Layout");
                 layout.ResetCuts();
                 EditorUtility.SetDirty(layout);
             }
@@ -197,7 +206,8 @@ namespace Chisel.Editors
             GUILayout.BeginArea(new Rect(middle.xMax, area.y, area.xMax - middle.xMax, area.height));
             // scrolls down only: the panel's width is the area's
             panelScroll = EditorGUILayout.BeginScrollView(panelScroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar, GUIStyle.none);
-            Panel();
+            using (new EditorGUI.DisabledScope(lockReason != null))
+                Panel();
             EditorGUILayout.EndScrollView();
             GUILayout.EndArea();
         }
@@ -258,10 +268,18 @@ namespace Chisel.Editors
                 var chosen = (ChiselHotspotLayout)EditorGUILayout.ObjectField(layout, typeof(ChiselHotspotLayout), false, GUILayout.Width(200));
                 if (chosen != layout)
                     SetLayout(chosen);
+                if (lockReason != null)
+                {
+                    GUILayout.Label(new GUIContent(ChiselLockGUI.LockIcon, ChiselLockGUI.LockedText(lockReason)), EditorStyles.toolbarButton);
+                    if (GUILayout.Button(new GUIContent("Check Again", "A lock may be gone, a checkout that failed may work now"), EditorStyles.toolbarButton))
+                        ChiselEditability.ForgetFailedCheckouts();
+                }
                 GUILayout.Space(6);
                 using (new EditorGUI.DisabledScope(layout == null))
                 {
                     ToolButton(Tool.Select, kSelectContents);
+                    // the tools that change it, off while it is locked
+                    EditorGUI.BeginDisabledGroup(lockReason != null);
                     var canSplit = layout != null && layout.HasCuts;
                     using (new EditorGUI.DisabledScope(!canSplit))
                         ToolButton(Tool.Split, canSplit ? kSplitContents : kSplitDisabled);
@@ -276,6 +294,7 @@ namespace Chisel.Editors
                                                            FocusType.Passive, EditorStyles.toolbarDropDown, GUILayout.Width(90)))
                             SplitKindMenu();
                     }
+                    EditorGUI.EndDisabledGroup();
                     GUILayout.Space(6);
                     GUILayout.Label("Snap", EditorStyles.miniLabel, GUILayout.ExpandWidth(false));
                     snapIndex = EditorGUILayout.Popup(snapIndex, kSnapNames, EditorStyles.toolbarPopup, GUILayout.Width(52));
@@ -293,8 +312,11 @@ namespace Chisel.Editors
                     if (GUILayout.Toggle(layout != null && IsOneToOne, kOneToOneContents, EditorStyles.toolbarButton) && layout != null && !IsOneToOne)
                         OneToOne();
                     GUILayout.Space(6);
-                    if (GUILayout.Button(kImportContents, EditorStyles.toolbarButton))
-                        Import();
+                    using (new EditorGUI.DisabledScope(lockReason != null))
+                    {
+                        if (GUILayout.Button(kImportContents, EditorStyles.toolbarButton))
+                            Import();
+                    }
                     if (EditorGUILayout.DropdownButton(kMoreContents, FocusType.Passive, EditorStyles.toolbarDropDown))
                         MoreMenu();
                 }

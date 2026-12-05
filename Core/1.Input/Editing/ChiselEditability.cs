@@ -7,10 +7,19 @@ using UnityEditor.SceneManagement;
 
 namespace Chisel.Core
 {
+    /// <summary>An object saved in a file that isn't an asset, such as a settings singleton in ProjectSettings; the file
+    /// decides whether Chisel may change it (<see cref="ChiselEditability"/>)</summary>
+    public interface IChiselSavedInFile
+    {
+        /// <summary>The file, relative to the project folder</summary>
+        string SavedInFile { get; }
+    }
+
     /// <summary>
     /// Whether Chisel may change an object, and the one way Chisel records an edit (<see cref="TryRecord(Object, string)"/>,
     /// <see cref="TryApply"/>) or adds, moves or destroys objects (<see cref="TryCreateGameObject"/>,
-    /// <see cref="TryAddComponent"/>, <see cref="TrySetParent"/>, <see cref="TryDestroy"/>).
+    /// <see cref="TryAddComponent"/>, <see cref="TrySetParent"/>, <see cref="TryDestroy"/>), or changes a file without an
+    /// object (<see cref="TryMakeFilesEditable"/>).
     /// An object is locked when Unity marks it not editable, or when the file it is saved in can't be checked out:
     /// locked in version control, or in a read-only package. That file is the asset itself (for an imported asset, its
     /// meta file), the prefab open in Prefab Mode, or the scene. A file that isn't checked out yet but can be is checked
@@ -53,6 +62,8 @@ namespace Chisel.Core
 #if UNITY_EDITOR
             if (!obj)
                 return null;
+            if (obj is IChiselSavedInFile saved)
+                return saved.SavedInFile;
             if (EditorUtility.IsPersistent(obj))
             {
                 var path = AssetDatabase.GetAssetPath(obj);
@@ -105,6 +116,26 @@ namespace Chisel.Core
                 if (!obj || IsMarkedNotEditable(obj))
                     return false;
                 if (!CollectCheckout(FileOf(obj), ref notCheckedOut))
+                    return false;
+            }
+            return CheckOut(notCheckedOut);
+#else
+            return true;
+#endif
+        }
+
+        /// <summary>Checks out the files (relative to the project folder) that aren't checked out yet, for what Chisel
+        /// changes in a file other than through an object (an asset's labels in its meta file, Player Settings). False
+        /// when one of them is locked (then nothing is checked out) or a checkout fails.</summary>
+        public static bool TryMakeFilesEditable(params string[] files)
+        {
+            if (files == null || files.Length == 0)
+                return false;
+#if UNITY_EDITOR
+            List<string> notCheckedOut = null;
+            foreach (var file in files)
+            {
+                if (string.IsNullOrEmpty(file) || !CollectCheckout(file, ref notCheckedOut))
                     return false;
             }
             return CheckOut(notCheckedOut);
@@ -294,16 +325,10 @@ namespace Chisel.Core
             s_LocksVersion++;
         }
 
+        /// <summary>Why Chisel may not change file (relative to the project folder), null when it may</summary>
+        public static string FileLockReason(string file)
+        {
 #if UNITY_EDITOR
-        static bool IsMarkedNotEditable(Object obj)
-        {
-            if ((obj.hideFlags & HideFlags.NotEditable) != 0)
-                return true;
-            return obj is Component component && (component.gameObject.hideFlags & HideFlags.NotEditable) != 0;
-        }
-
-        static string FileLockReason(string file)
-        {
             if (file == null)
                 return null;
             if (s_FailedCheckouts.TryGetValue(file, out var failure))
@@ -314,6 +339,17 @@ namespace Chisel.Core
                 return $"{file} is in a read-only package";
             return string.IsNullOrEmpty(message) ? $"{file} is locked in version control"
                                                  : $"{file} can't be checked out: {message}";
+#else
+            return null;
+#endif
+        }
+
+#if UNITY_EDITOR
+        static bool IsMarkedNotEditable(Object obj)
+        {
+            if ((obj.hideFlags & HideFlags.NotEditable) != 0)
+                return true;
+            return obj is Component component && (component.gameObject.hideFlags & HideFlags.NotEditable) != 0;
         }
 #endif
     }

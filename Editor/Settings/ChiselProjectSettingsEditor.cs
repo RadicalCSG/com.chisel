@@ -154,9 +154,8 @@ namespace Chisel.Editors
 				EditorGUI.BeginChangeCheck();
 				var maxRepeats   = EditorGUILayout.IntField(SettingsContent.kHotspotMaxRepeats,   ChiselProjectSettings.HotspotMaxRepeats);
 				var maxTriangles = EditorGUILayout.IntField(SettingsContent.kHotspotMaxTriangles, ChiselProjectSettings.HotspotMaxTriangles);
-				if (EditorGUI.EndChangeCheck())
+				if (EditorGUI.EndChangeCheck() && ChiselLockGUI.TryRecord(ChiselProjectSettings.instance, "Hotspot Budgets"))
 				{
-					Undo.RecordObject(ChiselProjectSettings.instance, "Hotspot Budgets");
 					ChiselProjectSettings.HotspotMaxRepeats   = maxRepeats;
 					ChiselProjectSettings.HotspotMaxTriangles = maxTriangles;
 					ChiselProjectSettings.instance.Save();

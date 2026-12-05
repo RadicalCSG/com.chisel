@@ -56,7 +56,9 @@ namespace Chisel.Editors
 			var added = (Shader)EditorGUILayout.ObjectField(kAddContent, null, typeof(Shader), false);
 			if (added)
 			{
-				s_Selected = ChiselPaintSettingsProvider.Add(settings, added);
+				var index = ChiselPaintSettingsProvider.Add(settings, added);
+				if (index >= 0)
+					s_Selected = index;
 				s_Serialized.Update();
 			}
 			for (int i = 0; i < profilesProp.arraySize; i++)
@@ -188,28 +190,19 @@ namespace Chisel.Editors
 			return settings;
 		}
 
-		public static bool IsPreloaded(ChiselPaintSettings settings)
-		{
-			return settings && System.Array.IndexOf(PlayerSettings.GetPreloadedAssets(), settings) >= 0;
-		}
+		public static bool IsPreloaded(ChiselPaintSettings settings) => ChiselPreloadedAssets.Contains(settings);
 
-		public static void EnsurePreloaded(ChiselPaintSettings settings)
-		{
-			if (!settings || IsPreloaded(settings))
-				return;
-			var preloaded = new List<Object>(PlayerSettings.GetPreloadedAssets());
-			preloaded.RemoveAll(asset => asset == null || asset is ChiselPaintSettings);
-			preloaded.Add(settings);
-			PlayerSettings.SetPreloadedAssets(preloaded.ToArray());
-		}
+		/// <summary>Preloads settings, so a player has them; false when Player Settings are locked</summary>
+		public static bool EnsurePreloaded(ChiselPaintSettings settings) => ChiselPreloadedAssets.TryAdd(settings);
 
-		// The index of the shader's profile, added when it has none
+		// The index of the shader's profile, added when it has none; -1 when the settings are locked
 		public static int Add(ChiselPaintSettings settings, Shader shader)
 		{
 			var index = settings.profiles.FindIndex(profile => profile != null && profile.shader == shader);
 			if (index >= 0)
 				return index;
-			Undo.RecordObject(settings, "Make Shader Paintable");
+			if (!ChiselLockGUI.TryRecord(settings, "Make Shader Paintable"))
+				return -1;
 			settings.profiles.Add(new ChiselPaintProfile { shader = shader });
 			EditorUtility.SetDirty(settings);
 			ChiselPaintSettings.Changed();
@@ -219,10 +212,11 @@ namespace Chisel.Editors
 		// shaders that are never painted unless said otherwise
 		static readonly string[] kDefaultNotPaintable = { "Universal Render Pipeline/Lit" };
 
-		/// <summary>Adds the shaders never painted by default, once for the settings; false when that was done before</summary>
+		/// <summary>Adds the shaders never painted by default, once for the settings; false when that was done before,
+		/// or the settings are locked</summary>
 		public static bool AddDefaultNotPaintable(ChiselPaintSettings settings)
 		{
-			if (!settings || settings.defaultNotPaintableAdded)
+			if (!settings || settings.defaultNotPaintableAdded || !ChiselEditability.TryMakeEditable(new Object[] { settings }))
 				return false;
 			settings.notPaintable ??= new List<Shader>();
 			foreach (var name in kDefaultNotPaintable)
@@ -243,9 +237,9 @@ namespace Chisel.Editors
 			if (!settings || !shader)
 				return;
 			settings.notPaintable ??= new List<Shader>();
-			if (settings.notPaintable.Contains(shader) == notPaintable)
+			if (settings.notPaintable.Contains(shader) == notPaintable ||
+				!ChiselLockGUI.TryRecord(settings, notPaintable ? "Shader Not Paintable" : "Shader Maybe Paintable"))
 				return;
-			Undo.RecordObject(settings, notPaintable ? "Shader Not Paintable" : "Shader Maybe Paintable");
 			if (notPaintable) settings.notPaintable.Add(shader);
 			else              settings.notPaintable.Remove(shader);
 			EditorUtility.SetDirty(settings);
@@ -258,8 +252,9 @@ namespace Chisel.Editors
 			var settings = ChiselPaintSettings.Project;
 			if (!settings)
 				settings = CreateProjectAsset();
-			if (shader)
-				ChiselPaintSettingsGUI.s_Selected = Add(settings, shader);
+			var index = shader ? Add(settings, shader) : -1;
+			if (index >= 0)
+				ChiselPaintSettingsGUI.s_Selected = index;
 			SettingsService.OpenProjectSettings(kPath);
 		}
 
@@ -275,7 +270,8 @@ namespace Chisel.Editors
 					CreateProjectAsset();
 				return;
 			}
-			ChiselPaintSettingsGUI.OnGUI(settings);
+			using (new ChiselLockGUI.Scope(new Object[] { settings }))
+				ChiselPaintSettingsGUI.OnGUI(settings);
 		}
 	}
 
@@ -289,8 +285,10 @@ namespace Chisel.Editors
 			var settings = ChiselPaintSettings.Project;
 			if (settings && !ChiselPaintSettingsProvider.IsPreloaded(settings))
 			{
-				Debug.LogWarning($"Adding the paint settings {AssetDatabase.GetAssetPath(settings)} to the preloaded assets, so the player draws paint", settings);
-				ChiselPaintSettingsProvider.EnsurePreloaded(settings);
+				if (ChiselPaintSettingsProvider.EnsurePreloaded(settings))
+					Debug.LogWarning($"Added the paint settings {AssetDatabase.GetAssetPath(settings)} to the preloaded assets, so the player draws paint", settings);
+				else
+					Debug.LogWarning($"The paint settings {AssetDatabase.GetAssetPath(settings)} aren't in the preloaded assets and can't be added: {ChiselEditability.FileLockReason(ChiselPreloadedAssets.kPlayerSettingsFile)}. The player draws no paint.", settings);
 			}
 		}
 	}

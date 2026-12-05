@@ -12,7 +12,8 @@ namespace Chisel.Editors
     {
         public const string kApplyUndoName = "Apply Material Preset";
 
-        /// <summary>Puts a preset's materials on the generators' parts it sets, in one undo step; how many changed</summary>
+        /// <summary>Puts a preset's materials on the generators' parts it sets, in one undo step; how many changed (none
+        /// when one of them is locked)</summary>
         public static int Apply(ChiselGeneratorMaterialPreset preset, IReadOnlyList<ChiselGeneratorComponent> generators)
         {
             if (preset == null || generators == null)
@@ -24,9 +25,8 @@ namespace Chisel.Editors
                     changed.Add(generator);
             }
             ChiselSurfaceBrowserPrefs.MarkUsed(ChiselSurfaceBrowserPrefs.ItemOf(preset));
-            if (changed.Count == 0)
+            if (changed.Count == 0 || !ChiselLockGUI.TryRecord(changed.ToArray(), kApplyUndoName))
                 return 0;
-            Undo.RecordObjects(changed.ToArray(), kApplyUndoName);
             foreach (var generator in changed)
             {
                 var surfaces = generator.SurfaceDefinition.surfaces;
@@ -102,12 +102,13 @@ namespace Chisel.Editors
             return AssetDatabase.CopyAsset(path, copy) ? AssetDatabase.LoadAssetAtPath<ChiselGeneratorMaterialPreset>(copy) : null;
         }
 
-        /// <summary>Sets the material a preset gives one of its parts (null: it leaves the part as it is), undoably</summary>
+        /// <summary>Sets the material a preset gives one of its parts (null: it leaves the part as it is), undoably; not
+        /// when the preset is locked</summary>
         public static void SetMaterial(ChiselGeneratorMaterialPreset preset, int part, Material material)
         {
-            if (preset == null || part < 0 || part >= preset.parts.Count || preset.parts[part].material == material)
+            if (preset == null || part < 0 || part >= preset.parts.Count || preset.parts[part].material == material ||
+                !ChiselLockGUI.TryRecord(preset, "Change Material Preset"))
                 return;
-            Undo.RecordObject(preset, "Change Material Preset");
             var changed = preset.parts[part];
             changed.material = material;
             preset.parts[part] = changed;
@@ -116,12 +117,11 @@ namespace Chisel.Editors
                 AssetDatabase.SaveAssetIfDirty(preset);
         }
 
-        /// <summary>Takes a generator's materials into a preset, undoably</summary>
+        /// <summary>Takes a generator's materials into a preset, undoably; not when the preset is locked</summary>
         public static void UpdateFrom(ChiselGeneratorMaterialPreset preset, ChiselGeneratorComponent generator)
         {
-            if (preset == null || generator == null)
+            if (preset == null || generator == null || !ChiselLockGUI.TryRecord(preset, "Update Material Preset"))
                 return;
-            Undo.RecordObject(preset, "Update Material Preset");
             preset.CopyFrom(generator);
             EditorUtility.SetDirty(preset);
             if (EditorUtility.IsPersistent(preset))

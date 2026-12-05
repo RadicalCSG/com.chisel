@@ -240,9 +240,11 @@ namespace Chisel.Editors
                     if (!ChiselDecalEditor.HasEdgeAt(mousePosition))
                         return;
                     var decal = CreateTrim(image.material, image.tile);
+                    if (decal == null)
+                        return;
                     if (!ChiselDecalEditor.PlaceTrimAt(decal, mousePosition))
                     {
-                        Undo.DestroyObjectImmediate(decal.gameObject);
+                        ChiselEditability.TryDestroy(decal.gameObject);
                         return;
                     }
                     decal.OnEveryPart = every;
@@ -257,7 +259,6 @@ namespace Chisel.Editors
                     if (decal == null)
                         return;
                     OnPartOf(decal, hit, every);
-                    Undo.RegisterCreatedObjectUndo(decal.gameObject, "Place Decal");
                     Selection.activeGameObject = decal.gameObject;
                     ChiselDecalManager.SetDirty();
                     ChiselSceneMaterialUsage.SetDirty();
@@ -362,9 +363,10 @@ namespace Chisel.Editors
 
         /// <summary>
         /// A box decal of an image on a surface: at the middle of its outline (world space), facing it, a child of
-        /// parent, with the material's decal defaults
+        /// parent, with the material's decal defaults; made undoably, null when nothing may be added under parent
         /// </summary>
-        public static ChiselDecalComponent CreateBox(Transform parent, Material material, int tile, IReadOnlyList<Vector3> outline, Vector3 normal)
+        public static ChiselDecalComponent CreateBox(Transform parent, Material material, int tile, IReadOnlyList<Vector3> outline, Vector3 normal,
+                                                     string undoName = kPlaceDecalUndoName)
         {
             if (material == null || outline == null || outline.Count == 0 || normal.sqrMagnitude < 1e-12f)
                 return null;
@@ -372,19 +374,26 @@ namespace Chisel.Editors
             foreach (var point in outline)
                 center += point;
             center /= outline.Count;
-            return CreateBoxAt(parent, material, tile, center, normal);
+            return CreateBoxAt(parent, material, tile, center, normal, undoName);
         }
 
-        /// <summary>A box decal of an image at a point on a surface, facing it, with the material's decal defaults</summary>
-        public static ChiselDecalComponent CreateBoxAt(Transform parent, Material material, int tile, Vector3 center, Vector3 normal)
+        const string kPlaceDecalUndoName = "Place Decal";
+
+        /// <summary>A box decal of an image at a point on a surface, facing it, a child of parent, with the material's
+        /// decal defaults; made undoably, null when nothing may be added under parent</summary>
+        public static ChiselDecalComponent CreateBoxAt(Transform parent, Material material, int tile, Vector3 center, Vector3 normal,
+                                                       string undoName = kPlaceDecalUndoName)
         {
             if (material == null || normal.sqrMagnitude < 1e-12f)
                 return null;
-            var gameObject = new GameObject(ChiselDecalComponent.kNodeTypeName);
-            var decal = gameObject.AddComponent<ChiselDecalComponent>();
+            var gameObject = ChiselEditability.TryCreateGameObject(ChiselDecalComponent.kNodeTypeName, parent, undoName);
+            if (!gameObject)
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parent));
+                return null;
+            }
+            var decal = (ChiselDecalComponent)ChiselEditability.TryAddComponent(gameObject, typeof(ChiselDecalComponent));
             ConfigureBox(decal, material, tile, center, normal);
-            if (parent != null)
-                gameObject.transform.SetParent(parent, true);
             return decal;
         }
 
@@ -431,10 +440,9 @@ namespace Chisel.Editors
             {
                 if (surface?.node == null || !ChiselSurfaceShapes.SurfaceOutline(surface.node, surface.surfaceIndex, outline, out var plane))
                     continue;
-                var decal = CreateBox(surface.node.transform, material, tile, outline, plane.normal);
+                var decal = CreateBox(surface.node.transform, material, tile, outline, plane.normal, "Place Decals");
                 if (decal == null)
                     continue;
-                Undo.RegisterCreatedObjectUndo(decal.gameObject, "Place Decals");
                 placed.Add(decal);
             }
             Undo.CollapseUndoOperations(group);
@@ -443,15 +451,20 @@ namespace Chisel.Editors
             return placed;
         }
 
-        /// <summary>A trim decal of an image, to be put on an edge picked in the scene view</summary>
+        /// <summary>A trim decal of an image in the active scene, to be put on an edge picked in the scene view; made
+        /// undoably, null when nothing may be added to that scene</summary>
         public static ChiselDecalComponent CreateTrim(Material material, int tile)
         {
-            var gameObject = new GameObject(ChiselDecalComponent.kNodeTypeName);
-            var decal = gameObject.AddComponent<ChiselDecalComponent>();
+            var gameObject = ChiselEditability.TryCreateGameObject(ChiselDecalComponent.kNodeTypeName, null, "Place Trim Decal");
+            if (!gameObject)
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(null));
+                return null;
+            }
+            var decal = (ChiselDecalComponent)ChiselEditability.TryAddComponent(gameObject, typeof(ChiselDecalComponent));
             decal.Material  = material;
             decal.ImageTile = tile;
             ConfigureTrim(decal);
-            Undo.RegisterCreatedObjectUndo(gameObject, "Place Trim Decal");
             return decal;
         }
     }
@@ -594,7 +607,9 @@ namespace Chisel.Editors
             ChiselSurfaceBrowserPrefs.MarkUsed(image.guid);
             if (ChiselSurfaceBrowserDecals.ShapeOf(image.material) == ChiselDecalShape.Trim)
             {
-                ChiselDecalEditor.StartPickingEdge(ChiselSurfaceBrowserDecals.CreateTrim(image.material, image.tile), removeIfCancelled: true);
+                var trim = ChiselSurfaceBrowserDecals.CreateTrim(image.material, image.tile);
+                if (trim != null)
+                    ChiselDecalEditor.StartPickingEdge(trim, removeIfCancelled: true);
                 return;
             }
             var placed = ChiselSurfaceBrowserDecals.PlaceOn(ChiselSurfaceSelectionManager.Selection, image.material, image.tile);

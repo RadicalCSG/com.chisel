@@ -192,15 +192,29 @@ namespace Chisel.Core
 			return true;
 		}
 
+		/// <summary>The index of the project list's type of that name, appended when it has none (and the project
+		/// gets a list when it has none); -1 when the list is full, or it or the project settings are locked</summary>
 		public static int FindOrAppendInProject(string name)
 		{
 			var list = ChiselProjectSettings.ContentsList;
 			if (list == null)
+			{
+				if (!ChiselEditability.TryMakeEditable(new UnityEngine.Object[] { ChiselProjectSettings.instance }))
+					return -1;
 				list = MakeProjectList(CreateProjectAsset());
+			}
+			return FindOrAppend(list, name);
+		}
 
+		/// <summary>The index of list's type of that name, appended when it has none; -1 when the list is full or
+		/// locked</summary>
+		public static int FindOrAppend(ChiselContentsList list, string name)
+		{
 			var index = list.IndexOf(name);
 			if (index >= 0)
 				return index;
+			if (!ChiselEditability.TryMakeEditable(new UnityEngine.Object[] { list }))
+				return -1;
 			index = list.Append(name);
 			if (index < 0)
 				return -1;
@@ -220,8 +234,11 @@ namespace Chisel.Core
 			return list;
 		}
 
+		/// <summary>Makes list the project's list; null, with nothing changed, when the project settings are locked</summary>
 		public static ChiselContentsList MakeProjectList(ChiselContentsList list)
 		{
+			if (!ChiselEditability.TryMakeEditable(new UnityEngine.Object[] { ChiselProjectSettings.instance }))
+				return null;
 			var previous = s_Instance;
 			ChiselProjectSettings.ContentsList = list;
 			Instance = list;
@@ -232,27 +249,10 @@ namespace Chisel.Core
 			return list;
 		}
 
-		public static bool IsPreloaded(ChiselContentsList list)
-		{
-			if (list == null)
-				return false;
-			foreach (var asset in UnityEditor.PlayerSettings.GetPreloadedAssets())
-			{
-				if (asset == list)
-					return true;
-			}
-			return false;
-		}
+		public static bool IsPreloaded(ChiselContentsList list) => ChiselPreloadedAssets.Contains(list);
 
-		public static void EnsurePreloaded(ChiselContentsList list)
-		{
-			if (list == null || IsPreloaded(list))
-				return;
-			var preloaded = new System.Collections.Generic.List<UnityEngine.Object>(UnityEditor.PlayerSettings.GetPreloadedAssets());
-			preloaded.RemoveAll(asset => asset == null || asset is ChiselContentsList);
-			preloaded.Add(list);
-			UnityEditor.PlayerSettings.SetPreloadedAssets(preloaded.ToArray());
-		}
+		/// <summary>Preloads list, so a player has it; false when Player Settings are locked</summary>
+		public static bool EnsurePreloaded(ChiselContentsList list) => ChiselPreloadedAssets.TryAdd(list);
 #endif
 	}
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Chisel.Core;
 using UnityEditor;
 using UnityEngine;
 
@@ -78,7 +79,7 @@ namespace Chisel.Editors
             return Array.FindAll(AssetDatabase.GetLabels(asset), label => !IsInternal(label));
         }
 
-        /// <summary>Sets an asset's labels, undoably</summary>
+        /// <summary>Sets an asset's labels, undoably; not when its meta file, which holds them, is locked</summary>
         public static void Set(UnityEngine.Object asset, string[] labels, string undoName = "Change Labels")
         {
             if (asset == null || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(asset, out string guid, out long _))
@@ -94,6 +95,12 @@ namespace Chisel.Editors
             labels = kept.ToArray();
             if (Same(current, labels))
                 return;
+            var meta = AssetDatabase.GetTextMetaFilePathFromAssetPath(AssetDatabase.GetAssetPath(asset));
+            if (!ChiselEditability.TryMakeFilesEditable(meta))
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.FileLockReason(meta));
+                return;
+            }
             var state = GetState();
             // what it is now, so undoing goes back to it
             state.guid   = guid;
