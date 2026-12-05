@@ -1176,6 +1176,35 @@ namespace Chisel.Components.Tests
             AreEqual(new float2(0.5f, 0.75f), UVAt(model, new float3(-2, 0, -0.125f), kFront), "together again without a mark on the surfaces");
         }
 
+        // A model's links are given to its tree on every update, with its brushes as they are now. A model without
+        // links whose tree has none either has nothing to give it
+        [Test]
+        public void AModelWithoutLinks_GivesItsTreeNothing_UntilItHasALink()
+        {
+            var model = Model();
+            var left  = Box(model, new float3(-2, 0, -0.125f), new float3(0, 2, 0.125f));
+            var right = Box(model, new float3(0, 0, -0.125f), new float3(2, 2, 0.125f));
+            Update();
+            var given = ChiselHotspotLinks.TreeLinkUpdates;
+            Update();
+            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.Zero, "no links");
+
+            Assert.That(ChiselHotspotLinks.Disconnect(FrontOf(left), FrontOf(right)), Is.True, "disconnected");
+            given = ChiselHotspotLinks.TreeLinkUpdates;
+            Update();
+            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.GreaterThan(0), "a link");
+
+            Assert.That(ChiselHotspotLinks.Forget(FrontOf(left), FrontOf(right)), Is.True, "forgotten");
+            given = ChiselHotspotLinks.TreeLinkUpdates;
+            Update();
+            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.GreaterThan(0), "the tree is told it has none left");
+            AreEqual(new float2(0.5f, 0.75f), UVAt(model, new float3(-2, 0, -0.125f), kFront), "together again");
+
+            given = ChiselHotspotLinks.TreeLinkUpdates;
+            Update();
+            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.Zero, "no links again");
+        }
+
         // The face of a generator's first brush toward +x
         static SurfaceReference RightOf(ChiselGeneratorComponent generator)
         {
