@@ -81,6 +81,36 @@ namespace Chisel.Core
             Array.Copy(points, at, inserted, at + 1, points.Length - at);
             return inserted;
         }
+
+        // For each side of after, the side of points it is part of, when after is points with one point put on a side
+        // (InsertedOnSide): the two sides next to the new point both have the side it split. Null when after isn't that.
+        public static int[] SidesAfterInserting(CurveControlPoint2D[] points, CurveControlPoint2D[] after)
+        {
+            if (points == null || after == null || points.Length < 2 || after.Length != points.Length + 1)
+                return null;
+            var count = points.Length;
+            var at    = 0;
+            while (at < count && Same(points[at], after[at]))
+                at++;
+            for (int i = at; i < count; i++)
+            {
+                if (!Same(points[i], after[i + 1]))
+                    return null;
+            }
+            var sides = new int[count + 1];
+            for (int s = 0; s <= count; s++)
+                sides[s] = s < at ? s : s - 1;
+            var split = (at + count - 1) % count;
+            sides[at] = split;
+            sides[(at + count) % (count + 1)] = split;
+            return sides;
+        }
+
+        static bool Same(in CurveControlPoint2D a, in CurveControlPoint2D b)
+        {
+            return a.position.Equals(b.position) && a.tangent1.Equals(b.tangent1) && a.tangent2.Equals(b.tangent2) &&
+                   a.constraint1 == b.constraint1 && a.constraint2 == b.constraint2 && a.smoothSide == b.smoothSide;
+        }
     }
 
 

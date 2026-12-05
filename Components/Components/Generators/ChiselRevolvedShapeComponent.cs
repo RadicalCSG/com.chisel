@@ -5,7 +5,7 @@ namespace Chisel.Components
 {
     [ExecuteInEditMode, HelpURL(kDocumentationBaseURL + kNodeTypeName + kDocumentationExtension)]
     [DisallowMultipleComponent, AddComponentMenu("Chisel/" + kNodeTypeName)]
-    public sealed class ChiselRevolvedShapeComponent : ChiselBranchGeneratorComponent<Core.ChiselRevolvedShape, ChiselRevolvedShapeDefinition>
+    public sealed class ChiselRevolvedShapeComponent : ChiselBranchGeneratorComponent<Core.ChiselRevolvedShape, ChiselRevolvedShapeDefinition>, IChiselShapeSides
     {
         public const string kNodeTypeName = Core.ChiselRevolvedShapeDefinition.kNodeTypeName;
         public override string ChiselNodeTypeName { get { return kNodeTypeName; } }
@@ -42,6 +42,9 @@ namespace Chisel.Components
             get { return definition.settings.totalAngle; }
             set { if (definition.settings.totalAngle == value) return; definition.settings.totalAngle = value; OnValidateState(); }
         }
+
+        // after the two ends
+        public int FirstSideSurface => 2;
         #endregion
     }
 }

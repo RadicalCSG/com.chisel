@@ -69,35 +69,15 @@ namespace Chisel.Components
                     return false;
             }
 
-            var newIndex = new int[surfaces.Length];
-            System.Array.Fill(newIndex, -1);
-            var ordered  = new ChiselSurface[polygons.Length];
+            var from = new int[polygons.Length];
             for (int p = 0; p < polygons.Length; p++)
             {
-                var from = polygons[p].descriptionIndex;
+                from[p] = polygons[p].descriptionIndex;
                 polygons[p].descriptionIndex = p;
-                if (from < 0 || from >= surfaces.Length || surfaces[from] == null)
-                {
-                    ordered[p] = newSurface();
-                    continue;
-                }
-                if (newIndex[from] >= 0)
-                    ordered[p] = CopyOf(surfaces[from]);
-                else
-                {
-                    newIndex[from] = p;
-                    ordered[p] = surfaces[from];
-                }
-                // its hotspot tiles as they were, the seed being hashed with the surface's number
-                ordered[p].surfaceDetails.hotspot.seed = HotspotSurface.SeedMovedTo(ordered[p].surfaceDetails.hotspot.seed, from, p);
             }
-            surfaceArray.surfaces = ordered;
-            RenumberSurfacePaint(newIndex);
+            ReorderSurfaces(from, newSurface);
             return true;
         }
-
-        static ChiselSurface CopyOf(ChiselSurface surface) =>
-            new() { chiselMaterial = surface.chiselMaterial, surfaceDetails = surface.surfaceDetails, paintSpacing = surface.paintSpacing };
 
         /// <summary>The outline the brush itself is made as: its definition's, with its displaced surfaces moved in
         /// (<see cref="ChiselGeneratorComponent.DisplacedInset"/>)</summary>
