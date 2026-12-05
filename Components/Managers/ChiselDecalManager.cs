@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Chisel.Core;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Jobs;
 using UnityEngine.Profiling;
 
 namespace Chisel.Components
@@ -31,6 +33,18 @@ namespace Chisel.Components
         static bool s_Dirty = true;
         // ChiselDecalStore.Version when the trees' decal counts were last compared with what was given them
         static int s_SeenDecalsVersion = -1;
+
+        // The decal states split by how a move is found, made again whenever s_DecalStates changes (SplitStates):
+        // the decals that follow their surfaces (trims, polygons, a box on every brush of a part), looked at one by one,
+        static readonly List<DecalState> s_FollowingStates = new();
+        // and the other box decals, whose transforms are read together (ReadBoxTransformsJob), in this order
+        static readonly List<DecalState> s_BoxStates = new();
+        static TransformAccessArray s_BoxTransforms;
+        // each box decal's localToWorld at the last update, whether this update found it moved, and how many moved
+        static NativeList<float4x4> s_BoxMatrices;
+        static NativeList<byte> s_BoxMoved;
+        static NativeArray<int> s_BoxMovedCount;
+        static bool s_SplitDirty = true;
 
         sealed class DecalState
         {
@@ -70,8 +84,38 @@ namespace Chisel.Components
             public readonly List<float2>              previousOutlines = new();
         }
 
-        // a decal's image can be a tile of its material's hotspot layout
-        static ChiselDecalManager() { ChiselHotspotLayout.AnyChanged += _ => SetDirty(); }
+        static ChiselDecalManager()
+        {
+            // a decal's image can be a tile of its material's hotspot layout
+            ChiselHotspotLayout.AnyChanged += _ => SetDirty();
+            // the box decals' native containers are made again when needed
+            Application.quitting += DisposeBoxes;
+#if UNITY_EDITOR
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += DisposeBoxes;
+#endif
+        }
+
+        static void DisposeBoxes()
+        {
+            if (s_BoxTransforms.isCreated) s_BoxTransforms.Dispose();
+            if (s_BoxMatrices.IsCreated) s_BoxMatrices.Dispose();
+            if (s_BoxMoved.IsCreated) s_BoxMoved.Dispose();
+            if (s_BoxMovedCount.IsCreated) s_BoxMovedCount.Dispose();
+            s_BoxTransforms = default;
+            s_BoxMatrices = default;
+            s_BoxMoved = default;
+            s_BoxMovedCount = default;
+            ForgetSplit();
+        }
+
+        // The split is made again at the next update; until then it refers to nothing, so a removed decal (and its model)
+        // isn't kept loaded
+        static void ForgetSplit()
+        {
+            s_BoxStates.Clear();
+            s_FollowingStates.Clear();
+            s_SplitDirty = true;
+        }
 
         // Entering play mode without a domain reload keeps all of this: what was destroyed goes, the decals that are still
         // there stay registered (without a scene reload nothing registers them again), and everything is worked out again
@@ -81,6 +125,7 @@ namespace Chisel.Components
             s_Decals.RemoveWhere(decal => decal == null);
             s_Ordered.Clear();
             s_DecalStates.Clear();
+            ForgetSplit();
             s_MaterialFlags.Clear();
             s_Stale.Clear();
             foreach (var model in s_Models.Keys)
@@ -106,7 +151,8 @@ namespace Chisel.Components
                 s_Dirty = s_OrderDirty = true;
             // nothing keeps a removed decal (or its material) loaded
             s_Ordered.Remove(decal);
-            s_DecalStates.Remove(decal);
+            if (s_DecalStates.Remove(decal))
+                ForgetSplit();
         }
 
         /// <summary>The hierarchy changed: the decals may be in another order.</summary>
@@ -225,6 +271,7 @@ namespace Chisel.Components
                 if (s_Dirty)
                 {
                     s_DecalStates.Clear();
+                    ForgetSplit();
                     foreach (var decal in s_Ordered)
                     {
                         if (decal == null || decal.Material == null)
@@ -272,7 +319,11 @@ namespace Chisel.Components
                     }
                 }
 
-                foreach (var decalState in s_DecalStates.Values)
+                if (s_SplitDirty)
+                    SplitStates();
+                if (ReadBoxMoves())
+                    changed = true;
+                foreach (var decalState in s_FollowingStates)
                 {
                     // a trim decal follows its surfaces, which nothing announces either
                     if (decalState.trimDecal != null && UpdateTrim(decalState))
@@ -398,6 +449,90 @@ namespace Chisel.Components
                 s_Stale.Clear();
                 Profiler.EndSample();
             }
+        }
+
+        static void SplitStates()
+        {
+            s_FollowingStates.Clear();
+            s_BoxStates.Clear();
+            foreach (var state in s_DecalStates.Values)
+            {
+                if (state.trimDecal != null || state.polygonDecal != null || state.everyPart.part.all)
+                    s_FollowingStates.Add(state);
+                else if (state.transform != null)
+                    s_BoxStates.Add(state);
+            }
+
+            if (!s_BoxMatrices.IsCreated)
+            {
+                s_BoxMatrices   = new NativeList<float4x4>(Allocator.Persistent);
+                s_BoxMoved      = new NativeList<byte>(Allocator.Persistent);
+                s_BoxMovedCount = new NativeArray<int>(1, Allocator.Persistent);
+            }
+            var transforms = new Transform[s_BoxStates.Count];
+            s_BoxMatrices.Clear();
+            for (int i = 0; i < s_BoxStates.Count; i++)
+            {
+                transforms[i] = s_BoxStates[i].transform;
+                s_BoxMatrices.Add(s_BoxStates[i].localToWorld);
+            }
+            s_BoxMoved.Resize(s_BoxStates.Count, NativeArrayOptions.ClearMemory);
+            if (s_BoxTransforms.isCreated)
+                s_BoxTransforms.SetTransforms(transforms);
+            else
+                s_BoxTransforms = new TransformAccessArray(transforms);
+            s_SplitDirty = false;
+        }
+
+        // The box decals that moved since the last update get their new localToWorld; true when any did
+        static bool ReadBoxMoves()
+        {
+            if (s_BoxStates.Count == 0)
+                return false;
+            s_BoxMovedCount[0] = 0;
+            new ReadBoxTransformsJob
+            {
+                matrices   = s_BoxMatrices.AsArray(),
+                moved      = s_BoxMoved.AsArray(),
+                movedCount = s_BoxMovedCount
+            }.RunReadOnly(s_BoxTransforms);
+            if (s_BoxMovedCount[0] == 0)
+                return false;
+            var matrices = s_BoxMatrices.AsArray();
+            var moved    = s_BoxMoved.AsArray();
+            for (int i = 0; i < s_BoxStates.Count; i++)
+            {
+                if (moved[i] != 0)
+                    s_BoxStates[i].localToWorld = matrices[i];
+            }
+            return true;
+        }
+
+        // Each transform's localToWorldMatrix (the same as Transform.localToWorldMatrix), compared with the one before as
+        // Matrix4x4.Equals does; run on the calling thread, one transform after another
+        [BurstCompile]
+        struct ReadBoxTransformsJob : IJobParallelForTransform
+        {
+            public NativeArray<float4x4> matrices;
+            public NativeArray<byte>     moved;
+            [NativeDisableParallelForRestriction] public NativeArray<int> movedCount;
+
+            public void Execute(int index, TransformAccess transform)
+            {
+                moved[index] = 0;
+                if (!transform.isValid)
+                    return;
+                float4x4 localToWorld = transform.localToWorldMatrix;
+                if (Same(localToWorld.c0, matrices[index].c0) && Same(localToWorld.c1, matrices[index].c1) &&
+                    Same(localToWorld.c2, matrices[index].c2) && Same(localToWorld.c3, matrices[index].c3))
+                    return;
+                matrices[index] = localToWorld;
+                moved[index] = 1;
+                movedCount[0]++;
+            }
+
+            // as float.Equals: equal values, or both NaN
+            static bool Same(float4 a, float4 b) { return math.all((a == b) | (math.isnan(a) & math.isnan(b))); }
         }
 
         /// <summary>Whether a trim decal's halves are no longer what the last update gave its tree (its surfaces changed since)</summary>

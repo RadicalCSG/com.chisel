@@ -2127,7 +2127,29 @@ namespace Chisel.Core
         public static void GetAllTreeNodes(NativeList<CSGTreeNode> allNodes) { instance.GetAllTreeNodes(allNodes); }
         
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void GetAllTrees(NativeList<CSGTree> allTrees) { instance.GetAllTrees(allTrees); }
+        // Every tree, in the order of their hierarchies; as asking each hierarchy for its tree, run by Burst
+        public static unsafe void GetAllTrees(NativeList<CSGTree> allTrees)
+        {
+            if (!allTrees.IsCreated)
+                return;
+            allTrees.Clear();
+            if (!instance.hierarchies.IsCreated || instance.hierarchies.Length == 0)
+                return;
+            allTrees.ResizeUninitialized(instance.hierarchies.Length);
+            fixed (CompactHierarchyManagerInstance* manager = &instance)
+                allTrees.Length = TreeQueries.GetAllTrees(manager, allTrees.GetUnsafePtr());
+        }
+
+        // The valid trees of trees that need to be built (NodeStatusFlags.TreeNeedsUpdate), or all of them when remakeAll
+        internal static unsafe void GetTreesNeedingUpdate(NativeList<CSGTree> trees, bool remakeAll, NativeList<CSGTree> result)
+        {
+            result.Clear();
+            if (trees.Length == 0)
+                return;
+            result.ResizeUninitialized(trees.Length);
+            fixed (CompactHierarchyManagerInstance* manager = &instance)
+                result.Length = TreeQueries.GetTreesNeedingUpdate(manager, trees.GetUnsafeReadOnlyPtr(), trees.Length, remakeAll ? 1 : 0, result.GetUnsafePtr());
+        }
 
         
         #region Inspector State
@@ -2298,9 +2320,14 @@ namespace Chisel.Core
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool IsValidNodeID(CSGTreeNode treeNode) { return instance.IsValidNodeID(treeNode); }
 
+        // Every node's Valid asks this, many times a frame. Burst runs the same checks without each container access
+        // being checked from managed code, which is most of their cost there
         [return: MarshalAs(UnmanagedType.U1)]
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool IsValidNodeID(NodeID nodeID) { return instance.IsValidNodeID(nodeID); }
+        public static unsafe bool IsValidNodeID(NodeID nodeID)
+        {
+            fixed (CompactHierarchyManagerInstance* manager = &instance)
+                return NodeValidity.IsValidNodeID(manager, in nodeID);
+        }
 
         [return: MarshalAs(UnmanagedType.U1)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -2460,5 +2487,78 @@ namespace Chisel.Core
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void DestroyChildNodes(CSGTreeNode treeNode) { instance.DestroyChildNodes(treeNode); }
+    }
+
+    // What is asked of the hierarchies many times a frame, run by Burst: in managed code every container access is
+    // checked, which is most of what these cost there
+    [BurstCompile]
+    static class NodeValidity
+    {
+        // As CompactHierarchyManagerInstance.IsValidNodeID
+        [BurstCompile]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static unsafe bool IsValidNodeID(CompactHierarchyManagerInstance* manager, in NodeID nodeID)
+        {
+            return CompactHierarchyManagerInstance.IsValidNodeID(ref manager->nodeIDLookup, ref manager->hierarchyIDLookup,
+                                                                 manager->hierarchies, manager->nodes, nodeID);
+        }
+    }
+
+    // The lists of trees every update starts from, run by Burst for the same reason
+    [BurstCompile]
+    static class TreeQueries
+    {
+        // The tree of every hierarchy that is made, into trees, which has room for one per hierarchy; gives how many.
+        // A root's NodeID is made with its hierarchy and only freed when the tree is destroyed, which removes the
+        // hierarchy too, so the root of a made hierarchy is always a valid tree
+        [BurstCompile]
+        public static unsafe int GetAllTrees(CompactHierarchyManagerInstance* manager, CSGTree* trees)
+        {
+            var count = 0;
+            var hierarchies = manager->hierarchies.GetUnsafeReadOnlyPtr();
+            for (int i = 0; i < manager->hierarchies.Length; i++)
+            {
+                if (!hierarchies[i].IsCreated)
+                    continue;
+                var rootID = hierarchies[i].RootID;
+                if (rootID == CompactNodeID.Invalid)
+                    continue;
+                var nodeID = hierarchies[i].GetNodeID(rootID);
+                if (nodeID == NodeID.Invalid)
+                    continue;
+                trees[count] = CSGTree.Encapsulate(nodeID);
+                count++;
+            }
+            return count;
+        }
+
+        // The valid trees of trees that need to be built, or all valid ones when remakeAll isn't 0, into result, which has
+        // room for all of them; gives how many. A tree whose NodeID is still in use has its hierarchy, since destroying
+        // the tree frees both
+        [BurstCompile]
+        public static unsafe int GetTreesNeedingUpdate(CompactHierarchyManagerInstance* manager, CSGTree* trees, int treeCount, int remakeAll, CSGTree* result)
+        {
+            var count = 0;
+            for (int t = 0; t < treeCount; t++)
+            {
+                var nodeID = trees[t].NodeID;
+                if (nodeID == NodeID.Invalid ||
+                    !manager->nodeIDLookup.IsCreated ||
+                    !manager->nodeIDLookup.IsValidSlotIndex(nodeID.slotIndex, out var index) ||
+                    index < 0 || index >= manager->nodes.Length)
+                    continue;
+                var compactNodeID = manager->nodes[index];
+                if (remakeAll == 0)
+                {
+                    var hierarchyIndex = manager->hierarchyIDLookup.GetIndex(compactNodeID.hierarchyID.slotIndex);
+                    var hierarchy = (CompactHierarchy*)manager->hierarchies.GetUnsafeReadOnlyPtr() + hierarchyIndex;
+                    if (!hierarchy->IsStatusFlagSet(compactNodeID, NodeStatusFlags.TreeNeedsUpdate))
+                        continue;
+                }
+                result[count] = trees[t];
+                count++;
+            }
+            return count;
+        }
     }
 }

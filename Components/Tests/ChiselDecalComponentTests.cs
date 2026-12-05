@@ -744,6 +744,24 @@ namespace Chisel.Components.Tests
             Assert.That(UpAreas(model).decal, Is.EqualTo(0.5).Within(kTolerance), "half of it is past the floors' end");
         }
 
+        // Each move is seen against where the decal was at the update before, so moving it back is a move too
+        [Test]
+        public void MovedDecal_MovedBack_IsWhereItWas()
+        {
+            var model = Floors(out _, out _, out var decal);
+            var start = decal.transform.localPosition;
+            Update();
+            Assert.That(UpAreas(model).decal, Is.EqualTo(1.0).Within(kTolerance));
+
+            decal.transform.localPosition = new Vector3(1, 0, 0);
+            Update();
+            Assert.That(UpAreas(model).decal, Is.EqualTo(0.5).Within(kTolerance), "half of it is past the floors' end");
+
+            decal.transform.localPosition = start;
+            Update();
+            Assert.That(UpAreas(model).decal, Is.EqualTo(1.0).Within(kTolerance), "back on the floors");
+        }
+
         [Test]
         public void MovedModel_MovesItsFloorsUnderADecalOutsideIt()
         {

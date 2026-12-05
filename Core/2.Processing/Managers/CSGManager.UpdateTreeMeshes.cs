@@ -116,7 +116,6 @@ namespace Chisel.Core
 		internal static bool UpdateAllTreeMeshes(FinishMeshUpdate finishMeshUpdates, CanSkipTreeUpdate canSkipTreeUpdate, out JobHandle allTrees)
         {
             allTrees = default;
-            bool needUpdate = false;
 
 			if (instance.defaultHierarchyID == CompactHierarchyID.Invalid)
 				instance.Initialize();
@@ -139,18 +138,8 @@ namespace Chisel.Core
                     hierarchy.SetBrushesDirty(treeCompactNodeID);
                 }
             }
-            for (int t = 0; t < instance.allTrees.Length; t++)
-            {
-                var tree = instance.allTrees[t];
-                if (tree.Valid &&
-                    (TreeUpdate.s_RemakeAll || tree.IsStatusFlagSet(NodeStatusFlags.TreeNeedsUpdate)))
-                {
-                    instance.updatedTrees.Add(tree);
-                    needUpdate = true;
-                }
-            }
-
-            if (!needUpdate)
+            CompactHierarchyManager.GetTreesNeedingUpdate(instance.allTrees, TreeUpdate.s_RemakeAll, instance.updatedTrees);
+            if (instance.updatedTrees.Length == 0)
                 return false;
 
             using (kUpdateTreeMeshesProfilerMarker.Auto())

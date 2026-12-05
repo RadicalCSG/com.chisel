@@ -246,9 +246,12 @@ namespace Chisel.Components
             return true;
         }
 
-        // The links each model's surfaces were last mapped with
+        // The links each model's surfaces were last mapped with, for the models whose tree was last given links
         static readonly Dictionary<ChiselModelComponent, List<ChiselHotspotLink>> s_Mapped = new();
         static readonly List<ChiselModelComponent> s_Destroyed = new();
+
+        // How many times a model's links were given to its tree; for tests
+        internal static int TreeLinkUpdates { get; private set; }
 
         // Every model's links to its tree, with its brushes as they are now
         public static void Update()
@@ -266,9 +269,15 @@ namespace Chisel.Components
             }
             foreach (var model in ChiselModelManager.Instance.Models)
             {
-                if (!model || !model.Node.Valid)
+                if (!model)
                     continue;
                 var stored = model.hotspotLinks;
+                // a tree is only given links here, so one that wasn't has none to take away
+                if (stored.Count == 0 && !s_Mapped.ContainsKey(model))
+                    continue;
+                if (!model.Node.Valid)
+                    continue;
+                TreeLinkUpdates++;
                 using var links = new NativeList<HotspotLink>(Math.Max(1, stored.Count), Allocator.Temp);
                 foreach (var link in stored)
                 {
@@ -306,8 +315,12 @@ namespace Chisel.Components
                             if (link.b) link.b.SetDirty();
                         }
                     }
-                    s_Mapped[model] = new List<ChiselHotspotLink>(stored);
-                }
+                    if (stored.Count > 0)
+                        s_Mapped[model] = new List<ChiselHotspotLink>(stored);
+                    else
+                        s_Mapped.Remove(model);
+                } else if (stored.Count == 0)
+                    s_Mapped.Remove(model);
             }
         }
 
