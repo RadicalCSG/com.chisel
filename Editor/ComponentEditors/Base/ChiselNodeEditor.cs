@@ -94,15 +94,20 @@ namespace Chisel.Editors
 
 
 
-		static void MenuCreateComposite(MenuCommand menuCommand, CSGOperationType operationType)
+		internal static ChiselCompositeComponent MenuCreateComposite(MenuCommand menuCommand, CSGOperationType operationType)
 		{
-
-			GameObject go = new($"{operationType} Composite");
-			GameObjectUtility.SetParentAndAlign(go, menuCommand.context as GameObject);
-			var generator = go.GetComponent<ChiselGeneratorComponent>();
-			generator.Operation = operationType;
-			Undo.RegisterCreatedObjectUndo(go, "Create " + go.name);
-			Selection.activeObject = go;
+			var context   = menuCommand.context as GameObject;
+			var parent    = context ? context.transform : null;
+			var composite = ChiselComponentFactory.Create<ChiselCompositeComponent>($"{operationType} Composite", parent);
+			if (!composite)
+			{
+				ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parent));
+				return null;
+			}
+			GameObjectUtility.SetParentAndAlign(composite.gameObject, context);
+			composite.Operation = operationType;
+			Selection.activeObject = composite.gameObject;
+			return composite;
 		}
 
 		[MenuItem(kGameObjectMenuCompositePath + nameof(CSGOperationType.Additive), false, kGameObjectMenuCompositePriority)] protected static void CreateAdditiveComposite(MenuCommand menuCommand) { MenuCreateComposite(menuCommand, CSGOperationType.Additive); }
@@ -147,14 +152,20 @@ namespace Chisel.Editors
             var childSiblingIndex   = childTransform.GetSiblingIndex();
             var childParent         = childTransform.parent;
 
-            var composite           = ChiselComponentFactory.Create<ChiselCompositeComponent>(kDefaultCompositeName, childParent);
+            // what is moved is checked first, so nothing is made when it can't be moved
+            var composite = ChiselEditability.TryMakeEditable(gameObjects)
+                          ? ChiselComponentFactory.Create<ChiselCompositeComponent>(kDefaultCompositeName, childParent) : null;
+            if (!composite)
+            {
+                ChiselLockGUI.ShowRefused(ChiselLockGUI.LockReason(gameObjects) ?? ChiselEditability.AddLockReason(childParent));
+                return null;
+            }
             var compositeGameObject = composite.gameObject;
             var compositeTransform  = composite.transform;
             compositeTransform.SetSiblingIndex(childSiblingIndex);
-            Undo.RegisterCreatedObjectUndo(compositeGameObject, "Create " + compositeGameObject.name);
 
             for (int i = 0; i < gameObjects.Length; i++)
-                Undo.SetTransformParent(gameObjects[i].transform, compositeTransform, "Moved GameObject under Composite");
+                ChiselEditability.TrySetParent(gameObjects[i].transform, compositeTransform, "Moved GameObject under Composite");
 
             Selection.activeObject = compositeGameObject;
 
@@ -226,11 +237,15 @@ namespace Chisel.Editors
             var childSiblingIndex   = childTransform.GetSiblingIndex();
             var childParent         = childTransform.parent;
 
-            var model               = ChiselModelManager.Instance.CreateNewModel(childParent);
-            var modelGameObject     = model.gameObject;
-            var modelTransform      = model.transform;
-            modelTransform.SetSiblingIndex(childSiblingIndex);
-            Undo.RegisterCreatedObjectUndo(modelGameObject, "Create " + modelGameObject.name);
+            // what is moved is checked first, so nothing is made when it can't be moved
+            var model = ChiselEditability.TryMakeEditable(targetObjects)
+                      ? ChiselModelManager.Instance.CreateNewModel(childParent) : null;
+            if (!model)
+            {
+                ChiselLockGUI.ShowRefused(ChiselLockGUI.LockReason(targetObjects) ?? ChiselEditability.AddLockReason(childParent));
+                return null;
+            }
+            model.transform.SetSiblingIndex(childSiblingIndex);
             MoveTargetsUnderModel(targetObjects, model);
             return model;
         }
@@ -244,7 +259,7 @@ namespace Chisel.Editors
             {
                 var targetComponent = (targetObjects[t] as MonoBehaviour);
                 var targetTransform = targetComponent.transform;
-                Undo.SetTransformParent(targetTransform, modelTransform, "Moved GameObject under Model");
+                ChiselEditability.TrySetParent(targetTransform, modelTransform, "Moved GameObject under Model");
             }
 
             Selection.activeObject = modelGameObject;
@@ -409,6 +424,11 @@ namespace Chisel.Editors
                 component = ChiselComponentFactory.Create<T>(name, parentTransform);
             else
                 component = ChiselComponentFactory.Create<T>(name);
+            if (!component)
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parentTransform));
+                return;
+            }
 
             if (component is ChiselGeneratorComponent generator)
             {
@@ -418,7 +438,6 @@ namespace Chisel.Editors
 
             var gameObject  = component.gameObject;
             GameObjectUtility.SetParentAndAlign(gameObject, parentGameObject);
-            Undo.RegisterCreatedObjectUndo(gameObject, "Create " + gameObject.name);
 
             // Find the appropriate model to make active after we created the generator
             ChiselModelComponent model;
@@ -428,16 +447,16 @@ namespace Chisel.Editors
                 // If we don't have a parent model, create one and put the generator underneath it
                 if (!model)
                 {
+                    // made where the generator was just made, so it isn't locked
                     model = ChiselModelManager.Instance.CreateNewModel(gameObject.transform.parent);
-                    
-                    // Make sure we create the model at the exact same location as the generator
-                    var modelGameObject     = model.gameObject;
-                    var modelTransform      = model.transform;
-                    var childSiblingIndex   = modelTransform.GetSiblingIndex();
-                    modelTransform.SetSiblingIndex(childSiblingIndex);
-
-                    Undo.RegisterCreatedObjectUndo(modelGameObject, "Create " + modelGameObject.name);
-                    MoveTargetsUnderModel(new[] { component }, model);
+                    if (model)
+                    {
+                        // Make sure we create the model at the exact same location as the generator
+                        var modelTransform      = model.transform;
+                        var childSiblingIndex   = modelTransform.GetSiblingIndex();
+                        modelTransform.SetSiblingIndex(childSiblingIndex);
+                        MoveTargetsUnderModel(new[] { component }, model);
+                    }
                 }
             } else
                 model = component as ChiselModelComponent;

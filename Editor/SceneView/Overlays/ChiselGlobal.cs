@@ -175,6 +175,12 @@ namespace Chisel.Editors
             chiselNode.OnValidate();
             if (!chiselNode.TopTreeNode.Valid)
                 return false;
+            // the brushes take the generator's place, in its scene
+            if (!ChiselEditability.TryMakeEditable(new UnityEngine.Object[] { chiselNode }))
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.LockReason(chiselNode));
+                return false;
+            }
 
             var topGameObject       = chiselNode.gameObject;
             var gameObjectIsActive  = topGameObject.activeSelf;
@@ -188,7 +194,7 @@ namespace Chisel.Editors
             // (so when we destroy it the original treeNode doesn't get destroyed)
             chiselNode.ResetTreeNodes(doNotDestroy: true);
             // Destroy the component
-            UnityEditor.Undo.DestroyObjectImmediate(chiselNode);
+            ChiselEditability.TryDestroy(chiselNode);
             // ... and then destroy the treeNode ourselves after we're done with it
 
             // one brush, or a branch of one, converts to one brush
@@ -222,6 +228,8 @@ namespace Chisel.Editors
             {
                 var brushNode       = (CSGTreeBrush)node;
                 var brushComponent  = ChiselComponentFactory.AddComponent<ChiselBrushComponent>(parent);
+                if (!brushComponent)
+                    return null;
                 //brushComponent.transform.SetLocal(brushNode.LocalTransformation);
                 brushComponent.Operation = brushNode.Operation;
                 brushComponent.PivotOffset = pivotOffset;
@@ -236,6 +244,8 @@ namespace Chisel.Editors
                 return ConvertTreeNodeToBrushes(parent, in surfaceDefinition, node[0], pivotOffset);
             
             var compositeComponent = ChiselComponentFactory.AddComponent<ChiselCompositeComponent>(parent);
+            if (!compositeComponent)
+                return null;
             //compositeComponent.transform.SetLocal(node.LocalTransformation);
             compositeComponent.Operation = node.Operation;
             var parentTransform = compositeComponent.transform;
@@ -275,6 +285,8 @@ namespace Chisel.Editors
             {
                 var brushNode       = (CSGTreeBrush)node;
                 var brushComponent  = ChiselComponentFactory.Create<ChiselBrushComponent>("Brush", parent);
+                if (!brushComponent)
+                    return null;
                 brushComponent.transform.SetLocal(brushNode.LocalTransformation);
                 brushComponent.Operation                 = brushNode.Operation;
 
@@ -285,6 +297,8 @@ namespace Chisel.Editors
             } 
             
             var compositeComponent = ChiselComponentFactory.Create<ChiselCompositeComponent>("Composite", parent);
+            if (!compositeComponent)
+                return null;
             //compositeComponent.transform.SetLocal(node.LocalTransformation);
             //compositeComponent.LocalTransformation = Matrix4x4.identity;
             compositeComponent.Operation = node.Operation;

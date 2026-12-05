@@ -8,7 +8,9 @@ using UnityEditor.SceneManagement;
 namespace Chisel.Core
 {
     /// <summary>
-    /// Whether Chisel may change an object, and the one way Chisel records an edit (<see cref="TryRecord(Object, string)"/>).
+    /// Whether Chisel may change an object, and the one way Chisel records an edit (<see cref="TryRecord(Object, string)"/>,
+    /// <see cref="TryApply"/>) or adds, moves or destroys objects (<see cref="TryCreateGameObject"/>,
+    /// <see cref="TryAddComponent"/>, <see cref="TrySetParent"/>, <see cref="TryDestroy"/>).
     /// An object is locked when Unity marks it not editable, or when the file it is saved in can't be checked out:
     /// locked in version control, or in a read-only package. That file is the asset itself (for an imported asset, its
     /// meta file), the prefab open in Prefab Mode, or the scene. A file that isn't checked out yet but can be is checked
@@ -102,20 +104,161 @@ namespace Chisel.Core
             {
                 if (!obj || IsMarkedNotEditable(obj))
                     return false;
-                var file = FileOf(obj);
-                if (file == null)
-                    continue;
-                if (FileLockReason(file) != null)
+                if (!CollectCheckout(FileOf(obj), ref notCheckedOut))
                     return false;
-                if (AssetDatabase.IsOpenForEdit(file, StatusQueryOptions.UseCachedIfPossible))
-                    continue;
-                notCheckedOut ??= new List<string>();
-                if (!notCheckedOut.Contains(file))
-                    notCheckedOut.Add(file);
             }
+            return CheckOut(notCheckedOut);
+#else
+            return true;
+#endif
+        }
+
+        /// <summary>The file objects added under parent are saved in: parent's, or without a parent the active scene's
+        /// (where Unity puts a new GameObject); null when there is none (an unsaved scene)</summary>
+        public static string FileToAddTo(Transform parent)
+        {
+#if UNITY_EDITOR
+            if (parent)
+                return FileOf(parent);
+            var scenePath = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+            return string.IsNullOrEmpty(scenePath) ? null : scenePath;
+#else
+            return null;
+#endif
+        }
+
+        /// <summary>Why Chisel may not add objects under parent (without one, to the active scene), null when it may</summary>
+        public static string AddLockReason(Transform parent)
+        {
+#if UNITY_EDITOR
+            if (parent && IsMarkedNotEditable(parent))
+                return LockReason(parent);
+            return FileLockReason(FileToAddTo(parent));
+#else
+            return null;
+#endif
+        }
+
+        /// <summary>Checks out the file objects added under parent (without one, to the active scene) are saved in, when
+        /// it isn't checked out yet. False when it is locked or the checkout fails; nothing may be added then.</summary>
+        public static bool TryMakeEditableToAdd(Transform parent)
+        {
+#if UNITY_EDITOR
+            if (parent && IsMarkedNotEditable(parent))
+                return false;
+            List<string> notCheckedOut = null;
+            return CollectCheckout(FileToAddTo(parent), ref notCheckedOut) && CheckOut(notCheckedOut);
+#else
+            return true;
+#endif
+        }
+
+        /// <summary>A new GameObject under parent (without one, in the active scene), its creation recorded for undo;
+        /// null, with nothing made, when objects may not be added there (<see cref="TryMakeEditableToAdd"/>)</summary>
+        public static GameObject TryCreateGameObject(string name, Transform parent, string undoName)
+        {
+            if (!TryMakeEditableToAdd(parent))
+                return null;
+            return CreateGameObject(name, parent, undoName);
+        }
+
+        /// <summary>
+        /// As <see cref="TryCreateGameObject"/>, whether or not objects may be added there. Only for what Chisel needs to
+        /// show what is already in a scene (the default model its root nodes go into), never for what a tool makes.
+        /// </summary>
+        public static GameObject CreateGameObjectEvenIfLocked(string name, Transform parent, string undoName)
+        {
+            return CreateGameObject(name, parent, undoName);
+        }
+
+        static GameObject CreateGameObject(string name, Transform parent, string undoName)
+        {
+            var gameObject = new GameObject(name);
+#if UNITY_EDITOR
+            Undo.RegisterCreatedObjectUndo(gameObject, undoName);
+            if (parent)
+                Undo.SetTransformParent(gameObject.transform, parent, undoName);
+#else
+            if (parent)
+                gameObject.transform.SetParent(parent, false);
+#endif
+            return gameObject;
+        }
+
+        /// <summary>A component of type added to gameObject, recorded for undo; null, with nothing added, when gameObject
+        /// is locked or checking it out fails</summary>
+        public static Component TryAddComponent(GameObject gameObject, System.Type type)
+        {
+            if (!gameObject || !TryMakeEditable(new Object[] { gameObject }))
+                return null;
+            return AddComponent(gameObject, type);
+        }
+
+        /// <summary>As <see cref="TryAddComponent"/>, whether or not gameObject is locked; only for an object just made
+        /// with <see cref="TryCreateGameObject"/> or <see cref="CreateGameObjectEvenIfLocked"/></summary>
+        public static Component AddComponentEvenIfLocked(GameObject gameObject, System.Type type)
+        {
+            return gameObject ? AddComponent(gameObject, type) : null;
+        }
+
+        static Component AddComponent(GameObject gameObject, System.Type type)
+        {
+#if UNITY_EDITOR
+            return Undo.AddComponent(gameObject, type);
+#else
+            return gameObject.AddComponent(type);
+#endif
+        }
+
+        /// <summary>Moves transform under parent (without one, to the root of its scene), recorded for undo; false, with
+        /// nothing moved, when either is locked or checking them out fails</summary>
+        public static bool TrySetParent(Transform transform, Transform parent, string undoName)
+        {
+            if (!transform || !TryMakeEditable(parent ? new Object[] { transform, parent } : new Object[] { transform }))
+                return false;
+#if UNITY_EDITOR
+            Undo.SetTransformParent(transform, parent, undoName);
+#else
+            transform.SetParent(parent, true);
+#endif
+            return true;
+        }
+
+        /// <summary>Destroys obj, recorded for undo; false, with nothing destroyed, when it is locked or checking it out
+        /// fails</summary>
+        public static bool TryDestroy(Object obj)
+        {
+            if (!TryMakeEditable(new[] { obj }))
+                return false;
+#if UNITY_EDITOR
+            Undo.DestroyObjectImmediate(obj);
+#else
+            Object.Destroy(obj);
+#endif
+            return true;
+        }
+
+#if UNITY_EDITOR
+        // Adds file to notCheckedOut when it isn't checked out yet; false when it is locked
+        static bool CollectCheckout(string file, ref List<string> notCheckedOut)
+        {
+            if (file == null)
+                return true;
+            if (FileLockReason(file) != null)
+                return false;
+            if (AssetDatabase.IsOpenForEdit(file, StatusQueryOptions.UseCachedIfPossible))
+                return true;
+            notCheckedOut ??= new List<string>();
+            if (!notCheckedOut.Contains(file))
+                notCheckedOut.Add(file);
+            return true;
+        }
+
+        // Checks out notCheckedOut; a file that fails counts as locked until ForgetFailedCheckouts
+        static bool CheckOut(List<string> notCheckedOut)
+        {
             if (notCheckedOut == null)
                 return true;
-
             var failed = new List<string>();
             if (AssetDatabase.MakeEditable(notCheckedOut.ToArray(), null, failed))
                 return true;
@@ -125,10 +268,8 @@ namespace Chisel.Core
                 s_FailedCheckouts[file] = $"Checking out {file} failed";
             s_LocksVersion++;
             return false;
-#else
-            return true;
-#endif
         }
+#endif
 
 #if UNITY_EDITOR
         /// <summary>Applies what was changed through serializedObject, after checking out the files its objects are saved

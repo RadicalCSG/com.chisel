@@ -136,6 +136,11 @@ namespace Chisel.Editors
                             generatedComponent = ChiselComponentFactory.Create(generatorType, ToolName, parentTransform,
                                                                                   transformation * Matrix4x4.TRS(center3D, Quaternion.identity, Vector3.one))
                                                 as ChiselNodeGeneratorComponent<DefinitionType>;
+                            if (!generatedComponent)
+                            {
+                                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parentTransform));
+                                break;
+                            }
                             shape.Center = Vector2.zero;
                             surfaceBeneath = PointDrawing.SurfaceBeneath;
                             generatedComponent.definition.Reset();
@@ -224,6 +229,11 @@ namespace Chisel.Editors
             if (model != null) parentTransform = model.transform;
             generatedComponent  = ChiselComponentFactory.Create(generatorType, ToolName, parentTransform, transformation)
                                 as ChiselNodeGeneratorComponent<DefinitionType>;
+            if (!generatedComponent)
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parentTransform));
+                return null;
+            }
             componentPosition   = generatedComponent.transform.localPosition;
             upAxis              = generatedComponent.transform.up;
 

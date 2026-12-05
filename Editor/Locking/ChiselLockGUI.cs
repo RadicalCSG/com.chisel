@@ -49,6 +49,15 @@ namespace Chisel.Editors
             return true;
         }
 
+        /// <summary>Says, in the window in use (else the last scene view), that something wasn't done because of a lock</summary>
+        public static void ShowRefused(string reason)
+        {
+            var window = EditorWindow.focusedWindow ? EditorWindow.focusedWindow : SceneView.lastActiveSceneView;
+            if (!window)
+                return;
+            window.ShowNotification(new GUIContent(reason != null ? LockedText(reason) : "Locked"));
+        }
+
         /// <summary>The padlock shown in the scene view at a locked object's position (in world space)</summary>
         public static void SceneLabel(Vector3 position)
         {
