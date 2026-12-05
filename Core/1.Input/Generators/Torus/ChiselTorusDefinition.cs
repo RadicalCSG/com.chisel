@@ -171,7 +171,8 @@ namespace Chisel.Core
         const float kVertLineThickness			= 0.75f;
         const float kHorzLineThickness			= 1.0f;
 
-        static void DrawOutline(IChiselHandleRenderer renderer, ChiselTorusDefinition definition, float3[] vertices, LineMode lineMode)
+        // dotted, as a placement preview: drawn as the cylinder's is
+        internal static void DrawOutline(IChiselHandleRenderer renderer, ChiselTorusDefinition definition, float3[] vertices, LineMode lineMode, bool dotted = false)
         {
             var horzSegments	= definition.settings.horizontalSegments;
             var vertSegments	= definition.settings.verticalSegments;
@@ -186,21 +187,34 @@ namespace Chisel.Core
 
             renderer.color = color;
             for (int i = 0, j = 0; i < horzSegments; i++, j += vertSegments)
-                renderer.DrawLineLoop(vertices, j, vertSegments, lineMode: lineMode, thickness: kVertLineThickness);
+            {
+                if (dotted)
+                    renderer.RenderOutline(vertices, j, vertSegments);
+                else
+                    renderer.DrawLineLoop(vertices, j, vertSegments, lineMode: lineMode, thickness: kVertLineThickness);
+            }
 
             for (int k = 0; k < vertSegments; k++)
             {
                 for (int i = 0, j = 0; i < horzSegments - 1; i++, j += vertSegments)
-                    renderer.DrawLine(vertices[j + k], vertices[j + k + vertSegments], lineMode: lineMode, thickness: kHorzLineThickness);
+                    Line(renderer, vertices[j + k], vertices[j + k + vertSegments], lineMode, dotted);
             }
             if (definition.settings.totalAngle == 360)
             {
                 for (int k = 0; k < vertSegments; k++)
                 {
-                    renderer.DrawLine(vertices[k], vertices[k + ((horzSegments - 1) * vertSegments)], lineMode: lineMode, thickness: kHorzLineThickness);
+                    Line(renderer, vertices[k], vertices[k + ((horzSegments - 1) * vertSegments)], lineMode, dotted);
                 }
             }
             renderer.color = prevColor;
+        }
+
+        static void Line(IChiselHandleRenderer renderer, float3 from, float3 to, LineMode lineMode, bool dotted)
+        {
+            if (dotted)
+                renderer.RenderLine(from, to);
+            else
+                renderer.DrawLine(from, to, lineMode: lineMode, thickness: kHorzLineThickness);
         }
 
         public override void OnEdit(IChiselHandles handles)

@@ -26,6 +26,11 @@ namespace Chisel.Core
         void RenderBox(Bounds bounds);
         void RenderBoxMeasurements(Bounds bounds);
         void RenderCylinder(Bounds bounds, int segments);
+        /// <summary>A closed loop through count points from startIndex, drawn as RenderBox and RenderCylinder draw: the
+        /// shape a placement tool builds, inside its box</summary>
+        void RenderOutline(Vector3[] points, int startIndex, int count);
+        /// <summary>A line drawn as RenderOutline draws its lines</summary>
+        void RenderLine(Vector3 from, Vector3 to);
         void RenderDistanceMeasurement(Vector3 from, Vector3 to);
         void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null);
         // with a second length on a line under the first in its label
@@ -331,6 +336,36 @@ namespace Chisel.Core
         public static void RenderBox(this IChiselHandleRenderer renderer, MinMaxAABB bounds)           { renderer.RenderBox(bounds.ToBounds()); }
         public static void RenderBoxMeasurements(this IChiselHandleRenderer renderer, MinMaxAABB bounds)   { renderer.RenderBoxMeasurements(bounds.ToBounds()); }
         public static void RenderCylinder(this IChiselHandleRenderer renderer, MinMaxAABB bounds, int segments) { renderer.RenderCylinder(bounds.ToBounds(), segments); }
+        public static void RenderLine(this IChiselHandleRenderer renderer, float3 from, float3 to) { renderer.RenderLine((Vector3)from, (Vector3)to); }
+        public static void RenderOutline(this IChiselHandleRenderer renderer, float3[] points, int startIndex, int count)
+        {
+            for (int n0 = count - 1, n1 = 0; n1 < count; n0 = n1, n1++)
+                renderer.RenderLine((Vector3)points[startIndex + n0], (Vector3)points[startIndex + n1]);
+        }
+
+        /// <summary>An arrow from from to to, drawn as RenderLine draws: the sides of its head headSize long, spread along side</summary>
+        public static void RenderArrow(this IChiselHandleRenderer renderer, Vector3 from, Vector3 to, Vector3 side, float headSize)
+        {
+            var along = to - from;
+            if (along.sqrMagnitude == 0)
+                return;
+            var back   = -along.normalized * headSize;
+            var spread = side.normalized * (headSize * 0.5f);
+            renderer.RenderLine(from, to);
+            renderer.RenderLine(to, to + back + spread);
+            renderer.RenderLine(to, to + back - spread);
+        }
+
+        /// <summary>The outline of the base of bounds, drawn as RenderOutline draws, as the cylinder's base is drawn</summary>
+        public static void RenderBaseOutline(this IChiselHandleRenderer renderer, Bounds bounds)
+        {
+            var min = bounds.min;
+            var max = bounds.max;
+            renderer.RenderLine(new Vector3(min.x, min.y, min.z), new Vector3(max.x, min.y, min.z));
+            renderer.RenderLine(new Vector3(max.x, min.y, min.z), new Vector3(max.x, min.y, max.z));
+            renderer.RenderLine(new Vector3(max.x, min.y, max.z), new Vector3(min.x, min.y, max.z));
+            renderer.RenderLine(new Vector3(min.x, min.y, max.z), new Vector3(min.x, min.y, min.z));
+        }
         
         public static void RenderDistanceMeasurement(this IChiselHandleRenderer renderer, float3 from, float3 to) { renderer.RenderDistanceMeasurement((Vector3)from, (Vector3)to); }
         public static void RenderDistanceMeasurement(this IChiselHandleRenderer renderer, float3 from, float3 to, float forceValue) { renderer.RenderDistanceMeasurement((Vector3)from, (Vector3)to, forceValue); }

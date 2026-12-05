@@ -22,10 +22,7 @@ namespace Chisel.Core
 														topLength, topSides,
 														bottomLength, bottomSides, in builder, ref root);
 
-			var haveRoundedTop = (topLength > 0) && (topSides > 1);
-			var haveRoundedBottom = (bottomLength > 0) && (bottomSides > 1);
-			var haveCenter = (length - ((haveRoundedTop ? topLength : 0) + (haveRoundedBottom ? bottomLength : 0))) >= ChiselStadium.kNoCenterEpsilon;
-			var sides = (haveCenter ? 2 : 0) + math.max(topSides, 1) + math.max(bottomSides, 1);
+			var sides = StadiumSides(length, topLength, topSides, bottomLength, bottomSides);
 
 			var arrays = CreateExtrudedSubMesh(sides, 0, 1,
 											   in localVertices, in surfaceDefinitionBlob, in builder, ref root);
@@ -60,6 +57,18 @@ namespace Chisel.Core
 			return true;
 		}
 
+        /// <summary>The sides around a stadium: each rounded end its sides, an end that isn't rounded one, and the two
+        /// straight sides between them when its ends don't meet</summary>
+        public static int StadiumSides(float length, float topLength, int topSides, float bottomLength, int bottomSides)
+        {
+            var haveRoundedTop      = (topLength    > 0) && (topSides    > 1);
+            var haveRoundedBottom   = (bottomLength > 0) && (bottomSides > 1);
+            var haveCenter			= (length - ((haveRoundedTop ? topLength : 0) + (haveRoundedBottom ? bottomLength : 0))) >= ChiselStadium.kNoCenterEpsilon;
+            return (haveCenter ? 2 : 0) + (haveRoundedTop ? topSides : 1) + (haveRoundedBottom ? bottomSides : 1);
+        }
+
+        // its bottom vertices, then its top ones: built downwards at a negative height, so its bottom is below its top
+        // and it is the right way out
         public static BlobBuilderArray<float3> GenerateStadiumVertices(float diameter, float height, float length,
                                                                        float topLength, int topSides,
                                                                        float bottomLength, int bottomSides,
@@ -69,8 +78,9 @@ namespace Chisel.Core
             var haveRoundedTop      = (topLength    > 0) && (topSides    > 1);
             var haveRoundedBottom   = (bottomLength > 0) && (bottomSides > 1);
             var haveCenter			= (length - ((haveRoundedTop ? topLength : 0) + (haveRoundedBottom ? bottomLength : 0))) >= ChiselStadium.kNoCenterEpsilon;
-            var sides               = (haveCenter ? 2 : 0) + math.max(topSides, 1) + math.max(bottomSides, 1);
-            
+            var sides               = StadiumSides(length, topLength, topSides, bottomLength, bottomSides);
+            var bottomY             = math.min(height, 0);
+
             var radius			= diameter * 0.5f;
 
             var vertices = builder.Allocate(ref root.localVertices, sides * 2);
@@ -124,9 +134,12 @@ namespace Chisel.Core
                 }
             }
 
-            var extrusion = new float3(0, 1, 0) * height;
+            var extrusion = new float3(0, 1, 0) * math.abs(height);
             for (int s = 0; s < sides; s++)
+            {
+                vertices[s].y = bottomY;
                 vertices[s + sides] = vertices[s] + extrusion;
+            }
             return vertices;
         }
 

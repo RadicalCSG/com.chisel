@@ -1,3 +1,5 @@
+using System;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Chisel.Core
@@ -35,10 +37,29 @@ namespace Chisel.Core
             definition.settings.tubeWidth      = Mathf.Min(height, width * 0.5f);
         }
 
+        // while its base is drawn, its outer ring; then the torus that is made in the box, in its base's outline, as the
+        // cylinder is. Its vertices are around its middle, put in the box by the matrix
         public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
         {
-            renderer.RenderCylinder(bounds, horizontalSegments);
+            if (PaintRoundBase(renderer, bounds, horizontalSegments))
+                return;
+            previewDefinition ??= new ChiselTorusDefinition();
+            previewDefinition.settings = ChiselTorus.DefaultSettings;
+            OnCreate(ref previewDefinition);
+            OnUpdate(ref previewDefinition, bounds);
+            previewDefinition.settings.Validate();
+            if (BrushMeshFactory.GenerateTorusVertices(previewDefinition, ref previewVertices))
+            {
+                var matrix = renderer.matrix;
+                renderer.matrix = matrix * Matrix4x4.Translate(bounds.center);
+                ChiselTorusDefinition.DrawOutline(renderer, previewDefinition, previewVertices, LineMode.NoZTest, dotted: true);
+                renderer.matrix = matrix;
+            }
+            renderer.RenderBaseOutline(bounds);
             renderer.RenderBoxMeasurements(bounds);
         }
+
+        [NonSerialized] ChiselTorusDefinition previewDefinition;
+        [NonSerialized] float3[] previewVertices;
     }
 }

@@ -37,9 +37,10 @@ namespace Chisel.Core
         #region Properties
         internal const float kNoCenterEpsilon = 0.0001f;
 
-        internal int				Sides				{ get { return (HaveCenter ? 2 : 0) + math.max(topSides, 1) + math.max(bottomSides, 1); } }
+        internal int				Sides				{ get { return BrushMeshFactory.StadiumSides(length, topLength, topSides, bottomLength, bottomSides); } }
         internal int				FirstTopSide		{ get { return 0; } }
-        internal int				LastTopSide			{ get { return math.max(topSides, 1); } }
+        // an end that isn't rounded is one side
+        internal int				LastTopSide			{ get { return HaveRoundedTop ? topSides : 1; } }
         internal int				FirstBottomSide		{ get { return LastTopSide + 1; } }
         internal int				LastBottomSide		{ get { return Sides - 1; } }
 
@@ -94,7 +95,8 @@ namespace Chisel.Core
             length			= math.max(math.abs(length), (HaveRoundedTop ? topLength : 0) + (HaveRoundedBottom ? bottomLength : 0));
             length			= math.max(math.abs(length), kMinLength);
 
-            height			= math.max(math.abs(height), kMinHeight);
+            // a negative height is built downwards
+            height			= ChiselGeneratorLimits.NotZero(height, kMinHeight);
             width			= math.max(math.abs(width), kMinDiameter);
 
             topSides		= math.max(topSides,	 1);
@@ -132,7 +134,8 @@ namespace Chisel.Core
         const float kCapLineThickness			= 2.0f;
         const float kCapLineThicknessSelected   = 2.5f;
 
-        static void DrawOutline(IChiselHandleRenderer renderer, ChiselStadiumDefinition definition, Vector3[] vertices, LineMode lineMode)
+        // its lines up its sides; dotted, as a placement preview, drawn as the cylinder's are
+        internal static void DrawOutline(IChiselHandleRenderer renderer, ChiselStadiumDefinition definition, Vector3[] vertices, LineMode lineMode, bool dotted = false)
         {
             var sides				= definition.settings.Sides;
             var topSides			= math.max(definition.settings.topSides, 1) + 1;
@@ -151,9 +154,12 @@ namespace Chisel.Core
                 var sideLine	= !haveRoundedTop || (k == firstTopSide) || (k == lastTopSide);
                 var thickness	= (sideLine ? kSideLineThickness : kVertLineThickness);
                 var dashSize	= (sideLine ? 0                  : kLineDash);
-                renderer.DrawLine(vertices[k], vertices[sides + k], lineMode: lineMode, thickness: thickness, dashSize: dashSize);
+                if (dotted)
+                    renderer.RenderLine(vertices[k], vertices[sides + k]);
+                else
+                    renderer.DrawLine(vertices[k], vertices[sides + k], lineMode: lineMode, thickness: thickness, dashSize: dashSize);
             }
-            
+
             var firstBottomSide = definition.settings.FirstBottomSide;
             var lastBottomSide  = definition.settings.LastBottomSide;
             for (int k = firstBottomSide; k <= lastBottomSide; k++)
@@ -161,7 +167,10 @@ namespace Chisel.Core
                 var sideLine	= haveCenter && (!haveRoundedBottom || (k == firstBottomSide) || (k == lastBottomSide));
                 var thickness	= (sideLine ? kSideLineThickness : kVertLineThickness);
                 var dashSize	= (sideLine ? 0                  : kLineDash);
-                renderer.DrawLine(vertices[k], vertices[sides + k], lineMode: lineMode, thickness: thickness, dashSize: dashSize);
+                if (dotted)
+                    renderer.RenderLine(vertices[k], vertices[sides + k]);
+                else
+                    renderer.DrawLine(vertices[k], vertices[sides + k], lineMode: lineMode, thickness: thickness, dashSize: dashSize);
             }
 
             //renderer.DrawLine(vertices[firstBottomSide], vertices[lastBottomSide], lineMode: lineMode, thickness: kVertLineThickness);

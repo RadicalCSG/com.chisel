@@ -1205,6 +1205,8 @@ namespace Chisel.Editors
             SceneHandles.Color = prevColor;
         }
         public void RenderCylinder(Bounds bounds, int segments) { HandleRendering.RenderCylinder(matrix, bounds, segments); }
+        public void RenderOutline(Vector3[] points, int startIndex, int count) { HandleRendering.RenderOutline(matrix, points, startIndex, count); }
+        public void RenderLine(Vector3 from, Vector3 to) { HandleRendering.RenderLine(matrix, from, to); }
         public void RenderShape(Curve2D shape, float height) { HandleRendering.RenderShape(matrix, shape, height); }
 
         public Color GetStateColor(Color baseColor, bool hasFocus, bool isBackfaced)
