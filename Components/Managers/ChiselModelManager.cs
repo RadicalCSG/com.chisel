@@ -453,11 +453,11 @@ namespace Chisel.Components
 		public void Unregister(ChiselNodeComponent node)
 		{
 #if UNITY_EDITOR
-			// Destroyed models cannot complete deferred node construction.
-			if (node is ChiselModelComponent destroyedModel && !destroyedModel)
+			// Its tree goes with it: registered again, OnTreeCreated decides anew whether it keeps its saved meshes
+			if (node is ChiselModelComponent unregisteredModel)
 			{
-				s_ModelsWithoutNodes.Remove(destroyedModel);
-				s_ModelsToBuild.Remove(destroyedModel);
+				s_ModelsWithoutNodes.Remove(unregisteredModel);
+				s_ModelsToBuild.Remove(unregisteredModel);
 			}
 #endif
 			if (!s_RegisteredNodes.Remove(node))

@@ -42,6 +42,15 @@ namespace Chisel.Core
         [UnityEngine.HideInInspector, NonSerialized] public BlobAssetReference<ChiselCurve2DBlob> curveBlob;
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<SegmentVertex> shapeVertices;
 
+        // These settings as they are saved, without what building them makes (closed is the shape's)
+        public readonly ChiselPathedStairs Saved => new()
+        {
+            cornerSide          = cornerSide,
+            cornerTopSide       = cornerTopSide,
+            cornerTopSideLength = cornerTopSideLength,
+            stairs              = stairs
+        };
+
         #region Parts
         // each part of the path is linear stairs (their parts), and a corner wall where it turns
         public const int kCornerPart = 6;
@@ -204,6 +213,15 @@ namespace Chisel.Core
             settings.curveBlob = ChiselCurve2DBlob.Convert(shape, defaultAllocator);
             settings.closed = shape.closed;
             return base.GetBranchGenerator();
+        }
+
+        public override UnityEngine.Hash128 GetInputHash()
+        {
+            var saved = settings.Saved;
+            var hash  = new UnityEngine.Hash128();
+            hash.Append(ref saved);
+            shape.AppendTo(ref hash);
+            return hash;
         }
 
         // the lines dragged to change the base, the steps and the top: thicker than the others

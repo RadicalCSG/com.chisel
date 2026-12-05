@@ -384,6 +384,14 @@ namespace Chisel.Components
             ChiselModelManager.BuildTheNodesOf(node.hierarchyItem.Model);
         }
 
+        /// <summary>A node joined or left this parent: the meshes its model kept don't have it, or still do. A model
+        /// loaded with its children has no tree yet when they join, so this leaves it to keep its meshes.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void BuildTheNodesOfTheModelOf(ChiselHierarchyItem parent)
+        {
+            ChiselModelManager.BuildTheNodesOf(parent.Model);
+        }
+
         // Let the hierarchy manager know that this/these node(s) has/have moved, so we can regenerate meshes
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void RebuildTreeNodes(ChiselNodeComponent node) { if (node) { BuildTheNodesOfTheModelOf(node); rebuildTreeNodes.Add(node); } }
@@ -1113,6 +1121,7 @@ ForceRerun:
                                     parentHierarchyItem.Component.IsActive)
                                 {
                                     updateChildrenQueue.Add(parentHierarchyItem);
+                                    BuildTheNodesOfTheModelOf(parentHierarchyItem);
                                     if (parentHierarchyItem.Children.Count > 0)
                                     {
                                         sortChildrenQueue.Add(parentHierarchyItem.Children);
@@ -1347,6 +1356,7 @@ ForceRerun:
                                 parentHierarchyItem.Component.IsActive)
                             {
                                 updateChildrenQueue.Add(parentHierarchyItem);
+                                BuildTheNodesOfTheModelOf(parentHierarchyItem);
                                 if (parentHierarchyItem.Children.Count > 0)
                                 {
                                     sortChildrenQueue.Add(parentHierarchyItem.Children);
@@ -1469,6 +1479,7 @@ ForceRerun:
                                 parentHierarchyItem.SetChildBoundsDirty();
                                 parentHierarchyItem.Children.Add(hierarchyItem);
                             }
+                            BuildTheNodesOfTheModelOf(parentHierarchyItem);
                         
                             var iterator = parentHierarchyItem;
                             do

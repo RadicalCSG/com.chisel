@@ -95,6 +95,25 @@ namespace Chisel.Core
         public bool						closed			= false;
         public CurveControlPoint2D[]	controlPoints	= new CurveControlPoint2D[0];
 
+        // What it is, for the input hash of what is made of it
+        public void AppendTo(ref Hash128 hash)
+        {
+            var isClosed = closed ? 1 : 0;
+            var count    = controlPoints?.Length ?? 0;
+            hash.Append(ref isClosed);
+            hash.Append(ref count);
+            for (int i = 0; i < count; i++)
+            {
+                // field by field: a bool isn't blittable
+                var point       = controlPoints[i];
+                var constraints = new Vector3Int((int)point.constraint1, (int)point.constraint2, point.smoothSide ? 1 : 0);
+                hash.Append(ref point.position);
+                hash.Append(ref point.tangent1);
+                hash.Append(ref point.tangent2);
+                hash.Append(ref constraints);
+            }
+        }
+
         public Vector2 Center
         {
             get

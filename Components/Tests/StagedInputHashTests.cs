@@ -103,6 +103,53 @@ namespace Chisel.Components.Tests
                 Assert.That(builtChanged, Is.True, $"{what} is a change of input, but nothing noticed");
         }
 
+        static System.Collections.Generic.IEnumerable<Type> Generators()
+        {
+            foreach (var type in UnityEditor.TypeCache.GetTypesDerivedFrom<ChiselGeneratorComponent>())
+            {
+                if (!type.IsAbstract && !type.ContainsGenericParameters && type.Assembly == typeof(ChiselGeneratorComponent).Assembly)
+                    yield return type;
+            }
+        }
+
+        // What a generator builds with, made while it is built, isn't input: a copy as it is loaded, not built yet, hashes
+        // the same. Otherwise a saved model never keeps its meshes, and a prefab is stored again at every import
+        [TestCaseSource(nameof(Generators))]
+        public void AGenerator_HashesTheSame_BuiltAndAsLoaded(Type type)
+        {
+            var generatorObject = new GameObject(type.Name);
+            generatorObject.transform.SetParent(root.transform, false);
+            var built = (ChiselGeneratorComponent)generatorObject.AddComponent(type);
+            Update();
+            Assert.That(built.TopTreeNode.Valid, Is.True, "built");
+
+            var loaded = UnityEngine.Object.Instantiate(generatorObject, root.transform).GetComponent<ChiselGeneratorComponent>();
+            Assert.That(loaded.TopTreeNode.Valid, Is.False, "the copy isn't built yet");
+            Assert.That(loaded.GetDefinitionInputHash(), Is.EqualTo(built.GetDefinitionInputHash()));
+        }
+
+        // The shape and the path a generator is made of are kept outside its settings, and are input all the same
+        [Test]
+        public void MovingAPointOfTheShape_IsAChange([Values(typeof(ChiselExtrudedShapeComponent), typeof(ChiselRevolvedShapeComponent), typeof(ChiselPathedStairsComponent))] Type type)
+        {
+            var generator = (ChiselGeneratorComponent)new GameObject(type.Name).AddComponent(type);
+            generator.transform.SetParent(root.transform, false);
+            var before = generator.GetDefinitionInputHash();
+            var shape  = (Curve2D)generator.GetType().GetProperty("Shape").GetValue(generator);
+            shape.controlPoints[0].position += new Vector2(0.25f, 0);
+            Assert.That(generator.GetDefinitionInputHash(), Is.Not.EqualTo(before));
+        }
+
+        [Test]
+        public void MovingAPointOfThePath_IsAChange()
+        {
+            var generator = new GameObject("Extruded").AddComponent<ChiselExtrudedShapeComponent>();
+            generator.transform.SetParent(root.transform, false);
+            var before = generator.GetDefinitionInputHash();
+            generator.Path.segments[1].position += new Vector3(0.25f, 0, 0);
+            Assert.That(generator.GetDefinitionInputHash(), Is.Not.EqualTo(before));
+        }
+
         [Test]
         public void AMovedBrush_IsAChange()
         {
