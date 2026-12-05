@@ -80,7 +80,7 @@ namespace Chisel.Editors
                     if (GUI.changed)
                     {
                         EditorGUIUtility.labelWidth = prevLabelWidth;
-                        serializedObject.ApplyModifiedProperties();
+                        ChiselEditability.TryApply(serializedObject);
                         prevGUIChanged = true;
                     }
                     GUI.changed = prevGUIChanged;

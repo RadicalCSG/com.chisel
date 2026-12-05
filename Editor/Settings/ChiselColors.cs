@@ -49,6 +49,10 @@ namespace Chisel.Editors
             "The outline of an intersecting brush that isn't selected, when intersecting outlines are shown (Chisel Helper Surfaces).",
             new Color(110f / 255f, 196f / 255f, 120f / 255f, 1f));
 
+        public static readonly ChiselColorSetting LockedOutline = Setting(kOutlines, "Locked Outline",
+            "The outline of a selected brush Chisel may not change, because its scene or prefab is locked in version control or read-only.",
+            new Color(150f / 255f, 150f / 255f, 160f / 255f, 1f));
+
         public static readonly ChiselColorSetting Handles = Setting(kHandles, "Handles",
             "Chisel's own handles, such as a generator's bounds and the placement tools' shapes.",
             new Color(Mathf.LinearToGammaSpace(61f / 255f), Mathf.LinearToGammaSpace(200f / 255f), Mathf.LinearToGammaSpace(255f / 255f), 0.89f));
@@ -98,7 +102,7 @@ namespace Chisel.Editors
 
         public static readonly IReadOnlyList<ChiselColorSetting> All = new[]
         {
-            UnselectedOutline, PreSelectedOutline, SelectedOutline, SelectedHoverOutline, SubtractiveOutline, IntersectingOutline,
+            UnselectedOutline, PreSelectedOutline, SelectedOutline, SelectedHoverOutline, SubtractiveOutline, IntersectingOutline, LockedOutline,
             Handles, HoveredHandle, Measurements, Invalid,
             BrushEditorEdges, BrushEditorPolygons,
             DecalHandles, TrimEdge,

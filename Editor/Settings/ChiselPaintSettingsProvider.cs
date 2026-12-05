@@ -70,7 +70,7 @@ namespace Chisel.Editors
 					{
 						profilesProp.DeleteArrayElementAtIndex(i);
 						s_Selected = Mathf.Min(s_Selected, profilesProp.arraySize - 1);
-						s_Serialized.ApplyModifiedProperties();
+						ChiselEditability.TryApply(s_Serialized);
 						ChiselPaintSettings.Changed();
 						GUIUtility.ExitGUI();
 					}
@@ -85,7 +85,7 @@ namespace Chisel.Editors
 			}
 			if (EditorGUI.EndChangeCheck())
 			{
-				s_Serialized.ApplyModifiedProperties();
+				ChiselEditability.TryApply(s_Serialized);
 				ChiselPaintSettings.Changed();
 			}
 
@@ -296,9 +296,9 @@ namespace Chisel.Editors
 	}
 
 	[CustomEditor(typeof(ChiselPaintSettings))]
-	class ChiselPaintSettingsEditor : Editor
+	class ChiselPaintSettingsEditor : ChiselEditorBase
 	{
-		public override void OnInspectorGUI()
+		protected override void OnChiselInspectorGUI()
 		{
 			var settings = (ChiselPaintSettings)target;
 			if (settings != ChiselPaintSettings.Project)

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Chisel.Components;
+using Chisel.Core;
 using Unity.Hierarchy;
 using Unity.Hierarchy.Editor;
 using UnityEditor;
@@ -16,9 +17,10 @@ namespace Chisel.Editors
     public static class ChiselHierarchyDecorator
     {
         const string kWarningBadgeName = "chisel-warning-badge";
+        const string kLockBadgeName    = "chisel-lock-badge";
 
-        // OverlayIcon covers the full 16x16 icon; the warning sits in a corner of it as a sub-icon.
-        const float kWarningBadgeSize = 10;
+        // OverlayIcon covers the full 16x16 icon; a warning and a lock sit in its corners as sub-icons.
+        const float kBadgeSize = 10;
 
 
         // The alpha used to fade disabled nodes.
@@ -30,6 +32,7 @@ namespace Chisel.Editors
         const double kPollInterval = 0.1;
 
         static Texture2D s_WarningImage;
+        static Texture2D s_LockImage;
         static double    s_NextPollTime;
 
         // A node's messages (GetMessages, the row's warning and icon) change only with the hierarchy, a model update
@@ -54,6 +57,7 @@ namespace Chisel.Editors
             public bool                isActiveModel;
             public Color               activeModelColor;
             public bool                isEnabled;
+            public bool                isLocked;
         }
 
         static readonly Dictionary<HierarchyViewItem, RowState> s_BoundRows = new();
@@ -121,12 +125,14 @@ namespace Chisel.Editors
             // the color set in the preferences, so a change to it is shown too
             var activeColor   = isActiveModel ? ChiselColors.ActiveModel.Value : default;
             var isEnabled     = state.node.isActiveAndEnabled;
+            var isLocked      = ChiselEditability.IsLocked(state.node);
 
             if (ReferenceEquals(image, state.icon) &&
                 hasWarning    == state.hasWarning &&
                 isActiveModel == state.isActiveModel &&
                 activeColor   == state.activeModelColor &&
-                isEnabled     == state.isEnabled)
+                isEnabled     == state.isEnabled &&
+                isLocked      == state.isLocked)
                 return false;
 
             state.icon             = image;
@@ -134,6 +140,7 @@ namespace Chisel.Editors
             state.isActiveModel    = isActiveModel;
             state.activeModelColor = activeColor;
             state.isEnabled        = isEnabled;
+            state.isLocked         = isLocked;
             return true;
         }
 
@@ -146,6 +153,7 @@ namespace Chisel.Editors
             }
 
             item.OverlayIcon?.Q<VisualElement>(kWarningBadgeName)?.RemoveFromHierarchy();
+            item.OverlayIcon?.Q<VisualElement>(kLockBadgeName)?.RemoveFromHierarchy();
 
             if (item.Name == null)
                 return;
@@ -153,23 +161,21 @@ namespace Chisel.Editors
             item.Name.style.color                   = StyleKeyword.Null;
         }
 
-        static void AddWarningSubIcon(HierarchyViewItem item, float opacity)
+        // a sub-icon in a bottom corner of the row's icon
+        static void AddSubIcon(HierarchyViewItem item, string name, Texture2D image, bool left, float opacity)
         {
-            if (item.OverlayIcon == null)
+            if (item.OverlayIcon == null || image == null)
                 return;
 
-            s_WarningImage ??= ChiselEditorResources.GetIconContent(ChiselIcon.Warning)[0].image as Texture2D;
-            if (s_WarningImage == null)
-                return;
-
-            var badge = new VisualElement { name = kWarningBadgeName };
+            var badge = new VisualElement { name = name };
             badge.style.position        = Position.Absolute;
-            badge.style.right           = 0;
+            if (left) badge.style.left  = 0;
+            else      badge.style.right = 0;
             badge.style.bottom          = 0;
-            badge.style.width           = kWarningBadgeSize;
-            badge.style.height          = kWarningBadgeSize;
+            badge.style.width           = kBadgeSize;
+            badge.style.height          = kBadgeSize;
             badge.style.opacity         = opacity;
-            badge.style.backgroundImage = new StyleBackground(s_WarningImage);
+            badge.style.backgroundImage = new StyleBackground(image);
             badge.pickingMode           = PickingMode.Ignore;
             item.OverlayIcon.Add(badge);
         }
@@ -195,7 +201,15 @@ namespace Chisel.Editors
             }
 
             if (state.hasWarning)
-                AddWarningSubIcon(item, opacity);
+            {
+                s_WarningImage ??= ChiselEditorResources.GetIconContent(ChiselIcon.Warning)[0].image as Texture2D;
+                AddSubIcon(item, kWarningBadgeName, s_WarningImage, left: false, opacity);
+            }
+            if (state.isLocked)
+            {
+                s_LockImage ??= ChiselLockGUI.LockIcon as Texture2D;
+                AddSubIcon(item, kLockBadgeName, s_LockImage, left: true, opacity);
+            }
         }
 
         static void OnBindViewItem(HierarchyWindow window, HierarchyView view, HierarchyViewItem item)
@@ -263,6 +277,10 @@ namespace Chisel.Editors
 
             if (!hasValidState && icon != null && !string.IsNullOrEmpty(icon.tooltip))
                 AppendLine(tooltip, icon.tooltip);
+
+            var lockReason = ChiselEditability.LockReason(node);
+            if (lockReason != null)
+                AppendLine(tooltip, ChiselLockGUI.LockedText(lockReason));
         }
 
         static void AppendLine(StringBuilder tooltip, string text)

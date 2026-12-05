@@ -118,7 +118,11 @@ namespace Chisel.Editors
                 if (activeGenerators[i] == null) activeGenerators.RemoveAt(i);
             if (activeGenerators.Count > 0)
             {
-                Undo.RecordObjects(activeGenerators.ToArray(), activeGenerators.Count == 1 ? "Modified brush" : "Modified brushes"); ;
+                if (!ChiselEditability.TryRecord(activeGenerators.ToArray(), activeGenerators.Count == 1 ? "Modified brush" : "Modified brushes"))
+                {
+                    s_GeneratorModified = false;
+                    return;
+                }
 
                 foreach (var generator in activeGenerators)
                     Commit(generator, s_ActiveOutlines[generator]);

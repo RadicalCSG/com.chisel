@@ -562,7 +562,7 @@ namespace Chisel.Editors
             if (EditorGUI.EndChangeCheck() && undoableObjects.Length > 0)
             {
                 Undo.RegisterCompleteObjectUndo(undoableObjects, undoableObjects.Length > 1 ? "Modified materials" : "Modified material");
-                serializedObject.ApplyModifiedProperties();
+                ChiselEditability.TryApply(serializedObject);
                 foreach (var item in surfaces)
                     item.Store();
                 var edited = new List<SurfaceReference>(surfaces.Length);

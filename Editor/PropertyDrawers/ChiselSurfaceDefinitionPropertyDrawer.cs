@@ -1,4 +1,5 @@
 ﻿using Chisel.Core;
+using Chisel.Core;
 using UnityEngine;
 using UnityEditor;
 
@@ -72,7 +73,7 @@ namespace Chisel.Editors
                             EditorGUI.indentLevel--;
                             if (EditorGUI.EndChangeCheck())
                             {
-                                property.serializedObject.ApplyModifiedProperties();
+                                ChiselEditability.TryApply(property.serializedObject);
                             }
                         }
                     }

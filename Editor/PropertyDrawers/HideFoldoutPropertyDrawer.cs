@@ -1,4 +1,5 @@
 ﻿using Chisel.Core;
+using Chisel.Core;
 using UnityEngine;
 using UnityEditor;
 
@@ -65,7 +66,7 @@ namespace Chisel.Editors
                     while (iterator.depth >= startingDepth);
                 }
                 if (EditorGUI.EndChangeCheck())
-                    iterator.serializedObject.ApplyModifiedProperties();
+                    ChiselEditability.TryApply(iterator.serializedObject);
             }
             finally
             {

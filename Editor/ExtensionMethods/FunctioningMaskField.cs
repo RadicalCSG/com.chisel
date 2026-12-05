@@ -1,4 +1,5 @@
 ﻿using System;
+using Chisel.Core;
 using System.Linq;
 using System.Collections.Generic;
 using UnityEditor;
@@ -276,7 +277,7 @@ namespace Chisel.Editors
                     serializedObject.Update();
                     var currentProperty = serializedObject.FindProperty(propertyPath);
                     currentProperty.intValue = newValue;
-                    serializedObject.ApplyModifiedProperties();
+                    ChiselEditability.TryApply(serializedObject);
                 }
             };
 

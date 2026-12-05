@@ -1273,9 +1273,9 @@ namespace Chisel.Editors
 
     // The layout's own settings (its tiles are edited in the window)
     [CustomEditor(typeof(ChiselHotspotLayout))]
-    public sealed class ChiselHotspotLayoutEditor : Editor
+    public sealed class ChiselHotspotLayoutEditor : ChiselEditorBase
     {
-        public override void OnInspectorGUI()
+        protected override void OnChiselInspectorGUI()
         {
             var layout = (ChiselHotspotLayout)target;
             ChiselHotspotLayoutWindow.LayoutFields(layout);

@@ -125,6 +125,9 @@ namespace Chisel.Editors
         readonly HashSet<BrushOutline>		                 removedBrushes			= new();
         // the brushes of selected generators, and the subtractive or intersecting ones shown whether selected or not
         readonly HashSet<CSGTreeBrush>		                 brushSelected		    = new();
+        // the brushes of selected generators Chisel may not change (ChiselEditability), as of locksVersion
+        readonly HashSet<CSGTreeBrush>		                 brushLocked		    = new();
+        int                                                  locksVersion;
         readonly Dictionary<CSGTreeBrush, CSGOperationType>  brushCarving		    = new();
         // kept from one update to the next, so they're not made again every time
         readonly Dictionary<CSGTreeBrush, BrushOutline>      carvingOutlines	    = new();
@@ -143,6 +146,7 @@ namespace Chisel.Editors
             public CSGTreeNode      node;
             public ChiselWireframe  wireframe;
             public bool             selected;
+            public bool             locked;
             public CSGOperationType carving;
             public bool             found;
         }
@@ -154,14 +158,14 @@ namespace Chisel.Editors
             return !ChiselCarvingOutlines.BrushPiecesShown && generator.TopTreeNode.Valid && generator.TopTreeNode.Type == CSGNodeType.Branch;
         }
 
-        void MarkShape(ChiselGeneratorComponent generator, Transform modelTransform, bool selected, CSGOperationType carving)
+        void MarkShape(ChiselGeneratorComponent generator, Transform modelTransform, bool selected, bool locked, CSGOperationType carving)
         {
             var node = generator.TopTreeNode;
             if (!shapeOutlines.TryGetValue(node, out var shape))
                 shapeOutlines[node] = shape = new ShapeOutline { node = node };
             shape.modelTransform = modelTransform;
             shape.found          = true;
-            if (selected) shape.selected = true;
+            if (selected) { shape.selected = true; shape.locked = locked; }
             else          shape.carving  = carving;
         }
 
@@ -310,6 +314,7 @@ namespace Chisel.Editors
             foundBrushOutlines.Clear();
             removedBrushes.Clear();
             brushSelected.Clear();
+            brushLocked.Clear();
             brushCarving.Clear();
             carvingOutlines.Clear();
             shapeOutlines.Clear();
@@ -328,10 +333,13 @@ namespace Chisel.Editors
         {
             brushDirectlySelected.Clear();
             brushSelected.Clear();
+            brushLocked.Clear();
+            locksVersion = ChiselEditability.LocksVersion;
             foreach (var shape in shapeOutlines.Values)
             {
                 shape.found    = false;
                 shape.selected = false;
+                shape.locked   = false;
                 shape.carving  = CSGOperationType.Additive;
             }
             var objects = Selection.objects;
@@ -376,13 +384,16 @@ namespace Chisel.Editors
                                                       !node.IsContainer;
                                 var transform = ChiselNodeHierarchyManager.FindModelTransformOfTransform(node.hierarchyItem.Transform);
                                 var asAShape  = IsOutlinedAsAShape(node);
+                                var locked    = ChiselEditability.IsLocked(node);
                                 if (asAShape)
-                                    MarkShape(node, transform, selected: true, CSGOperationType.Additive);
+                                    MarkShape(node, transform, selected: true, locked, CSGOperationType.Additive);
                                 foreach (var treeBrush in foundTreeBrushes)
                                 {
                                     if (directSelected)
                                         brushDirectlySelected.Add(treeBrush);
                                     brushSelected.Add(treeBrush);
+                                    if (locked)
+                                        brushLocked.Add(treeBrush);
                                     if (asAShape)
                                         continue;
                                     var outline = new BrushOutline(transform, treeBrush);
@@ -502,7 +513,7 @@ namespace Chisel.Editors
             var transform = ChiselNodeHierarchyManager.FindModelTransformOfTransform(generator.hierarchyItem.Transform);
             var asAShape  = IsOutlinedAsAShape(generator);
             if (asAShape)
-                MarkShape(generator, transform, selected: false, carving);
+                MarkShape(generator, transform, selected: false, locked: false, carving);
             foreach (var brush in generatorBrushes)
             {
                 brushCarving[brush] = carving;
@@ -758,23 +769,24 @@ namespace Chisel.Editors
         }
 
         // How a brush's outline is drawn: a selected generator's brushes in the outline color (the selected one, thicker,
-        // in the UV tools), a carving brush that isn't selected in its operation's color; false when it isn't drawn
+        // in the UV tools; the locked one when Chisel may not change it), a carving brush that isn't selected in its
+        // operation's color; false when it isn't drawn
         internal bool TryGetOutlineColor(CSGTreeBrush brush, out Color color, out float thickness)
         {
             if (brushSelected.Contains(brush))
-                return OutlineColor(true, CSGOperationType.Additive, out color, out thickness);
+                return OutlineColor(true, brushLocked.Contains(brush), CSGOperationType.Additive, out color, out thickness);
             if (!brushCarving.TryGetValue(brush, out var carving))
                 carving = CSGOperationType.Additive;
-            return OutlineColor(false, carving, out color, out thickness);
+            return OutlineColor(false, false, carving, out color, out thickness);
         }
 
         // the same for a generator's shape, as for all of its brushes
-        static bool OutlineColor(bool selected, CSGOperationType carving, out Color color, out float thickness)
+        static bool OutlineColor(bool selected, bool locked, CSGOperationType carving, out Color color, out float thickness)
         {
             if (selected)
             {
                 var uvTool = ChiselUVMoveTool.IsActive() || ChiselUVRotateTool.IsActive() || ChiselUVScaleTool.IsActive() || ChiselUVConnectTool.IsActive();
-                color     = uvTool ? ColorManager.SelectedOutlineColor : ColorManager.UnselectedOutlineColor;
+                color     = locked ? ColorManager.LockedOutlineColor : uvTool ? ColorManager.SelectedOutlineColor : ColorManager.UnselectedOutlineColor;
                 thickness = uvTool ? 3.0f : 1.0f;
                 return true;
             }
@@ -811,6 +823,8 @@ namespace Chisel.Editors
 
         void UpdateBrushOutlines()
         {
+            if (locksVersion != ChiselEditability.LocksVersion)
+                s_UpdateBrushSelection = true;
             if (s_UpdateBrushSelection)
             {
                 s_UpdateBrushSelection = false;
@@ -841,7 +855,8 @@ namespace Chisel.Editors
                 s_UpdateBrushLineCache = false;
                 brushOutlineRenderer.Begin();
                 GetOutlineStates();
-                OutlineColor(true, CSGOperationType.Additive, out var selectedColor, out var selectedThickness);
+                OutlineColor(true, false, CSGOperationType.Additive, out var selectedColor, out var selectedThickness);
+                var lockedColor = ColorManager.LockedOutlineColor;
 
                 // the carving brushes first, so the selected ones are drawn over them
                 for (int pass = 0; pass < 2; pass++)
@@ -867,13 +882,13 @@ namespace Chisel.Editors
                         float thickness;
                         if (selected)
                         {
-                            color     = selectedColor;
+                            color     = brushLocked.Contains(brush) ? lockedColor : selectedColor;
                             thickness = selectedThickness;
                         } else
                         {
                             if (!brushCarving.TryGetValue(brush, out var carving))
                                 carving = CSGOperationType.Additive;
-                            if (!OutlineColor(false, carving, out color, out thickness))
+                            if (!OutlineColor(false, false, carving, out color, out thickness))
                                 continue;
                         }
 
@@ -911,7 +926,7 @@ namespace Chisel.Editors
                     {
                         if (shape.wireframe == null || !shape.node.Valid || shape.selected != (pass == 1))
                             continue;
-                        if (!OutlineColor(shape.selected, shape.carving, out var color, out var thickness))
+                        if (!OutlineColor(shape.selected, shape.locked, shape.carving, out var color, out var thickness))
                             continue;
                         Matrix4x4 transformation = shape.node.NodeToTreeSpaceMatrix;
                         if (shape.modelTransform)

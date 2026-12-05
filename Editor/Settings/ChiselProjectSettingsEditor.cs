@@ -5,7 +5,7 @@ using Chisel.Core;
 namespace Chisel.Editors
 {
 	[CustomEditor(typeof(ChiselProjectSettings))]
-	public class ChiselProjectSettingsEditor : Editor
+	public class ChiselProjectSettingsEditor : ChiselEditorBase
 	{
 		class SettingsContent
 		{
@@ -89,7 +89,7 @@ namespace Chisel.Editors
 			m_CollisionOnlySurfacesMaterialProp   = materialsProp.FindPropertyRelative(ChiselPipelineMaterialsSet.kCollisionSurfacesMaterialName);
 		}
 		 
-		public override void OnInspectorGUI() 
+		protected override void OnChiselInspectorGUI() 
 		{
 			if (serializedObject == null)
 				return;
@@ -103,7 +103,7 @@ namespace Chisel.Editors
 					HiddenFoldersGUI();
 					break;
 			}
-			if (serializedObject.ApplyModifiedProperties())
+			if (ChiselEditability.TryApply(serializedObject))
 			{
 				ChiselProjectSettings.instance.Save();
 			}

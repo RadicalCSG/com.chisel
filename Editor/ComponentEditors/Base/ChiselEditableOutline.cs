@@ -443,7 +443,9 @@ namespace Chisel.Editors
             if (!after.RemoveVertices(removed, brush.SurfaceDefinition?.surfaces?.Length ?? 0))
                 return false;
 
-            Undo.RecordObjects(new UnityEngine.Object[] { brush, ChiselTopologySelectionManager.Selection }, "Delete selected vertices");
+            if (!ChiselEditability.TryRecord(brush, "Delete selected vertices"))
+                return false;
+            Undo.RecordObject(ChiselTopologySelectionManager.Selection, "Delete selected vertices");
             brush.definition.BrushOutline = after;
             brush.NumberSurfacesByFaces(ChiselActiveMaterial.NewSurface);
             brush.OnValidate();
@@ -465,7 +467,8 @@ namespace Chisel.Editors
                 return;
 
             var vertices = brushMesh.vertices;
-            Undo.RecordObject(brush, "Changed shape of Brush");
+            if (!ChiselEditability.TryRecord(brush, "Changed shape of Brush"))
+                return;
             foreach (var v in selection.selectedVertices)
                 vertices[v] += (float3)offset;
             brushMesh.CalculatePlanes();
@@ -501,7 +504,8 @@ namespace Chisel.Editors
                 return;
             var turn     = (quaternion)rotation;
             var vertices = brushMesh.vertices;
-            Undo.RecordObject(brush, "Rotated vertices of Brush");
+            if (!ChiselEditability.TryRecord(brush, "Rotated vertices of Brush"))
+                return;
             for (int i = 0; i < transformVertices.Length; i++)
                 vertices[transformVertices[i]] = transformPivot + math.mul(turn, transformStart[i] - transformPivot);
             brushMesh.CalculatePlanes();
@@ -516,7 +520,8 @@ namespace Chisel.Editors
             var unturn   = math.inverse(turn);
             var stretch  = (float3)scale;
             var vertices = brushMesh.vertices;
-            Undo.RecordObject(brush, "Scaled vertices of Brush");
+            if (!ChiselEditability.TryRecord(brush, "Scaled vertices of Brush"))
+                return;
             for (int i = 0; i < transformVertices.Length; i++)
                 vertices[transformVertices[i]] = transformPivot + math.mul(turn, math.mul(unturn, transformStart[i] - transformPivot) * stretch);
             brushMesh.CalculatePlanes();
@@ -530,7 +535,9 @@ namespace Chisel.Editors
 
         void SplitPolygonBetweenTwoVertices(int polygonIndex, int vertexIndex1, int vertexIndex2)
         {
-            Undo.RecordObjects(new UnityEngine.Object[] { brush, ChiselTopologySelectionManager.Selection }, "Split polygon between two vertices");
+            if (!ChiselEditability.TryRecord(brush, "Split polygon between two vertices"))
+                return;
+            Undo.RecordObject(ChiselTopologySelectionManager.Selection, "Split polygon between two vertices");
             var indexIn = brushMesh.FindPolygonEdgeByVertexIndex(polygonIndex, vertexIndex1);
             var indexOut = brushMesh.FindPolygonEdgeByVertexIndex(polygonIndex, vertexIndex2);
 
@@ -545,8 +552,9 @@ namespace Chisel.Editors
 
         void CombinePolygonsOnEdge(int edgeIndex)
         {
+            if (!ChiselEditability.TryRecord(brush, "Combine polygons by removing edge"))
+                return;
             ClearSelection();
-            Undo.RecordObject(brush, "Combine polygons by removing edge");
             brushMesh.RemoveEdge(edgeIndex);
         }
         #endregion

@@ -75,7 +75,7 @@ namespace Chisel.Editors
             var reset = Reset(new UVMatrix(UProp.vector4Value, VProp.vector4Value), part);
             UProp.vector4Value = reset.U;
             VProp.vector4Value = reset.V;
-            property.serializedObject.ApplyModifiedProperties();
+            ChiselEditability.TryApply(property.serializedObject);
         }
 
         class UVMatrixState
@@ -158,7 +158,7 @@ namespace Chisel.Editors
                     UProp.vector4Value = uvMatrix.U;
                     VProp.vector4Value = uvMatrix.V;
                     state.uvMatrix = uvMatrix;
-                    property.serializedObject.ApplyModifiedProperties();
+                    ChiselEditability.TryApply(property.serializedObject);
                 }
 
             }

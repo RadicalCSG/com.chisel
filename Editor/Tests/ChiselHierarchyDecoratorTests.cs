@@ -78,5 +78,25 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselHierarchyDecorator.TakeMessagesMayHaveChanged(), Is.True, "moving a node can change what it is made of");
             Assert.That(ChiselHierarchyDecorator.MessagesMayHaveChanged, Is.False, "taken");
         }
+
+        [Test]
+        public void ARowOfANodeChiselMayNotChange_IsShownLocked_UntilItIsNotLocked()
+        {
+            var box = new GameObject("Box").AddComponent<ChiselBoxComponent>();
+            created.Add(box.gameObject);
+            Update();
+            var row = new ChiselHierarchyDecorator.RowState { node = box };
+
+            ChiselHierarchyDecorator.Evaluate(row, checkMessages: true);
+            Assert.That(row.isLocked, Is.False);
+
+            box.gameObject.hideFlags = HideFlags.NotEditable;
+            Assert.That(ChiselHierarchyDecorator.Evaluate(row, checkMessages: false), Is.True, "the row changed");
+            Assert.That(row.isLocked, Is.True);
+
+            box.gameObject.hideFlags = HideFlags.None;
+            ChiselHierarchyDecorator.Evaluate(row, checkMessages: false);
+            Assert.That(row.isLocked, Is.False);
+        }
     }
 }

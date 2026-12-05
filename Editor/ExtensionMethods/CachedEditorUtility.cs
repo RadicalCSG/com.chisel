@@ -1,4 +1,5 @@
 ﻿using System;
+using Chisel.Core;
 using UnityEngine;
 using UnityEditor;
 
@@ -23,7 +24,7 @@ namespace Chisel.Editors
             try { cachedEditor.OnInspectorGUI(); } catch (Exception ex) { Debug.LogException(ex); }
             if (GUI.changed)
             {
-                so.ApplyModifiedProperties();
+                ChiselEditability.TryApply(so);
                 prevGUIChanged = true;
             }
             GUI.changed = prevGUIChanged;
@@ -49,7 +50,7 @@ namespace Chisel.Editors
             catch (Exception ex) { Debug.LogException(ex); }
             if (GUI.changed)
             {
-                so.ApplyModifiedProperties();
+                ChiselEditability.TryApply(so);
                 prevGUIChanged = true;
             }
             GUI.changed = prevGUIChanged;
