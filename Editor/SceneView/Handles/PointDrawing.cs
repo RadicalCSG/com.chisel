@@ -216,9 +216,14 @@ namespace Chisel.Editors
             GUIUtility.hotControl = 0;
             GUIUtility.keyboardControl = 0;
             EditorGUIUtility.SetWantsMouseJumping(0);
-            s_MousePosition = Event.current.mousePosition;
+            // outside of a GUI event (focus lost) there is no mouse position to take
+            if (Event.current != null)
+                s_MousePosition = Event.current.mousePosition;
             s_MouseJumping = false;
         }
+
+        /// <summary>A corner is placed: something is being drawn</summary>
+        internal static bool IsDrawing => s_CurrentPointIndex > 0;
 
         static void Commit(Event evt, Rect dragArea, ref List<Vector3> points)
         {
