@@ -84,6 +84,31 @@ namespace Chisel.Editors
             return true;
         }
 
+        /// <summary>The shape of the first count points has no area: its corners on one line, or it is thinner than
+        /// minimumSize across</summary>
+        internal static bool IsFlat(List<Vector3> points, int count, float minimumSize)
+        {
+            // the area over the longest distance between two corners: how wide the shape is across that distance, as
+            // a rectangle (half the height of a triangle)
+            var doubleArea = 0.0;
+            var longest    = 0.0;
+            for (int i = 0; i < count; i++)
+            {
+                var a = points[i];
+                var b = points[(i + 1) % count];
+                doubleArea += (double)a.x * b.z - (double)b.x * a.z;
+                for (int j = i + 1; j < count; j++)
+                {
+                    var dx = (double)points[j].x - a.x;
+                    var dz = (double)points[j].z - a.z;
+                    longest = System.Math.Max(longest, dx * dx + dz * dz);
+                }
+            }
+            if (longest <= 0)
+                return true;
+            return System.Math.Abs(doubleArea) * 0.5 / System.Math.Sqrt(longest) < minimumSize;
+        }
+
         // How near (in pixels) the shape's own corners pull the corner being placed onto them, or into line with them
         const float kOwnCornerPixels = 10;
         // which corner the one being placed is on, and which it lines up with along x and z: -1 for none
@@ -135,6 +160,9 @@ namespace Chisel.Editors
                             return ShapeExtrusionState.ShapeMode;
                         PointDrawing.Release();
                         s_OnCorner = s_XFrom = s_ZFrom = -1;
+                        // a shape without area has no height to be drawn: the generator is stopped
+                        if (IsFlat(s_Points, s_Points.Count - 2, ChiselGeneratorLimits.kMinSize))
+                            return ShapeExtrusionState.Cancel;
                         s_ExtrusionMode = true;
                         return ShapeExtrusionState.Create;
                     }
@@ -151,6 +179,12 @@ namespace Chisel.Editors
 
                     if ((s_Points[s_Points.Count - 2] - s_Points[0]).sqrMagnitude < PointDrawing.kDistanceEpsilon)
                     {
+                        // the corners placed, without the first corner clicked on again
+                        if (IsFlat(s_Points, s_Points.Count - 2, ChiselGeneratorLimits.kMinSize))
+                        {
+                            PointDrawing.Release();
+                            return ShapeExtrusionState.Cancel;
+                        }
                         s_ExtrusionMode = true;
                         s_Points[s_Points.Count - 1] = s_Points[0];
                         return ShapeExtrusionState.Create;

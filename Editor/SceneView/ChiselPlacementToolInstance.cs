@@ -216,6 +216,8 @@ namespace Chisel.Editors
             IsGenerating = false;
             Reset();
             Undo.RevertAllInCurrentGroup();
+            // what was drawn goes away now, not when the mouse next moves
+            SceneView.RepaintAll();
             EditorGUIUtility.ExitGUI();
         }
 

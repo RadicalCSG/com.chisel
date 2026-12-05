@@ -120,6 +120,37 @@ namespace Chisel.Editors.Tests
             Assert.That(RectangleExtrusionHandle.SquaredCorner(Vector3.zero, new Vector3(-4, 0, 1)), Is.EqualTo(new Vector3(-4, 0, 4)));
         }
 
+        // a base with no area, or thinner than the generator can be, stops the box: it has no height to be drawn
+        //        corner x  corner z  flags                              flat
+        [TestCase(4f,       0f,       PlacementFlags.None,                 true)]
+        [TestCase(0f,       3f,       PlacementFlags.None,                 true)]
+        [TestCase(0f,       0f,       PlacementFlags.None,                 true)]
+        [TestCase(4f,       0.005f,   PlacementFlags.None,                 true)]
+        [TestCase(4f,       0f,       PlacementFlags.GenerateFromCenterXZ, true)]
+        [TestCase(2f,       3f,       PlacementFlags.None,                 false)]
+        [TestCase(-2f,      -3f,      PlacementFlags.GenerateFromCenterXZ, false)]
+        // squared, a line is a square
+        [TestCase(4f,       0f,       PlacementFlags.SameLengthXZ,         false)]
+        public void ABaseWithoutArea_IsFlat(float x, float z, PlacementFlags flags, bool flat)
+        {
+            var points = Points(new Vector3(x, 0, z), 0);
+
+            Assert.That(RectangleExtrusionHandle.BaseIsFlat(points, flags, Axis.Y, ChiselGeneratorLimits.kMinSize), Is.EqualTo(flat));
+        }
+
+        // the base's other corner placed where the mouse is: the base is finished there and then, not when the mouse
+        // next moves
+        [Test]
+        public void ACornerPlacedUnderTheMouse_IsFollowedByThePointFollowingTheMouse()
+        {
+            var corner = new Vector3(4, 0, 0);
+            var points = new List<Vector3> { Vector3.zero, corner };
+
+            PointDrawing.FollowMouse(points, 2, corner);
+
+            Assert.That(points, Is.EqualTo(new[] { Vector3.zero, corner, corner }));
+        }
+
         [Test]
         public void TheLastBox_PlacedElsewhere_IsTheSameBoxThere()
         {
