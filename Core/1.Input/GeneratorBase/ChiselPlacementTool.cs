@@ -28,6 +28,9 @@ namespace Chisel.Core
         public virtual bool AlongLongSide => false;
         /// <summary>The generator is built around its origin along y, not upwards from it: it is lifted by half its height</summary>
         public virtual bool CenteredOnY => false;
+        /// <summary>With Shift held while its height is drawn, its height is this part of its base's longest side: where
+        /// it is round (a box is a cube at 1, a hemisphere round at 0.5)</summary>
+        public virtual float HeightOfLongestSide => 1.0f;
         public abstract PlacementFlags PlacementFlags { get; }
         public virtual void OnCreate(ref PlacementToolType definition) { }
         public abstract void OnUpdate(ref PlacementToolType definition, Bounds bounds);

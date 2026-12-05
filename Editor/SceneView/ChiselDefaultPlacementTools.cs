@@ -250,7 +250,8 @@ namespace Chisel.Editors
                 generatoreModeFlags |= PlacementFlags.SameLengthXZ;
 
             var state = RectangleExtrusionHandle.Do(dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, generatoreModeFlags, Axis.Y,
-                                                    shift: Event.current.shift, control: EditorGUI.actionKey);
+                                                    shift: Event.current.shift, control: EditorGUI.actionKey,
+                                                    heightOfLongestSide: PlacementToolDefinition.HeightOfLongestSide);
             if (PlacementToolDefinition.AlongLongSide)
                 ChiselPlacementTurn.AlongLongSide(ref transformation, ref bounds);
 

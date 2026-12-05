@@ -103,7 +103,27 @@ namespace Chisel.Components.Tests
         [TestCase("HorizontalSegments", 12,    true)]
         [TestCase("VerticalSegments",   12,    true)]
         [TestCase("FitCircle",          false, true)]
+        // turned elliptical it starts as deep as it is wide
+        [TestCase("IsElliptical",       true,  false)]
         public void Torus(string name, object value, bool changesShape) { AssertProperty<ChiselTorusComponent>(name, value, changesShape); }
+
+        // an elliptical torus's depth is its own; a round one's is its width
+        [Test]
+        public void TorusOuterDiameterZ_IsKeptWhenElliptical()
+        {
+            var torus = Generator<ChiselTorusComponent>();
+            torus.OuterDiameterZ = 2.5f;
+            Update();
+            Assert.That(torus.OuterDiameterZ, Is.EqualTo(torus.OuterDiameter), "round");
+
+            torus.IsElliptical = true;
+            Update();
+            var before = Built(torus);
+            torus.OuterDiameterZ = 2.5f;
+            Update();
+            Assert.That(torus.OuterDiameterZ, Is.EqualTo(2.5f), "kept");
+            Assert.That(Built(torus), Is.Not.EqualTo(before), "built again");
+        }
 
         [TestCase("CurveSegments",   4,    false)]
         [TestCase("RevolveSegments", 12,   true)]

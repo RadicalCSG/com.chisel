@@ -277,6 +277,9 @@ namespace Chisel.Editors
             var reflectedValues = GetReflectedValues<T>();
             foreach (var field in reflectedValues.reflectedFields)
             {
+                foreach (var earlier in field.earlierNames)
+                    EditorPrefs.DeleteKey(earlier);
+
                 object value;
                 switch (field.defaultValue)
                 {
@@ -327,10 +330,20 @@ namespace Chisel.Editors
         {
             public string name;
             public string settingsName;
+            // where it was saved before its SettingVersion: not read, and removed when it is loaded
+            public string[] earlierNames;
             public GUIContent niceName;
 
             public object defaultValue;
             public System.Reflection.FieldInfo fieldInfo;
+        }
+
+        internal static string SettingsNameOf<T>(string field) where T : ScriptableObject
+        {
+            foreach (var reflected in GetReflectedValues<T>().reflectedFields)
+                if (reflected.name == field)
+                    return reflected.settingsName;
+            return null;
         }
 
         class DefinitionReflection
@@ -371,6 +384,16 @@ namespace Chisel.Editors
                         var name         = field.Name;
                         var niceName     = EditorGUIUtility.TrTextContent(ObjectNames.NicifyVariableName(name));
                         var settingsName = $"{settingsTypeName}.{name}";
+                        var earlierNames = Array.Empty<string>();
+                        var version      = (SettingVersionAttribute)Attribute.GetCustomAttribute(field, typeof(SettingVersionAttribute));
+                        if (version != null && version.version > 0)
+                        {
+                            earlierNames = new string[version.version];
+                            earlierNames[0] = settingsName;
+                            for (int v = 1; v < version.version; v++)
+                                earlierNames[v] = $"{settingsTypeName}.{name}.v{v}";
+                            settingsName = $"{settingsTypeName}.{name}.v{version.version}";
+                        }
                         var defaultValue = field.GetValue(defaultSettings);
                         if (defaultValue == null)
                         {
@@ -383,6 +406,7 @@ namespace Chisel.Editors
                             name         = name,
                             niceName     = niceName,
                             settingsName = settingsName,
+                            earlierNames = earlierNames,
                             defaultValue = defaultValue,
                             fieldInfo    = field
                         });
