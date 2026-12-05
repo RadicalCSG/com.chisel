@@ -211,13 +211,38 @@ namespace Chisel.Editors
             ToolManager.SetActiveTool(typeof(ChiselEditGeneratorTool));
         }
 
-        public void Cancel()
+        /// <summary>Focus has moved to focused (null: away from the editor) while drawing, or not, in drawnIn: away from
+        /// it, the drawing stops</summary>
+        internal static bool FocusStopsDrawing(bool drawing, EditorWindow drawnIn, EditorWindow focused)
+        {
+            return drawing && focused != drawnIn;
+        }
+
+        // the scene view drawn in: focus leaving it stops the drawing
+        EditorWindow drawnIn;
+
+        /// <summary>Focus has moved to focused, null when the editor lost it</summary>
+        public void OnFocusChanged(EditorWindow focused)
+        {
+            if (FocusStopsDrawing(PointDrawing.IsDrawing, drawnIn, focused))
+                StopDrawing();
+        }
+
+        /// <summary>Stops what is being drawn, in whatever phase it is, and takes back what was made of it; outside of
+        /// the scene view's GUI as well</summary>
+        internal void StopDrawing()
         {
             IsGenerating = false;
+            PointDrawing.Release();
             Reset();
             Undo.RevertAllInCurrentGroup();
             // what was drawn goes away now, not when the mouse next moves
             SceneView.RepaintAll();
+        }
+
+        public void Cancel()
+        {
+            StopDrawing();
             EditorGUIUtility.ExitGUI();
         }
 
@@ -229,7 +254,10 @@ namespace Chisel.Editors
         public virtual void ShowSceneGUI(SceneView sceneView, Rect dragArea)
         {
             if (Event.current.type == EventType.MouseDown)
+            {
                 IsGenerating = true;
+                drawnIn = sceneView;
+            }
 
             var evt = Event.current;
             switch (evt.type)

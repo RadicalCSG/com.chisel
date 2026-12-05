@@ -63,6 +63,10 @@ namespace Chisel.Editors
             base.OnActivate();
             UnityEditor.Selection.selectionChanged -= OnSelectionChanged;
             UnityEditor.Selection.selectionChanged += OnSelectionChanged;
+            EditorWindow.windowFocusChanged -= OnWindowFocusChanged;
+            EditorWindow.windowFocusChanged += OnWindowFocusChanged;
+            EditorApplication.focusChanged -= OnEditorFocusChanged;
+            EditorApplication.focusChanged += OnEditorFocusChanged;
             ChiselGeneratorManager.GeneratorMode.OnActivate();
             ChiselOutlineRenderer.VisualizationMode = VisualizationMode.None;
             UpdatePlacementToolIcon();
@@ -73,12 +77,26 @@ namespace Chisel.Editors
             ChiselPlacementOptionsOverlay.Hide();
             base.OnDeactivate();
             UnityEditor.Selection.selectionChanged -= OnSelectionChanged;
+            EditorWindow.windowFocusChanged -= OnWindowFocusChanged;
+            EditorApplication.focusChanged -= OnEditorFocusChanged;
             ChiselGeneratorManager.GeneratorMode.OnDeactivate();
         }
 
         public void OnSelectionChanged()
         {
             DeactivateTool(selectNode: true);
+        }
+
+        // focus leaving the scene view drawn in, to another window or away from the editor, stops the drawing
+        void OnWindowFocusChanged()
+        {
+            ChiselGeneratorManager.GeneratorMode?.OnFocusChanged(EditorWindow.focusedWindow);
+        }
+
+        void OnEditorFocusChanged(bool hasFocus)
+        {
+            if (!hasFocus)
+                ChiselGeneratorManager.GeneratorMode?.OnFocusChanged(null);
         }
 
         public virtual void Cancel()
