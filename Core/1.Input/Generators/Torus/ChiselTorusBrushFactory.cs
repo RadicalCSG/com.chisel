@@ -6,8 +6,9 @@ namespace Chisel.Core
 {
     public sealed partial class BrushMeshFactory
     {
-        public static NativeArray<float3> GenerateTorusVertices(float   outerDiameter,
-                                                                float   tubeWidth, float tubeHeight, 
+        // depthScale stretches the round torus along z (an elliptical torus): a linear stretch keeps every face flat
+        public static NativeArray<float3> GenerateTorusVertices(float   outerDiameter, float depthScale,
+                                                                float   tubeWidth, float tubeHeight,
                                                                 float   tubeRotation, float startAngle, float totalAngle,
                                                                 int     verticalSegments, int horizontalSegments,
                                                                 bool    fitCircle,
@@ -63,7 +64,7 @@ namespace Chisel.Core
                 var hRadians = (h * horzRadiansPerSegment) + horzOffset;
                 var rotation = quaternion.AxisAngle(new float3(0, 1, 0), hRadians);
                 for (int i = 0; i < vertSegments; i++, v++)
-                    vertices[v] = math.mul(rotation, new float3(circleVertices[i], 0));
+                    vertices[v] = math.mul(rotation, new float3(circleVertices[i], 0)) * new float3(1, 1, depthScale);
             }
             return vertices;
         }
@@ -193,13 +194,14 @@ namespace Chisel.Core
                 vertices.Length != vertexCount)
                 vertices = new float3[vertexCount];
             float3 up = new float3(0, 1, 0);
+            var stretch = new float3(1, 1, definition.settings.DepthScale);
             for (int h = 0, v = 0; h < horzSegments; h++)
             {
                 var hRadians1 = (h * horzRadiansPerSegment) + horzOffset;
                 var rotation1 = quaternion.AxisAngle(up, hRadians1);
                 for (int i = 0; i < vertSegments; i++, v++)
                 {
-                    vertices[v] = math.mul(rotation1, circleVertices[i]);
+                    vertices[v] = math.mul(rotation1, circleVertices[i]) * stretch;
                 }
             }
             return true;

@@ -11,9 +11,14 @@ namespace Chisel.Core
         public int verticalSegments     = ChiselHemisphere.DefaultSettings.verticalSegments;
 
 
+        // drawn as the box is: its base as it's dragged, Shift squaring it, then its height, Shift making it round; saved
+        // before with a square base that set its height
         [ToggleFlags(includeFlags: (int)(PlacementFlags.SameLengthXZ | PlacementFlags.HeightEqualsHalfXZ | PlacementFlags.GenerateFromCenterXZ))]
-        public PlacementFlags placement = PlacementFlags.SameLengthXZ | PlacementFlags.HeightEqualsHalfXZ | PlacementFlags.GenerateFromCenterXZ;
+        [SettingVersion(2)]
+        public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ;
         public override PlacementFlags PlacementFlags => placement;
+        // round, its height is its radius
+        public override float HeightOfLongestSide => 0.5f;
 
         [NonSerialized] Vector3[] previewVertices;
 

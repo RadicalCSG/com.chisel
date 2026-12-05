@@ -150,9 +150,96 @@ namespace Chisel.Editors.Tests
                 Assert.That(definition.settings.outerDiameter, Is.EqualTo(4));
                 Assert.That(definition.settings.tubeHeight,    Is.EqualTo(0.5f));
                 Assert.That(definition.settings.tubeWidth,     Is.EqualTo(0.5f));
+                Assert.That(definition.settings.isElliptical,  Is.False, "drawn on a square base it is round");
                 Assert.That(tool.CenteredOnY, Is.True, "built around its middle, it would sink halfway into what it's drawn on");
             }
             finally { Object.DestroyImmediate(tool); }
+        }
+
+        // Drawn on a base that isn't square, a torus is elliptical: as wide and deep as the base
+        [Test]
+        public void Torus_DrawnOnARectangle_IsElliptical()
+        {
+            var tool = Tool<ChiselTorusPlacementTool>();
+            try
+            {
+                var definition = new ChiselTorusDefinition();
+                definition.Reset();
+                tool.OnCreate(ref definition);
+                tool.OnUpdate(ref definition, new Bounds(new Vector3(0, 0.25f, 0), new Vector3(4, 0.5f, 2)));
+                Assert.That(definition.settings.isElliptical,   Is.True);
+                Assert.That(definition.settings.outerDiameter,  Is.EqualTo(4));
+                Assert.That(definition.settings.outerDiameterZ, Is.EqualTo(2));
+            }
+            finally { Object.DestroyImmediate(tool); }
+        }
+
+        // A cylinder is elliptical when its base isn't square, and round when it is
+        [TestCase(4, 2, true)]
+        [TestCase(3, 3, false)]
+        public void Cylinder_IsEllipticalWhenItsBaseIsNotSquare(float width, float depth, bool elliptical)
+        {
+            var tool = Tool<ChiselCylinderPlacementTool>();
+            try
+            {
+                var definition = new ChiselCylinderDefinition();
+                definition.Reset();
+                tool.OnCreate(ref definition);
+                tool.OnUpdate(ref definition, new Bounds(new Vector3(0, 0.5f, 0), new Vector3(width, 1, depth)));
+                Assert.That(definition.settings.isElliptical,    Is.EqualTo(elliptical));
+                Assert.That(definition.settings.bottomDiameterX, Is.EqualTo(width));
+                Assert.That(definition.settings.bottomDiameterZ, Is.EqualTo(depth));
+            }
+            finally { Object.DestroyImmediate(tool); }
+        }
+
+        static PlacementFlags DefaultFlags<T>() where T : ScriptableObject
+        {
+            var tool = Tool<T>();
+            try { return (PlacementFlags)typeof(T).GetProperty("PlacementFlags").GetValue(tool); }
+            finally { Object.DestroyImmediate(tool); }
+        }
+
+        // Like the box, their base is drawn as it's dragged, Shift squaring it
+        [Test]
+        public void RoundGenerators_DrawTheirBaseFree()
+        {
+            Assert.That(DefaultFlags<ChiselCylinderPlacementTool>()   & PlacementFlags.SameLengthXZ, Is.EqualTo(PlacementFlags.None), "cylinder");
+            Assert.That(DefaultFlags<ChiselHemispherePlacementTool>() & PlacementFlags.SameLengthXZ, Is.EqualTo(PlacementFlags.None), "hemisphere");
+            Assert.That(DefaultFlags<ChiselSpherePlacementTool>()     & PlacementFlags.SameLengthXZ, Is.EqualTo(PlacementFlags.None), "sphere");
+            Assert.That(DefaultFlags<ChiselTorusPlacementTool>()      & PlacementFlags.SameLengthXZ, Is.EqualTo(PlacementFlags.None), "torus");
+        }
+
+        // Like the box, a sphere's height is dragged after its base, Shift making it the base's longest side
+        [Test]
+        public void Sphere_HeightIsDragged()
+        {
+            Assert.That(DefaultFlags<ChiselSpherePlacementTool>() & (PlacementFlags.HeightEqualsXZ | PlacementFlags.HeightEqualsHalfXZ),
+                        Is.EqualTo(PlacementFlags.None));
+        }
+
+        // A hemisphere's height is dragged after its base too; Shift makes it round: half its base's longest side
+        [Test]
+        public void Hemisphere_HeightIsDragged_ShiftMakesItRound()
+        {
+            Assert.That(DefaultFlags<ChiselHemispherePlacementTool>() & (PlacementFlags.HeightEqualsXZ | PlacementFlags.HeightEqualsHalfXZ),
+                        Is.EqualTo(PlacementFlags.None));
+            var tool = Tool<ChiselHemispherePlacementTool>();
+            try { Assert.That(tool.HeightOfLongestSide, Is.EqualTo(0.5f)); }
+            finally { Object.DestroyImmediate(tool); }
+            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselHemispherePlacementTool>("placement"), Does.EndWith(".v2"),
+                        "saved before with its height set by its base");
+        }
+
+        // Their placement was saved with a square base: it is read under a new name, so the new default is used
+        [Test]
+        public void RoundGenerators_SavedPlacementFromBefore_IsNotRead()
+        {
+            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselCylinderPlacementTool>("placement"),   Is.Not.EqualTo(typeof(ChiselCylinderPlacementTool).FullName + ".placement"));
+            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselHemispherePlacementTool>("placement"), Is.Not.EqualTo(typeof(ChiselHemispherePlacementTool).FullName + ".placement"));
+            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselSpherePlacementTool>("placement"),     Is.Not.EqualTo(typeof(ChiselSpherePlacementTool).FullName + ".placement"));
+            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselTorusPlacementTool>("placement"),      Is.Not.EqualTo(typeof(ChiselTorusPlacementTool).FullName + ".placement"));
+            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselBoxPlacementTool>("placement"),        Is.EqualTo(typeof(ChiselBoxPlacementTool).FullName + ".placement"), "the box keeps its own");
         }
 
         [Test]

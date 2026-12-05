@@ -10,8 +10,11 @@ namespace Chisel.Core
         public int  horizontalSegments  = ChiselSphere.DefaultSettings.horizontalSegments;
         public int  verticalSegments    = ChiselSphere.DefaultSettings.verticalSegments;
 
+        // drawn as the box is: its base as it's dragged, Shift squaring it, then its height, Shift making it the base's
+        // longest side; saved before with a square base that set its height
         [ToggleFlags]
-        public PlacementFlags placement = PlacementFlags.SameLengthXZ | PlacementFlags.HeightEqualsXZ | PlacementFlags.GenerateFromCenterXZ |
+        [SettingVersion(1)]
+        public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ |
                                             (ChiselSphere.DefaultSettings.generateFromCenter ? PlacementFlags.GenerateFromCenterY : (PlacementFlags)0);
         public override PlacementFlags PlacementFlags => placement;
 

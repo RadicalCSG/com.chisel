@@ -69,6 +69,13 @@ namespace Chisel.Editors.Tests
             Assert.AreEqual(4, RectangleExtrusionHandle.HeightOf(Points(new Vector3(1, 0, 2), 0.5f), PlacementFlags.GenerateFromCenterXZ, Axis.Y, true, 1), 1e-5f);
         }
 
+        // a generator that is round with a height of part of its base's longest side (a hemisphere: half) gets that part
+        [Test]
+        public void ShiftHeld_AGeneratorRoundAtPartOfItsLongestSide_IsThatHigh()
+        {
+            Assert.AreEqual(2, RectangleExtrusionHandle.HeightOf(Points(new Vector3(1, 0, 2), 0.5f), PlacementFlags.GenerateFromCenterXZ, Axis.Y, true, 1, null, 0.5f), 1e-5f);
+        }
+
         // a sphere's height is set by its base: into the surface when the last box went into it
         [TestCase( 1,  2)]
         [TestCase(-1, -2)]

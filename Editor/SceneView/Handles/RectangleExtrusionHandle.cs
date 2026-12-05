@@ -52,7 +52,8 @@ namespace Chisel.Editors
 
         /// <summary>What Shift and Control do in each phase of drawing a box. Before it is started, Shift and Control show
         /// the last box at the mouse, a click placing it there. While its base is drawn, Shift squares it. While its height
-        /// is drawn, Shift makes it the base's longest side, Shift and Control the last box's height. A click finishes it.</summary>
+        /// is drawn, Shift makes it the base's longest side (heightOfLongestSide of it), Shift and Control the last box's
+        /// height. A click finishes it.</summary>
         internal static BoxDrawingKeys KeysFor(BoxDrawingPhase phase, bool shift, bool control) => phase switch
         {
             BoxDrawingPhase.BeforeDrawing => new BoxDrawingKeys { placeLast = shift && control },
@@ -79,14 +80,14 @@ namespace Chisel.Editors
 
         /// <summary>The height of the box drawn by these points (its start, the base's other corner, then the height): set
         /// by the base for a generator whose base sets it, going the way the last one went (lastSign); else lastHeight when
-        /// given (the last box's); else as dragged, or, with heightFromBase, as long as the base's longest side, the way it
-        /// is dragged. 0 while the base is drawn.</summary>
-        internal static float HeightOf(IReadOnlyList<Vector3> points, PlacementFlags flags, Axis upAxis, bool heightFromBase, float lastSign, float? lastHeight = null)
+        /// given (the last box's); else as dragged, or, with heightFromBase, heightOfLongestSide of the base's longest side,
+        /// the way it is dragged. 0 while the base is drawn.</summary>
+        internal static float HeightOf(IReadOnlyList<Vector3> points, PlacementFlags flags, Axis upAxis, bool heightFromBase, float lastSign, float? lastHeight = null, float heightOfLongestSide = 1)
         {
             if (points.Count <= 1)
                 return 0;
             var corner = (flags & PlacementFlags.SameLengthXZ) == PlacementFlags.SameLengthXZ ? SquaredCorner(points[0], points[1]) : points[1];
-            return HeightOf(points, corner, flags, upAxis, heightFromBase, lastSign, lastHeight);
+            return HeightOf(points, corner, flags, upAxis, heightFromBase, lastSign, lastHeight, heightOfLongestSide);
         }
 
         /// <summary>The base's corner moved out along its shorter side as far as along its longer one: a square base</summary>
@@ -104,7 +105,7 @@ namespace Chisel.Editors
         }
 
         // corner: the base's other corner as it is shown (squared or not)
-        static float HeightOf(IReadOnlyList<Vector3> points, Vector3 corner, PlacementFlags flags, Axis upAxis, bool heightFromBase, float lastSign, float? lastHeight)
+        static float HeightOf(IReadOnlyList<Vector3> points, Vector3 corner, PlacementFlags flags, Axis upAxis, bool heightFromBase, float lastSign, float? lastHeight, float heightOfLongestSide)
         {
             if (points.Count <= 1)
                 return 0;
@@ -124,7 +125,7 @@ namespace Chisel.Editors
             var longest = Mathf.Max(Mathf.Abs(side[axis1]), Mathf.Abs(side[axis2]));
             if ((flags & PlacementFlags.GenerateFromCenterXZ) == PlacementFlags.GenerateFromCenterXZ)
                 longest *= 2;
-            return longest * (dragged != 0 ? Mathf.Sign(dragged) : lastSign);
+            return longest * heightOfLongestSide * (dragged != 0 ? Mathf.Sign(dragged) : lastSign);
         }
 
         /// <summary>The points of the last box finished, started at a point: its base from there, and its height</summary>
@@ -149,7 +150,7 @@ namespace Chisel.Editors
             PointDrawing.Reset();
         }
 
-        internal static Bounds GetBounds(List<Vector3> points, PlacementFlags flags, Axis upAxis, bool heightFromBase, float lastSign, float? lastHeight = null)
+        internal static Bounds GetBounds(List<Vector3> points, PlacementFlags flags, Axis upAxis, bool heightFromBase, float lastSign, float? lastHeight = null, float heightOfLongestSide = 1)
         {
             if (points.Count == 0) return new Bounds();
 
@@ -166,7 +167,7 @@ namespace Chisel.Editors
             } else
                 bounds.Encapsulate(corner);
 
-            var height = HeightOf(points, corner, flags, upAxis, heightFromBase, lastSign, lastHeight);
+            var height = HeightOf(points, corner, flags, upAxis, heightFromBase, lastSign, lastHeight, heightOfLongestSide);
             if (height == 0)
                 return bounds;
 
@@ -186,7 +187,7 @@ namespace Chisel.Editors
         /// <summary>Drawing a box: its base, then its height, with Shift and Control doing what KeysFor says for the phase it
         /// is in; Control held with Shift doesn't switch snapping.</summary>
         public static GeneratorModeState Do(Rect dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, PlacementFlags flags, Axis upAxis, float? snappingSteps = null,
-                                            bool shift = false, bool control = false)
+                                            bool shift = false, bool control = false, float heightOfLongestSide = 1)
         {
             // the last box placed again is finished as it was, whatever is held
             var phase = s_RepeatPlaced || s_Points.Count <= 1 ? BoxDrawingPhase.BeforeDrawing :
@@ -286,7 +287,7 @@ namespace Chisel.Editors
             {
                 Snapping.ActionKeyTaken = false;
                 modelBeneathCursor  = s_ModelBeneathCursor;
-                bounds			    = GetBounds(points, flags, upAxis, heightFromBase, s_LastSign, points == s_RepeatPoints ? null : lastHeight);
+                bounds			    = GetBounds(points, flags, upAxis, heightFromBase, s_LastSign, points == s_RepeatPoints ? null : lastHeight, heightOfLongestSide);
                 height			    = bounds.size[(int)upAxis];
                 if (doCommit && points.Count > 1)
                     Finished(points[1] - points[0], height);

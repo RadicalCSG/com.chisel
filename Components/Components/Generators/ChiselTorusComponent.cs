@@ -11,10 +11,25 @@ namespace Chisel.Components
         public override string ChiselNodeTypeName { get { return kNodeTypeName; } }
 
         #region Properties
+        // stretched along z to OuterDiameterZ; not elliptical it is round, as deep as it is wide
+        public bool IsElliptical
+        {
+            get { return definition.settings.isElliptical; }
+            set { if (definition.settings.isElliptical == value) return; definition.settings.isElliptical = value; OnValidateState(); }
+        }
+
+        // its width; its depth too when it isn't elliptical
         public float OuterDiameter
         {
             get { return definition.settings.outerDiameter; }
             set { if (definition.settings.outerDiameter == value) return; definition.settings.outerDiameter = value; OnValidateState(); }
+        }
+
+        // its depth, when it is elliptical
+        public float OuterDiameterZ
+        {
+            get { return definition.settings.outerDiameterZ; }
+            set { if (definition.settings.outerDiameterZ == value) return; definition.settings.outerDiameterZ = value; OnValidateState(); }
         }
 
         // the diameter of its hole: the outer diameter less the tube's width on both sides
