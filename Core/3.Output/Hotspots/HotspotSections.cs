@@ -200,8 +200,15 @@ namespace Chisel.Core
 
             public Outline(int count, float2 f0, float2 f1, float2 f2)
             {
-                this = default;
-                this.count = count;
+                // set whole here: the corners are filled in one by one through Points4's indexer, which the
+                // compiler doesn't count as setting the field
+                this.count   = count;
+                corner       = default;
+                along        = default;
+                inward       = default;
+                inner        = default;
+                footNext     = default;
+                footPrevious = default;
                 corner[0] = f0;
                 corner[1] = f1;
                 if (count == 3)

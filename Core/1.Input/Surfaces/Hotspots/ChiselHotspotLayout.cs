@@ -209,6 +209,8 @@ namespace Chisel.Core
             return -1;
         }
 
+        // The layout file as JsonUtility reads it: it sets these fields itself, unseen by the compiler
+#pragma warning disable CS0649
         [Serializable]
         sealed class JsonTile
         {
@@ -227,14 +229,6 @@ namespace Chisel.Core
             public int[] points;
         }
 
-        static Vector2Int[] PointsOf(int[] numbers)
-        {
-            var points = new Vector2Int[numbers.Length / 2];
-            for (int i = 0; i < points.Length; i++)
-                points[i] = new Vector2Int(numbers[i * 2], numbers[i * 2 + 1]);
-            return points;
-        }
-
         [Serializable]
         sealed class JsonLayout
         {
@@ -243,6 +237,15 @@ namespace Chisel.Core
             public int        height;
             public string     origin;
             public JsonTile[] tiles;
+        }
+#pragma warning restore CS0649
+
+        static Vector2Int[] PointsOf(int[] numbers)
+        {
+            var points = new Vector2Int[numbers.Length / 2];
+            for (int i = 0; i < points.Length; i++)
+                points[i] = new Vector2Int(numbers[i * 2], numbers[i * 2 + 1]);
+            return points;
         }
 
         public const string kJsonFormat = "chisel-hotspot-layout";
