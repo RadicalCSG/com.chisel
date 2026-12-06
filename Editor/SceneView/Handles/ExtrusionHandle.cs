@@ -105,6 +105,9 @@ namespace Chisel.Editors
                     s_CurrentMousePosition += evt.delta;
                     SceneView.RepaintAll();
 
+                    // the grid size can change while the handle is held, so snap at the step of the moment
+                    s_Snapping1D.SnappingStep = snappingSteps;
+
                     if (!s_Snapping1D.Move(s_CurrentMousePosition))
                         break;
 
