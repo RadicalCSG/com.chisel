@@ -11,6 +11,7 @@ namespace Chisel.Components
 #endif
     public sealed class ChiselComponentFactory
 	{
+		/// <summary>A T added to gameObject, recorded for undo; null when gameObject is locked (ChiselEditability)</summary>
 		public static T AddComponent<T>(GameObject gameObject) where T : ChiselNodeComponent
         {
             if (!gameObject)
@@ -21,12 +22,7 @@ namespace Chisel.Components
                 gameObject.SetActive(false);
             try
             {
-                var brushTransform = gameObject.transform;
-#if UNITY_EDITOR
-                return UnityEditor.Undo.AddComponent<T>(gameObject);
-#else
-                return gameObject.AddComponent<T>();
-#endif
+                return ChiselEditability.TryAddComponent(gameObject, typeof(T)) as T;
             }
             finally
             {
@@ -58,12 +54,9 @@ namespace Chisel.Components
 
         public static void SetTransform(Transform transform, Transform parent, Matrix4x4 trsMatrix)
         {
-            if (!transform)
+            if (!transform ||
+                !ChiselEditability.TryRecord(transform, "Move child node to given position"))
                 return;
-
-#if UNITY_EDITOR
-            UnityEditor.Undo.RecordObject(transform, "Move child node to given position");
-#endif
             if (parent)
                 transform.SetLocal(parent.worldToLocalMatrix * trsMatrix);
             else
@@ -72,61 +65,36 @@ namespace Chisel.Components
 
 		readonly static Dictionary<string, string> s_CleanedupTypenames = new();
 
+        static string NameOf(Type type)
+        {
+            string orgTypename = type.Name;
+            if (!s_CleanedupTypenames.TryGetValue(orgTypename, out var typename))
+            {
+                typename = orgTypename;
+                if (typename.StartsWith("Chisel"))
+                    typename = typename.Substring("Chisel".Length);
+                if (typename.EndsWith("Component"))
+                    typename = typename.Substring(0, typename.Length - "Component".Length);
+                s_CleanedupTypenames[orgTypename] = typename;
+            }
+            return typename;
+        }
+
         public static T Create<T>(string name, Transform parent, Matrix4x4 trsMatrix) where T : ChiselNodeComponent
         {
             if (string.IsNullOrEmpty(name))
-			{
-				string orgTypename = typeof(T).Name;
-                if (!s_CleanedupTypenames.TryGetValue(orgTypename, out var typename))
-                {
-                    typename = orgTypename;
-                    if (typename.StartsWith("Chisel"))
-                        typename = typename.Substring("Chisel".Length);
-                    if (typename.EndsWith("Component"))
-                        typename = typename.Substring(0, typename.Length - "Component".Length);
-                    s_CleanedupTypenames[orgTypename] = typename;
-                }
-#if UNITY_EDITOR
-				name = UnityEditor.GameObjectUtility.GetUniqueNameForSibling(parent, typename);
-#else
-                name = typename;
-#endif
-			}
-
-			var newGameObject = new GameObject(name);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(newGameObject, "Created " + name);
-#endif
-            newGameObject.SetActive(false);
-            try
             {
-                var brushTransform = newGameObject.transform;
 #if UNITY_EDITOR
-                if (parent)
-                    UnityEditor.Undo.SetTransformParent(brushTransform, parent, "Move child node underneath parent composite");
-                UnityEditor.Undo.RecordObject(brushTransform, "Move child node to given position");
+                name = UnityEditor.GameObjectUtility.GetUniqueNameForSibling(parent, NameOf(typeof(T)));
 #else
-                if (parent)
-                    brushTransform.SetParent(parent, false);
-#endif
-                if (parent)
-                    brushTransform.SetLocal(parent.worldToLocalMatrix * trsMatrix);
-                else
-                    brushTransform.SetLocal(trsMatrix);
-
-#if UNITY_EDITOR
-                return UnityEditor.Undo.AddComponent<T>(newGameObject);
-#else
-                return newGameObject.AddComponent<T>();
+                name = NameOf(typeof(T));
 #endif
             }
-            finally
-            {
-                newGameObject.SetActive(true);
-            }
+            return Create(typeof(T), name, parent, trsMatrix, evenIfLocked: false) as T;
         }
-         
-        
+
+        /// <summary>A new GameObject with a component of type under parent (without one, in the active scene); null, with
+        /// nothing made, when objects may not be added there (ChiselEditability.TryMakeEditableToAdd)</summary>
         public static Component Create(Type type, string name, Transform parent, Matrix4x4 trsMatrix)
         {
             if (string.IsNullOrEmpty(name))
@@ -137,33 +105,33 @@ namespace Chisel.Components
                 name = type.Name;
 #endif
             }
+            return Create(type, name, parent, trsMatrix, evenIfLocked: false);
+        }
 
-            var newGameObject = new GameObject(name);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(newGameObject, "Created " + name);
-#endif
+        /// <summary>As Create, whether or not the scene is locked: only for what Chisel needs to show what is already in a
+        /// scene (ChiselEditability.CreateGameObjectEvenIfLocked)</summary>
+        internal static T CreateEvenIfLocked<T>(string name) where T : ChiselNodeComponent
+        {
+            return Create(typeof(T), name, null, Matrix4x4.identity, evenIfLocked: true) as T;
+        }
+
+        static Component Create(Type type, string name, Transform parent, Matrix4x4 trsMatrix, bool evenIfLocked)
+        {
+            var undoName      = "Created " + name;
+            var newGameObject = evenIfLocked ? ChiselEditability.CreateGameObjectEvenIfLocked(name, parent, undoName)
+                                             : ChiselEditability.TryCreateGameObject(name, parent, undoName);
+            if (!newGameObject)
+                return null;
             newGameObject.SetActive(false);
             try
             {
                 var brushTransform = newGameObject.transform;
-#if UNITY_EDITOR
-                if (parent)
-                    UnityEditor.Undo.SetTransformParent(brushTransform, parent, "Move child node underneath parent composite");
-                UnityEditor.Undo.RecordObject(brushTransform, "Move child node to given position");
-#else
-                if (parent)
-                    brushTransform.SetParent(parent, false);
-#endif
                 if (parent)
                     brushTransform.SetLocal(parent.worldToLocalMatrix * trsMatrix);
                 else
                     brushTransform.SetLocal(trsMatrix);
-
-#if UNITY_EDITOR
-                return UnityEditor.Undo.AddComponent(newGameObject, type);
-#else
-                return newGameObject.AddComponent(type);
-#endif
+                // made just now, so whatever locks the scene already let it be made
+                return ChiselEditability.AddComponentEvenIfLocked(newGameObject, type);
             }
             finally
             {

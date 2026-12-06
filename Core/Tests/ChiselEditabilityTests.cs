@@ -216,6 +216,107 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
+        public void NothingIsAdded_UnderAnObjectInALockedScene_AndItSaysWhy()
+        {
+            var parent = InSavedScene();
+            TestLocks.Lock(kScene, "locked by Pat");
+
+            Assert.That(ChiselEditability.TryCreateGameObject("Added", parent.transform, "Add"), Is.Null);
+            Assert.That(ChiselEditability.TryAddComponent(parent, typeof(BoxCollider)), Is.Null);
+
+            Assert.That(parent.transform.childCount, Is.Zero);
+            Assert.That(parent.GetComponent<BoxCollider>(), Is.Null);
+            Assert.That(ChiselEditability.AddLockReason(parent.transform), Does.Contain("locked by Pat"));
+        }
+
+        [Test]
+        public void WithoutAParent_ObjectsGoIntoTheActiveScene_AndAreNotAddedWhenItIsLocked()
+        {
+            InSavedScene();
+            var active = SceneManager.GetActiveScene();
+            SceneManager.SetActiveScene(scene);
+            try
+            {
+                TestLocks.Lock(kScene);
+                var before = scene.rootCount;
+
+                Assert.That(ChiselEditability.FileToAddTo(null), Is.EqualTo(kScene));
+                Assert.That(ChiselEditability.TryCreateGameObject("Added", null, "Add"), Is.Null);
+                Assert.That(scene.rootCount, Is.EqualTo(before));
+            }
+            finally
+            {
+                SceneManager.SetActiveScene(active);
+            }
+        }
+
+        [Test]
+        public void AddingToASceneThatIsntCheckedOut_ChecksItOut_AndRecordsTheNewObject()
+        {
+            var parent = InSavedScene();
+            TestLocks.NotCheckedOut(kScene);
+
+            var added = ChiselEditability.TryCreateGameObject("Added", parent.transform, "Add");
+
+            Assert.That(added, Is.Not.Null);
+            Assert.That(added.transform.parent, Is.EqualTo(parent.transform));
+            Assert.That(TestLocks.CheckedOut, Is.EqualTo(new[] { kScene }));
+            Undo.PerformUndo();
+            Assert.That(added == null, Is.True, "the creation was recorded");
+        }
+
+        [Test]
+        public void WhatChiselNeedsToShowAScene_IsMadeEvenWhenItIsLocked()
+        {
+            var parent = InSavedScene();
+            TestLocks.Lock(kScene);
+
+            var made = ChiselEditability.CreateGameObjectEvenIfLocked("Needed", parent.transform, "Make");
+            var component = ChiselEditability.AddComponentEvenIfLocked(made, typeof(BoxCollider));
+
+            Assert.That(made, Is.Not.Null);
+            Assert.That(component, Is.Not.Null);
+        }
+
+        [Test]
+        public void ObjectsInALockedScene_AreNotDestroyedOrMoved()
+        {
+            var inLockedScene = InSavedScene();
+            var unsaved = new GameObject("Unsaved");
+            try
+            {
+                TestLocks.Lock(kScene);
+
+                Assert.That(ChiselEditability.TryDestroy(inLockedScene), Is.False);
+                Assert.That(inLockedScene != null, Is.True);
+                Assert.That(ChiselEditability.TrySetParent(unsaved.transform, inLockedScene.transform, "Move"), Is.False,
+                            "not into a locked scene either");
+                Assert.That(unsaved.transform.parent, Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(unsaved);
+            }
+        }
+
+        [Test]
+        public void ObjectsThatAreNotLocked_AreDestroyedAndMoved_RecordedForUndo()
+        {
+            var parent = InSavedScene();
+            var child  = new GameObject("Child");
+            SceneManager.MoveGameObjectToScene(child, scene);
+            var gone   = new GameObject("Gone");
+            SceneManager.MoveGameObjectToScene(gone, scene);
+
+            Assert.That(ChiselEditability.TrySetParent(child.transform, parent.transform, "Move"), Is.True);
+            Assert.That(child.transform.parent, Is.EqualTo(parent.transform));
+            Assert.That(ChiselEditability.TryDestroy(gone), Is.True);
+            Assert.That(gone == null, Is.True);
+            Undo.PerformUndo();
+            Assert.That(scene.GetRootGameObjects(), Has.Some.Property("name").EqualTo("Gone"), "the destroy was recorded");
+        }
+
+        [Test]
         public void NothingAndDestroyedObjects_AreNotLocked_ButCantBeRecorded()
         {
             var gameObject = new GameObject("Destroyed");

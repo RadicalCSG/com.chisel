@@ -106,6 +106,90 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        [Test]
+        public void NothingIsMade_UnderALockedParent()
+        {
+            var parent = new GameObject("Locked") { hideFlags = HideFlags.NotEditable };
+            try
+            {
+                Assert.That(ChiselComponentFactory.Create<ChiselBoxComponent>("Box", parent.transform), Is.Null);
+                Assert.That(ChiselNodeEditorBase.MenuCreateComposite(new MenuCommand(parent), CSGOperationType.Subtractive), Is.Null);
+                Assert.That(ChiselComponentFactory.AddComponent<ChiselBoxComponent>(parent), Is.Null);
+
+                Assert.That(parent.transform.childCount, Is.Zero);
+                Assert.That(parent.GetComponent<ChiselBoxComponent>(), Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(parent);
+            }
+        }
+
+        [Test]
+        public void TheCompositeMenu_MakesACompositeWithItsOperation_UnderWhatItIsUsedOn()
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            try
+            {
+                var composite = ChiselNodeEditorBase.MenuCreateComposite(new MenuCommand(model.gameObject), CSGOperationType.Subtractive);
+
+                Assert.That(composite, Is.Not.Null);
+                Assert.That(composite.Operation, Is.EqualTo(CSGOperationType.Subtractive));
+                Assert.That(composite.transform.parent, Is.EqualTo(model.transform));
+            }
+            finally
+            {
+                Object.DestroyImmediate(model.gameObject);
+                UpdateModels();
+            }
+        }
+
+        [Test]
+        public void LockedObjects_AreNotWrappedInACompositeOrModel_AndNothingIsMadeForThem()
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            try
+            {
+                var box = AddBox(model, "Locked", 0);
+                UpdateModels();
+                box.gameObject.hideFlags = HideFlags.NotEditable;
+                var children = model.transform.childCount;
+
+                Assert.That(ChiselNodeEditorBase.EncapsulateInComposite(new[] { box.gameObject }), Is.Null);
+                Assert.That(ChiselNodeEditorBase.CreateModelFor(new Object[] { box }), Is.Null);
+
+                Assert.That(model.transform.childCount, Is.EqualTo(children), "nothing was made next to it");
+                Assert.That(box.transform.parent, Is.EqualTo(model.transform));
+            }
+            finally
+            {
+                Object.DestroyImmediate(model.gameObject);
+                UpdateModels();
+            }
+        }
+
+        [Test]
+        public void ALockedGenerator_IsNotConvertedToBrushes()
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            try
+            {
+                var box = AddBox(model, "Locked", 0);
+                UpdateModels();
+                box.gameObject.hideFlags = HideFlags.NotEditable;
+
+                Assert.That(ConvertToBrushesButton.ConvertToBrushes(box), Is.False);
+
+                Assert.That(box != null, Is.True, "the generator is still there");
+                Assert.That(box.GetComponent<ChiselBrushComponent>(), Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(model.gameObject);
+                UpdateModels();
+            }
+        }
+
         static ChiselBoxComponent AddBox(ChiselModelComponent model, string name, float x)
         {
             var box = new GameObject(name).AddComponent<ChiselBoxComponent>();
@@ -151,8 +235,26 @@ namespace Chisel.Editors.Tests
                         Is.Empty, "inspectors that don't derive from ChiselEditorBase");
         }
 
-        // Ways to change what is saved, other than through ChiselEditability
-        static readonly Regex kDirectWrite = new(@"Undo\.(RecordObjects?|RegisterCompleteObjectUndo|RegisterFullObjectHierarchyUndo|SetTransformParent|AddComponent|RegisterCreatedObjectUndo|DestroyObjectImmediate|MoveGameObjectToScene)\(|\.ApplyModifiedProperties(WithoutUndo)?\(");
+        // Ways to change what is saved, other than through ChiselEditability, and ways around its checks
+        static readonly Regex kDirectWrite = new(@"Undo\.(RecordObjects?|RegisterCompleteObjectUndo|RegisterFullObjectHierarchyUndo|SetTransformParent|AddComponent|RegisterCreatedObjectUndo|DestroyObjectImmediate|MoveGameObjectToScene)\(|\.ApplyModifiedProperties(WithoutUndo)?\(|SafeDestroyWithUndo\(|EvenIfLocked\b");
+
+        // Files that keep Chisel's generated output (meshes, renderers, colliders) up to date with what is in a scene,
+        // which is rebuilt whether the scene is locked or not
+        static readonly Dictionary<string, int> kGeneratedOutput = new()
+        {
+            { "Components/Components/Generated/ChiselColliderObjects.cs",   2 },
+            { "Components/Components/Generated/ChiselGeneratedObjects.cs",  3 },
+            { "Components/Components/Generated/ChiselRenderableObjects.cs", 5 },
+            { "Components/Utility/ChiselObjectUtility.cs",                  6 },
+        };
+
+        // Files that make objects even in a locked scene: the default model a scene's root nodes go into, and the
+        // factory that makes it (ChiselEditability.CreateGameObjectEvenIfLocked)
+        static readonly Dictionary<string, int> kEvenIfLocked = new()
+        {
+            { "Components/Managers/ChiselModelManager.cs",     1 },
+            { "Components/Utility/ChiselComponentFactory.cs",  3 },
+        };
 
         // Files that record editor state that isn't saved (selections), which nothing locks, with their number of writes
         static readonly Dictionary<string, int> kUnsavedState = new()
@@ -167,12 +269,6 @@ namespace Chisel.Editors.Tests
         // is made to check for locks is taken off it, and nothing is added to it.
         static readonly Dictionary<string, int> kNotCheckedYet = new()
         {
-            // adding objects to scenes
-            { "Components/Utility/ChiselComponentFactory.cs",               8 },
-            { "Components/Utility/ChiselObjectUtility.cs",                  4 },
-            { "Editor/ComponentEditors/Base/ChiselNodeEditor.cs",           7 },
-            { "Editor/SceneView/Overlays/ChiselGlobal.cs",                  1 },
-            { "Components/Components/Generated/ChiselRenderableObjects.cs", 1 },
             // surface, UV, paint, hotspot and decal tools
             { "Editor/ComponentEditors/Decals/ChiselDecalEditor.cs",        12 },
             { "Editor/ComponentEditors/Decals/DecalImagePicker.cs",         1 },
@@ -203,6 +299,19 @@ namespace Chisel.Editors.Tests
             { "Editor/SurfaceEditors/ChiselHotspotLayoutWindow.cs",         3 },
         };
 
+        static readonly Dictionary<string, int>[] kAllowLists = { kUnsavedState, kGeneratedOutput, kEvenIfLocked, kNotCheckedYet };
+
+        static bool TryGetAllowed(string path, out int allowed)
+        {
+            foreach (var list in kAllowLists)
+            {
+                if (list.TryGetValue(path, out allowed))
+                    return true;
+            }
+            allowed = 0;
+            return false;
+        }
+
         [Test]
         public void NothingNew_ChangesWhatIsSaved_WithoutCheckingForLocks()
         {
@@ -230,7 +339,7 @@ namespace Chisel.Editors.Tests
             var problems = new List<string>();
             foreach (var pair in found)
             {
-                if (kUnsavedState.TryGetValue(pair.Key, out var allowed) || kNotCheckedYet.TryGetValue(pair.Key, out allowed))
+                if (TryGetAllowed(pair.Key, out var allowed))
                 {
                     if (pair.Value > allowed)
                         problems.Add($"{pair.Key}: {pair.Value - allowed} more write(s) past ChiselEditability than before");
@@ -239,7 +348,7 @@ namespace Chisel.Editors.Tests
                 } else
                     problems.Add($"{pair.Key}: {pair.Value} write(s) past ChiselEditability (use TryRecord or TryApply)");
             }
-            foreach (var path in kUnsavedState.Keys.Concat(kNotCheckedYet.Keys))
+            foreach (var path in kAllowLists.SelectMany(list => list.Keys))
             {
                 if (!found.ContainsKey(path))
                     problems.Add($"{path}: no longer writes past ChiselEditability, take it off the list");

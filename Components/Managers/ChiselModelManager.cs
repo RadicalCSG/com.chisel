@@ -566,7 +566,8 @@ namespace Chisel.Components
 
 			try
 			{
-				var model = ChiselComponentFactory.Create<ChiselModelComponent>(kGeneratedDefaultModelName);
+				// the model the scene's root nodes go into, made even in a locked scene so they can be shown
+				var model = ChiselComponentFactory.CreateEvenIfLocked<ChiselModelComponent>(kGeneratedDefaultModelName);
 				model.IsDefaultModel = true;
 				UpdateModelFlags(model);
 				return model;
