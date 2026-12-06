@@ -25,7 +25,7 @@ namespace Chisel.Core
 			var sides = StadiumSides(length, topLength, topSides, bottomLength, bottomSides);
 
 			var arrays = CreateExtrudedSubMesh(sides, 0, 1,
-											   in localVertices, in surfaceDefinitionBlob, in builder, ref root);
+											   localVertices, in surfaceDefinitionBlob, in builder, ref root);
 			var polygons = arrays.polygons;
 			var halfEdges = arrays.halfEdges;
 
@@ -50,8 +50,8 @@ namespace Chisel.Core
 			var localPlanes = builder.Allocate(ref root.localPlanes, polygons.Length);
 			root.localPlaneCount = polygons.Length;
 			var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
-			CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
-			UpdateHalfEdgePolygonIndices(ref halfEdgePolygonIndices, in polygons);
+			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
+			UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
 			root.localBounds = CalculateBounds(in localVertices);
 			brushMesh = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose
 			return true;

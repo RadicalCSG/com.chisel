@@ -100,7 +100,7 @@ namespace Chisel.Core
 					localVertices[v + verticalSegments] = vertices[(n1 * verticalSegments) + v];
 				}
 
-				var arrays = CreateExtrudedSubMesh(verticalSegments, segmentIndices, segmentIndices.Length, 0, 1, in localVertices, in surfaceDefinitionBlob, in builder, ref root);
+				var arrays = CreateExtrudedSubMesh(verticalSegments, segmentIndices, segmentIndices.Length, 0, 1, localVertices, in surfaceDefinitionBlob, in builder, ref root);
 				var polygons = arrays.polygons;
 				var halfEdges = arrays.halfEdges;
 				// the segment's ends are where the torus starts and ends; round the tube, a face is on its top or bottom, or
@@ -135,8 +135,8 @@ namespace Chisel.Core
 				var localPlanes = builder.Allocate(ref root.localPlanes, polygons.Length);
 				root.localPlaneCount = polygons.Length;
 				var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
-				CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
-				UpdateHalfEdgePolygonIndices(ref halfEdgePolygonIndices, in polygons);
+				CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
+				UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
 				root.localBounds = CalculateBounds(in localVertices);
 				brushMeshes[n0] = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose
 			}

@@ -221,7 +221,7 @@ namespace Chisel.Core
 			polygons[polygon4] = new BrushMeshBlob.Polygon { firstEdge = polygon4 * 4, edgeCount = 4, descriptionIndex = (int)BoxSides.Top, surface = surfaces[(int)BoxSides.Top] };
 			polygons[polygon5] = new BrushMeshBlob.Polygon { firstEdge = polygon5 * 4, edgeCount = 4, descriptionIndex = (int)BoxSides.Front, surface = surfaces[(int)BoxSides.Front] };
 
-			CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
+			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
 			root.localBounds = CalculateBounds(in localVertices);
 			return builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose
 		}

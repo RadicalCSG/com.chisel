@@ -874,7 +874,7 @@ namespace Chisel.Core
                     }
                 }
             }
-            CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
+            CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
             root.localBounds = CalculateBounds(in localVertices);
             return builder.CreateBlobAssetReference<BrushMeshBlob>(allocator);
         }
