@@ -26,6 +26,9 @@ namespace Chisel.Core
         public virtual float MinimumSize => ChiselGeneratorLimits.kMinSize;
         /// <summary>The generator runs along its depth (z): drawn wider than deep, it is turned to run along the long side</summary>
         public virtual bool AlongLongSide => false;
+        /// <summary>The generator runs to the back of its depth (-z): it is turned to run the way its depth is drawn, from
+        /// where its base is started</summary>
+        public virtual bool TheWayDrawn => false;
         /// <summary>The generator is built around its origin along y, not upwards from it: it is lifted by half its height</summary>
         public virtual bool CenteredOnY => false;
         /// <summary>With Shift held while its height is drawn, its height is this part of its base's longest side: where

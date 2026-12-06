@@ -21,6 +21,20 @@ namespace Chisel.Editors
             bounds = new Bounds(back * bounds.center, new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)));
         }
 
+        // A generator that runs to the back of its frame (-z) is turned half round up, to run the way its depth was drawn:
+        // from where the base was started to its other corner (drawn, in the space the frame is in). With nothing drawn along
+        // its depth, as when that is pulled out of a wall, it keeps its way
+        public static void TheWayDrawn(ref Matrix4x4 transformation, ref Bounds bounds, Vector3 drawn)
+        {
+            const float kNothingDrawn = 1e-4f;
+            if (Vector3.Dot(transformation.GetColumn(2), drawn) < kNothingDrawn)
+                return;
+            // written out, so the frame's axes stay exact
+            transformation = transformation * Matrix4x4.Scale(new Vector3(-1, 1, -1));
+            var center = bounds.center;
+            bounds.center = new Vector3(-center.x, center.y, -center.z);
+        }
+
         // The turn that puts the active grid on a surface: its up on the surface's normal, its x along the grid's x as seen
         // on the surface (its z, when its x is along the normal), so what is drawn runs the grid's way on every surface. On a
         // surface that faces the way the grid does it is the grid itself
@@ -259,12 +273,14 @@ namespace Chisel.Editors
             if ((generatoreModeFlags & (PlacementFlags.HeightEqualsHalfXZ | PlacementFlags.HeightEqualsXZ)) != 0)
                 generatoreModeFlags |= PlacementFlags.SameLengthXZ;
 
-            var state = RectangleExtrusionHandle.Do(dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, generatoreModeFlags, Axis.Y,
+            var state = RectangleExtrusionHandle.Do(dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, out Vector3 drawn, generatoreModeFlags, Axis.Y,
                                                     shift: Event.current.shift, control: EditorGUI.actionKey,
                                                     heightOfLongestSide: PlacementToolDefinition.HeightOfLongestSide,
                                                     minimumSize: minimumAxisLength);
             if (PlacementToolDefinition.AlongLongSide)
                 ChiselPlacementTurn.AlongLongSide(ref transformation, ref bounds);
+            if (PlacementToolDefinition.TheWayDrawn)
+                ChiselPlacementTurn.TheWayDrawn(ref transformation, ref bounds, drawn);
 
             switch (state)
             {

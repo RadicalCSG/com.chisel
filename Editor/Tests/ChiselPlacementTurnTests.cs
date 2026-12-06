@@ -30,6 +30,41 @@ namespace Chisel.Editors.Tests
             Assert.AreEqual(Matrix4x4.identity, transformation);
         }
 
+        // Stairs climb to the back of their frame (-z). They climb the way their long side was drawn, whichever way the frame
+        // was turned before (to the camera), in the same box
+        [Test]
+        public void Stairs_ClimbTheWayTheirLongSideIsDrawn([Values(2f, -2f, 6f, -6f)] float x, [Values(4f, -4f)] float z,
+                                                           [Values(0, 90, 180, 270)] int frameAngle)
+        {
+            var drawn          = new Vector3(x, 0, z);
+            var middle         = new Vector3(5, 2, -3);
+            var transformation = Matrix4x4.TRS(middle, Quaternion.AngleAxis(frameAngle, Vector3.up), Vector3.one);
+            var size           = frameAngle % 180 == 0 ? new Vector3(Mathf.Abs(x), 3, Mathf.Abs(z)) : new Vector3(Mathf.Abs(z), 3, Mathf.Abs(x));
+            var bounds         = new Bounds(new Vector3(0, 1.5f, 0), size);
+
+            ChiselPlacementTurn.AlongLongSide(ref transformation, ref bounds);
+            ChiselPlacementTurn.TheWayDrawn(ref transformation, ref bounds, drawn);
+
+            var expected = Mathf.Abs(x) > Mathf.Abs(z) ? new Vector3(Mathf.Sign(x), 0, 0) : new Vector3(0, 0, Mathf.Sign(z));
+            Assert.AreEqual(0, Vector3.Distance(expected, transformation.MultiplyVector(Vector3.back)), 1e-4f, "the way they climb");
+            Assert.AreEqual(0, Vector3.Distance(middle + Vector3.up * 1.5f, transformation.MultiplyPoint(bounds.center)), 1e-4f, "the middle of the box");
+            Assert.AreEqual(0, Vector3.Distance(new Vector3(Mathf.Min(Mathf.Abs(x), Mathf.Abs(z)), 3, Mathf.Max(Mathf.Abs(x), Mathf.Abs(z))), bounds.size), 1e-4f, "its size");
+        }
+
+        // With nothing drawn along their depth (it is pulled out of a wall, or nothing is drawn yet) they keep their way
+        [TestCase(0, 0, 0)]
+        [TestCase(-2, 1, 0)]
+        [TestCase(2, -1, 1e-6f)]
+        public void Stairs_WithNothingDrawnAlongTheirDepth_AreLeftAsIs(float x, float y, float z)
+        {
+            var transformation = Matrix4x4.identity;
+            var bounds         = new Bounds(new Vector3(1, 2, 3), new Vector3(2, 1, -4));
+            ChiselPlacementTurn.TheWayDrawn(ref transformation, ref bounds, new Vector3(x, y, z));
+
+            Assert.AreEqual(Matrix4x4.identity, transformation);
+            Assert.AreEqual(new Bounds(new Vector3(1, 2, 3), new Vector3(2, 1, -4)), bounds);
+        }
+
         // Drawn on a floor, the grid on it is the grid itself, not turned round its up: what is drawn there faces the way
         // it does on the grid
         [Test]
