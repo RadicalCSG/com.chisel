@@ -94,7 +94,7 @@ namespace Chisel.Editors
         public override GUIContent toolbarIcon => s_ToolbarIcon ??= new GUIContent(ChiselEditorResources.LoadIconImages(ChiselIcon.PaintTool)?[0],
                                                                                    "Chisel Paint Tool: paint vertex data onto surfaces, in the modes of their shaders' paint profiles");
 
-        struct Hit
+        internal struct Hit
         {
             public bool                      valid;
             public ChiselGeneratorComponent  generator;
@@ -153,7 +153,8 @@ namespace Chisel.Editors
 
         static bool Displacing => s_ModeName == ChiselPaintBrush.kDisplacementName;
 
-        static bool Paintable(Hit hit) => hit.valid && (Displacing ? hit.generator.SupportsDisplacement : ModeIndex(hit.profile) >= 0);
+        internal static bool Paintable(Hit hit) => hit.valid && !ChiselEditability.IsLocked(hit.generator) &&
+                                          (Displacing ? hit.generator.SupportsDisplacement : ModeIndex(hit.profile) >= 0);
 
         public override void OnToolGUI(EditorWindow window)
         {
@@ -286,7 +287,8 @@ namespace Chisel.Editors
                 if (!s_Filled.Add((hit.generator, hit.surfaceIndex)))
                     return;
             }
-            Undo.RecordObject(hit.generator, "Chisel Paint");
+            if (!ChiselLockGUI.TryRecord(hit.generator, "Chisel Paint"))
+                return;
             var paint = ChiselPaintBrush.PaintFor(hit.generator, hit.surfaceIndex, mode);
             if (paint == null)
                 return;
@@ -314,7 +316,9 @@ namespace Chisel.Editors
             var strength = s_Strength * ChiselPaintBrush.kDisplacementRate;
             foreach (var (generator, surfaceIndex) in s_Reached)
             {
-                Undo.RecordObject(generator, "Chisel Displace");
+                // a locked surface in reach stays as it is
+                if (!ChiselEditability.TryRecord(generator, "Chisel Displace"))
+                    continue;
                 var heights = ChiselPaintBrush.DisplacementFor(generator, surfaceIndex);
                 if (heights == null)
                     continue;
@@ -346,7 +350,9 @@ namespace Chisel.Editors
                 return;
             // solid, as a tooltip is: a panel's color with a border round it
             s_TooltipStyle ??= new GUIStyle(EditorStyles.label) { padding = new RectOffset(6, 6, 3, 3), wordWrap = false };
-            var content = new GUIContent(Displacing          ? "Only a box or a brush\ncan be displaced"
+            var locked  = hit.valid ? ChiselEditability.LockReason(hit.generator) : null;
+            var content = new GUIContent(locked != null      ? ChiselLockGUI.LockedText(locked)
+                                       : Displacing          ? "Only a box or a brush\ncan be displaced"
                                        : !hit.shader         ? "The surface\nhas no shader\nto paint for"
                                        : hit.profile == null ? $"The shader {hit.shader.name}\nis not set up to be paintable\nit has no paint profile"
                                                              : $"The shader {hit.shader.name}\nhas no paint mode \"{s_ModeName}\"\nin its paint profile");

@@ -294,7 +294,8 @@ namespace Chisel.Editors
                 var details = surface.SurfaceDetails;
                 if (details.hotspot.pinnedTile == tile.y && details.hotspot.pinnedSheet == sheet)
                     continue;
-                Undo.RecordObject(surface.node, kPinUndoName);
+                if (!ChiselEditability.TryRecord(surface.node, kPinUndoName))
+                    continue;
                 details.hotspot.pinnedTile  = tile.y;
                 details.hotspot.pinnedSheet = sheet;
                 surface.SurfaceDetails = details;

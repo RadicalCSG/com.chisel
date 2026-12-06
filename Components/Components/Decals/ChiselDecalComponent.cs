@@ -148,10 +148,12 @@ namespace Chisel.Components
         /// A shape drawn on a surface: an opaque polygon decal limited to that surface, a child of its brush, lying on the
         /// surface's plane and projecting into it, with the surface's texture coordinates. outline is in world space, on
         /// the surface, either way round; worldNormal is the surface's, and worldRight the direction in it the decal's X
-        /// takes (the surface's grid's; zero: along the outline's first edge). Null for an outline of fewer than three points.
+        /// takes (the surface's grid's; zero: along the outline's first edge). Null for an outline of fewer than three points,
+        /// or when nothing may be added to the brush (<see cref="ChiselEditability.TryCreateGameObject"/>).
         /// </summary>
         public static ChiselDecalComponent CreateOnSurface(ChiselNodeComponent brush, int surfaceIndex, Material material,
-                                                           Vector3 worldNormal, IReadOnlyList<Vector3> outline, Vector3 worldRight = default)
+                                                           Vector3 worldNormal, IReadOnlyList<Vector3> outline, Vector3 worldRight = default,
+                                                           string undoName = "Create Decal")
         {
             if (brush == null || outline == null || outline.Count < 3 || worldNormal.sqrMagnitude < 1e-12f)
                 return null;
@@ -166,10 +168,11 @@ namespace Chisel.Components
                 right = Vector3.Cross(normal, Mathf.Abs(normal.x) < 0.9f ? Vector3.right : Vector3.up);
             var up = Vector3.Cross(-normal, right.normalized);
 
-            var gameObject = new GameObject(kNodeTypeName);
+            var gameObject = ChiselEditability.TryCreateGameObject(kNodeTypeName, brush.transform, undoName);
+            if (!gameObject)
+                return null;
             gameObject.transform.SetPositionAndRotation(center, Quaternion.LookRotation(-normal, up));
-            gameObject.transform.SetParent(brush.transform, true);
-            var decal = gameObject.AddComponent<ChiselDecalComponent>();
+            var decal = (ChiselDecalComponent)ChiselEditability.TryAddComponent(gameObject, typeof(ChiselDecalComponent));
             decal.material = material;
             decal.shape    = ChiselDecalShape.Polygon;
             var decalSettings = ChiselDecalSettings.Default;

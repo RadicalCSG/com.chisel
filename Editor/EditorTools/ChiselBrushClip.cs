@@ -25,6 +25,13 @@ namespace Chisel.Editors
             {
                 if (!brush || brush.definition?.BrushOutline == null)
                     continue;
+                // a locked brush is left as it is
+                if (!ChiselEditability.TryMakeEditable(new Object[] { brush.gameObject }))
+                {
+                    ChiselLockGUI.ShowRefused(ChiselEditability.LockReason(brush));
+                    left.Add(brush);
+                    continue;
+                }
 
                 var plane = LocalPlane(brush, worldPlane);
                 if (mode == ChiselClipMode.KeepInFront)
@@ -38,9 +45,7 @@ namespace Chisel.Editors
                 }
                 if (side == BrushMesh.PlaneSide.InFront)
                 {
-                    if (mode != ChiselClipMode.Split)
-                        Undo.DestroyObjectImmediate(brush.gameObject);
-                    else
+                    if (mode == ChiselClipMode.Split || !ChiselEditability.TryDestroy(brush.gameObject))
                         left.Add(brush);
                     continue;
                 }
@@ -48,8 +53,11 @@ namespace Chisel.Editors
                 if (mode == ChiselClipMode.Split)
                 {
                     var other = Duplicate(brush);
-                    Clip(other, -plane);
-                    left.Add(other);
+                    if (other)
+                    {
+                        Clip(other, -plane);
+                        left.Add(other);
+                    }
                 }
                 Clip(brush, plane);
                 left.Add(brush);
@@ -67,17 +75,19 @@ namespace Chisel.Editors
         static ChiselBrushComponent Duplicate(ChiselBrushComponent brush)
         {
             var source = brush.gameObject;
-            var copy   = Object.Instantiate(source, source.transform.parent);
+            var copy   = ChiselEditability.TryInstantiate(source, source.transform.parent, kUndoName);
+            if (!copy)
+                return null;
             copy.name  = source.name;
             copy.transform.SetSiblingIndex(source.transform.GetSiblingIndex() + 1);
-            Undo.RegisterCreatedObjectUndo(copy, kUndoName);
             return copy.GetComponent<ChiselBrushComponent>();
         }
 
         // The faces the cut leaves keep their surfaces, the cut's is a new one with the active material
         static void Clip(ChiselBrushComponent brush, float4 plane)
         {
-            Undo.RecordObject(brush, kUndoName);
+            if (!ChiselEditability.TryRecord(brush, kUndoName))
+                return;
             var cutIndex = brush.SurfaceDefinition.surfaces?.Length ?? 0;
 
             var outline = new BrushMesh(brush.definition.BrushOutline);

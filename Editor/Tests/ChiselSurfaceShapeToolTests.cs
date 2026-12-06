@@ -29,6 +29,25 @@ namespace Chisel.Editors.Tests
                 Object.DestroyImmediate(root);
         }
 
+        // Nothing is drawn on a locked generator, and a locked shape isn't made into a brush (ChiselEditability)
+        [Test]
+        public void NoShapeIsDrawnOnALockedGenerator_AndALockedShapeIsNotExtruded()
+        {
+            var floor = Floor();
+            var decal = ChiselSurfaceShapeTool.Create(floor, 0, null, Vector3.up, kSquare);
+            Assume.That(decal, Is.Not.Null);
+            decal.gameObject.hideFlags = HideFlags.NotEditable;
+
+            Assert.That(ChiselDecalEditor.ExtrudeIntoBrush(decal, 0.5f), Is.Null);
+            Assert.That(DecalOf(floor), Is.SameAs(decal), "the shape stays");
+            Assert.That(root.GetComponentsInChildren<ChiselExtrudedShapeComponent>(true), Is.Empty);
+
+            Object.DestroyImmediate(decal.gameObject);
+            floor.gameObject.hideFlags = HideFlags.NotEditable;
+            Assert.That(ChiselSurfaceShapeTool.Create(floor, 0, null, Vector3.up, kSquare), Is.Null);
+            Assert.That(DecalOf(floor), Is.Null);
+        }
+
         // Backspace takes back the last placed corner, never the point following the mouse
         [Test]
         public void Backspace_RemovesTheLastPlacedCorner()

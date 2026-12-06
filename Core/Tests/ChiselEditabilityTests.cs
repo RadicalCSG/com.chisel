@@ -216,6 +216,23 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
+        public void KeptUpToDateData_OfALockedAsset_IsThrownAway_AndOfAnotherIsAppliedWithoutACheckout()
+        {
+            TestLocks.NotCheckedOut(kMaterial);
+            var serializedObject = new SerializedObject(material);
+            serializedObject.FindProperty("m_CustomRenderQueue").intValue = 2100;
+            Assert.That(ChiselEditability.ApplyUnlessLocked(serializedObject), Is.True);
+            Assert.That(material.renderQueue, Is.EqualTo(2100));
+            Assert.That(TestLocks.CheckedOut, Is.Empty, "checked out when it is saved");
+
+            TestLocks.Lock(kMaterial);
+            serializedObject.FindProperty("m_CustomRenderQueue").intValue = 2200;
+            Assert.That(ChiselEditability.ApplyUnlessLocked(serializedObject), Is.False);
+            Assert.That(material.renderQueue, Is.EqualTo(2100));
+            Assert.That(serializedObject.hasModifiedProperties, Is.False, "nothing is left to apply later");
+        }
+
+        [Test]
         public void NothingIsAdded_UnderAnObjectInALockedScene_AndItSaysWhy()
         {
             var parent = InSavedScene();
@@ -223,6 +240,7 @@ namespace Chisel.Core.Tests
 
             Assert.That(ChiselEditability.TryCreateGameObject("Added", parent.transform, "Add"), Is.Null);
             Assert.That(ChiselEditability.TryAddComponent(parent, typeof(BoxCollider)), Is.Null);
+            Assert.That(ChiselEditability.TryInstantiate(parent, parent.transform, "Copy"), Is.Null);
 
             Assert.That(parent.transform.childCount, Is.Zero);
             Assert.That(parent.GetComponent<BoxCollider>(), Is.Null);

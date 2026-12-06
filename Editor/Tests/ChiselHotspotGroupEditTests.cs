@@ -128,6 +128,22 @@ namespace Chisel.Editors.Tests
             Assert.That(apart.SurfaceDetails.hotspot.seed, Is.EqualTo(apartSeed), "the surface apart");
         }
 
+        // A locked surface of the group (ChiselEditability) keeps its own settings, with or without an undo step
+        [Test]
+        public void ALockedSurfaceOfAGroup_KeepsItsSettings()
+        {
+            var (left, right, _) = Fronts();
+            var seed = right.SurfaceDetails.hotspot.seed;
+            right.node.gameObject.hideFlags = HideFlags.NotEditable;
+
+            SetSeed(left, 1234);
+            ChiselHotspotGroupEdit.Spread(new[] { left });
+            SetSeed(left, 5678);
+            ChiselHotspotGroupEdit.Spread(new[] { left }, "Edit Hotspot");
+
+            Assert.That(right.SurfaceDetails.hotspot.seed, Is.EqualTo(seed));
+        }
+
         [Test]
         public void SpreadingWhatTheGroupHasAlready_ChangesNothing()
         {

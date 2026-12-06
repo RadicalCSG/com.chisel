@@ -138,6 +138,19 @@ namespace Chisel.Editors.Tests
             Assert.That(groups[1].Count, Is.EqualTo(2));
         }
 
+        // A locked generator's surfaces (ChiselEditability) keep the tile they have
+        [Test]
+        public void ALockedGenerator_KeepsItsTile_WhenTheGroupIsPinned()
+        {
+            var (trims, _, _) = Boxes();
+            trims[0].node.gameObject.hideFlags = HideFlags.NotEditable;
+            var group = HotspotTileChoice.GroupsOf(trims, (_, _) => null)[0];
+
+            Assert.That(HotspotTileChoice.Pin(group, new Vector2Int(0, 1)), Is.False);
+            foreach (var surface in trims)
+                Assert.That(surface.SurfaceDetails.hotspot.pinnedTile, Is.Zero);
+        }
+
         // A row to switch materials only when the surfaces have more than one hotspot material; ordinary ones don't count
         [Test]
         public void TheMaterialsRow_IsOnlyThereWithMoreThanOneHotspotMaterial()
@@ -446,6 +459,18 @@ namespace Chisel.Editors.Tests
             var go = new GameObject("decal image test");
             objects.Add(go);
             return go.AddComponent<ChiselDecalComponent>();
+        }
+
+        // Locked decals (ChiselEditability) keep their image
+        [Test]
+        public void LockedDecals_KeepTheirImage()
+        {
+            var decals = new[] { Decal(), Decal() };
+            decals[1].gameObject.hideFlags = HideFlags.NotEditable;
+
+            Assert.That(DecalImagePicker.Choose(decals, 7), Is.False);
+            Assert.That(decals[0].ImageTile, Is.Zero);
+            Assert.That(decals[1].ImageTile, Is.Zero);
         }
 
         // Every decal takes the image, in one undo step; the picker says when they differ
