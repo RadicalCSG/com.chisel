@@ -193,6 +193,64 @@ namespace Chisel.Core
             return (high - low, (low + high) * 0.5f);
         }
 
+        // The edges where the straight part meets a rounded end, across its top and base and up its sides: dragged along
+        // it, they change how long that end is. A flat end's are at its end, to make it round again. Where the two ends
+        // meet, their edges are in the same place and only one can be picked: it takes the other end's along, so it can
+        // always be moved
+        void DoInnerEdges(IChiselHandles handles, bool front, Color baseColor)
+        {
+            // an end of one side can't be round
+            if ((front ? settings.bottomSides : settings.topSides) <= 1)
+                return;
+
+            var endLength   = front ? settings.bottomLength : settings.topLength;
+            var otherLength = front ? (settings.HaveRoundedTop    ? settings.topLength    : 0)
+                                    : (settings.HaveRoundedBottom ? settings.bottomLength : 0);
+            var inwards     = front ? -1.0f : 1.0f;
+            var halfWidth   = settings.width * 0.5f;
+            var middle      = (Vector3)settings.origin + new Vector3(0, settings.height * 0.5f, inwards * (endLength - settings.length * 0.5f));
+            var right       = new Vector3(halfWidth, 0, 0);
+            var up          = new Vector3(0, settings.height * 0.5f, 0);
+
+            // how much longer the end is dragged
+            var longer = 0.0f;
+            void Edge(Vector3 center, Vector3 half, Vector3 normal)
+            {
+                handles.color     = baseColor;
+                handles.backfaced = handles.IsSufaceBackFaced(center, normal);
+                if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.Z, center - half, center + half, Vector3.forward, undoMessage: "Change End Length", thickness: kCapLineThickness))
+                    longer = moved.z * inwards;
+                handles.backfaced = false;
+            }
+            Edge(middle + up,    right, settings.height < 0 ? Vector3.down : Vector3.up);
+            Edge(middle - up,    right, settings.height < 0 ? Vector3.up   : Vector3.down);
+            Edge(middle + right, up,    Vector3.right);
+            Edge(middle - right, up,    Vector3.left);
+            handles.color = baseColor;
+            if (longer == 0)
+                return;
+
+            // too short to see, an end is flat
+            endLength += longer;
+            if (endLength < ChiselGeneratorLimits.kMinSize)
+                endLength = 0;
+            else if (endLength > settings.length - ChiselGeneratorLimits.kMinSize)
+                endLength = settings.length;
+
+            var left   = settings.length - endLength;
+            var pushed = otherLength > left;
+            // too close to the other end to see, it meets it
+            if (!pushed && otherLength > left - ChiselGeneratorLimits.kMinSize)
+                endLength = settings.length - otherLength;
+
+            if (front) settings.bottomLength = endLength;
+            else       settings.topLength    = endLength;
+            if (!pushed)
+                return;
+            if (front) settings.topLength    = left;
+            else       settings.bottomLength = left;
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             var baseColor       = handles.color;
@@ -346,6 +404,9 @@ namespace Chisel.Core
                 var minLength = math.max(ChiselStadium.kMinLength, (haveRoundedTop ? topLength : 0) + (haveRoundedBottom ? bottomLength : 0));
                 (settings.length, settings.origin.z) = SizeAndMiddle(backPoint.z, frontPoint.z, minLength, highDragged: frontDragged);
             }
+
+            DoInnerEdges(handles, front: false, baseColor);
+            DoInnerEdges(handles, front: true,  baseColor);
 
             // the sizes of the box around it
             var box        = new Bounds((Vector3)settings.origin + new Vector3(0, settings.height * 0.5f, 0), new Vector3(settings.width, math.abs(settings.height), settings.length));

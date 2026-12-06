@@ -61,6 +61,8 @@ namespace Chisel.Core.Tests
         public Vector3 dragAxis;
         // when set, only a handle facing this way takes the drag: a side's, not that of the side opposite it
         public Vector3 dragFacing;
+        // when set, an edge with its middle here takes the drag, not a handle
+        public Vector3? edgeToDrag;
         public float   dragAmount;
         bool dragged;
         // the path point handle, counted in the order they're asked for, that is moved to pathPointMovedTo
@@ -72,7 +74,7 @@ namespace Chisel.Core.Tests
         bool TryDrag(Vector3 direction, out float along)
         {
             along = 0;
-            if (dragged || dragAmount == 0 || direction.sqrMagnitude < 1e-12f)
+            if (edgeToDrag.HasValue || dragged || dragAmount == 0 || direction.sqrMagnitude < 1e-12f)
                 return false;
             direction.Normalize();
             if (Vector3.Cross(direction, dragAxis).sqrMagnitude > 1e-6f)
@@ -214,7 +216,16 @@ namespace Chisel.Core.Tests
         public bool DoBoxMeasurements(ref Bounds bounds, string undoMessage = null) { return false; }
         public bool DoDistanceMeasurement(ref float distance, Vector3 from, Vector3 to, string undoMessage = null, Vector3 offsetDirection = default, string name = null) { return false; }
         public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 3.0f) { offset = 0; return false; }
-        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 3.0f) { offset = default; return false; }
+        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 3.0f)
+        {
+            offset = default;
+            if (!edgeToDrag.HasValue || dragged || Vector3.Distance((from + to) * 0.5f, edgeToDrag.Value) > 1e-3f)
+                return false;
+            dragged  = true;
+            modified = true;
+            offset   = direction * Vector3.Dot(direction, dragAxis * dragAmount);
+            return true;
+        }
         public bool DoEdgeHandle1DOffset(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null) { offset = 0; return false; }
         public bool DoMoveGizmo(Vector3 point) { return false; }
         public bool DoPathPointHandle(ref ChiselPathPoint pathPoint, string undoMessage = null)
