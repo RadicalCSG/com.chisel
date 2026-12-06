@@ -715,6 +715,10 @@ namespace Chisel.Editors
 
         public SnapResult1D		SnapResult				{ get { return snapResult; } }
 
+        // The steps of the grid along the line. A handle that snaps at the size of Unity's grid sets it
+        // again on every drag, so the grid size hotkeys take effect while the handle is held
+        public float			SnappingStep			{ get { return snappingStep; } set { snappingStep = value; } }
+
 
         public void Initialize(Vector2 currentMousePosition, Vector3 slideStart, Vector3 slideDirection, float snappingStep, Axis axis)
         {

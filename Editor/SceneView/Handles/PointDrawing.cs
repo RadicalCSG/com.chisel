@@ -147,6 +147,10 @@ namespace Chisel.Editors
             {
                 if (!dragArea.Contains(mousePosition))
                     return null;
+
+                // the grid size can change while the handle is held, so snap at the spacing of the moment
+                s_Snapping2D.WorldSlideGrid.Spacing = Chisel.Editors.Grid.ActiveGrid.Spacing;
+
                 if (s_Snapping2D.DragTo(mousePosition, SnappingMode.Always))
                 {
 					Chisel.Editors.Grid.HoverGrid = s_Snapping2D.WorldSlideGrid;

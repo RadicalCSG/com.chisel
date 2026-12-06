@@ -152,6 +152,9 @@ namespace Chisel.Editors
                         s_CurrentMousePosition += evt.delta;
                         evt.Use();
 
+                        // the grid size can change while the handle is held, so snap at the spacing of the moment
+                        s_Snapping2D.WorldSlideGrid.Spacing = snappingSteps.HasValue ? snappingSteps.Value : Snapping.MoveSnappingSteps;
+
                         if (!s_Snapping2D.DragTo(s_CurrentMousePosition, noSnapping ? SnappingMode.Never: SnappingMode.Default))
                             break;
 

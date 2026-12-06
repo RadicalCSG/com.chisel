@@ -787,7 +787,10 @@ namespace Chisel.Editors
 
                         // necessary to get accurate mouse cursor position when wrapping around screen due to using EditorGUIUtility.SetWantsMouseJumping
                         state.s_CurrentMousePosition += evt.delta;
-                            
+
+                        // the grid size can change while the handle is held, so snap at the spacing of the moment
+                        state.s_Snapping2D.WorldSlideGrid.Spacing = Grid.ActiveGrid.Spacing;
+
                         if (!state.s_Snapping2D.DragTo(state.s_CurrentMousePosition))
                             break;
                         
