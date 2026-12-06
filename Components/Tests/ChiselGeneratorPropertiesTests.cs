@@ -87,10 +87,10 @@ namespace Chisel.Components.Tests
         [TestCase("Width",        2.5f, true)]
         [TestCase("Height",       2.5f, true)]
         [TestCase("Length",       3.5f, true)]
-        [TestCase("TopLength",    0.4f, true)]
-        [TestCase("BottomLength", 0.4f, true)]
-        [TestCase("TopSides",     6,    true)]
-        [TestCase("BottomSides",  6,    true)]
+        [TestCase("FrontLength",  0.4f, true)]
+        [TestCase("BackLength",   0.4f, true)]
+        [TestCase("FrontSides",   6,    true)]
+        [TestCase("BackSides",    6,    true)]
         public void Stadium(string name, object value, bool changesShape) { AssertProperty<ChiselStadiumComponent>(name, value, changesShape); }
 
         [TestCase("OuterDiameter",      2.5f,  true)]

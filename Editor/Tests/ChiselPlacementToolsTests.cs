@@ -259,8 +259,8 @@ namespace Chisel.Editors.Tests
                 Assert.That(definition.settings.width,        Is.EqualTo(2));
                 Assert.That(definition.settings.height,       Is.EqualTo(2));
                 Assert.That(definition.settings.length,       Is.EqualTo(6));
-                Assert.That(definition.settings.topLength,    Is.EqualTo(1), "its ends are half circles");
-                Assert.That(definition.settings.bottomLength, Is.EqualTo(1));
+                Assert.That(definition.settings.backLength,   Is.EqualTo(1), "its ends are half circles");
+                Assert.That(definition.settings.frontLength,  Is.EqualTo(1));
             }
             finally { Object.DestroyImmediate(tool); }
         }

@@ -16,12 +16,12 @@ namespace Chisel.Core
             height			= 1.0f,
             length			= 1.0f,
 
-            topLength		= 0.25f,
-            bottomLength	= 0.25f,
+            backLength		= 0.25f,
+            frontLength		= 0.25f,
 
             // half of a default cylinder's each
-            topSides		= 8,
-            bottomSides		= 8,
+            backSides		= 8,
+            frontSides		= 8,
 
             origin			= float3.zero
         };
@@ -30,36 +30,38 @@ namespace Chisel.Core
 		public float                width;        
         public float                height;
         public float                length;
-        public float                topLength;
-        public float                bottomLength;
-        
-        public int                  topSides;
-        public int                  bottomSides;
+
+        // its rounded ends: the front is towards +z, as its surfaces are named
+        [UnityEngine.Serialization.FormerlySerializedAs("bottomLength")] public float frontLength;
+        [UnityEngine.Serialization.FormerlySerializedAs("topLength")]    public float backLength;
+        [UnityEngine.Serialization.FormerlySerializedAs("bottomSides")]  public int   frontSides;
+        [UnityEngine.Serialization.FormerlySerializedAs("topSides")]     public int   backSides;
 
         // the middle of its base, so a side can be moved without the one opposite it
-        [DistanceValue] public float3 origin;
+        [Tooltip("Where the middle of its base is, from the object's position"), DistanceValue]
+        public float3               origin;
 
         #region Properties
         internal const float kNoCenterEpsilon = 0.0001f;
 
-        internal int				Sides				{ get { return BrushMeshFactory.StadiumSides(length, topLength, topSides, bottomLength, bottomSides); } }
-        internal int				FirstTopSide		{ get { return 0; } }
+        internal int				Sides				{ get { return BrushMeshFactory.StadiumSides(length, backLength, backSides, frontLength, frontSides); } }
+        internal int				FirstBackSide		{ get { return 0; } }
         // an end that isn't rounded is one side
-        internal int				LastTopSide			{ get { return HaveRoundedTop ? topSides : 1; } }
-        internal int				FirstBottomSide		{ get { return LastTopSide + 1; } }
-        internal int				LastBottomSide		{ get { return Sides - 1; } }
+        internal int				LastBackSide			{ get { return HaveRoundedBack ? backSides : 1; } }
+        internal int				FirstFrontSide		{ get { return LastBackSide + 1; } }
+        internal int				LastFrontSide		{ get { return Sides - 1; } }
 
-        internal bool				HaveRoundedTop		{ get { return (topLength    > 0) && (topSides    > 1); } }
-        internal bool				HaveRoundedBottom	{ get { return (bottomLength > 0) && (bottomSides > 1); } }
-        internal bool				HaveCenter			{ get { return (length - ((HaveRoundedTop ? topLength : 0) + (HaveRoundedBottom ? bottomLength : 0))) >= kNoCenterEpsilon; } }
+        internal bool				HaveRoundedBack		{ get { return (backLength    > 0) && (backSides    > 1); } }
+        internal bool				HaveRoundedFront	{ get { return (frontLength > 0) && (frontSides > 1); } }
+        internal bool				HaveCenter			{ get { return (length - ((HaveRoundedBack ? backLength : 0) + (HaveRoundedFront ? frontLength : 0))) >= kNoCenterEpsilon; } }
         #endregion
 
         #region Generate
         public readonly BlobAssetReference<BrushMeshBlob> GenerateMesh(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, Allocator allocator = Allocator.Persistent)// Indirect
 		{
             if (!BrushMeshFactory.GenerateStadium(origin, width, height, length,
-                                                  topLength, topSides,
-                                                  bottomLength, bottomSides,
+                                                  backLength, backSides,
+                                                  frontLength, frontSides,
                                                   in surfaceDefinitionBlob,
                                                   out var newBrushMesh,
                                                   allocator))// Indirect
@@ -95,17 +97,17 @@ namespace Chisel.Core
 
         public bool Validate()
         {
-            topLength	    = math.max(topLength,    0);
-            bottomLength	= math.max(bottomLength, 0);
-            length			= math.max(math.abs(length), (HaveRoundedTop ? topLength : 0) + (HaveRoundedBottom ? bottomLength : 0));
+            backLength	    = math.max(backLength,  0);
+            frontLength	    = math.max(frontLength, 0);
+            length			= math.max(math.abs(length), (HaveRoundedBack ? backLength : 0) + (HaveRoundedFront ? frontLength : 0));
             length			= math.max(math.abs(length), kMinLength);
 
             // a negative height is built downwards
             height			= ChiselGeneratorLimits.NotZero(height, kMinHeight);
             width			= math.max(math.abs(width), kMinDiameter);
 
-            topSides		= math.max(topSides,	 1);
-            bottomSides	    = math.max(bottomSides, 1);
+            backSides		= math.max(backSides,	 1);
+            frontSides	    = math.max(frontSides, 1);
             return true;
         }
 
@@ -143,20 +145,20 @@ namespace Chisel.Core
         internal static void DrawOutline(IChiselHandleRenderer renderer, ChiselStadiumDefinition definition, Vector3[] vertices, LineMode lineMode, bool dotted = false)
         {
             var sides				= definition.settings.Sides;
-            var topSides			= math.max(definition.settings.topSides, 1) + 1;
-            var bottomSides			= math.max(definition.settings.bottomSides, 1) + 1;
+            var backSides			= math.max(definition.settings.backSides, 1) + 1;
+            var frontSides			= math.max(definition.settings.frontSides, 1) + 1;
 
-            var haveRoundedTop		= definition.settings.HaveRoundedTop;
-            var haveRoundedBottom	= definition.settings.HaveRoundedBottom;
+            var haveRoundedBack		= definition.settings.HaveRoundedBack;
+            var haveRoundedFront	= definition.settings.HaveRoundedFront;
             var haveCenter			= definition.settings.HaveCenter;
             //renderer.DrawLineLoop(vertices,     0, sides, lineMode: lineMode, thickness: kCapLineThickness);
             //renderer.DrawLineLoop(vertices, sides, sides, lineMode: lineMode, thickness: kCapLineThickness);
 
-            var firstTopSide = definition.settings.FirstTopSide;
-            var lastTopSide  = definition.settings.LastTopSide;
-            for (int k = firstTopSide; k <= lastTopSide; k++)
+            var firstBackSide = definition.settings.FirstBackSide;
+            var lastBackSide  = definition.settings.LastBackSide;
+            for (int k = firstBackSide; k <= lastBackSide; k++)
             {
-                var sideLine	= !haveRoundedTop || (k == firstTopSide) || (k == lastTopSide);
+                var sideLine	= !haveRoundedBack || (k == firstBackSide) || (k == lastBackSide);
                 var thickness	= (sideLine ? kSideLineThickness : kVertLineThickness);
                 var dashSize	= (sideLine ? 0                  : kLineDash);
                 if (dotted)
@@ -165,11 +167,11 @@ namespace Chisel.Core
                     renderer.DrawLine(vertices[k], vertices[sides + k], lineMode: lineMode, thickness: thickness, dashSize: dashSize);
             }
 
-            var firstBottomSide = definition.settings.FirstBottomSide;
-            var lastBottomSide  = definition.settings.LastBottomSide;
-            for (int k = firstBottomSide; k <= lastBottomSide; k++)
+            var firstFrontSide = definition.settings.FirstFrontSide;
+            var lastFrontSide  = definition.settings.LastFrontSide;
+            for (int k = firstFrontSide; k <= lastFrontSide; k++)
             {
-                var sideLine	= haveCenter && (!haveRoundedBottom || (k == firstBottomSide) || (k == lastBottomSide));
+                var sideLine	= haveCenter && (!haveRoundedFront || (k == firstFrontSide) || (k == lastFrontSide));
                 var thickness	= (sideLine ? kSideLineThickness : kVertLineThickness);
                 var dashSize	= (sideLine ? 0                  : kLineDash);
                 if (dotted)
@@ -178,11 +180,11 @@ namespace Chisel.Core
                     renderer.DrawLine(vertices[k], vertices[sides + k], lineMode: lineMode, thickness: thickness, dashSize: dashSize);
             }
 
-            //renderer.DrawLine(vertices[firstBottomSide], vertices[lastBottomSide], lineMode: lineMode, thickness: kVertLineThickness);
-            //renderer.DrawLine(vertices[firstTopSide   ], vertices[lastTopSide   ], lineMode: lineMode, thickness: kVertLineThickness);
+            //renderer.DrawLine(vertices[firstFrontSide], vertices[lastFrontSide], lineMode: lineMode, thickness: kVertLineThickness);
+            //renderer.DrawLine(vertices[firstBackSide], vertices[lastBackSide], lineMode: lineMode, thickness: kVertLineThickness);
 
-            //renderer.DrawLine(vertices[sides + firstBottomSide], vertices[sides + lastBottomSide], lineMode: lineMode, thickness: kVertLineThickness);
-            //renderer.DrawLine(vertices[sides + firstTopSide   ], vertices[sides + lastTopSide   ], lineMode: lineMode, thickness: kVertLineThickness);
+            //renderer.DrawLine(vertices[sides + firstFrontSide], vertices[sides + lastFrontSide], lineMode: lineMode, thickness: kVertLineThickness);
+            //renderer.DrawLine(vertices[sides + firstBackSide], vertices[sides + lastBackSide], lineMode: lineMode, thickness: kVertLineThickness);
         }
 
         // between two opposite sides, the dragged one kept at least the smallest size from the other
@@ -200,12 +202,12 @@ namespace Chisel.Core
         void DoInnerEdges(IChiselHandles handles, bool front, Color baseColor)
         {
             // an end of one side can't be round
-            if ((front ? settings.bottomSides : settings.topSides) <= 1)
+            if ((front ? settings.frontSides : settings.backSides) <= 1)
                 return;
 
-            var endLength   = front ? settings.bottomLength : settings.topLength;
-            var otherLength = front ? (settings.HaveRoundedTop    ? settings.topLength    : 0)
-                                    : (settings.HaveRoundedBottom ? settings.bottomLength : 0);
+            var endLength   = front ? settings.frontLength : settings.backLength;
+            var otherLength = front ? (settings.HaveRoundedBack  ? settings.backLength  : 0)
+                                    : (settings.HaveRoundedFront ? settings.frontLength : 0);
             var inwards     = front ? -1.0f : 1.0f;
             var halfWidth   = settings.width * 0.5f;
             var middle      = (Vector3)settings.origin + new Vector3(0, settings.height * 0.5f, inwards * (endLength - settings.length * 0.5f));
@@ -243,12 +245,12 @@ namespace Chisel.Core
             if (!pushed && otherLength > left - ChiselGeneratorLimits.kMinSize)
                 endLength = settings.length - otherLength;
 
-            if (front) settings.bottomLength = endLength;
-            else       settings.topLength    = endLength;
+            if (front) settings.frontLength = endLength;
+            else       settings.backLength  = endLength;
             if (!pushed)
                 return;
-            if (front) settings.topLength    = left;
-            else       settings.bottomLength = left;
+            if (front) settings.backLength  = left;
+            else       settings.frontLength = left;
         }
 
         public override void OnEdit(IChiselHandles handles)
@@ -274,23 +276,23 @@ namespace Chisel.Core
             var diameter	        = settings.width;
             var sides		        = settings.Sides;
             
-            var firstTopSide	    = settings.FirstTopSide;
-            var lastTopSide		    = settings.LastTopSide;
-            var firstBottomSide     = settings.FirstBottomSide;
-            var lastBottomSide      = settings.LastBottomSide;
+            var firstBackSide	    = settings.FirstBackSide;
+            var lastBackSide		    = settings.LastBackSide;
+            var firstFrontSide     = settings.FirstFrontSide;
+            var lastFrontSide      = settings.LastFrontSide;
 
-            var haveRoundedTop		= settings.HaveRoundedTop;
-            var haveRoundedBottom	= settings.HaveRoundedBottom;
+            var haveRoundedBack		= settings.HaveRoundedBack;
+            var haveRoundedFront	= settings.HaveRoundedFront;
             var haveCenter			= settings.HaveCenter;
-            var topLength			= settings.topLength;
-            var bottomLength		= settings.bottomLength;
+            var backLength			= settings.backLength;
+            var frontLength		= settings.frontLength;
             
 
             var origin		= (Vector3)settings.origin;
             var midY		= height * 0.5f;
             var halfLength	= length * 0.5f;
-            var midZ		= ((halfLength - (haveRoundedTop ? topLength : 0)) - (halfLength - (haveRoundedBottom ? bottomLength : 0))) * -0.5f;
-            //	haveCenter ? ((vertices[firstTopSide].z + vertices[firstBottomSide].z) * 0.5f) : 0;
+            var midZ		= ((halfLength - (haveRoundedBack ? backLength : 0)) - (halfLength - (haveRoundedFront ? frontLength : 0))) * -0.5f;
+            //	haveCenter ? ((vertices[firstBackSide].z + vertices[firstFrontSide].z) * 0.5f) : 0;
 
             var topPoint	= origin + new Vector3(0, height, midZ);
             var bottomPoint = origin + new Vector3(0, 0, midZ);
@@ -309,23 +311,23 @@ namespace Chisel.Core
                     heightDragged = handles.DoDirectionHandle(ref topPoint, upVector);
                     var topHasFocus = handles.lastHandleHadFocus;
                     handles.backfaced = false;
-                    //if (settings.haveRoundedTop)
+                    //if (settings.haveRoundedBack)
                     {
                         var thickness = topHasFocus ? kCapLineThicknessSelected : kCapLineThickness;
 
                         handles.color = handles.GetStateColor(handles.color, topHasFocus, true);
                         handles.DrawLineLoop(vertices, sides, sides, lineMode: LineMode.NoZTest, thickness: thickness);
-                        if (haveRoundedTop)
-                            handles.DrawLine(vertices[sides + firstTopSide   ], vertices[sides + lastTopSide   ], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
-                        if (haveRoundedBottom && haveCenter)
-                            handles.DrawLine(vertices[sides + firstBottomSide], vertices[sides + lastBottomSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
+                        if (haveRoundedBack)
+                            handles.DrawLine(vertices[sides + firstBackSide], vertices[sides + lastBackSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
+                        if (haveRoundedFront && haveCenter)
+                            handles.DrawLine(vertices[sides + firstFrontSide], vertices[sides + lastFrontSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
 
                         handles.color = handles.GetStateColor(handles.color, topHasFocus, false);
                         handles.DrawLineLoop(vertices, sides, sides, lineMode: LineMode.ZTest,   thickness: thickness);
-                        if (haveRoundedTop)
-                            handles.DrawLine(vertices[sides + firstTopSide   ], vertices[sides + lastTopSide   ], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
-                        if (haveRoundedBottom && haveCenter)
-                            handles.DrawLine(vertices[sides + firstBottomSide], vertices[sides + lastBottomSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
+                        if (haveRoundedBack)
+                            handles.DrawLine(vertices[sides + firstBackSide], vertices[sides + lastBackSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
+                        if (haveRoundedFront && haveCenter)
+                            handles.DrawLine(vertices[sides + firstFrontSide], vertices[sides + lastFrontSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
                     }
                 }
                 
@@ -336,23 +338,23 @@ namespace Chisel.Core
                     heightDragged |= handles.DoDirectionHandle(ref bottomPoint, -upVector);
                     var bottomHasFocus = handles.lastHandleHadFocus;
                     handles.backfaced = false;
-                    //if (settings.haveRoundedBottom)
+                    //if (settings.haveRoundedFront)
                     {
                         var thickness = bottomHasFocus ? kCapLineThicknessSelected : kCapLineThickness;
 
                         handles.color = handles.GetStateColor(baseColor, bottomHasFocus, true);
                         handles.DrawLineLoop(vertices,     0, sides, lineMode: LineMode.NoZTest, thickness: thickness);
-                        if (haveRoundedTop)
-                            handles.DrawLine(vertices[firstTopSide   ], vertices[lastTopSide   ], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
-                        if (haveRoundedBottom && haveCenter)
-                            handles.DrawLine(vertices[firstBottomSide], vertices[lastBottomSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
+                        if (haveRoundedBack)
+                            handles.DrawLine(vertices[firstBackSide], vertices[lastBackSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
+                        if (haveRoundedFront && haveCenter)
+                            handles.DrawLine(vertices[firstFrontSide], vertices[lastFrontSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
 
                         handles.color = handles.GetStateColor(baseColor, bottomHasFocus, false);
                         handles.DrawLineLoop(vertices,     0, sides, lineMode: LineMode.ZTest,   thickness: thickness);
-                        if (haveRoundedTop)
-                            handles.DrawLine(vertices[firstTopSide   ], vertices[lastTopSide   ], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
-                        if (haveRoundedBottom && haveCenter)
-                            handles.DrawLine(vertices[firstBottomSide], vertices[lastBottomSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
+                        if (haveRoundedBack)
+                            handles.DrawLine(vertices[firstBackSide], vertices[lastBackSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
+                        if (haveRoundedFront && haveCenter)
+                            handles.DrawLine(vertices[firstFrontSide], vertices[lastFrontSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
                     }
                 }
 
@@ -401,7 +403,7 @@ namespace Chisel.Core
             if (frontDragged || backDragged)
             {
                 // no shorter than its rounded ends
-                var minLength = math.max(ChiselStadium.kMinLength, (haveRoundedTop ? topLength : 0) + (haveRoundedBottom ? bottomLength : 0));
+                var minLength = math.max(ChiselStadium.kMinLength, (haveRoundedBack ? backLength : 0) + (haveRoundedFront ? frontLength : 0));
                 (settings.length, settings.origin.z) = SizeAndMiddle(backPoint.z, frontPoint.z, minLength, highDragged: frontDragged);
             }
 
