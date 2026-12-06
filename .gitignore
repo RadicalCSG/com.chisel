@@ -34,6 +34,7 @@ ExportedObj/
 .consulo/
 *.csproj
 *.gen.props
+*.gen.props.meta
 *.unityproj
 *.sln
 *.suo
