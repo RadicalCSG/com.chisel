@@ -1,0 +1,7 @@
+# Unity writes these with LF. Checked out with CRLF, they are written again whenever Unity saves the project
+*.asset          text eol=lf
+*.lighting       text eol=lf
+*.mat            text eol=lf
+*.physicMaterial text eol=lf
+*.prefab         text eol=lf
+*.unity          text eol=lf
