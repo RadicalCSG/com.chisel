@@ -789,7 +789,7 @@ namespace Chisel.Editors
                         state.s_CurrentMousePosition += evt.delta;
 
                         // the grid size can change while the handle is held, so snap at the spacing of the moment
-                        state.s_Snapping2D.WorldSlideGrid.Spacing = Grid.ActiveGrid.Spacing;
+                        FollowGridSize(state.s_Snapping2D.WorldSlideGrid, Grid.ActiveGrid, SceneHandles.Matrix);
 
                         if (!state.s_Snapping2D.DragTo(state.s_CurrentMousePosition))
                             break;
@@ -905,6 +905,12 @@ namespace Chisel.Editors
                     return grid;
                 var curveToWorld = Matrix4x4.TRS(localToWorld.GetColumn(3), localToWorld.rotation, Vector3.one) * Grid.XYPlane;
                 return new Grid(curveToWorld, activeGrid.Spacing);
+            }
+
+            // Gives a grid from SlideGrid the current size of the active grid, with the axes in the order of its plane
+            internal static void FollowGridSize(Grid slideGrid, Grid activeGrid, Matrix4x4 localToWorld)
+            {
+                slideGrid.Spacing = SlideGrid(activeGrid, localToWorld).Spacing;
             }
 
             /*

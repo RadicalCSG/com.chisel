@@ -7,18 +7,57 @@ namespace Chisel.Editors.Tests
     [TestFixture]
     public class ChiselLiveGridSnapTests
     {
-        static Vector3 s_PrevSteps;
+        Vector3                 m_Steps;
+        SnapSettings            m_SnapSettings;
+        SnapSettings            m_SnapMask;
+        ActiveTransformSnapping m_TransformSettings;
+        Matrix4x4               m_GridToWorld;
 
+        // snapping on, to a grid at the origin, whatever is set in the editor
         [SetUp]
         public void SetUp()
         {
-            s_PrevSteps = Snapping.MoveSnappingSteps;
+            m_Steps             = Snapping.MoveSnappingSteps;
+            m_SnapSettings      = Snapping.SnapSettings;
+            m_SnapMask          = Snapping.SnapMask;
+            m_TransformSettings = Snapping.TransformSettings;
+            m_GridToWorld       = Grid.DefaultGrid.GridToWorldSpace;
+            Snapping.SnapSettings             = SnapSettings.All;
+            Snapping.SnapMask                 = SnapSettings.All;
+            Snapping.TransformSettings        = ActiveTransformSnapping.All;
+            Grid.DefaultGrid.GridToWorldSpace = Matrix4x4.identity;
         }
 
         [TearDown]
         public void TearDown()
         {
-            Snapping.MoveSnappingSteps = s_PrevSteps;
+            Snapping.MoveSnappingSteps        = m_Steps;
+            Snapping.SnapSettings             = m_SnapSettings;
+            Snapping.SnapMask                 = m_SnapMask;
+            Snapping.TransformSettings        = m_TransformSettings;
+            Grid.DefaultGrid.GridToWorldSpace = m_GridToWorld;
+        }
+
+        // A point of a 2D shape snaps along each world axis at that axis' size, in every plane of the grid, also
+        // after the size changed during the drag
+        [TestCase(0, 0)]
+        [TestCase(0, 90)]
+        [TestCase(90, 0)]
+        public void AShapeInAPlaneOfAnUnevenGrid_SnapsAtTheSizeOfEachAxis(float pitch, float yaw)
+        {
+            var localToWorld = Matrix4x4.Rotate(Quaternion.Euler(pitch, yaw, 0));
+            Snapping.MoveSnappingSteps = new Vector3(1, 1, 1);
+            var grid = SceneHandles.Curve2DHandleLogic.SlideGrid(Grid.DefaultGrid, localToWorld);
+
+            var size = new Vector3(1, 0.5f, 2);
+            Snapping.MoveSnappingSteps = size;
+            SceneHandles.Curve2DHandleLogic.FollowGridSize(grid, Grid.DefaultGrid, localToWorld);
+
+            for (int i = 0; i < 3; i++)
+            {
+                var axis = grid.GetAxisVector((Axis)i);
+                Assert.That(grid.Spacing[i], Is.EqualTo(Mathf.Abs(Vector3.Dot(axis, size))).Within(1e-5f), $"along {axis}");
+            }
         }
 
         // The point a drag is at snaps at the step the handle sets at that moment, not at the step it had
