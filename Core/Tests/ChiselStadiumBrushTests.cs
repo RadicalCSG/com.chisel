@@ -140,6 +140,95 @@ namespace Chisel.Core.Tests
             }
         }
 
+        // where its straight part ends: back (its top end) or front
+        static float InnerEdgeZ(in ChiselStadium settings, bool front)
+        {
+            return settings.origin.z + (front ? settings.length * 0.5f - settings.bottomLength : settings.topLength - settings.length * 0.5f);
+        }
+
+        // x and y from -1 to 1, across its width and up its height
+        static void DragInnerEdge(ChiselStadiumDefinition definition, bool front, float x, float y, float amount)
+        {
+            ref var settings = ref definition.settings;
+            var middle  = new Vector3(settings.origin.x + x * settings.width * 0.5f, settings.origin.y + (y + 1) * settings.height * 0.5f, InnerEdgeZ(settings, front));
+            var handles = new FakeChiselHandles { dragAxis = Vector3.forward, dragAmount = amount, edgeToDrag = middle };
+            definition.OnEdit(handles);
+            Assert.That(handles.modified, Is.True, $"an edge at {middle} takes the drag");
+            settings.Validate();
+        }
+
+        static ChiselStadiumDefinition WithDifferentEnds(float height = 3)
+        {
+            var definition = new ChiselStadiumDefinition { settings = ChiselStadium.DefaultSettings };
+            definition.settings.width        = 2;
+            definition.settings.length       = 6;
+            definition.settings.height       = height;
+            definition.settings.topLength    = 1.5f;
+            definition.settings.bottomLength = 1;
+            definition.settings.origin       = new float3(10, 20, 30);
+            return definition;
+        }
+
+        // the edges of the straight part between its rounded ends, across its top and base and up its sides: dragged
+        // along it, they change how long that end is and nothing else
+        [Test]
+        public void DraggingAnInnerEdge_ChangesThatEndsLengthAlone([Values] bool front, [Values(-0.5f, 0.5f)] float amount, [Values(3, -3)] float height,
+                                                                   [Values(0, 1, 2, 3)] int edge)
+        {
+            var definition = WithDifferentEnds(height);
+            var expected   = definition.settings;
+            if (front) expected.bottomLength -= amount;
+            else       expected.topLength    += amount;
+            DragInnerEdge(definition, front, x: edge == 0 ? -1 : edge == 1 ? 1 : 0, y: edge == 2 ? -1 : edge == 3 ? 1 : 0, amount);
+            Assert.That(definition.settings.topLength,    Is.EqualTo(expected.topLength).Within(kEpsilon),    "its back end");
+            Assert.That(definition.settings.bottomLength, Is.EqualTo(expected.bottomLength).Within(kEpsilon), "its front end");
+            definition.settings.topLength    = expected.topLength;
+            definition.settings.bottomLength = expected.bottomLength;
+            Assert.That(definition.settings, Is.EqualTo(expected), "something else changed");
+        }
+
+        // dragged too far, an end is flat; dragged into the other end, it takes that end's edge along, up to all of the
+        // length. However the ends meet, the edge they share can be dragged on
+        [Test]
+        public void DraggingAnInnerEdge_FlattensItsEnd_OrTakesTheOtherEndAlong([Values] bool front)
+        {
+            var definition = WithDifferentEnds();
+            var min        = new float3( 9, 20, 27);
+            var max        = new float3(11, 23, 33);
+            var outwards   = front ? 1 : -1;
+            float End()   => front ? definition.settings.bottomLength : definition.settings.topLength;
+            float Other() => front ? definition.settings.topLength    : definition.settings.bottomLength;
+
+            DragInnerEdge(definition, front, 0, 1, 20 * outwards);
+            Assert.That(End(), Is.Zero, "flat");
+            Assert.That(Other(), Is.EqualTo(front ? 1.5f : 1), "the other end is left as it is");
+            AssertBrushAndOutlineIn(definition, min, max);
+
+            DragInnerEdge(definition, front, 0, 1, -5.5f * outwards);
+            Assert.That(End(),   Is.EqualTo(5.5f).Within(kEpsilon), "round again, as far as it is dragged");
+            Assert.That(Other(), Is.EqualTo(0.5f).Within(kEpsilon), "the other end is taken along");
+            AssertBrushAndOutlineIn(definition, min, max);
+
+            definition = WithDifferentEnds();
+            DragInnerEdge(definition, front, 0, 1, -20 * outwards);
+            Assert.That(End(),   Is.EqualTo(6), "all of its length");
+            Assert.That(Other(), Is.Zero, "flat");
+            AssertBrushAndOutlineIn(definition, min, max);
+
+            DragInnerEdge(definition, front, 0, 1, 2 * outwards);
+            Assert.That(End(), Is.EqualTo(4).Within(kEpsilon), "dragged back");
+            AssertBrushAndOutlineIn(definition, min, max);
+        }
+
+        // an end too short to see would have faces as good as in one plane
+        [Test]
+        public void AnEndDraggedAlmostFlat_IsFlat([Values] bool front)
+        {
+            var definition = WithDifferentEnds();
+            DragInnerEdge(definition, front, 0, 1, front ? 1 - 1e-5f : -1.5f + 1e-5f);
+            Assert.That(front ? definition.settings.bottomLength : definition.settings.topLength, Is.Zero);
+        }
+
         static void AssertBrushAndOutlineIn(ChiselStadiumDefinition definition, float3 min, float3 max)
         {
             AssertRightWayOutIn(Generate(definition.settings), min, max);
