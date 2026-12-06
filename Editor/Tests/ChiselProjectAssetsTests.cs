@@ -12,6 +12,7 @@ namespace Chisel.Editors.Tests
     [TestFixture]
     public class ChiselProjectAssetsTests
     {
+        TestPreferences preferences;
         ChiselContentsList storedList;
         ChiselContentsList storedInstance;
         ChiselPaintSettings storedPaint;
@@ -21,6 +22,7 @@ namespace Chisel.Editors.Tests
         [SetUp]
         public void SetUp()
         {
+            preferences     = new TestPreferences();
             storedList      = ChiselProjectSettings.ContentsList;
             storedInstance  = ChiselContentsList.Instance;
             storedPaint     = ChiselPaintSettings.Project;
@@ -38,6 +40,7 @@ namespace Chisel.Editors.Tests
             foreach (var path in createdPaths)
                 AssetDatabase.DeleteAsset(path);
             createdPaths.Clear();
+            preferences?.Dispose();
         }
 
         T Created<T>(T asset) where T : Object
@@ -87,6 +90,23 @@ namespace Chisel.Editors.Tests
             Assert.That(settings, Is.Not.Null);
             Assert.That(ChiselPaintSettings.Project, Is.SameAs(settings));
             Assert.That(IsPreloaded(settings), Is.True);
+        }
+
+        // Making a project asset saves only that asset: one changed elsewhere stays as unsaved as it was
+        [Test]
+        public void MakingTheProjectsAssets_LeavesOtherAssetsUnsaved()
+        {
+            var other = new Material(Shader.Find("Standard"));
+            AssetDatabase.CreateAsset(other, AssetDatabase.GenerateUniqueAssetPath("Assets/ChiselTestUnsaved.mat"));
+            Created(other);
+            AssetDatabase.SaveAssetIfDirty(other);
+            EditorUtility.SetDirty(other);
+
+            Created(ChiselContentsList.CreateProjectAsset());
+            Assert.That(EditorUtility.IsDirty(other), Is.True, "a contents list");
+            EditorUtility.SetDirty(other);
+            Created(ChiselPaintSettingsProvider.CreateProjectAsset());
+            Assert.That(EditorUtility.IsDirty(other), Is.True, "paint settings");
         }
 
         // The package's paint shaders can be painted without setting anything up

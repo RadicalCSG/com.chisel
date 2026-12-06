@@ -54,30 +54,30 @@ namespace Chisel.Editors
         [InitializeOnLoadMethod]
         internal static void LoadSettings()
         {
-            s_ModeName  = EditorPrefs.GetString(kSettingsPrefs[0], s_ModeName);
-            var operation = (ChiselPaintOperation)EditorPrefs.GetInt(kSettingsPrefs[1], (int)s_Operation);
+            s_ModeName  = EditorPrefs.GetString(ChiselUserPrefs.Key(kSettingsPrefs[0]), s_ModeName);
+            var operation = (ChiselPaintOperation)EditorPrefs.GetInt(ChiselUserPrefs.Key(kSettingsPrefs[1]), (int)s_Operation);
             if (System.Enum.IsDefined(typeof(ChiselPaintOperation), operation))
                 s_Operation = operation;
-            s_Value     = EditorPrefs.GetFloat(kSettingsPrefs[2], s_Value);
-            s_Radius    = Mathf.Max(0.01f, EditorPrefs.GetFloat(kSettingsPrefs[3], s_Radius));
-            s_Strength  = Mathf.Clamp01(EditorPrefs.GetFloat(kSettingsPrefs[4], s_Strength));
-            s_Hardness  = Mathf.Clamp01(EditorPrefs.GetFloat(kSettingsPrefs[5], s_Hardness));
-            s_Color     = new Color(EditorPrefs.GetFloat(kSettingsPrefs[6], s_Color.r), EditorPrefs.GetFloat(kSettingsPrefs[7], s_Color.g),
-                                    EditorPrefs.GetFloat(kSettingsPrefs[8], s_Color.b), EditorPrefs.GetFloat(kSettingsPrefs[9], s_Color.a));
+            s_Value     = EditorPrefs.GetFloat(ChiselUserPrefs.Key(kSettingsPrefs[2]), s_Value);
+            s_Radius    = Mathf.Max(0.01f, EditorPrefs.GetFloat(ChiselUserPrefs.Key(kSettingsPrefs[3]), s_Radius));
+            s_Strength  = Mathf.Clamp01(EditorPrefs.GetFloat(ChiselUserPrefs.Key(kSettingsPrefs[4]), s_Strength));
+            s_Hardness  = Mathf.Clamp01(EditorPrefs.GetFloat(ChiselUserPrefs.Key(kSettingsPrefs[5]), s_Hardness));
+            s_Color     = new Color(EditorPrefs.GetFloat(ChiselUserPrefs.Key(kSettingsPrefs[6]), s_Color.r), EditorPrefs.GetFloat(ChiselUserPrefs.Key(kSettingsPrefs[7]), s_Color.g),
+                                    EditorPrefs.GetFloat(ChiselUserPrefs.Key(kSettingsPrefs[8]), s_Color.b), EditorPrefs.GetFloat(ChiselUserPrefs.Key(kSettingsPrefs[9]), s_Color.a));
         }
 
         internal static void SaveSettings()
         {
-            EditorPrefs.SetString(kSettingsPrefs[0], s_ModeName ?? string.Empty);
-            EditorPrefs.SetInt(kSettingsPrefs[1], (int)s_Operation);
-            EditorPrefs.SetFloat(kSettingsPrefs[2], s_Value);
-            EditorPrefs.SetFloat(kSettingsPrefs[3], s_Radius);
-            EditorPrefs.SetFloat(kSettingsPrefs[4], s_Strength);
-            EditorPrefs.SetFloat(kSettingsPrefs[5], s_Hardness);
-            EditorPrefs.SetFloat(kSettingsPrefs[6], s_Color.r);
-            EditorPrefs.SetFloat(kSettingsPrefs[7], s_Color.g);
-            EditorPrefs.SetFloat(kSettingsPrefs[8], s_Color.b);
-            EditorPrefs.SetFloat(kSettingsPrefs[9], s_Color.a);
+            EditorPrefs.SetString(ChiselUserPrefs.Key(kSettingsPrefs[0]), s_ModeName ?? string.Empty);
+            EditorPrefs.SetInt(ChiselUserPrefs.Key(kSettingsPrefs[1]), (int)s_Operation);
+            EditorPrefs.SetFloat(ChiselUserPrefs.Key(kSettingsPrefs[2]), s_Value);
+            EditorPrefs.SetFloat(ChiselUserPrefs.Key(kSettingsPrefs[3]), s_Radius);
+            EditorPrefs.SetFloat(ChiselUserPrefs.Key(kSettingsPrefs[4]), s_Strength);
+            EditorPrefs.SetFloat(ChiselUserPrefs.Key(kSettingsPrefs[5]), s_Hardness);
+            EditorPrefs.SetFloat(ChiselUserPrefs.Key(kSettingsPrefs[6]), s_Color.r);
+            EditorPrefs.SetFloat(ChiselUserPrefs.Key(kSettingsPrefs[7]), s_Color.g);
+            EditorPrefs.SetFloat(ChiselUserPrefs.Key(kSettingsPrefs[8]), s_Color.b);
+            EditorPrefs.SetFloat(ChiselUserPrefs.Key(kSettingsPrefs[9]), s_Color.a);
         }
 
         // the surface last under the mouse, whose mode's color or range the panel shows

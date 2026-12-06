@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Chisel.Components;
+using Chisel.Components.Tests;
 using Chisel.Core;
 using NUnit.Framework;
 using UnityEditor;
@@ -24,8 +25,7 @@ namespace Chisel.Editors.Tests
         [SetUp]
         public void SetUp()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
             savedMatchSurface = ChiselEditorSettings.MatchSurface;
             savedSelection    = Selection.objects;
             ChiselEditorSettings.MatchSurface = true;
@@ -107,22 +107,11 @@ namespace Chisel.Editors.Tests
         [Test]
         public void TheFace_IsHighlightedInChiselsOutlineColors_Opaque()
         {
-            var hoveredSet  = ChiselColors.PreSelectedOutline.IsSet;
-            var selectedSet = ChiselColors.SelectedOutline.IsSet;
-            var hovered     = ChiselColors.PreSelectedOutline.Value;
-            var selected    = ChiselColors.SelectedOutline.Value;
-            try
-            {
-                ChiselColors.PreSelectedOutline.Value = new Color(0.2f, 0.4f, 0.6f, 0.3f);
-                ChiselColors.SelectedOutline.Value    = new Color(0.7f, 0.5f, 0.1f, 0.5f);
-                Assert.That(ChiselExtrudeTool.HighlightColor(dragging: false), Is.EqualTo(new Color(0.2f, 0.4f, 0.6f, 1)));
-                Assert.That(ChiselExtrudeTool.HighlightColor(dragging: true),  Is.EqualTo(new Color(0.7f, 0.5f, 0.1f, 1)));
-            }
-            finally
-            {
-                if (hoveredSet)  ChiselColors.PreSelectedOutline.Value = hovered;  else ChiselColors.PreSelectedOutline.Reset();
-                if (selectedSet) ChiselColors.SelectedOutline.Value    = selected; else ChiselColors.SelectedOutline.Reset();
-            }
+            using var preferences = new TestPreferences();
+            ChiselColors.PreSelectedOutline.Value = new Color(0.2f, 0.4f, 0.6f, 0.3f);
+            ChiselColors.SelectedOutline.Value    = new Color(0.7f, 0.5f, 0.1f, 0.5f);
+            Assert.That(ChiselExtrudeTool.HighlightColor(dragging: false), Is.EqualTo(new Color(0.2f, 0.4f, 0.6f, 1)));
+            Assert.That(ChiselExtrudeTool.HighlightColor(dragging: true),  Is.EqualTo(new Color(0.7f, 0.5f, 0.1f, 1)));
         }
 
         // Dragged out, then on: one brush, the face's material, selected; one undo step takes it away

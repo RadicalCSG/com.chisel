@@ -17,14 +17,13 @@ namespace Chisel.Editors.Tests
         const string kFolder = "Assets/__ChiselBrushClipTests";
 
         readonly List<GameObject> objects = new();
-        readonly Dictionary<string, string> savedPrefs = new();
+        TestPreferences preferences;
         Material cutMaterial;
 
         [SetUp]
         public void SetUp()
         {
-            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
-                savedPrefs[key] = EditorPrefs.GetString(key, null);
+            preferences = new TestPreferences();
             if (!AssetDatabase.IsValidFolder(kFolder))
                 AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
             cutMaterial = new Material(ChiselProjectSettings.DefaultWallMaterial);
@@ -39,12 +38,7 @@ namespace Chisel.Editors.Tests
                 if (go) Object.DestroyImmediate(go);
             objects.Clear();
             AssetDatabase.DeleteAsset(kFolder);
-            foreach (var (key, value) in savedPrefs)
-            {
-                if (value == null) EditorPrefs.DeleteKey(key);
-                else EditorPrefs.SetString(key, value);
-            }
-            savedPrefs.Clear();
+            preferences?.Dispose();
         }
 
         // a 2x2x2 box brush, turned a quarter around y and moved, so its own axes aren't the world's

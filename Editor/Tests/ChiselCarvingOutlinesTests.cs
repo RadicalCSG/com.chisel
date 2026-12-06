@@ -16,8 +16,7 @@ namespace Chisel.Editors.Tests
         readonly List<Object> created = new();
         int undoGroup;
         bool showedSubtractive, showedIntersecting;
-        Color subtractiveColor, intersectingColor;
-        bool subtractiveColorSet, intersectingColorSet;
+        TestPreferences preferences;
         Object[] selection;
         System.Type previousContext, previousTool;
 
@@ -32,10 +31,7 @@ namespace Chisel.Editors.Tests
             undoGroup = Undo.GetCurrentGroup();
             showedSubtractive    = ChiselEditorSettings.ShowSubtractiveOutlines;
             showedIntersecting   = ChiselEditorSettings.ShowIntersectingOutlines;
-            subtractiveColorSet  = ChiselColors.SubtractiveOutline.IsSet;
-            intersectingColorSet = ChiselColors.IntersectingOutline.IsSet;
-            subtractiveColor     = ChiselColors.SubtractiveOutline.Value;
-            intersectingColor    = ChiselColors.IntersectingOutline.Value;
+            preferences          = new TestPreferences();
             selection            = Selection.objects;
             Selection.objects    = new Object[0];
             previousContext      = ToolManager.activeContextType;
@@ -74,8 +70,7 @@ namespace Chisel.Editors.Tests
 
             ChiselCarvingOutlines.Show(CSGOperationType.Subtractive,  showedSubtractive);
             ChiselCarvingOutlines.Show(CSGOperationType.Intersecting, showedIntersecting);
-            if (subtractiveColorSet)  ChiselColors.SubtractiveOutline.Value  = subtractiveColor; else ChiselColors.SubtractiveOutline.Reset();
-            if (intersectingColorSet) ChiselColors.IntersectingOutline.Value = intersectingColor; else ChiselColors.IntersectingOutline.Reset();
+            preferences?.Dispose();
             ChiselOutlineRenderer.Instance.UpdateBrushOutlinesNow();
         }
 

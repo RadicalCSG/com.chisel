@@ -21,8 +21,7 @@ namespace Chisel.Components.Tests
         [SetUp]
         public void SetUp()
         {
-            if (UnityEngine.Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
         }
 
         [TearDown]

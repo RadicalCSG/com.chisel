@@ -11,36 +11,20 @@ namespace Chisel.Editors.Tests
     {
         const string kTestKey = "Chisel/Test/Test";
 
-        // What the user had for every color the tests touch, put back afterwards
-        readonly Dictionary<string, string> savedPrefs = new();
-
-        void Save(string key)
-        {
-            if (!savedPrefs.ContainsKey(key))
-                savedPrefs[key] = EditorPrefs.HasKey(key) ? EditorPrefs.GetString(key) : null;
-        }
+        TestPreferences preferences;
 
         [SetUp]
         public void SetUp()
         {
-            Save(kTestKey);
-            foreach (var setting in ChiselColors.All)
-                Save(setting.Key);
-            EditorPrefs.DeleteKey(kTestKey);
+            preferences = new TestPreferences();
+            EditorPrefs.DeleteKey(ChiselUserPrefs.Key(kTestKey));
         }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var pair in savedPrefs)
-            {
-                if (pair.Value == null)
-                    EditorPrefs.DeleteKey(pair.Key);
-                else
-                    EditorPrefs.SetString(pair.Key, pair.Value);
-            }
-            savedPrefs.Clear();
-            ChiselColorSetting.ReadAgain();
+            EditorPrefs.DeleteKey(ChiselUserPrefs.Key(kTestKey));
+            preferences?.Dispose();
         }
 
         static void AssertColor(Color actual, Color expected, string what = null)
@@ -78,11 +62,11 @@ namespace Chisel.Editors.Tests
             var color = new Color(0.25f, 0.5f, 0.75f, 1f);
             new ChiselColorSetting(kTestKey, "Test", "Test", "", Color.white).Value = color;
 
-            var stored = EditorPrefs.GetString(kTestKey);
+            var stored = EditorPrefs.GetString(ChiselUserPrefs.Key(kTestKey));
             Assert.That(stored, Does.StartWith(kTestKey + ";"));
             Assert.That(ColorUtility.TryParsePreferenceColor(stored, out var read), Is.True);
             AssertColor(read, color);
-            AssertColor(ColorUtility.GetPreferenceColor(kTestKey, Color.white), color);
+            AssertColor(ColorUtility.GetPreferenceColor(ChiselUserPrefs.Key(kTestKey), Color.white), color);
         }
 
         [Test]

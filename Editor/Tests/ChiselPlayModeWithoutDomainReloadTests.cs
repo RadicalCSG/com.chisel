@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Chisel.Components;
+using Chisel.Components.Tests;
 using Chisel.Core;
 using NUnit.Framework;
 using UnityEditor;
@@ -13,8 +14,7 @@ namespace Chisel.Editors.Tests
     // nothing of one play session may change the next
     public sealed class ChiselPlayModeWithoutDomainReloadTests
     {
-        const string kRootName  = "Play mode without domain reload test";
-        const string kSessionKey = "ChiselPlayModeWithoutDomainReloadTests.";
+        const string kRootName = "Play mode without domain reload test";
 
         static void Update()
         {
@@ -66,14 +66,19 @@ namespace Chisel.Editors.Tests
             return go.AddComponent<T>();
         }
 
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            yield return PlayModeTestState.LeavePlayModeAndRestore();
+            Update();
+        }
+
         [UnityTest]
         public IEnumerator EnteringPlayModeTwice_WithoutADomainReload_KeepsTheOutput([Values(true, false)] bool sceneReload)
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run this in a scene without one");
+            LoadedModels.AssertNone();
 
-            SessionState.SetBool(kSessionKey + "optionsEnabled", EditorSettings.enterPlayModeOptionsEnabled);
-            SessionState.SetInt(kSessionKey + "options", (int)EditorSettings.enterPlayModeOptions);
+            PlayModeTestState.Store(kRootName);
 
             var root = new GameObject(kRootName);
             root.AddComponent<ChiselModelComponent>();
@@ -108,13 +113,6 @@ namespace Chisel.Editors.Tests
                 Update();
                 seen.Add($"round {round}, after play mode: {Output(Model())}");
             }
-
-            EditorSettings.enterPlayModeOptionsEnabled = SessionState.GetBool(kSessionKey + "optionsEnabled", false);
-            EditorSettings.enterPlayModeOptions = (EnterPlayModeOptions)SessionState.GetInt(kSessionKey + "options", 0);
-            var leftover = GameObject.Find(kRootName);
-            if (leftover)
-                Object.DestroyImmediate(leftover);
-            Update();
 
             Assert.That(before, Does.Not.StartWith("0 vertices"), "the model draws nothing to start with");
             var taller = seen[1];

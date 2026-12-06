@@ -15,7 +15,7 @@ namespace Chisel.Editors.Tests
         const string kUniqueName = "ChiselActiveMaterialTestsBrick";
 
         readonly List<GameObject> objects = new();
-        readonly Dictionary<string, string> savedPrefs = new();
+        TestPreferences preferences;
         ChiselSurfaceBrowserWindow window;
         Material brick, decal;
         Object[] savedSelection;
@@ -26,8 +26,7 @@ namespace Chisel.Editors.Tests
         {
             savedSelection = Selection.objects;
             savedSurfaces  = new HashSet<SurfaceReference>(ChiselSurfaceSelectionManager.Selection);
-            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
-                savedPrefs[key] = EditorPrefs.GetString(key, null);
+            preferences = new TestPreferences();
             if (!AssetDatabase.IsValidFolder(kFolder))
                 AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
             brick = new Material(ChiselProjectSettings.DefaultWallMaterial);
@@ -38,7 +37,6 @@ namespace Chisel.Editors.Tests
             var defaults = ChiselDecalDefaults.Default;
             defaults.isDecal = true;
             metadata.decalDefaults = defaults;
-            ChiselSurfaceBrowserPrefs.ActiveMaterial = null;
         }
 
         [TearDown]
@@ -53,12 +51,7 @@ namespace Chisel.Editors.Tests
                 if (go) Object.DestroyImmediate(go);
             objects.Clear();
             AssetDatabase.DeleteAsset(kFolder);
-            foreach (var (key, value) in savedPrefs)
-            {
-                if (value == null) EditorPrefs.DeleteKey(key);
-                else EditorPrefs.SetString(key, value);
-            }
-            savedPrefs.Clear();
+            preferences?.Dispose();
         }
 
         ChiselSurfaceBrowserWindow OpenWindow(bool presets)

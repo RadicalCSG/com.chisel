@@ -19,7 +19,7 @@ namespace Chisel.Editors.Tests
         const string kFolder = "Assets/__ChiselMatchSurfaceTests";
 
         readonly List<GameObject> objects = new();
-        readonly Dictionary<string, string> savedPrefs = new();
+        TestPreferences preferences;
         bool  savedMatchSurface;
         float savedDefaultUVScale;
         Material active, floorMaterial;
@@ -27,8 +27,7 @@ namespace Chisel.Editors.Tests
         [SetUp]
         public void SetUp()
         {
-            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
-                savedPrefs[key] = EditorPrefs.GetString(key, null);
+            preferences = new TestPreferences();
             savedMatchSurface   = ChiselEditorSettings.MatchSurface;
             savedDefaultUVScale = ChiselEditorSettings.DefaultUVScale;
             if (!AssetDatabase.IsValidFolder(kFolder))
@@ -48,12 +47,7 @@ namespace Chisel.Editors.Tests
                 if (go) Object.DestroyImmediate(go);
             objects.Clear();
             AssetDatabase.DeleteAsset(kFolder);
-            foreach (var (key, value) in savedPrefs)
-            {
-                if (value == null) EditorPrefs.DeleteKey(key);
-                else EditorPrefs.SetString(key, value);
-            }
-            savedPrefs.Clear();
+            preferences?.Dispose();
             ChiselEditorSettings.MatchSurface   = savedMatchSurface;
             ChiselEditorSettings.DefaultUVScale = savedDefaultUVScale;
         }

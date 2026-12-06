@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Linq;
 using Chisel.Components;
+using Chisel.Components.Tests;
 using Chisel.Core;
 using NUnit.Framework;
 using UnityEditor;
@@ -29,15 +30,19 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            yield return PlayModeTestState.LeavePlayModeAndRestore();
+            Update();
+        }
+
         [UnityTest]
         public IEnumerator EnteringPlayMode_RemovesTheDebugSurfaces([Values(true, false)] bool domainReload)
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run this in a scene without one");
+            LoadedModels.AssertNone();
 
-            SessionState.SetBool("ChiselDebugVisualizationPlayModeTests.optionsEnabled", EditorSettings.enterPlayModeOptionsEnabled);
-            SessionState.SetInt("ChiselDebugVisualizationPlayModeTests.options", (int)EditorSettings.enterPlayModeOptions);
-            SessionState.SetInt("ChiselDebugVisualizationPlayModeTests.visualizations", CompactHierarchyManager.DebugVisualizations);
+            PlayModeTestState.Store(kRootName);
             CompactHierarchyManager.DebugVisualizations = (1 << ChiselGeneratedObjects.kGeneratedVisualizationRendererNames.Length) - 1;
 
             var root = new GameObject(kRootName);
@@ -56,14 +61,6 @@ namespace Chisel.Editors.Tests
             yield return null;
             var inPlayMode = DebugRendererCount();
             yield return new ExitPlayMode();
-
-            EditorSettings.enterPlayModeOptionsEnabled = SessionState.GetBool("ChiselDebugVisualizationPlayModeTests.optionsEnabled", false);
-            EditorSettings.enterPlayModeOptions = (EnterPlayModeOptions)SessionState.GetInt("ChiselDebugVisualizationPlayModeTests.options", 0);
-            CompactHierarchyManager.DebugVisualizations = SessionState.GetInt("ChiselDebugVisualizationPlayModeTests.visualizations", 0);
-            var leftover = GameObject.Find(kRootName);
-            if (leftover)
-                Object.DestroyImmediate(leftover);
-            Update();
 
             Assert.That(inPlayMode, Is.Zero);
         }

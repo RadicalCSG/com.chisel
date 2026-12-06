@@ -13,6 +13,11 @@ namespace Chisel.Editors.Tests
         readonly List<Object> created = new();
         readonly List<string> createdAssets = new();
 
+        TestPreferences preferences;
+
+        [SetUp]
+        public void SetUp() { preferences = new TestPreferences(); }
+
         [TearDown]
         public void TearDown()
         {
@@ -24,6 +29,7 @@ namespace Chisel.Editors.Tests
             foreach (var path in createdAssets)
                 AssetDatabase.DeleteAsset(path);
             createdAssets.Clear();
+            preferences?.Dispose();
         }
 
         T Generator<T>(string name) where T : ChiselGeneratorComponent
@@ -93,8 +99,8 @@ namespace Chisel.Editors.Tests
             }
 
             Undo.PerformUndo();
-            Assert.That(MaterialOf(a, StairsSurface.TreadTop), Is.SameAs(before));
-            Assert.That(MaterialOf(b, StairsSurface.TreadTop), Is.SameAs(before));
+            Assert.That(MaterialOf(a, StairsSurface.TreadTop), Is.EqualTo(before));
+            Assert.That(MaterialOf(b, StairsSurface.TreadTop), Is.EqualTo(before));
         }
 
         // A part the preset doesn't set is left as it is
@@ -142,7 +148,7 @@ namespace Chisel.Editors.Tests
             Assume.That(boxNames, Does.Not.Contain("Tread Top"));
             Assert.That(ChiselGeneratorMaterialPresets.Apply(preset, new[] { box }), Is.Zero);
             for (int i = 0; i < boxBefore.Count; i++)
-                Assert.That(box.SurfaceDefinition.surfaces[i].RenderMaterial, Is.SameAs(boxBefore[i]));
+                Assert.That(box.SurfaceDefinition.surfaces[i].RenderMaterial, Is.EqualTo(boxBefore[i]));
         }
 
         // Saved as an asset, a preset is found with the others
@@ -155,6 +161,22 @@ namespace Chisel.Editors.Tests
             createdAssets.Add(AssetDatabase.GetAssetPath(preset));
             Assert.That(ChiselGeneratorMaterialPresets.All(), Does.Contain(preset));
             Assert.That(ChiselGeneratorMaterialPresets.KindName(preset.generator), Is.EqualTo("Linear Stairs"));
+        }
+
+        // Saving a preset saves only the preset: an asset changed elsewhere stays as unsaved as it was
+        [Test]
+        public void SavingAPreset_LeavesOtherAssetsUnsaved()
+        {
+            var other = new Material(Shader.Find("Standard"));
+            AssetDatabase.CreateAsset(other, AssetDatabase.GenerateUniqueAssetPath("Assets/ChiselTestUnsaved.mat"));
+            createdAssets.Add(AssetDatabase.GetAssetPath(other));
+            AssetDatabase.SaveAssetIfDirty(other);
+            EditorUtility.SetDirty(other);
+
+            var preset = ChiselGeneratorMaterialPresets.Create(Generator<ChiselLinearStairsComponent>("Stairs"), "Assets/ChiselTestMaterialPreset.asset");
+            createdAssets.Add(AssetDatabase.GetAssetPath(preset));
+            Assert.That(EditorUtility.IsDirty(preset), Is.False, "the preset is saved");
+            Assert.That(EditorUtility.IsDirty(other), Is.True);
         }
 
         // A new preset goes in the folder picked in the browser when it can hold assets, else in the presets' own folder
@@ -292,7 +314,7 @@ namespace Chisel.Editors.Tests
             ChiselGeneratorMaterialPresets.SetMaterial(preset, tread, wood);
             Assert.That(preset.MaterialFor("Tread Top"), Is.SameAs(wood));
             Undo.PerformUndo();
-            Assert.That(preset.parts[tread].material, Is.SameAs(before));
+            Assert.That(preset.parts[tread].material, Is.EqualTo(before));
 
             ChiselGeneratorMaterialPresets.SetMaterial(preset, riser, null);
             var stairs = Generator<ChiselLinearStairsComponent>("Stairs");

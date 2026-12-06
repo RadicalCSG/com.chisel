@@ -48,7 +48,7 @@ namespace Chisel.Editors
             var preset = ScriptableObject.CreateInstance<ChiselGeneratorMaterialPreset>();
             preset.CopyFrom(generator);
             AssetDatabase.CreateAsset(preset, AssetDatabase.GenerateUniqueAssetPath(path));
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(preset);
             return preset;
         }
 

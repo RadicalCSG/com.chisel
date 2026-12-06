@@ -17,8 +17,7 @@ namespace Chisel.Components.Tests
         [SetUp]
         public void SetUp()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
             // the helper is a debug visualization: made while a draw mode shows it
             debugVisualizations = CompactHierarchyManager.DebugVisualizations;
             CompactHierarchyManager.DebugVisualizations = debugVisualizations | (1 << kShadowOnlyDebugHelper);

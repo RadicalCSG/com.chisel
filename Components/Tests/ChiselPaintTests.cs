@@ -22,8 +22,7 @@ namespace Chisel.Components.Tests
         [SetUp]
         public void SetUp()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
             // the boxes' material takes paint in the attributes these paint in (its own, so a project's materials don't matter)
             s_Material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "PaintTestMaterial" };
             created.Add(s_Material);

@@ -1,6 +1,5 @@
 using Chisel.Components;
 using NUnit.Framework;
-using UnityEditor;
 using UnityEngine;
 
 namespace Chisel.Editors.Tests
@@ -8,12 +7,8 @@ namespace Chisel.Editors.Tests
     [TestFixture]
     public class ChiselPaintToolSettingsTests
     {
-        // the user's own settings, put back after each test
-        string[] keptStrings;
-        float[]  keptFloats;
-        int[]    keptInts;
-        bool[]   hadKey;
-
+        // the brush's settings as they were, put back after each test
+        TestPreferences      preferences;
         string               modeName;
         ChiselPaintOperation operation;
         Color                color;
@@ -22,18 +17,7 @@ namespace Chisel.Editors.Tests
         [SetUp]
         public void SetUp()
         {
-            var keys = ChiselPaintTool.kSettingsPrefs;
-            keptStrings = new string[keys.Length];
-            keptFloats  = new float[keys.Length];
-            keptInts    = new int[keys.Length];
-            hadKey      = new bool[keys.Length];
-            for (int i = 0; i < keys.Length; i++)
-            {
-                hadKey[i]      = EditorPrefs.HasKey(keys[i]);
-                keptStrings[i] = EditorPrefs.GetString(keys[i]);
-                keptFloats[i]  = EditorPrefs.GetFloat(keys[i]);
-                keptInts[i]    = EditorPrefs.GetInt(keys[i]);
-            }
+            preferences = new TestPreferences();
             modeName  = ChiselPaintTool.s_ModeName;
             operation = ChiselPaintTool.s_Operation;
             color     = ChiselPaintTool.s_Color;
@@ -46,18 +30,7 @@ namespace Chisel.Editors.Tests
         [TearDown]
         public void TearDown()
         {
-            var keys = ChiselPaintTool.kSettingsPrefs;
-            for (int i = 0; i < keys.Length; i++)
-            {
-                if (!hadKey[i])
-                    EditorPrefs.DeleteKey(keys[i]);
-                else if (i == 0)
-                    EditorPrefs.SetString(keys[i], keptStrings[i]);
-                else if (i == 1)
-                    EditorPrefs.SetInt(keys[i], keptInts[i]);
-                else
-                    EditorPrefs.SetFloat(keys[i], keptFloats[i]);
-            }
+            preferences?.Dispose();
             ChiselPaintTool.s_ModeName  = modeName;
             ChiselPaintTool.s_Operation = operation;
             ChiselPaintTool.s_Color     = color;
@@ -98,8 +71,6 @@ namespace Chisel.Editors.Tests
         [Test]
         public void WithNothingSaved_TheBrushStartsAtItsDefaults()
         {
-            foreach (var key in ChiselPaintTool.kSettingsPrefs)
-                EditorPrefs.DeleteKey(key);
             ChiselPaintTool.ResetSettings();
             ChiselPaintTool.LoadSettings();
 

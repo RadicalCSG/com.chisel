@@ -152,11 +152,12 @@ namespace Chisel.Core
             *max = hi;
         }
 
-        // Matrix4x4.MultiplyPoint, term for term in its order, as the editor's Mono runs it: each expression in double
-        // precision, rounded to float where it's stored
+        // Matrix4x4.MultiplyPoint, term for term in its order, as the runtime Unity uses runs it. Mono evaluates each
+        // expression in double precision and rounds it to float where it's stored; CoreCLR and IL2CPP stay in float
         static unsafe float3 MultiplyPoint(float4x4* matrix, float3 p)
         {
             var m = *matrix;
+#if ENABLE_MONO
             double x = p.x, y = p.y, z = p.z;
             float3 result;
             result.x = (float)((double)m.c0.x * x + (double)m.c1.x * y + (double)m.c2.x * z + m.c3.x);
@@ -168,6 +169,10 @@ namespace Chisel.Core
             result.y = (float)((double)result.y * w);
             result.z = (float)((double)result.z * w);
             return result;
+#else
+            var result = m.c0 * p.x + m.c1 * p.y + m.c2 * p.z + m.c3;
+            return result.xyz * (1.0f / result.w);
+#endif
         }
     }
 }

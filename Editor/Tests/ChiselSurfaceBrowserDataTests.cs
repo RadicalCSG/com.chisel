@@ -9,19 +9,15 @@ namespace Chisel.Editors.Tests
     public sealed class ChiselSurfaceBrowserDataTests
     {
         List<string> savedHidden;
-        readonly Dictionary<string, string> savedPrefs = new();
+        TestPreferences preferences;
 
         [SetUp]
         public void SetUp()
         {
+            preferences = new TestPreferences();
             savedHidden = new List<string>(ChiselProjectSettings.HiddenFolders);
             foreach (var folder in savedHidden)
                 ChiselProjectSettings.UnhideFolder(folder);
-            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
-            {
-                savedPrefs[key] = EditorPrefs.HasKey(key) ? EditorPrefs.GetString(key) : null;
-                EditorPrefs.DeleteKey(key);
-            }
         }
 
         [TearDown]
@@ -31,12 +27,7 @@ namespace Chisel.Editors.Tests
                 ChiselProjectSettings.UnhideFolder(folder);
             foreach (var folder in savedHidden)
                 ChiselProjectSettings.HideFolder(folder);
-            foreach (var pair in savedPrefs)
-            {
-                if (pair.Value == null) EditorPrefs.DeleteKey(pair.Key);
-                else EditorPrefs.SetString(pair.Key, pair.Value);
-            }
-            savedPrefs.Clear();
+            preferences?.Dispose();
         }
 
         // A hidden folder hides everything under it; a folder hidden under it is then hidden through it, and only

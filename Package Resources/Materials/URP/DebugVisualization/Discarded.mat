@@ -16,6 +16,20 @@ MonoBehaviour:
   destinationFlags: 4
   outputFlags: 0
   physicsMaterial: {fileID: 0}
+  hotspotLayout: {fileID: 0}
+  hotspotVariants: []
+  hotspotSheets: []
+  decalDefaults:
+    isDecal: 0
+    shape: 0
+    projection: 0
+    reach: 0
+    transparent: 1
+    trimFill: 1
+    height: 1
+  overrideUVScale: 0
+  uvScale: {x: 1, y: 1}
+  colliderLayer: -1
 --- !u!21 &2100000
 Material:
   serializedVersion: 8
