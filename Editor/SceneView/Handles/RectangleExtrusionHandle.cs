@@ -201,8 +201,9 @@ namespace Chisel.Editors
         }
 
         /// <summary>Drawing a box: its base, then its height, with Shift and Control doing what KeysFor says for the phase it
-        /// is in; Control held with Shift doesn't switch snapping.</summary>
-        public static GeneratorModeState Do(Rect dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, PlacementFlags flags, Axis upAxis, float? snappingSteps = null,
+        /// is in; Control held with Shift doesn't switch snapping. drawn goes from where the base was started to its other
+        /// corner, in the space transformation is in.</summary>
+        public static GeneratorModeState Do(Rect dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, out Vector3 drawn, PlacementFlags flags, Axis upAxis, float? snappingSteps = null,
                                             bool shift = false, bool control = false, float heightOfLongestSide = 1, float minimumSize = ChiselGeneratorLimits.kMinSize)
         {
             // the last box placed again is finished as it was, whatever is held
@@ -310,6 +311,13 @@ namespace Chisel.Editors
                 height			    = bounds.size[(int)upAxis];
                 if (doCommit && points.Count > 1)
                     Finished(points[1] - points[0], height);
+
+                drawn = Vector3.zero;
+                if (points.Count > 1)
+                {
+                    var corner = (flags & PlacementFlags.SameLengthXZ) == PlacementFlags.SameLengthXZ ? SquaredCorner(points[0], points[1]) : points[1];
+                    drawn = s_Transformation.MultiplyVector(corner - points[0]);
+                }
 
                 var center          = bounds.center;
                 if ((flags & PlacementFlags.GenerateFromCenterY) != PlacementFlags.GenerateFromCenterY)
