@@ -95,9 +95,6 @@ namespace Chisel.Editors
         static readonly Texture2D[] s_Pictures = new Texture2D[2];
         static readonly bool[]      s_PicturesArePro = new bool[2];
 
-        static GUIStyle s_Label;
-        static GUIStyle Label => s_Label ??= new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter };
-
         // the line through the fronts of the treads
         static float Line(float x) { return kFloor - kStepHeight - (x - kLeft) * (kStepHeight / kStepWidth); }
 
@@ -115,56 +112,28 @@ namespace Chisel.Editors
 
             // how far the wall reaches out in front of the first step
             var frontTop = Line(kLeft) - kAbove;
-            Horizontal(picture, kLeft - kFront, kLeft, frontTop - 6, measure);
-            Text(picture, new Vector2(kLeft - kFront * 0.5f, frontTop - 16), "Front Offset", measure, right: false, centered: true);
+            ChiselDiagramGUI.Horizontal(picture, kLeft - kFront, kLeft, frontTop - 6, measure);
+            ChiselDiagramGUI.Text(picture, new Vector2(kLeft - kFront * 0.5f, frontTop - 16), "Front Offset", measure, right: false, centered: true);
 
             // how far back from the top step the wall goes beside the floor there
             if (topFloor)
             {
-                Horizontal(picture, kRight, kRight + kTopWall, Line(kRight) - kAbove - 6, measure);
-                Text(picture, new Vector2(kRight + kTopWall * 0.5f, Line(kRight) - kAbove - 16), "End Length", measure, right: false, centered: true);
+                ChiselDiagramGUI.Horizontal(picture, kRight, kRight + kTopWall, Line(kRight) - kAbove - 6, measure);
+                ChiselDiagramGUI.Text(picture, new Vector2(kRight + kTopWall * 0.5f, Line(kRight) - kAbove - 16), "End Length", measure, right: false, centered: true);
             }
 
             // the height above the line, and how far below the steps the wall reaches
             var x = kLeft + kStepWidth * 2.4f;
-            Vertical(picture, x, Line(x) - kAbove, Line(x), measure);
-            Text(picture, new Vector2(x - 4, Line(x) - kAbove * 0.5f), "Height Above", measure, right: false);
+            ChiselDiagramGUI.Vertical(picture, x, Line(x) - kAbove, Line(x), measure);
+            ChiselDiagramGUI.Text(picture, new Vector2(x - 4, Line(x) - kAbove * 0.5f), "Height Above", measure, right: false);
             // straight on down from the line to the wall's bottom, its name beside it
-            Vertical(picture, x, Line(x), Line(x) + kStepHeight + kBelow, measure);
-            Text(picture, new Vector2(x + 4, Line(x) + (kStepHeight + kBelow) * 0.3f), "Depth Below", measure, right: true);
+            ChiselDiagramGUI.Vertical(picture, x, Line(x), Line(x) + kStepHeight + kBelow, measure);
+            ChiselDiagramGUI.Text(picture, new Vector2(x + 4, Line(x) + (kStepHeight + kBelow) * 0.3f), "Depth Below", measure, right: true);
 
             // the thickness, over the wall seen end on
             var wallLeft = kEndLeft + kEndStep;
-            Horizontal(picture, wallLeft, wallLeft + kEndWall, kEndTop - 6, measure);
-            Text(picture, new Vector2(wallLeft + kEndWall * 0.5f, kEndTop - 16), "Thickness", measure, right: false, centered: true);
-        }
-
-        static void Vertical(Rect picture, float x, float from, float to, Color color)
-        {
-            EditorGUI.DrawRect(new Rect(picture.x + x, picture.y + from, 1, to - from + 1), color);
-            EditorGUI.DrawRect(new Rect(picture.x + x - 3, picture.y + from, 7, 1), color);
-            EditorGUI.DrawRect(new Rect(picture.x + x - 3, picture.y + to, 7, 1), color);
-        }
-
-        static void Horizontal(Rect picture, float from, float to, float y, Color color)
-        {
-            EditorGUI.DrawRect(new Rect(picture.x + from, picture.y + y, to - from + 1, 1), color);
-            EditorGUI.DrawRect(new Rect(picture.x + from, picture.y + y - 3, 1, 7), color);
-            EditorGUI.DrawRect(new Rect(picture.x + to, picture.y + y - 3, 1, 7), color);
-        }
-
-        static void Text(Rect picture, Vector2 at, string text, Color color, bool right, bool centered = false)
-        {
-            var content = new GUIContent(text);
-            var size    = Label.CalcSize(content);
-            var x       = centered ? at.x - size.x * 0.5f : right ? at.x : at.x - size.x;
-            var rect    = new Rect(picture.x + x, picture.y + at.y - size.y * 0.5f, size.x, size.y);
-            var back    = ChiselEditorColors.PictureBackground(0.85f);
-            EditorGUI.DrawRect(rect, back);
-            var previous = Label.normal.textColor;
-            Label.normal.textColor = color;
-            Label.Draw(rect, content, false, false, false, false);
-            Label.normal.textColor = previous;
+            ChiselDiagramGUI.Horizontal(picture, wallLeft, wallLeft + kEndWall, kEndTop - 6, measure);
+            ChiselDiagramGUI.Text(picture, new Vector2(wallLeft + kEndWall * 0.5f, kEndTop - 16), "Thickness", measure, right: false, centered: true);
         }
 
         // drawn once per skin, pixel by pixel, with and without a floor at the top
@@ -260,9 +229,6 @@ namespace Chisel.Editors
         static readonly Texture2D[] s_Pictures       = new Texture2D[2];
         static readonly bool[]      s_PicturesArePro = new bool[2];
 
-        static GUIStyle s_Label;
-        static GUIStyle Label => s_Label ??= new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter };
-
         // The stairs from above: the steps around the open middle, where they start and how far they turn, and the two
         // diameters marked under it. Counterclockwise it is the clockwise picture mirrored left to right
         public static void Draw(bool counterclockwise)
@@ -277,15 +243,15 @@ namespace Chisel.Editors
 
             var center = picture.center;
             var (startAt, turnAt) = LabelOffsets(counterclockwise);
-            Text(center + startAt, "Start Angle", measure);
-            Text(center + turnAt,  "Turn Angle", measure);
+            ChiselDiagramGUI.Text(default, center + startAt, "Start Angle", measure, centered: true);
+            ChiselDiagramGUI.Text(default, center + turnAt,  "Turn Angle", measure, centered: true);
 
             // the two diameters under the picture
             var y = picture.yMax + 8;
-            Horizontal(center.x - kOuter, center.x + kOuter, y, measure);
-            Text(new Vector2(center.x, y + 9), "Outer Diameter", measure);
-            Horizontal(center.x - kInner, center.x + kInner, center.y, measure);
-            Text(new Vector2(center.x, center.y - 9), "Inner Diameter", measure);
+            ChiselDiagramGUI.Horizontal(default, center.x - kOuter, center.x + kOuter, y, measure);
+            ChiselDiagramGUI.Text(default, new Vector2(center.x, y + 9), "Outer Diameter", measure, centered: true);
+            ChiselDiagramGUI.Horizontal(default, center.x - kInner, center.x + kInner, center.y, measure);
+            ChiselDiagramGUI.Text(default, new Vector2(center.x, center.y - 9), "Inner Diameter", measure, centered: true);
         }
 
         // where the names of the start and of the turn stand, from the middle of the picture: the start's past the end of
@@ -307,26 +273,6 @@ namespace Chisel.Editors
         {
             var radians = degrees * Mathf.Deg2Rad;
             return new Vector2(Mathf.Sin(radians), -Mathf.Cos(radians));
-        }
-
-        static void Horizontal(float from, float to, float y, Color color)
-        {
-            EditorGUI.DrawRect(new Rect(from, y, to - from + 1, 1), color);
-            EditorGUI.DrawRect(new Rect(from, y - 3, 1, 7), color);
-            EditorGUI.DrawRect(new Rect(to, y - 3, 1, 7), color);
-        }
-
-        static void Text(Vector2 at, string text, Color color)
-        {
-            var content = new GUIContent(text);
-            var size    = Label.CalcSize(content);
-            var back    = ChiselEditorColors.PictureBackground(0.85f);
-            var rect    = new Rect(at.x - size.x * 0.5f, at.y - size.y * 0.5f, size.x, size.y);
-            EditorGUI.DrawRect(rect, back);
-            var previous = Label.normal.textColor;
-            Label.normal.textColor = color;
-            Label.Draw(rect, content, false, false, false, false);
-            Label.normal.textColor = previous;
         }
 
         // drawn once per skin and winding, pixel by pixel

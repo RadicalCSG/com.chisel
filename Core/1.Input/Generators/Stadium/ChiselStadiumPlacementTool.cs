@@ -6,8 +6,8 @@ namespace Chisel.Core
     [ChiselPlacementTool(name: ChiselStadiumDefinition.kNodeTypeName, group: ChiselToolGroups.kBasePrimitives)]
     public sealed class ChiselStadiumPlacementTool : ChiselBoundsPlacementTool<ChiselStadiumDefinition>
     {
-        [SettingVersion(1)] public int topSides     = ChiselStadium.DefaultSettings.topSides;
-        [SettingVersion(1)] public int bottomSides  = ChiselStadium.DefaultSettings.bottomSides;
+        public int frontSides   = ChiselStadium.DefaultSettings.frontSides;
+        public int backSides    = ChiselStadium.DefaultSettings.backSides;
 
         // drawn from corner to corner, as the box
         [ToggleFlags(includeFlags: (int)(PlacementFlags.GenerateFromCenterY | PlacementFlags.GenerateFromCenterXZ))]
@@ -18,8 +18,8 @@ namespace Chisel.Core
 
         public override void OnCreate(ref ChiselStadiumDefinition definition)
         {
-            definition.settings.topSides    = topSides;
-            definition.settings.bottomSides = bottomSides;
+            definition.settings.backSides  = backSides;
+            definition.settings.frontSides = frontSides;
         }
 
         // its rounded ends are as long as half its width, so they are half circles
@@ -31,8 +31,8 @@ namespace Chisel.Core
             definition.settings.width        = width;
             definition.settings.height       = bounds.size[(int)Axis.Y];
             definition.settings.length       = length;
-            definition.settings.topLength    = ends;
-            definition.settings.bottomLength = ends;
+            definition.settings.backLength   = ends;
+            definition.settings.frontLength  = ends;
         }
 
         // the stadium that is made in the box, in its base's outline as the cylinder is; its vertices are where it stands,

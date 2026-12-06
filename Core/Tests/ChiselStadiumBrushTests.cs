@@ -61,7 +61,7 @@ namespace Chisel.Core.Tests
             settings.width  = 2;
             settings.length = 6;
             settings.height = -3;
-            settings.topLength = settings.bottomLength = 1;
+            settings.backLength = settings.frontLength = 1;
             AssertRightWayOutIn(Generate(settings), new float3(-1, -3, -3), new float3(1, 0, 3));
         }
 
@@ -72,7 +72,7 @@ namespace Chisel.Core.Tests
             settings.width  = 2;
             settings.length = 6;
             settings.height = 1;
-            settings.topLength = settings.bottomLength = 0;
+            settings.backLength = settings.frontLength = 0;
             Assert.That(settings.Sides, Is.EqualTo(4), "its four sides");
             var brushMesh = Generate(settings);
             Assert.That(brushMesh.IsCreated && brushMesh.Value.localVertices.Length == 8, Is.True, "its eight corners");
@@ -87,7 +87,7 @@ namespace Chisel.Core.Tests
             definition.settings.width  = 2;
             definition.settings.length = 6;
             definition.settings.height = height;
-            definition.settings.topLength = definition.settings.bottomLength = 1;
+            definition.settings.backLength = definition.settings.frontLength = 1;
             for (int i = 0; i < 2; i++)
             {
                 var handles = new FakeChiselHandles { dragAxis = side, dragFacing = side, dragAmount = outwards * 0.5f };
@@ -112,13 +112,13 @@ namespace Chisel.Core.Tests
         [TestCase(-10, 1, 1)]
         [TestCase(  0, 5, 1)]
         [TestCase(  0, 1, 5)]
-        public void ItsEnds_HaveTheSurfaceOfTheWayTheyFace(float originZ, float topLength, float bottomLength)
+        public void ItsEnds_HaveTheSurfaceOfTheWayTheyFace(float originZ, float backLength, float frontLength)
         {
             var settings = ChiselStadium.DefaultSettings;
             settings.width        = 8;
             settings.length       = 6;
-            settings.topLength    = topLength;
-            settings.bottomLength = bottomLength;
+            settings.backLength  = backLength;
+            settings.frontLength = frontLength;
             settings.origin.z     = originZ;
             var brushMesh = Generate(settings);
             Assert.That(brushMesh.IsCreated, Is.True, "built");
@@ -140,10 +140,10 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // where its straight part ends: back (its top end) or front
+        // where its straight part ends: back or front
         static float InnerEdgeZ(in ChiselStadium settings, bool front)
         {
-            return settings.origin.z + (front ? settings.length * 0.5f - settings.bottomLength : settings.topLength - settings.length * 0.5f);
+            return settings.origin.z + (front ? settings.length * 0.5f - settings.frontLength : settings.backLength - settings.length * 0.5f);
         }
 
         // x and y from -1 to 1, across its width and up its height
@@ -163,8 +163,8 @@ namespace Chisel.Core.Tests
             definition.settings.width        = 2;
             definition.settings.length       = 6;
             definition.settings.height       = height;
-            definition.settings.topLength    = 1.5f;
-            definition.settings.bottomLength = 1;
+            definition.settings.backLength  = 1.5f;
+            definition.settings.frontLength = 1;
             definition.settings.origin       = new float3(10, 20, 30);
             return definition;
         }
@@ -177,13 +177,13 @@ namespace Chisel.Core.Tests
         {
             var definition = WithDifferentEnds(height);
             var expected   = definition.settings;
-            if (front) expected.bottomLength -= amount;
-            else       expected.topLength    += amount;
+            if (front) expected.frontLength -= amount;
+            else       expected.backLength  += amount;
             DragInnerEdge(definition, front, x: edge == 0 ? -1 : edge == 1 ? 1 : 0, y: edge == 2 ? -1 : edge == 3 ? 1 : 0, amount);
-            Assert.That(definition.settings.topLength,    Is.EqualTo(expected.topLength).Within(kEpsilon),    "its back end");
-            Assert.That(definition.settings.bottomLength, Is.EqualTo(expected.bottomLength).Within(kEpsilon), "its front end");
-            definition.settings.topLength    = expected.topLength;
-            definition.settings.bottomLength = expected.bottomLength;
+            Assert.That(definition.settings.backLength,  Is.EqualTo(expected.backLength).Within(kEpsilon),  "its back end");
+            Assert.That(definition.settings.frontLength, Is.EqualTo(expected.frontLength).Within(kEpsilon), "its front end");
+            definition.settings.backLength  = expected.backLength;
+            definition.settings.frontLength = expected.frontLength;
             Assert.That(definition.settings, Is.EqualTo(expected), "something else changed");
         }
 
@@ -196,8 +196,8 @@ namespace Chisel.Core.Tests
             var min        = new float3( 9, 20, 27);
             var max        = new float3(11, 23, 33);
             var outwards   = front ? 1 : -1;
-            float End()   => front ? definition.settings.bottomLength : definition.settings.topLength;
-            float Other() => front ? definition.settings.topLength    : definition.settings.bottomLength;
+            float End()   => front ? definition.settings.frontLength : definition.settings.backLength;
+            float Other() => front ? definition.settings.backLength    : definition.settings.frontLength;
 
             DragInnerEdge(definition, front, 0, 1, 20 * outwards);
             Assert.That(End(), Is.Zero, "flat");
@@ -226,7 +226,7 @@ namespace Chisel.Core.Tests
         {
             var definition = WithDifferentEnds();
             DragInnerEdge(definition, front, 0, 1, front ? 1 - 1e-5f : -1.5f + 1e-5f);
-            Assert.That(front ? definition.settings.bottomLength : definition.settings.topLength, Is.Zero);
+            Assert.That(front ? definition.settings.frontLength : definition.settings.backLength, Is.Zero);
         }
 
         static void AssertBrushAndOutlineIn(ChiselStadiumDefinition definition, float3 min, float3 max)

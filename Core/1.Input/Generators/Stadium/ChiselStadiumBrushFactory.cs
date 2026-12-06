@@ -8,8 +8,8 @@ namespace Chisel.Core
     public sealed partial class BrushMeshFactory
     {
         public static bool GenerateStadium(float3 origin, float width, float height, float length,
-                                                  float topLength,     int topSides,
-                                                  float bottomLength,  int bottomSides, 
+                                                  float backLength,  int backSides,
+                                                  float frontLength, int frontSides,
                                                   in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                                   out BlobAssetReference<BrushMeshBlob> brushMesh,
                                                   Allocator allocator = Allocator.Persistent)// Indirect
@@ -19,10 +19,10 @@ namespace Chisel.Core
 			ref var root = ref builder.ConstructRoot<BrushMeshBlob>();
 			ref var surfaceDefinition = ref surfaceDefinitionBlob.Value;
 			var localVertices = GenerateStadiumVertices(origin, width, height, length,
-														topLength, topSides,
-														bottomLength, bottomSides, in builder, ref root);
+														backLength, backSides,
+														frontLength, frontSides, in builder, ref root);
 
-			var sides = StadiumSides(length, topLength, topSides, bottomLength, bottomSides);
+			var sides = StadiumSides(length, backLength, backSides, frontLength, frontSides);
 
 			var arrays = CreateExtrudedSubMesh(sides, 0, 1,
 											   localVertices, in surfaceDefinitionBlob, in builder, ref root);
@@ -59,26 +59,26 @@ namespace Chisel.Core
 
         /// <summary>The sides around a stadium: each rounded end its sides, an end that isn't rounded one, and the two
         /// straight sides between them when its ends don't meet</summary>
-        public static int StadiumSides(float length, float topLength, int topSides, float bottomLength, int bottomSides)
+        public static int StadiumSides(float length, float backLength, int backSides, float frontLength, int frontSides)
         {
-            var haveRoundedTop      = (topLength    > 0) && (topSides    > 1);
-            var haveRoundedBottom   = (bottomLength > 0) && (bottomSides > 1);
-            var haveCenter			= (length - ((haveRoundedTop ? topLength : 0) + (haveRoundedBottom ? bottomLength : 0))) >= ChiselStadium.kNoCenterEpsilon;
-            return (haveCenter ? 2 : 0) + (haveRoundedTop ? topSides : 1) + (haveRoundedBottom ? bottomSides : 1);
+            var haveRoundedBack     = (backLength  > 0) && (backSides  > 1);
+            var haveRoundedFront    = (frontLength > 0) && (frontSides > 1);
+            var haveCenter			= (length - ((haveRoundedBack ? backLength : 0) + (haveRoundedFront ? frontLength : 0))) >= ChiselStadium.kNoCenterEpsilon;
+            return (haveCenter ? 2 : 0) + (haveRoundedBack ? backSides : 1) + (haveRoundedFront ? frontSides : 1);
         }
 
         // its bottom vertices, then its top ones: built downwards at a negative height, so its bottom is below its top
         // and it is the right way out
         public static BlobBuilderArray<float3> GenerateStadiumVertices(float3 origin, float diameter, float height, float length,
-                                                                       float topLength, int topSides,
-                                                                       float bottomLength, int bottomSides,
+                                                                       float backLength, int backSides,
+                                                                       float frontLength, int frontSides,
                                                                        in BlobBuilder builder,
                                                                        ref BrushMeshBlob root)
         {
-            var haveRoundedTop      = (topLength    > 0) && (topSides    > 1);
-            var haveRoundedBottom   = (bottomLength > 0) && (bottomSides > 1);
-            var haveCenter			= (length - ((haveRoundedTop ? topLength : 0) + (haveRoundedBottom ? bottomLength : 0))) >= ChiselStadium.kNoCenterEpsilon;
-            var sides               = StadiumSides(length, topLength, topSides, bottomLength, bottomSides);
+            var haveRoundedBack     = (backLength  > 0) && (backSides  > 1);
+            var haveRoundedFront    = (frontLength > 0) && (frontSides > 1);
+            var haveCenter			= (length - ((haveRoundedBack ? backLength : 0) + (haveRoundedFront ? frontLength : 0))) >= ChiselStadium.kNoCenterEpsilon;
+            var sides               = StadiumSides(length, backLength, backSides, frontLength, frontSides);
             var bottomY             = math.min(height, 0);
 
             var radius			= diameter * 0.5f;
@@ -86,22 +86,22 @@ namespace Chisel.Core
             var vertices = builder.Allocate(ref root.localVertices, sides * 2);
             
             int vertexIndex = 0;
-            if (!haveRoundedTop)
+            if (!haveRoundedBack)
             {
                 vertices[vertexIndex] = new float3(-radius, 0, length * -0.5f); vertexIndex++;
                 vertices[vertexIndex] = new float3( radius, 0, length * -0.5f); vertexIndex++;
             } else
             {
                 var degreeOffset		= math.radians(-180.0f);
-                var degreePerSegment	= math.radians(180.0f / topSides);
-                var center				= new float3(0, 0, (length * -0.5f) + topLength);
-                for (int s = 0; s <= topSides; s++)
+                var degreePerSegment	= math.radians(180.0f / backSides);
+                var center				= new float3(0, 0, (length * -0.5f) + backLength);
+                for (int s = 0; s <= backSides; s++)
                 {
                     var hRad = (s * degreePerSegment) + degreeOffset;
 
                     var x = center.x + (math.cos(hRad) * radius);
                     var y = center.y;
-                    var z = center.z + (math.sin(hRad) * topLength);
+                    var z = center.z + (math.sin(hRad) * backLength);
 
                     vertices[vertexIndex] = new float3(x, y, z);
                     vertexIndex++;
@@ -111,23 +111,23 @@ namespace Chisel.Core
             if (!haveCenter)
                 vertexIndex--;
 
-            //vertexIndex = definition.firstBottomSide;
-            if (!haveRoundedBottom)
+            //vertexIndex = definition.firstFrontSide;
+            if (!haveRoundedFront)
             {
                 vertices[vertexIndex] = new float3( radius, 0, length * 0.5f); vertexIndex++;
                 vertices[vertexIndex] = new float3(-radius, 0, length * 0.5f); vertexIndex++;
             } else
             {
                 var degreeOffset		= 0.0f;
-                var degreePerSegment	= math.radians(180.0f / bottomSides);
-                var center				= new float3(0, 0, (length * 0.5f) - bottomLength);
-                for (int s = 0; s <= bottomSides; s++)
+                var degreePerSegment	= math.radians(180.0f / frontSides);
+                var center				= new float3(0, 0, (length * 0.5f) - frontLength);
+                for (int s = 0; s <= frontSides; s++)
                 {
                     var hRad = (s * degreePerSegment) + degreeOffset;
 
                     var x = center.x + (math.cos(hRad) * radius);
                     var y = center.y;
-                    var z = center.z + (math.sin(hRad) * bottomLength);
+                    var z = center.z + (math.sin(hRad) * frontLength);
 
                     vertices[vertexIndex] = new float3(x, y, z);
                     vertexIndex++;
@@ -146,13 +146,13 @@ namespace Chisel.Core
 
         public static bool GenerateStadiumVertices(ChiselStadiumDefinition definition, ref Vector3[] vertices)
         {
-            var topSides		= definition.settings.topSides;
-            var bottomSides		= definition.settings.bottomSides;
+            var backSides		= definition.settings.backSides;
+            var frontSides		= definition.settings.frontSides;
             var sides			= definition.settings.Sides;
 
             var length			= definition.settings.length;
-            var topLength		= definition.settings.topLength;
-            var bottomLength	= definition.settings.bottomLength;
+            var backLength		= definition.settings.backLength;
+            var frontLength	= definition.settings.frontLength;
             var diameter		= definition.settings.width;
             var radius			= diameter * 0.5f;
 
@@ -160,30 +160,30 @@ namespace Chisel.Core
                 vertices.Length != sides * 2)
                 vertices		= new Vector3[sides * 2];
             
-            var firstTopSide	= definition.settings.FirstTopSide;
-            var lastTopSide		= definition.settings.LastTopSide;
-            var firstBottomSide = definition.settings.FirstBottomSide;
-            var lastBottomSide  = definition.settings.LastBottomSide;
+            var firstBackSide	= definition.settings.FirstBackSide;
+            var lastBackSide		= definition.settings.LastBackSide;
+            var firstFrontSide = definition.settings.FirstFrontSide;
+            var lastFrontSide  = definition.settings.LastFrontSide;
 
             var haveCenter		= definition.settings.HaveCenter;
             
             int vertexIndex = 0;
-            if (!definition.settings.HaveRoundedTop)
+            if (!definition.settings.HaveRoundedBack)
             {
                 vertices[vertexIndex] = new Vector3(-radius, 0, length * -0.5f); vertexIndex++;
                 vertices[vertexIndex] = new Vector3( radius, 0, length * -0.5f); vertexIndex++;
             } else
             {
                 var degreeOffset		= -180.0f * Mathf.Deg2Rad;
-                var degreePerSegment	= (180.0f / topSides) * Mathf.Deg2Rad;
-                var center				= new Vector3(0, 0, (length * -0.5f) + topLength);
-                for (int s = 0; s <= topSides; s++)
+                var degreePerSegment	= (180.0f / backSides) * Mathf.Deg2Rad;
+                var center				= new Vector3(0, 0, (length * -0.5f) + backLength);
+                for (int s = 0; s <= backSides; s++)
                 {
                     var hRad = (s * degreePerSegment) + degreeOffset;
 
                     var x = center.x + (math.cos(hRad) * radius);
                     var y = center.y;
-                    var z = center.z + (math.sin(hRad) * topLength);
+                    var z = center.z + (math.sin(hRad) * backLength);
 
                     vertices[vertexIndex] = new Vector3(x, y, z);
                     vertexIndex++;
@@ -193,23 +193,23 @@ namespace Chisel.Core
             if (!haveCenter)
                 vertexIndex--;
 
-            //vertexIndex = definition.firstBottomSide;
-            if (!definition.settings.HaveRoundedBottom)
+            //vertexIndex = definition.firstFrontSide;
+            if (!definition.settings.HaveRoundedFront)
             {
                 vertices[vertexIndex] = new Vector3( radius, 0, length * 0.5f); vertexIndex++;
                 vertices[vertexIndex] = new Vector3(-radius, 0, length * 0.5f); vertexIndex++;
             } else
             {
                 var degreeOffset		= 0.0f * Mathf.Deg2Rad;
-                var degreePerSegment	= (180.0f / bottomSides) * Mathf.Deg2Rad;
-                var center				= new Vector3(0, 0, (length * 0.5f) - bottomLength);
-                for (int s = 0; s <= bottomSides; s++)
+                var degreePerSegment	= (180.0f / frontSides) * Mathf.Deg2Rad;
+                var center				= new Vector3(0, 0, (length * 0.5f) - frontLength);
+                for (int s = 0; s <= frontSides; s++)
                 {
                     var hRad = (s * degreePerSegment) + degreeOffset;
 
                     var x = center.x + (math.cos(hRad) * radius);
                     var y = center.y;
-                    var z = center.z + (math.sin(hRad) * bottomLength);
+                    var z = center.z + (math.sin(hRad) * frontLength);
 
                     vertices[vertexIndex] = new Vector3(x, y, z);
                     vertexIndex++;

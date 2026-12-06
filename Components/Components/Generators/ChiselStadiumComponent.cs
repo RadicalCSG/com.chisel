@@ -35,28 +35,28 @@ namespace Chisel.Components
             set { if (definition.settings.length == value) return; definition.settings.length = value; OnValidateState(); }
         }
 
-        public float TopLength
+        public float BackLength
         {
-            get { return definition.settings.topLength; }
-            set { if (definition.settings.topLength == value) return; definition.settings.topLength = value; OnValidateState(); }
+            get { return definition.settings.backLength; }
+            set { if (definition.settings.backLength == value) return; definition.settings.backLength = value; OnValidateState(); }
         }
 
-        public float BottomLength
+        public float FrontLength
         {
-            get { return definition.settings.bottomLength; }
-            set { if (definition.settings.bottomLength == value) return; definition.settings.bottomLength = value; OnValidateState(); }
+            get { return definition.settings.frontLength; }
+            set { if (definition.settings.frontLength == value) return; definition.settings.frontLength = value; OnValidateState(); }
         }
 
-        public int TopSides
+        public int BackSides
         {
-            get { return definition.settings.topSides; }
-            set { if (definition.settings.topSides == value) return; definition.settings.topSides = value; OnValidateState(); }
+            get { return definition.settings.backSides; }
+            set { if (definition.settings.backSides == value) return; definition.settings.backSides = value; OnValidateState(); }
         }
 
-        public int BottomSides
+        public int FrontSides
         {
-            get { return definition.settings.bottomSides; }
-            set { if (definition.settings.bottomSides == value) return; definition.settings.bottomSides = value; OnValidateState(); }
+            get { return definition.settings.frontSides; }
+            set { if (definition.settings.frontSides == value) return; definition.settings.frontSides = value; OnValidateState(); }
         }
         #endregion
     }
