@@ -11,6 +11,12 @@ namespace Chisel.Components
         public override string ChiselNodeTypeName { get { return kNodeTypeName; } }
 
         #region Properties
+        public Vector3 Origin
+        {
+            get { return definition.settings.origin; }
+            set { if ((Vector3)definition.settings.origin == value) return; definition.settings.origin = value; OnValidateState(); }
+        }
+
         public float Width
         {
             get { return definition.settings.width; }

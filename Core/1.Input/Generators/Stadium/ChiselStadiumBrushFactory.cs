@@ -7,7 +7,7 @@ namespace Chisel.Core
 {
     public sealed partial class BrushMeshFactory
     {
-        public static bool GenerateStadium(float width, float height, float length,
+        public static bool GenerateStadium(float3 origin, float width, float height, float length,
                                                   float topLength,     int topSides,
                                                   float bottomLength,  int bottomSides, 
                                                   in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
@@ -18,7 +18,7 @@ namespace Chisel.Core
 			using var builder = new BlobBuilder(Allocator.Temp);
 			ref var root = ref builder.ConstructRoot<BrushMeshBlob>();
 			ref var surfaceDefinition = ref surfaceDefinitionBlob.Value;
-			var localVertices = GenerateStadiumVertices(width, height, length,
+			var localVertices = GenerateStadiumVertices(origin, width, height, length,
 														topLength, topSides,
 														bottomLength, bottomSides, in builder, ref root);
 
@@ -40,7 +40,7 @@ namespace Chisel.Core
 				else if (math.abs(normal.x) > 0.9999f)
 					side = normal.x > 0 ? BoxSides.Right : BoxSides.Left;
 				else
-					side = PolygonCenter(in polygons[p], in halfEdges, in localVertices).z > 0 ? BoxSides.Front : BoxSides.Back;
+					side = normal.z > 0 ? BoxSides.Front : BoxSides.Back;
 				SetSurface(ref polygons[p], (int)side, ref surfaceDefinition);
 			}
 
@@ -69,7 +69,7 @@ namespace Chisel.Core
 
         // its bottom vertices, then its top ones: built downwards at a negative height, so its bottom is below its top
         // and it is the right way out
-        public static BlobBuilderArray<float3> GenerateStadiumVertices(float diameter, float height, float length,
+        public static BlobBuilderArray<float3> GenerateStadiumVertices(float3 origin, float diameter, float height, float length,
                                                                        float topLength, int topSides,
                                                                        float bottomLength, int bottomSides,
                                                                        in BlobBuilder builder,
@@ -138,6 +138,7 @@ namespace Chisel.Core
             for (int s = 0; s < sides; s++)
             {
                 vertices[s].y = bottomY;
+                vertices[s] += origin;
                 vertices[s + sides] = vertices[s] + extrusion;
             }
             return vertices;
@@ -216,8 +217,12 @@ namespace Chisel.Core
             }
 
             var extrusion = new Vector3(0, 1, 0) * definition.settings.height;
+            var origin    = (Vector3)definition.settings.origin;
             for (int s = 0; s < sides; s++)
+            {
+                vertices[s] += origin;
                 vertices[s + sides] = vertices[s] + extrusion;
+            }
             return true;
         }
 
