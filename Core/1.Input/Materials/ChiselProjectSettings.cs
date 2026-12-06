@@ -10,7 +10,7 @@ namespace Chisel.Core
 #endif
 	public sealed class ChiselProjectSettings
 #if UNITY_EDITOR
-		: UnityEditor.ScriptableSingleton<ChiselProjectSettings>
+		: UnityEditor.ScriptableSingleton<ChiselProjectSettings>, IChiselSavedInFile
 #else
 		: ScriptableObject
 #endif
@@ -73,29 +73,30 @@ namespace Chisel.Core
 			return false;
 		}
 
-		/// <summary>Hides a folder and everything under it; folders hidden under it are then hidden through it</summary>
-		public static void HideFolder(string path)
+		/// <summary>Hides a folder and everything under it; folders hidden under it are then hidden through it. False
+		/// when it isn't hidden by this: it was already, or the settings are locked.</summary>
+		public static bool HideFolder(string path)
 		{
 			var key = FolderKey(path);
-			if (key.Length == 0 || IsHidden(key))
-				return;
-			RecordChange("Hide Folder");
+			if (key.Length == 0 || IsHidden(key) || !RecordChange("Hide Folder"))
+				return false;
 			var folders = instance.hiddenFolders ??= new();
 			folders.RemoveAll(folder => IsUnder(folder, key));
 			folders.Add(key);
 			folders.Sort(StringComparer.OrdinalIgnoreCase);
 			SaveChange();
+			return true;
 		}
 
-		/// <summary>Shows a hidden folder again; a folder hidden through its parent is shown through its parent</summary>
+		/// <summary>Shows a hidden folder again; a folder hidden through its parent is shown through its parent. False when
+		/// it isn't shown by this: it wasn't hidden itself, or the settings are locked.</summary>
 		public static bool UnhideFolder(string path)
 		{
 			var key = FolderKey(path);
 			var folders = instance.hiddenFolders ??= new();
 			var index = folders.FindIndex(folder => string.Equals(folder, key, StringComparison.OrdinalIgnoreCase));
-			if (index < 0)
+			if (index < 0 || !RecordChange("Unhide Folder"))
 				return false;
-			RecordChange("Unhide Folder");
 			folders.RemoveAt(index);
 			SaveChange();
 			return true;
@@ -105,10 +106,12 @@ namespace Chisel.Core
 		// user changes what is hidden
 		[SerializeField] private bool defaultHiddenFoldersAdded;
 
-		/// <summary>Hides the folders, once for the project; false when that was done before</summary>
+		/// <summary>Hides the folders, once for the project; false when that was done before, or the settings are
+		/// locked</summary>
 		public static bool AddDefaultHiddenFolders(System.Collections.Generic.IEnumerable<string> paths)
 		{
-			if (instance.defaultHiddenFoldersAdded)
+			if (instance.defaultHiddenFoldersAdded ||
+				!ChiselEditability.TryMakeEditable(new UnityEngine.Object[] { instance }))
 				return false;
 			var folders = instance.hiddenFolders ??= new();
 			foreach (var path in paths)
@@ -125,12 +128,7 @@ namespace Chisel.Core
 			return true;
 		}
 
-		static void RecordChange(string name)
-		{
-#if UNITY_EDITOR
-			UnityEditor.Undo.RecordObject(instance, name);
-#endif
-		}
+		static bool RecordChange(string name) => ChiselEditability.TryRecord(instance, name);
 
 		static void SaveChange()
 		{
@@ -196,6 +194,7 @@ namespace Chisel.Core
 
 #if UNITY_EDITOR
 		public const string kSettingsFilePath = "ProjectSettings/Packages/com.chisel/ChiselSettings.asset";
+		string IChiselSavedInFile.SavedInFile => kSettingsFilePath;
 		public void Reset() { ResetMaterials(); }
 		public void OnValidate() { if (materials == null) { Reset(); } }
 		public void Save() { Save(true); }

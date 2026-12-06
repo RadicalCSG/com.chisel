@@ -742,9 +742,14 @@ namespace Chisel.Editors
                 }
                 var toHide = new List<string>(folders);
                 var menu = new GenericMenu();
-                menu.AddItem(new GUIContent(toHide.Count == 1 ? "Hide Folder" : $"Hide {toHide.Count} Folders"), false, () =>
+                var hideText = toHide.Count == 1 ? "Hide Folder" : $"Hide {toHide.Count} Folders";
+                // a menu item's text can't hold the reason: its slashes would make submenus
+                if (ChiselEditability.IsLocked(ChiselProjectSettings.instance))
+                    menu.AddDisabledItem(new GUIContent($"{hideText} (the project settings are locked)"));
+                else menu.AddItem(new GUIContent(hideText), false, () =>
                 {
-                    HideFolders(toHide);
+                    if (!HideFolders(toHide))
+                        return;
                     folders.Clear();
                     Filter();
                     MarkDirty();
@@ -766,15 +771,21 @@ namespace Chisel.Editors
                 FolderGUI(child);
         }
 
-        /// <summary>Hides the folders as one undo step</summary>
-        internal static void HideFolders(IReadOnlyList<string> paths)
+        /// <summary>Hides the folders as one undo step; false when the settings are locked</summary>
+        internal static bool HideFolders(IReadOnlyList<string> paths)
         {
+            if (!ChiselEditability.TryMakeEditable(new UnityEngine.Object[] { ChiselProjectSettings.instance }))
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.LockReason(ChiselProjectSettings.instance));
+                return false;
+            }
             Undo.IncrementCurrentGroup();
             var group = Undo.GetCurrentGroup();
             foreach (var path in paths)
                 ChiselProjectSettings.HideFolder(path);
             Undo.SetCurrentGroupName(paths.Count == 1 ? "Hide Folder" : "Hide Folders");
             Undo.CollapseUndoOperations(group);
+            return true;
         }
         #endregion
 
@@ -1037,16 +1048,17 @@ namespace Chisel.Editors
         /// can't be changed</summary>
         internal static bool AddSurfaceParameters(Material material)
         {
-            if (material == null || MetadataOf(material) != null || !IsEditable(AssetDatabase.GetAssetPath(material)))
+            if (material == null || MetadataOf(material) != null || !IsEditable(AssetDatabase.GetAssetPath(material)) ||
+                !ChiselLockGUI.TryRecord(material, kAddParametersText))
                 return false;
-            Undo.RecordObject(material, kAddParametersText);
             material.AddMetadataOfType<ChiselSurfaceMetadata>();
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssetIfDirty(material);
             return MetadataOf(material) != null;
         }
 
-        /// <summary>Whether the browser changes an asset: not in a package, not locked by version control</summary>
+        /// <summary>Whether the browser changes an asset: not in a package, and neither it nor its meta file locked
+        /// (<see cref="ChiselEditability"/>)</summary>
         internal static bool IsEditable(string path) => ReadOnlyReason(path) == null;
 
         /// <summary>Why the browser doesn't change an asset, null when it does</summary>
@@ -1054,19 +1066,25 @@ namespace Chisel.Editors
         {
             if (string.IsNullOrEmpty(path))
                 return "Not an asset";
-            var inPackage = path.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase);
-            return ReadOnlyReason(inPackage, inPackage || AssetDatabase.IsOpenForEdit(path, StatusQueryOptions.UseCachedIfPossible));
+            if (path.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase))
+                return kInPackage;
+            var reason = ChiselEditability.FileLockReason(path) ??
+                         ChiselEditability.FileLockReason(AssetDatabase.GetTextMetaFilePathFromAssetPath(path));
+            return reason != null ? ChiselLockGUI.LockedText(reason) : null;
         }
 
-        /// <summary>inPackage: under Packages, which the browser never changes; openForEdit: not locked by version
-        /// control</summary>
-        internal static string ReadOnlyReason(bool inPackage, bool openForEdit)
+        /// <summary>Why the browser doesn't change what is under Packages, embedded and local packages too</summary>
+        internal const string kInPackage = "Read only: it is in a package, and the Surface Browser doesn't change packages";
+
+        /// <summary>Checks out an asset and its meta file before the browser changes both (a rename); false, saying
+        /// why in the window in use, when that is refused</summary>
+        static bool TryMakeEditableWithMeta(string path)
         {
-            if (inPackage)
-                return "Read only: it is in a package, and the Surface Browser doesn't change packages";
-            if (!openForEdit)
-                return "Read only: it is locked by version control";
-            return null;
+            var meta = AssetDatabase.GetTextMetaFilePathFromAssetPath(path);
+            if (ChiselEditability.TryMakeFilesEditable(path, meta))
+                return true;
+            ChiselLockGUI.ShowRefused(ChiselEditability.FileLockReason(path) ?? ChiselEditability.FileLockReason(meta));
+            return false;
         }
 
         const string kRenameControl     = "ChiselRenameMaterial";
@@ -1182,6 +1200,8 @@ namespace Chisel.Editors
                 return null;
             if (!IsEditable(path))
                 return "This material can't be changed";
+            if (!TryMakeEditableWithMeta(path))
+                return ReadOnlyReason(path) ?? "Checking it out failed";
             var error = AssetDatabase.RenameAsset(path, newName);
             return string.IsNullOrEmpty(error) ? null : error;
         }
@@ -1630,7 +1650,7 @@ namespace Chisel.Editors
                 Apply(material);
         }
 
-        /// <summary>Gives the selected surfaces a material, undoably</summary>
+        /// <summary>Gives the selected surfaces a material, undoably; none of them when one of their generators is locked</summary>
         internal static void Apply(Material material)
         {
             var surfaces = ChiselSurfaceSelectionManager.Selection;
@@ -1650,7 +1670,8 @@ namespace Chisel.Editors
             var i = 0;
             foreach (var node in nodes)
                 array[i++] = node;
-            Undo.RecordObjects(array, "Apply Material");
+            if (array.Length > 0 && !ChiselLockGUI.TryRecord(array, "Apply Material"))
+                return;
             // every surface is changed after all are found: surfaces of one generator can share a definition
             var list = new List<SurfaceReference>(surfaces);
             foreach (var surface in list)

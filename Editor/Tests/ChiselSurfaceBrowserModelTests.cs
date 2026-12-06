@@ -190,14 +190,13 @@ namespace Chisel.Editors.Tests
         }
 
         // The browser changes only what's in the project and not locked: every package's materials are read only, also
-        // embedded and local ones, each with the reason its lock's tooltip gives
+        // embedded and local ones, each with the reason its lock's tooltip gives (locks: ChiselLockedAssetsTests)
         [Test]
         public void Materials_InPackages_AreReadOnly()
         {
             Assert.That(ChiselSurfaceBrowserWindow.IsEditable((string)null), Is.False);
-            Assert.That(ChiselSurfaceBrowserWindow.ReadOnlyReason(inPackage: false, openForEdit: true), Is.Null, "in the project");
-            Assert.That(ChiselSurfaceBrowserWindow.ReadOnlyReason(inPackage: false, openForEdit: false), Does.Contain("version control"));
-            Assert.That(ChiselSurfaceBrowserWindow.ReadOnlyReason(inPackage: true, openForEdit: true), Does.Contain("package"));
+            Assert.That(ChiselSurfaceBrowserWindow.ReadOnlyReason("Packages/anything/else.mat"), Is.EqualTo(ChiselSurfaceBrowserWindow.kInPackage));
+            Assert.That(ChiselSurfaceBrowserWindow.kInPackage, Does.Contain("package"));
             Assert.That(ChiselSurfaceBrowserWindow.IsEditable("Packages/com.chisel/Package Resources/Materials/URP/Defaults/Floor.mat"), Is.False,
                         "Chisel's own materials, a local package here");
             Assert.That(ChiselSurfaceBrowserWindow.IsEditable("Packages/anything/else.mat"), Is.False);

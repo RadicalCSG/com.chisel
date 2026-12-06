@@ -121,7 +121,7 @@ namespace Chisel.Editors
             return SelectsAll(generators, OwnSurfaceSelection(generators));
         }
 
-        /// <summary>Puts a material on every surface of each generator, undoably</summary>
+        /// <summary>Puts a material on every surface of each generator, undoably; on none when one of them is locked</summary>
         public static void ApplyToAllParts(IReadOnlyList<ChiselGeneratorComponent> generators, Material material)
         {
             if (material == null || generators == null)
@@ -132,7 +132,8 @@ namespace Chisel.Editors
                 if (generator != null && generator.SurfaceDefinition?.surfaces != null)
                     changed.Add(generator);
             }
-            Undo.RecordObjects(changed.ToArray(), "Apply Material To All Parts");
+            if (changed.Count > 0 && !ChiselLockGUI.TryRecord(changed.ToArray(), "Apply Material To All Parts"))
+                return;
             foreach (ChiselGeneratorComponent generator in changed)
             {
                 foreach (var surface in generator.SurfaceDefinition.surfaces)
@@ -261,7 +262,7 @@ namespace Chisel.Editors
             return true;
         }
 
-        /// <summary>Puts a material on a part (a surface) of each generator, undoably</summary>
+        /// <summary>Puts a material on a part (a surface) of each generator, undoably; on none when one of them is locked</summary>
         public static void ApplyToPart(IReadOnlyList<ChiselGeneratorComponent> generators, int surfaceIndex, Material material)
         {
             if (material == null || generators == null)
@@ -272,7 +273,8 @@ namespace Chisel.Editors
                 if (generator != null)
                     changed.Add(generator);
             }
-            Undo.RecordObjects(changed.ToArray(), "Apply Material To Part");
+            if (changed.Count > 0 && !ChiselLockGUI.TryRecord(changed.ToArray(), "Apply Material To Part"))
+                return;
             foreach (var generator in generators)
             {
                 var surfaces = generator != null ? generator.SurfaceDefinition?.surfaces : null;

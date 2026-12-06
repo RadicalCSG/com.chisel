@@ -58,6 +58,24 @@ namespace Chisel.Editors
             window.ShowNotification(new GUIContent(reason != null ? LockedText(reason) : "Locked"));
         }
 
+        /// <summary>As <see cref="ChiselEditability.TryRecord(UnityEngine.Object[], string)"/>; when it is refused
+        /// because of a lock, says so in the window in use (<see cref="ShowRefused"/>)</summary>
+        public static bool TryRecord(UnityEngine.Object[] objects, string undoName)
+        {
+            if (ChiselEditability.TryRecord(objects, undoName))
+                return true;
+            var reason = LockReason(objects);
+            if (reason != null)
+                ShowRefused(reason);
+            return false;
+        }
+
+        /// <summary>As <see cref="TryRecord(UnityEngine.Object[], string)"/>, for one object</summary>
+        public static bool TryRecord(UnityEngine.Object obj, string undoName)
+        {
+            return TryRecord(new[] { obj }, undoName);
+        }
+
         /// <summary>The padlock shown in the scene view at a locked object's position (in world space)</summary>
         public static void SceneLabel(Vector3 position)
         {

@@ -256,9 +256,11 @@ namespace Chisel.Editors.Tests
             { "Components/Utility/ChiselComponentFactory.cs",  3 },
         };
 
-        // Files that record editor state that isn't saved (selections), which nothing locks, with their number of writes
+        // Files that record editor state that isn't saved (selections, the labels undo keeps), which nothing locks, with
+        // their number of writes
         static readonly Dictionary<string, int> kUnsavedState = new()
         {
+            { "Editor/SurfaceBrowser/ChiselAssetLabels.cs",              1 },
             { "Editor/ComponentEditors/Base/ChiselEditableOutline.cs",   9 },
             { "Editor/ComponentEditors/Base/ChiselTopologySelection.cs", 3 },
             { "Editor/SceneView/Selection/ChiselSyncSelection.cs",       3 },
@@ -286,17 +288,6 @@ namespace Chisel.Editors.Tests
             { "Editor/EditorTools/ChiselUVToolCommon.cs",                   6 },
             { "Editor/PropertyDrawers/HotspotTileChoice.cs",                1 },
             { "Editor/PropertyDrawers/SurfaceDetailsPropertyDrawer.cs",     1 },
-            // assets and settings
-            { "Core/1.Input/Materials/ChiselProjectSettings.cs",            1 },
-            { "Editor/Settings/ChiselContentsSettings.cs",                  3 },
-            { "Editor/Settings/ChiselPaintSettingsProvider.cs",             2 },
-            { "Editor/Settings/ChiselProjectSettingsEditor.cs",             1 },
-            { "Editor/SurfaceBrowser/ChiselAssetLabels.cs",                 1 },
-            { "Editor/SurfaceBrowser/ChiselGeneratorMaterialPresets.cs",    3 },
-            { "Editor/SurfaceBrowser/ChiselSurfaceBrowserDecals.cs",        4 },
-            { "Editor/SurfaceBrowser/ChiselSurfaceBrowserParts.cs",         2 },
-            { "Editor/SurfaceBrowser/ChiselSurfaceBrowserWindow.cs",        2 },
-            { "Editor/SurfaceEditors/ChiselHotspotLayoutWindow.cs",         3 },
         };
 
         static readonly Dictionary<string, int>[] kAllowLists = { kUnsavedState, kGeneratedOutput, kEvenIfLocked, kNotCheckedYet };

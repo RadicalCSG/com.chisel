@@ -158,7 +158,7 @@ namespace Chisel.Editors
             var maxTriangles  = full ? BudgetField(kMaxTrianglesContents, layout.maxTriangles, ChiselProjectSettings.HotspotMaxTriangles) : layout.maxTriangles;
             if (!EditorGUI.EndChangeCheck())
                 return false;
-            EditLayout(layout, "Change Hotspot Layout", () =>
+            return EditLayout(layout, "Change Hotspot Layout", () =>
             {
                 if (texture != layout.texture && texture != null)
                     size = new Vector2Int(texture.width, texture.height);
@@ -170,7 +170,6 @@ namespace Chisel.Editors
                 layout.maxTriangles = Mathf.Max(0, maxTriangles);
                 layout.Resize(size);
             });
-            return true;
         }
 
         // A budget: 0 shows what it takes, the project's setting

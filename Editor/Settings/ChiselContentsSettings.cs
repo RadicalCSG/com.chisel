@@ -15,8 +15,11 @@ namespace Chisel.Editors
 		public const string kFolder    = ChiselContentsList.kProjectFolder;
 		public const string kAssetPath = ChiselContentsList.kProjectAssetPath;
 
+		// null when the project settings are locked: then no list is made
 		public static ChiselContentsList Create()
 		{
+			if (!ChiselEditability.TryMakeEditable(new Object[] { ChiselProjectSettings.instance }))
+				return null;
 			var list = ChiselContentsList.MakeProjectList(ChiselContentsList.CreateProjectAsset());
 			SceneView.RepaintAll();
 			return list;
@@ -38,7 +41,7 @@ namespace Chisel.Editors
 		}
 
 		public static bool IsPreloaded(ChiselContentsList list)     => ChiselContentsList.IsPreloaded(list);
-		public static void EnsurePreloaded(ChiselContentsList list) => ChiselContentsList.EnsurePreloaded(list);
+		public static bool EnsurePreloaded(ChiselContentsList list) => ChiselContentsList.EnsurePreloaded(list);
 
 		[InitializeOnLoadMethod]
 		static void Initialize()
@@ -107,10 +110,7 @@ namespace Chisel.Editors
 					EditorGUI.BeginChangeCheck();
 					var edited = EditorGUILayout.DelayedTextField(list.NameOf(index));
 					if (EditorGUI.EndChangeCheck())
-					{
-						Undo.RecordObject(list, "Rename Contents Type");
-						list.Rename(index, edited);
-					}
+						Rename(list, index, edited);
 				}
 			}
 
@@ -120,28 +120,44 @@ namespace Chisel.Editors
 				s_NewName = EditorGUILayout.TextField(s_NewName);
 				using (new EditorGUI.DisabledScope(list.Count >= ChiselContentsList.kMaxEntries))
 				{
-					if (GUILayout.Button(Content.kAppend, GUILayout.Width(90)))
+					if (GUILayout.Button(Content.kAppend, GUILayout.Width(90)) && Append(list, s_NewName))
 					{
-						Undo.RecordObject(list, "Add Contents Type");
-						list.Append(s_NewName);
 						s_NewName = "";
 						GUI.FocusControl(null);
-						ChiselContentsSettings.Applied();
 					}
 				}
 				using (new EditorGUI.DisabledScope(!list.CanRemoveLast))
 				{
 					if (GUILayout.Button(Content.kRemoveLast, GUILayout.Width(110)))
-					{
-						Undo.RecordObject(list, "Remove Contents Type");
-						list.RemoveLast();
-						ChiselContentsSettings.Applied();
-					}
+						RemoveLast(list);
 				}
 			}
 
 			if (list.Count >= ChiselContentsList.kMaxEntries)
 				EditorGUILayout.HelpBox($"The list is full at {ChiselContentsList.kMaxEntries} types.", MessageType.Info);
+		}
+
+		// The list's edits, undoable; false, with the list as it was, when it is locked or can't be changed that way
+
+		public static bool Rename(ChiselContentsList list, int index, string name)
+		{
+			return ChiselLockGUI.TryRecord(list, "Rename Contents Type") && list.Rename(index, name);
+		}
+
+		public static bool Append(ChiselContentsList list, string name)
+		{
+			if (!ChiselLockGUI.TryRecord(list, "Add Contents Type") || list.Append(name) < 0)
+				return false;
+			ChiselContentsSettings.Applied();
+			return true;
+		}
+
+		public static bool RemoveLast(ChiselContentsList list)
+		{
+			if (!ChiselLockGUI.TryRecord(list, "Remove Contents Type") || !list.RemoveLast())
+				return false;
+			ChiselContentsSettings.Applied();
+			return true;
 		}
 	}
 
@@ -177,28 +193,36 @@ namespace Chisel.Editors
 			EditorGUILayout.Space();
 
 			var list = ChiselProjectSettings.ContentsList;
-			EditorGUI.BeginChangeCheck();
-			var picked = (ChiselContentsList)EditorGUILayout.ObjectField(Content.kList, list, typeof(ChiselContentsList), allowSceneObjects: false);
-			if (EditorGUI.EndChangeCheck() && picked != null)
-				ChiselContentsSettings.Use(picked);
-
-			if (list == null)
+			// which list the project uses is in the project settings
+			using (new ChiselLockGUI.Scope(new Object[] { ChiselProjectSettings.instance }))
 			{
-				EditorGUILayout.HelpBox("This project has no contents list, so every brush is Solid.", MessageType.Info);
-				if (GUILayout.Button(Content.kCreate, GUILayout.Width(200)))
-					ChiselContentsSettings.Create();
-				return;
+				EditorGUI.BeginChangeCheck();
+				var picked = (ChiselContentsList)EditorGUILayout.ObjectField(Content.kList, list, typeof(ChiselContentsList), allowSceneObjects: false);
+				if (EditorGUI.EndChangeCheck() && picked != null)
+					ChiselContentsSettings.Use(picked);
+
+				if (list == null)
+				{
+					EditorGUILayout.HelpBox("This project has no contents list, so every brush is Solid.", MessageType.Info);
+					if (GUILayout.Button(Content.kCreate, GUILayout.Width(200)))
+						ChiselContentsSettings.Create();
+					return;
+				}
 			}
 
 			EditorGUILayout.Space();
-			ChiselContentsListGUI.OnGUI(list);
+			using (new ChiselLockGUI.Scope(new Object[] { list }))
+				ChiselContentsListGUI.OnGUI(list);
 
 			if (!ChiselContentsSettings.IsPreloaded(list))
 			{
 				EditorGUILayout.Space();
 				EditorGUILayout.HelpBox(Content.kNotPreloaded.text, MessageType.Warning);
-				if (GUILayout.Button(Content.kPreloadFix, GUILayout.Width(220)))
-					ChiselContentsSettings.EnsurePreloaded(list);
+				using (new EditorGUI.DisabledScope(ChiselEditability.FileLockReason(ChiselPreloadedAssets.kPlayerSettingsFile) != null))
+				{
+					if (GUILayout.Button(Content.kPreloadFix, GUILayout.Width(220)))
+						ChiselContentsSettings.EnsurePreloaded(list);
+				}
 			}
 		}
 	}
@@ -229,8 +253,10 @@ namespace Chisel.Editors
 				return;
 			if (!ChiselContentsSettings.IsPreloaded(list))
 			{
-				Debug.LogWarning($"Adding the contents list {AssetDatabase.GetAssetPath(list)} to the preloaded assets, so the player builds brushes with their types", list);
-				ChiselContentsSettings.EnsurePreloaded(list);
+				if (ChiselContentsSettings.EnsurePreloaded(list))
+					Debug.LogWarning($"Added the contents list {AssetDatabase.GetAssetPath(list)} to the preloaded assets, so the player builds brushes with their types", list);
+				else
+					Debug.LogWarning($"The contents list {AssetDatabase.GetAssetPath(list)} isn't in the preloaded assets and can't be added: {ChiselEditability.FileLockReason(ChiselPreloadedAssets.kPlayerSettingsFile)}. The player builds every brush as Solid.", list);
 			}
 		}
 	}

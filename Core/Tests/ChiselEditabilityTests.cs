@@ -326,5 +326,46 @@ namespace Chisel.Core.Tests
             Assert.That(ChiselEditability.TryRecord((Object)null, "Change"), Is.False);
             Assert.That(ChiselEditability.TryRecord(gameObject, "Change"), Is.False);
         }
+
+        [Test]
+        public void FilesChangedWithoutAnObject_AreCheckedOut_UnlessOneOfThemIsLocked()
+        {
+            var meta = kMaterial + ".meta";
+            TestLocks.NotCheckedOut(kMaterial);
+            TestLocks.Lock(meta, "locked by Pat");
+
+            Assert.That(ChiselEditability.TryMakeFilesEditable(kMaterial, meta), Is.False);
+            Assert.That(TestLocks.CheckedOut, Is.Empty, "nothing is checked out when one of them is locked");
+            Assert.That(ChiselEditability.FileLockReason(meta), Does.Contain("locked by Pat").And.Contain("Locked.mat.meta"));
+            Assert.That(ChiselEditability.FileLockReason(kMaterial), Is.Null);
+
+            Assert.That(ChiselEditability.TryMakeFilesEditable(kMaterial), Is.True);
+            Assert.That(TestLocks.CheckedOut, Is.EqualTo(new[] { kMaterial }));
+        }
+
+        [Test]
+        public void TheProjectSettings_AreLockedWhenTheirFileIs_AndHideNoFolderThen()
+        {
+            var settings = ChiselProjectSettings.instance;
+            var folder   = kFolder + "/Hidden";
+            Assume.That(ChiselProjectSettings.IsHidden(folder), Is.False);
+            Assert.That(ChiselEditability.FileOf(settings), Is.EqualTo(ChiselProjectSettings.kSettingsFilePath));
+
+            TestLocks.Lock(ChiselProjectSettings.kSettingsFilePath, "locked by Pat");
+
+            Assert.That(ChiselEditability.LockReason(settings), Does.Contain("locked by Pat"));
+            Assert.That(ChiselProjectSettings.HideFolder(folder), Is.False);
+            Assert.That(ChiselProjectSettings.IsHidden(folder), Is.False);
+        }
+
+        [Test]
+        public void AnAsset_IsNotPreloaded_WhenPlayerSettingsAreLocked()
+        {
+            Assume.That(ChiselPreloadedAssets.Contains(material), Is.False);
+            TestLocks.Lock(ChiselPreloadedAssets.kPlayerSettingsFile);
+
+            Assert.That(ChiselPreloadedAssets.TryAdd(material), Is.False);
+            Assert.That(ChiselPreloadedAssets.Contains(material), Is.False);
+        }
     }
 }

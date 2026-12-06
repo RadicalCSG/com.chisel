@@ -7,6 +7,7 @@
         "com.chisel.unity.editor",
         "com.chisel.unity.components",
         "com.chisel.core",
+        "com.chisel.core.tests",
         "Unity.Collections",
         "Unity.Entities",
         "Unity.Mathematics",
