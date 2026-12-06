@@ -59,6 +59,8 @@ namespace Chisel.Core.Tests
         // where a 2D shape handle was put, if one was
         public Matrix4x4? shapeHandleTransformation;
         public Vector3 dragAxis;
+        // when set, only a handle facing this way takes the drag: a side's, not that of the side opposite it
+        public Vector3 dragFacing;
         public float   dragAmount;
         bool dragged;
         // the path point handle, counted in the order they're asked for, that is moved to pathPointMovedTo
@@ -74,6 +76,8 @@ namespace Chisel.Core.Tests
                 return false;
             direction.Normalize();
             if (Vector3.Cross(direction, dragAxis).sqrMagnitude > 1e-6f)
+                return false;
+            if (dragFacing != Vector3.zero && Vector3.Dot(direction, dragFacing) <= 0)
                 return false;
             dragged  = true;
             modified = true;

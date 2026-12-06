@@ -242,6 +242,13 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselBoxPlacementTool>("placement"),        Is.EqualTo(typeof(ChiselBoxPlacementTool).FullName + ".placement"), "the box keeps its own");
         }
 
+        // Like the box, from corner to corner
+        [Test]
+        public void Stadium_BaseIsDrawnFromCornerToCorner()
+        {
+            Assert.That(DefaultFlags<ChiselStadiumPlacementTool>(), Is.EqualTo(DefaultFlags<ChiselBoxPlacementTool>()));
+        }
+
         [Test]
         public void Stadium_FitsWhatIsDrawn()
         {

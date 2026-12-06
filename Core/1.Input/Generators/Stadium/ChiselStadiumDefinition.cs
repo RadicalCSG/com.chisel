@@ -19,8 +19,11 @@ namespace Chisel.Core
             topLength		= 0.25f,
             bottomLength	= 0.25f,
 
-            topSides		= 4,
-            bottomSides		= 4
+            // half of a default cylinder's each
+            topSides		= 8,
+            bottomSides		= 8,
+
+            origin			= float3.zero
         };
 		public static ref readonly ChiselStadium DefaultSettings => ref kDefaultSettings;
 
@@ -33,6 +36,8 @@ namespace Chisel.Core
         public int                  topSides;
         public int                  bottomSides;
 
+        // the middle of its base, so a side can be moved without the one opposite it
+        [DistanceValue] public float3 origin;
 
         #region Properties
         internal const float kNoCenterEpsilon = 0.0001f;
@@ -52,7 +57,7 @@ namespace Chisel.Core
         #region Generate
         public readonly BlobAssetReference<BrushMeshBlob> GenerateMesh(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, Allocator allocator = Allocator.Persistent)// Indirect
 		{
-            if (!BrushMeshFactory.GenerateStadium(width, height, length,
+            if (!BrushMeshFactory.GenerateStadium(origin, width, height, length,
                                                   topLength, topSides,
                                                   bottomLength, bottomSides,
                                                   in surfaceDefinitionBlob,
@@ -180,6 +185,14 @@ namespace Chisel.Core
             //renderer.DrawLine(vertices[sides + firstTopSide   ], vertices[sides + lastTopSide   ], lineMode: lineMode, thickness: kVertLineThickness);
         }
 
+        // between two opposite sides, the dragged one kept at least the smallest size from the other
+        static (float size, float middle) SizeAndMiddle(float low, float high, float minSize, bool highDragged)
+        {
+            if (highDragged) high = math.max(high, low + minSize);
+            else             low  = math.min(low, high - minSize);
+            return (high - low, (low + high) * 0.5f);
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             var baseColor       = handles.color;
@@ -215,24 +228,27 @@ namespace Chisel.Core
             var bottomLength		= settings.bottomLength;
             
 
+            var origin		= (Vector3)settings.origin;
             var midY		= height * 0.5f;
             var halfLength	= length * 0.5f;
             var midZ		= ((halfLength - (haveRoundedTop ? topLength : 0)) - (halfLength - (haveRoundedBottom ? bottomLength : 0))) * -0.5f;
             //	haveCenter ? ((vertices[firstTopSide].z + vertices[firstBottomSide].z) * 0.5f) : 0;
 
-            var topPoint	= new Vector3(0, height			, midZ);
-            var bottomPoint = new Vector3(0, 0				, midZ);
-            var frontPoint	= new Vector3(0, midY,  halfLength);
-            var backPoint	= new Vector3(0, midY, -halfLength);
-            var leftPoint	= new Vector3(diameter *  0.5f, midY, midZ);
-            var rightPoint	= new Vector3(diameter * -0.5f, midY, midZ);
+            var topPoint	= origin + new Vector3(0, height, midZ);
+            var bottomPoint = origin + new Vector3(0, 0, midZ);
+            var frontPoint	= origin + new Vector3(0, midY,  halfLength);
+            var backPoint	= origin + new Vector3(0, midY, -halfLength);
+            var leftPoint	= origin + new Vector3(diameter *  0.5f, midY, midZ);
+            var rightPoint	= origin + new Vector3(diameter * -0.5f, midY, midZ);
+
+            bool heightDragged, frontDragged, backDragged, leftDragged, rightDragged;
 
             {
                 {
                     var isTopBackfaced		= handles.IsSufaceBackFaced(topPoint, upVector);
 
                     handles.backfaced = isTopBackfaced;
-                    handles.DoDirectionHandle(ref topPoint, upVector);
+                    heightDragged = handles.DoDirectionHandle(ref topPoint, upVector);
                     var topHasFocus = handles.lastHandleHadFocus;
                     handles.backfaced = false;
                     //if (settings.haveRoundedTop)
@@ -259,7 +275,7 @@ namespace Chisel.Core
                     var isBottomBackfaced	= handles.IsSufaceBackFaced(bottomPoint, -upVector);
 
                     handles.backfaced = isBottomBackfaced;
-                    handles.DoDirectionHandle(ref bottomPoint, -upVector);
+                    heightDragged |= handles.DoDirectionHandle(ref bottomPoint, -upVector);
                     var bottomHasFocus = handles.lastHandleHadFocus;
                     handles.backfaced = false;
                     //if (settings.haveRoundedBottom)
@@ -286,7 +302,7 @@ namespace Chisel.Core
                     var isTopBackfaced		= handles.IsSufaceBackFaced(frontPoint, forwardVector);
                     
                     handles.backfaced = isTopBackfaced;
-                    handles.DoDirectionHandle(ref frontPoint, forwardVector);
+                    frontDragged = handles.DoDirectionHandle(ref frontPoint, forwardVector);
                     handles.backfaced = false;
                 }
                 
@@ -294,7 +310,7 @@ namespace Chisel.Core
                     var isBottomBackfaced	= handles.IsSufaceBackFaced(backPoint, -forwardVector);
                     
                     handles.backfaced = isBottomBackfaced;
-                    handles.DoDirectionHandle(ref backPoint, -forwardVector);
+                    backDragged = handles.DoDirectionHandle(ref backPoint, -forwardVector);
                     handles.backfaced = false;
                 }
 
@@ -302,7 +318,7 @@ namespace Chisel.Core
                     var isTopBackfaced		= handles.IsSufaceBackFaced(leftPoint, rightVector);
                     
                     handles.backfaced = isTopBackfaced;                    
-                    handles.DoDirectionHandle(ref leftPoint, rightVector);
+                    leftDragged = handles.DoDirectionHandle(ref leftPoint, rightVector);
                     handles.backfaced = false;
                 }
                 
@@ -310,19 +326,29 @@ namespace Chisel.Core
                     var isBottomBackfaced	= handles.IsSufaceBackFaced(rightPoint, -rightVector);
                     
                     handles.backfaced = isBottomBackfaced;
-                    handles.DoDirectionHandle(ref rightPoint, -rightVector);
+                    rightDragged = handles.DoDirectionHandle(ref rightPoint, -rightVector);
                     handles.backfaced = false;
                 }
             }
-            if (handles.modified)
+
+            // the side opposite the dragged one stays where it is; a drag that would make it flat isn't taken, and its
+            // sides can't be dragged through each other
+            if (heightDragged && math.abs(topPoint.y - bottomPoint.y) >= ChiselGeneratorLimits.kMinSize)
             {
-                settings.height		= topPoint.y - bottomPoint.y;
-                settings.length		= math.max(0, frontPoint.z - backPoint.z);
-                settings.width	= leftPoint.x - rightPoint.x;
+                settings.height   = topPoint.y - bottomPoint.y;
+                settings.origin.y = bottomPoint.y;
+            }
+            if (leftDragged || rightDragged)
+                (settings.width, settings.origin.x) = SizeAndMiddle(rightPoint.x, leftPoint.x, ChiselStadium.kMinDiameter, highDragged: leftDragged);
+            if (frontDragged || backDragged)
+            {
+                // no shorter than its rounded ends
+                var minLength = math.max(ChiselStadium.kMinLength, (haveRoundedTop ? topLength : 0) + (haveRoundedBottom ? bottomLength : 0));
+                (settings.length, settings.origin.z) = SizeAndMiddle(backPoint.z, frontPoint.z, minLength, highDragged: frontDragged);
             }
 
             // the sizes of the box around it
-            var box        = new Bounds(new Vector3(0, settings.height * 0.5f, 0), new Vector3(settings.width, math.abs(settings.height), settings.length));
+            var box        = new Bounds((Vector3)settings.origin + new Vector3(0, settings.height * 0.5f, 0), new Vector3(settings.width, math.abs(settings.height), settings.length));
             var sizeBefore = box.size;
             if (handles.DoBoxMeasurements(ref box))
             {

@@ -6,11 +6,13 @@ namespace Chisel.Core
     [ChiselPlacementTool(name: ChiselStadiumDefinition.kNodeTypeName, group: ChiselToolGroups.kBasePrimitives)]
     public sealed class ChiselStadiumPlacementTool : ChiselBoundsPlacementTool<ChiselStadiumDefinition>
     {
-        public int topSides     = ChiselStadium.DefaultSettings.topSides;
-        public int bottomSides  = ChiselStadium.DefaultSettings.bottomSides;
+        [SettingVersion(1)] public int topSides     = ChiselStadium.DefaultSettings.topSides;
+        [SettingVersion(1)] public int bottomSides  = ChiselStadium.DefaultSettings.bottomSides;
 
+        // drawn from corner to corner, as the box
         [ToggleFlags(includeFlags: (int)(PlacementFlags.GenerateFromCenterY | PlacementFlags.GenerateFromCenterXZ))]
-        public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ;
+        [SettingVersion(1)]
+        public PlacementFlags placement = PlacementFlags.None;
         public override PlacementFlags PlacementFlags => placement;
         public override bool AlongLongSide => true;
 
