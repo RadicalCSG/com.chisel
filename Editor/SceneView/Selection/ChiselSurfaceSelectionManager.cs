@@ -13,6 +13,8 @@ namespace Chisel.Editors
     [Serializable]
     public class ChiselSurfaceSelection : ISingletonData
     {
+        // kept in selectedSurfacesArray, which Unity can save
+        [NonSerialized]
         public HashSet<SurfaceReference> selectedSurfaces = new();
         public SurfaceReference[] selectedSurfacesArray;
         

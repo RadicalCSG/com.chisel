@@ -26,6 +26,10 @@ namespace Chisel.Core
     /// out by the first edit; when that fails the edit is refused, and the file counts as locked until
     /// <see cref="ForgetFailedCheckouts"/>.
     /// </summary>
+#if UNITY_6000_7_OR_NEWER
+    // failed checkouts stay failed until forgotten, whether or not play mode is entered
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public static class ChiselEditability
     {
         // file -> why checking it out failed

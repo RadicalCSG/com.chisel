@@ -6,6 +6,10 @@ namespace Chisel.Core.Tests
     // Plays version control for tests: Unity asks every AssetModificationProcessor whether a file is checked out
     // (IsOpenForEdit), can be checked out (CanOpenForEdit) and to check it out (MakeEditable), with or without a
     // version control system. Files it wasn't told about are left to the real answer.
+#if UNITY_6000_7_OR_NEWER
+    // the tests that lock files clear them again themselves
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public sealed class TestLocks : AssetModificationProcessor
     {
         static readonly Dictionary<string, string> s_LockedBy       = new();   // file -> why it can't be checked out

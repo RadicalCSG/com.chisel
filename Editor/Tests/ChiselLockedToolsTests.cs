@@ -8,6 +8,10 @@ namespace Chisel.Editors.Tests
 {
     // The surface, UV and paint tools leave a locked generator (ChiselEditability) as it is
     [TestFixture]
+#if UNITY_6000_7_OR_NEWER
+    // its statics are tables, filled once and never changed
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public sealed class ChiselLockedToolsTests
     {
         readonly List<GameObject> made = new();
