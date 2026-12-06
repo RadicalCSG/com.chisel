@@ -1402,6 +1402,22 @@ namespace Chisel.Editors
             return true;
         }
 
+        static readonly GUIContent s_LabelButtonContent = new();
+        public bool DoLabelButton(Vector3 position, Vector3 direction, string text, string undoMessage = null)
+        {
+            s_LabelButtonContent.text = text;
+            bool clicked;
+            using (new Handles.DrawingScope(SceneHandles.MeasureColor))
+                clicked = SceneHandles.ClickableLabel(position, direction, s_LabelButtonContent, fontSize: 32, fontStyle: FontStyle.Bold);
+            if (!clicked)
+                return false;
+            if (!RecordUndo(undoMessage))
+                return false;
+            GUI.changed = true;
+            this.modified = true;
+            return true;
+        }
+
         public bool DoBoxMeasurements(ref Bounds bounds, string undoMessage = null)
         {
             bool changed;

@@ -8,6 +8,8 @@ namespace Chisel.Core
     {
         public float    stepHeight      = ChiselSpiralStairs.DefaultSettings.stepHeight;
         public int      outerSegments   = ChiselSpiralStairs.DefaultSettings.outerSegments;
+        [EnumToggleButtons, Tooltip("Which way the stairs turn going up, seen from above")]
+        public SpiralStairsWinding winding = ChiselSpiralStairs.DefaultSettings.winding;
         
         [ToggleFlags(includeFlags: (int)(PlacementFlags.GenerateFromCenterXZ))]
         public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ | PlacementFlags.AlwaysFaceUp | PlacementFlags.SameLengthXZ;
@@ -17,6 +19,7 @@ namespace Chisel.Core
         {
             definition.settings.stepHeight       = stepHeight;
             definition.settings.outerSegments    = outerSegments;
+            definition.settings.winding          = winding;
         }
 
         // the stairs are built around the frame's middle, up from it (the box drawn is around it): a box drawn out of a
@@ -40,9 +43,9 @@ namespace Chisel.Core
                 renderer.RenderLine(center, center + Around(start) * radius);
 
                 // as far round as the stairs turn, at most a quarter, so it can't be taken for winding the other way
-                var turn      = math.radians(math.min(defaults.rotation, kArrowTurn));
+                var turn      = math.radians(math.min(defaults.rotation, kArrowTurn)) * (winding == SpiralStairsWinding.Counterclockwise ? -1 : 1);
                 var arcRadius = radius * kArrowRadius;
-                var pieces    = math.max(1, (int)math.ceil(math.degrees(turn) / kDegreesPerPiece));
+                var pieces    = math.max(1, (int)math.ceil(math.abs(math.degrees(turn)) / kDegreesPerPiece));
                 var previous  = center + Around(start) * arcRadius;
                 for (int i = 1; i <= pieces; i++)
                 {

@@ -17,6 +17,7 @@ namespace Chisel.Core.Tests
             public int      surface;
             public bool     shown;
             public float4   plane;
+            public UVMatrix uv;        // in the plane's space
         }
 
         // Every surface drawn and collided with, so a face that isn't output can be told apart
@@ -62,7 +63,8 @@ namespace Chisel.Core.Tests
                             corners = corners,
                             surface = polygon.descriptionIndex,
                             shown   = polygon.surface.destinationFlags != SurfaceDestinationFlags.None,
-                            plane   = mesh.localPlanes[p]
+                            plane   = mesh.localPlanes[p],
+                            uv      = polygon.surface.details.UV0
                         });
                     }
                     brushes.Add(faces);

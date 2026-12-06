@@ -501,6 +501,9 @@ namespace Chisel.Core
         // with the angle, and its name, beside the knob while it's hovered or dragged
         bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null);
         bool DoTurnHandle(ref Bounds bounds, string undoMessage = null);
+        // a big label, such as an arrow, out from the position in the direction, that is clicked like a button; true
+        // when it is, the change it makes then recorded for undo
+        bool DoLabelButton(Vector3 position, Vector3 direction, string text, string undoMessage = null);
         // the bounds' lengths, each of which can be clicked and typed in
         bool DoBoxMeasurements(ref Bounds bounds, string undoMessage = null);
         // a length between two points, which can be clicked and typed in; a direction keeps it off them, the same on screen

@@ -1676,6 +1676,25 @@ namespace Chisel.Components.Tests
             }
         }
 
+        // Spiral stairs come out of the CSG closed whichever way they wind, raised on a base and with guard rails both sides
+        [Test]
+        public void SpiralStairsWindingEitherWay_AreClosed([Values(StairsRiserType.ThinRiser, StairsRiserType.ThickRiser, StairsRiserType.Smooth, StairsRiserType.FillDown)] StairsRiserType riser,
+                                                           [Values(SpiralStairsWinding.Clockwise, SpiralStairsWinding.Counterclockwise)] SpiralStairsWinding winding)
+        {
+            var stairs = WideSpiralStairs(out var model);
+            ref var settings = ref stairs.definition.settings;
+            settings.winding         = winding;
+            settings.origin          = new float3(0, 0.5f, 0);
+            settings.riserType       = riser;
+            settings.outerSide       = StairsSideType.DownAndUp;
+            settings.innerSide       = StairsSideType.DownAndUp;
+            settings.sideFrontOffset = 0.2f;
+            stairs.OnValidate();
+            Update();
+            Assert.That(DrawnVertices(model, out _), Is.Not.Empty, "nothing drawn");
+            AssertClosed(model, $"spiral stairs winding {winding}");
+        }
+
         // Pathed stairs with a sloped underside get no wall at an open path's start and end they weren't given
         [Test]
         public void PathedStairsWithSmoothRisers_HaveNoWallAtTheirEndsWithoutOne()
