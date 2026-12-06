@@ -15,6 +15,14 @@ namespace Chisel.Core
         [InspectorName("Hollow Column")] Hollow
     }
 
+    // Which way spiral stairs turn going up, seen from above
+    [Serializable]
+    public enum SpiralStairsWinding : byte
+    {
+        Clockwise,
+        Counterclockwise
+    }
+
     // Spiral Stairs data
     [Serializable]
     public struct ChiselSpiralStairs : IBranchGenerator, IChiselSurfaceNames, IChiselGeneratorParts, IChiselListedSurfaces
@@ -35,6 +43,7 @@ namespace Chisel.Core
 
             startAngle	    = 0,
             rotation	    = 180,
+            winding         = SpiralStairsWinding.Clockwise,
 
             innerSegments   = 8,
             outerSegments   = 16,
@@ -83,6 +92,8 @@ namespace Chisel.Core
         [AngleValue   ] public float    startAngle;
         [ConditionalName("Turn Angle"), Tooltip("How far the stairs turn from the lowest step to the top one, in degrees; more than 360 goes round more than once")]
         [AngleValue   ] public float    rotation; // can be >360 degrees
+        [EnumToggleButtons, Tooltip("Which way the stairs turn going up, seen from above")]
+        public SpiralStairsWinding      winding;
         [ConditionalName("Inner Segments"), Tooltip("How many straight pieces make up the round open middle")]
         public int					    innerSegments;
         [ConditionalName("Outer Segments"), Tooltip("How many straight pieces make up the round outside")]
@@ -140,13 +151,17 @@ namespace Chisel.Core
             }
         }
         
+        // negative when the stairs wind counterclockwise
         public float AnglePerStep
         {
             get
             {
-                return rotation / StepCount;
+                return Turn / StepCount;
             }
         }
+
+        // how far the stairs turn from the lowest step to the top one, in degrees, negative when they wind counterclockwise
+        public float Turn => winding == SpiralStairsWinding.Counterclockwise ? -rotation : rotation;
 
         const float kEpsilon = 0.001f;
 
@@ -182,11 +197,9 @@ namespace Chisel.Core
                     return 0;
                 var start = math.radians(startAngle);
                 var end   = start + math.radians(AnglePerStep);
-                var low   = math.min(start, end);
-                var high  = math.max(start, end);
                 var count = 0;
-                for (var angle = low; angle < high - kAngleEpsilon && count < outerSegments + 2; count++)
-                    angle = NextSideCorner(angle, high, outerSegments);
+                for (var angle = start; NotYetAt(angle, end) && count < outerSegments + 2; count++)
+                    angle = NextSideCorner(angle, end, outerSegments);
                 // around an open middle each piece is a four sided one, in two
                 return BaseHasOpenMiddle ? count * 2 : count;
             }
@@ -210,12 +223,12 @@ namespace Chisel.Core
         int CountSidePieces(int segments, StairsSideType side)
         {
             var start   = math.radians(startAngle);
-            var perStep = math.radians(rotation / StepCount);
+            var perStep = math.radians(AnglePerStep);
             var end     = start + perStep * StepCount;
             var split   = SideFloorAngle(start, perStep, side);
             var count   = 0;
             var angle   = start;
-            while (angle < end - kAngleEpsilon)
+            while (NotYetAt(angle, end))
             {
                 angle = NextSidePieceEnd(angle, end, segments, split);
                 count++;
@@ -254,24 +267,35 @@ namespace Chisel.Core
         }
 
         // A wall runs along the straight sides of its cylinder in one piece each, so each side shows one face; it is also
-        // cut where it reaches the floor
+        // cut where it reaches the floor. Going towards the end, whichever way that is
         internal static float NextSidePieceEnd(float angle, float end, int segments, float split)
         {
-            var next = NextSideCorner(angle, end, segments);
-            if (split > angle + kAngleEpsilon && split < next - kAngleEpsilon)
+            var next      = NextSideCorner(angle, end, segments);
+            var direction = end < angle ? -1.0f : 1.0f;
+            if ((split - angle) * direction > kAngleEpsilon && (next - split) * direction > kAngleEpsilon)
                 next = split;
             return next;
         }
 
         internal const float kAngleEpsilon = 0.0001f;
 
+        // Whether going from an angle towards the end, whichever way that is, there is still some way to go
+        internal static bool NotYetAt(float angle, float end) => math.abs(end - angle) > kAngleEpsilon;
+
         // A cylinder has its corners at (cos t, sin t), the stairs have their angles at (sin a, cos a): the corner after
-        // an angle, or the end when there is none before it
+        // an angle going towards the end (which may lie at a smaller angle), or the end when there is none before it
         internal static float NextSideCorner(float angle, float end, int segments)
         {
             var segmentAngle = (math.PI * 2) / segments;
             var offset       = ((segments & 1) == 1) ? 0.0f : segmentAngle * 0.5f;
             var t            = (math.PI * 0.5f) - angle;
+            if (end < angle)
+            {
+                // a smaller angle is a larger t
+                var cornerAfter = offset + math.ceil((t - offset) / segmentAngle + kAngleEpsilon) * segmentAngle;
+                var previous    = (math.PI * 0.5f) - cornerAfter;
+                return (previous <= end + kAngleEpsilon) ? end : previous;
+            }
             var corner       = offset + math.floor((t - offset) / segmentAngle - kAngleEpsilon) * segmentAngle;
             var next         = (math.PI * 0.5f) - corner;
             return (next >= end - kAngleEpsilon) ? end : next;
@@ -447,7 +471,7 @@ namespace Chisel.Core
 
             riserDepth      = math.max(kMinRiserDepth, riserDepth);
 
-            rotation        = math.max(kMinRotation, rotation);    // never turning the other way
+            rotation        = math.max(kMinRotation, rotation);    // the way it turns is the winding's
 
             innerSegments   = math.max(kMinSegments, innerSegments);
             outerSegments   = math.max(kMinSegments, outerSegments);
@@ -639,7 +663,7 @@ namespace Chisel.Core
             }
 
             // the piece in front of the first step: straight on from the rail's first piece, flat on top and at the bottom
-            if (settings.sideFrontOffset > 0 && start < end - ChiselSpiralStairs.kAngleEpsilon)
+            if (settings.sideFrontOffset > 0 && ChiselSpiralStairs.NotYetAt(start, end))
             {
                 var first   = ChiselSpiralStairs.NextSidePieceEnd(start, end, sides, split);
                 var middle  = (start + first) * 0.5f;
@@ -661,7 +685,7 @@ namespace Chisel.Core
             {
                 var y       = line + settings.stepHeight * (angle - start) / perStep;
                 // raised, beside the first step it goes down to the ground
-                var bottom  = (below > 0 && low > floor && angle <= firstStep + ChiselSpiralStairs.kAngleEpsilon) ? floor : math.max(floor, y - below);
+                var bottom  = (below > 0 && low > floor && (angle - firstStep) * math.sign(perStep) <= ChiselSpiralStairs.kAngleEpsilon) ? floor : math.max(floor, y - below);
                 var radius  = ChiselSpiralStairs.RadiusOnSide(angle, angle, apothem, sides);
                 var x       = settings.origin.x + math.sin(angle) * radius;
                 var z       = settings.origin.z + math.cos(angle) * radius;
@@ -671,7 +695,7 @@ namespace Chisel.Core
                 handles.DrawLine(from, to, lineMode: LineMode.NoZTest, thickness: 0.5f, dashSize: kHiddenDashSize);
                 handles.color = color;
                 handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: 1.0f);
-                if (angle >= end - ChiselSpiralStairs.kAngleEpsilon)
+                if (!ChiselSpiralStairs.NotYetAt(angle, end))
                     break;
                 angle = ChiselSpiralStairs.NextSidePieceEnd(angle, end, sides, split);
             }
@@ -722,6 +746,19 @@ namespace Chisel.Core
             }
         }
 
+        // the scene view's button to wind the other way: the way it would wind then, seen from above
+        internal static string WindingButtonText(SpiralStairsWinding winding)
+        {
+            return winding == SpiralStairsWinding.Counterclockwise ? "\u21BB" : "\u21BA";
+        }
+
+        // where it is, seen from the middle: behind the lowest step, where the steps don't go
+        internal static Vector3 WindingButtonDirection(float startAngle, SpiralStairsWinding winding)
+        {
+            var behind = math.radians(startAngle + (winding == SpiralStairsWinding.Counterclockwise ? 45 : -45));
+            return new Vector3(math.sin(behind), 0, math.cos(behind));
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             handles.DoMoveGizmo(Vector3.zero);
@@ -750,9 +787,12 @@ namespace Chisel.Core
             var midPoint	  = originalMidPoint;
             var startAngle	  = originalStartAngle;
             var rotation	  = originalRotation;
+            // the turn as it goes round, negative winding counterclockwise
+            var winding       = settings.winding == SpiralStairsWinding.Counterclockwise ? -1.0f : 1.0f;
+            var otherWinding  = false;
 
             {
-                var currRotation = startAngle + rotation;
+                var currRotation = startAngle + rotation * winding;
                 // where the lowest step starts: a knob on a ring around the bottom, just outside the stairs
                 var lowCenter = new Vector3(originalOrigin.x, lowPoint.y, originalOrigin.z);
                 handles.DoAngleRingHandle(ref startAngle, lowCenter, normal, lowDirection, outerDiameter * 0.5f, "Change Start Angle", name: "Start Angle");
@@ -767,7 +807,7 @@ namespace Chisel.Core
                 // while an angle is hovered or dragged, only it is measured
                 angleDragged |= handles.lastHandleIsDragged | handles.lastHandleHadFocus | bottomAngleFocus;
                 if (handles.modified)
-                    rotation = turn;
+                    rotation = turn * winding;
 
 
                 // dashed from the height's handle down to the object's position
@@ -784,7 +824,7 @@ namespace Chisel.Core
 
                 // the top step's edge, from the inner to the outer cylinder, dragged up or down: the height
                 {
-                    var along    = Quaternion.AngleAxis(startAngle + rotation, normal) * topDirection;
+                    var along    = Quaternion.AngleAxis(startAngle + rotation * winding, normal) * topDirection;
                     var edgeFrom = topCenter + along * (innerDiameter * 0.5f);
                     var edgeTo   = topCenter + along * (outerDiameter * 0.5f);
                     if (handles.DoEdgeHandle1DOffset(out Vector3 topEdgeMoved, Axis.Y, edgeFrom, edgeTo, normal, snappingStep: originalStepHeight, undoMessage: "Change Height", thickness: 5.0f))
@@ -793,9 +833,7 @@ namespace Chisel.Core
                     if (handles.lastHandleHadFocus)
                     {
                         heightFocus = true;
-                        var onward = Quaternion.AngleAxis(startAngle + rotation + 90, normal) * topDirection;
-                        if (rotation < 0)
-                            onward = -onward;
+                        var onward = Quaternion.AngleAxis(startAngle + rotation * winding + 90 * winding, normal) * topDirection;
                         handles.RenderLabel((edgeFrom + edgeTo) * 0.5f, onward, "Height");
                     }
                 }
@@ -916,6 +954,13 @@ namespace Chisel.Core
                 var innerHorizon = DrawCylinder(handles, s_InnerVertices, settings.innerSegments, settings.origin, inward: true,  color, outlineColor, uprights: settings.HaveColumn);
                 handles.color = originalColor;
 
+                // a button to wind the other way, an arrow turning that way, outside the stairs behind the lowest step
+                if (!angleDragged)
+                {
+                    var behind = WindingButtonDirection(originalStartAngle, settings.winding);
+                    otherWinding = handles.DoLabelButton(lowCenter + behind * (originalOuterDiameter * 0.5f), behind, WindingButtonText(settings.winding), "Change Winding");
+                }
+
                 // the lines on each cylinder's horizon are dragged out or in to resize it; while one is, its radius
                 handles.color = originalColor;
             }
@@ -925,6 +970,8 @@ namespace Chisel.Core
                 settings.innerDiameter = innerDiameter;
                 settings.startAngle    = startAngle;
                 settings.rotation	   = rotation;
+                if (otherWinding)
+                    settings.winding = settings.winding == SpiralStairsWinding.Counterclockwise ? SpiralStairsWinding.Clockwise : SpiralStairsWinding.Counterclockwise;
 
                 if (topPoint != originalTopPoint)
                     settings.height = topPoint.y - lowPoint.y;

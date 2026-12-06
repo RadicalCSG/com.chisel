@@ -102,6 +102,59 @@ namespace Chisel.Core
             }
         }
 
+        // A convex brush built from its corners in mirrored order faces in: its middle is in front of its faces. Turned
+        // to face out, each face going round the other way with its plane turned around; faces keep their surfaces
+        public static BlobAssetReference<BrushMeshBlob> FacingOut(BlobAssetReference<BrushMeshBlob> brushMesh)
+        {
+            if (!brushMesh.IsCreated)
+                return brushMesh;
+            ref var mesh = ref brushMesh.Value;
+            if (mesh.localVertices.Length == 0)
+                return brushMesh;
+            var middle = float3.zero;
+            for (int v = 0; v < mesh.localVertices.Length; v++)
+                middle += mesh.localVertices[v];
+            middle /= mesh.localVertices.Length;
+            var inFront = 0.0f;
+            for (int p = 0; p < mesh.localPlanes.Length; p++)
+                inFront += math.dot(mesh.localPlanes[p].xyz, middle) + mesh.localPlanes[p].w;
+            if (!(inFront > 0))
+                return brushMesh;
+
+            // an edge ends in a corner: going the other way it ends where its twin does
+            ref var halfEdges = ref mesh.halfEdges;
+            for (int e = 0; e < halfEdges.Length; e++)
+            {
+                var twin = halfEdges[e].twinIndex;
+                if (twin <= e)
+                    continue;
+                var vertex = halfEdges[e].vertexIndex;
+                halfEdges[e].vertexIndex    = halfEdges[twin].vertexIndex;
+                halfEdges[twin].vertexIndex = vertex;
+            }
+            for (int p = 0; p < mesh.polygons.Length; p++)
+            {
+                var first = mesh.polygons[p].firstEdge;
+                var last  = first + mesh.polygons[p].edgeCount - 1;
+                for (int a = first, b = last; a < b; a++, b--)
+                {
+                    var swap = halfEdges[a];
+                    halfEdges[a] = halfEdges[b];
+                    halfEdges[b] = swap;
+                }
+                // the twins of the edges that moved, whose own polygon may move them again
+                for (int e = first; e <= last; e++)
+                {
+                    var twin = halfEdges[e].twinIndex;
+                    if (twin >= 0)
+                        halfEdges[twin].twinIndex = e;
+                }
+            }
+            for (int p = 0; p < mesh.localPlanes.Length; p++)
+                mesh.localPlanes[p] = -mesh.localPlanes[p];
+            return brushMesh;
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void CalculatePlanes(BlobBuilderArray<float4> planes, in BlobBuilderArray<BrushMeshBlob.Polygon> polygons, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges, in BlobBuilderArray<float3> vertices)
         {

@@ -196,6 +196,17 @@ namespace Chisel.Core.Tests
         public bool DoRotatableLineHandle(ref float angle, Vector3 origin, float diameter, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, string undoMessage = null, float lineStart = 0) { return false; }
         public bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null) { return false; }
         public bool DoTurnHandle(ref Bounds bounds, string undoMessage = null) { return false; }
+        // the label buttons drawn, and the text of the one clicked, if any
+        public readonly List<(Vector3 position, Vector3 direction, string text)> labelButtons = new();
+        public string labelButtonToClick;
+        public bool DoLabelButton(Vector3 position, Vector3 direction, string text, string undoMessage = null)
+        {
+            labelButtons.Add((position, direction, text));
+            if (text != labelButtonToClick)
+                return false;
+            modified = true;
+            return true;
+        }
         public bool DoBoxMeasurements(ref Bounds bounds, string undoMessage = null) { return false; }
         public bool DoDistanceMeasurement(ref float distance, Vector3 from, Vector3 to, string undoMessage = null, Vector3 offsetDirection = default, string name = null) { return false; }
         public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 3.0f) { offset = 0; return false; }

@@ -83,13 +83,14 @@ namespace Chisel.Core.Tests
             }
         }
 
-        [TestCase(0)]
-        [TestCase(2)]
-        public void SpiralStairs_TheirBaseShowsTheLowestStepAndTheWayTheyWind(float height)
+        [Test]
+        public void SpiralStairs_TheirBaseShowsTheLowestStepAndTheWayTheyWind([Values(0f, 2f)] float height,
+                                                                             [Values(SpiralStairsWinding.Clockwise, SpiralStairsWinding.Counterclockwise)] SpiralStairsWinding winding)
         {
             var tool = ScriptableObject.CreateInstance<ChiselSpiralStairsPlacementTool>();
             try
             {
+                tool.winding = winding;
                 var bounds   = new Bounds(new Vector3(2, height * 0.5f, -1), new Vector3(4, height, 4));
                 var center   = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
                 var renderer = new FakeChiselHandles();
@@ -124,15 +125,16 @@ namespace Chisel.Core.Tests
                 var next   = steps.Find(step => step.top > steps[0].top + definition.settings.stepHeight * 0.5f).middle;
 
                 var startDirection = math.normalize(new float2(startPoint.x - center.x, startPoint.z - center.z));
-                var anglePerStep   = math.radians(definition.settings.AnglePerStep);
+                Assert.That(definition.settings.winding, Is.EqualTo(winding), "the stairs made wind as chosen");
+                var anglePerStep   = math.abs(math.radians(definition.settings.AnglePerStep));
                 var toLowest       = math.acos(math.clamp(math.dot(startDirection, math.normalize(lowest)), -1, 1));
                 Assert.That(toLowest, Is.LessThanOrEqualTo(anglePerStep + kEpsilon), "it starts at the lowest step");
 
                 static float Cross(float2 a, float2 b) => a.x * b.y - a.y * b.x;
-                var winding   = math.sign(Cross(lowest, next));
+                var turning   = math.sign(Cross(lowest, next));
                 var tipOffset = new float2(tip.x - center.x, tip.z - center.z);
-                Assert.That(winding, Is.Not.Zero, "the stairs wind");
-                Assert.That(math.sign(Cross(startDirection, tipOffset)), Is.EqualTo(winding), $"the arrow winds as the stairs do: from {startDirection} to {tipOffset}, steps at {lowest} then {next}");
+                Assert.That(turning, Is.Not.Zero, "the stairs wind");
+                Assert.That(math.sign(Cross(startDirection, tipOffset)), Is.EqualTo(turning), $"the arrow winds as the stairs do: from {startDirection} to {tipOffset}, steps at {lowest} then {next}");
             }
             finally
             {

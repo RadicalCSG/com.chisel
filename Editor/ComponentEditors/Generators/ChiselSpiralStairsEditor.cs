@@ -23,7 +23,10 @@ namespace Chisel.Editors
         {
             OnGroupedInspector(() =>
             {
-                ChiselSpiralStairsDiagram.Draw();
+                // the picture turns the way the stairs wind; with both ways selected, the first one's
+                var counterclockwise = target is ChiselSpiralStairsComponent first && first.definition.settings.winding == SpiralStairsWinding.Counterclockwise;
+                ChiselSpiralStairsDiagram.Draw(counterclockwise);
+                SettingsField(nameof(ChiselSpiralStairs.winding));
                 SettingsField(nameof(ChiselSpiralStairs.outerDiameter));
                 SettingsField(nameof(ChiselSpiralStairs.innerDiameter));
                 SettingsField(nameof(ChiselSpiralStairs.startAngle));
@@ -246,22 +249,23 @@ namespace Chisel.Editors
 #endif
     static class ChiselSpiralStairsDiagram
     {
-        const int   kSize       = 140;          // the picture, in pixels
+        internal const int kSize = 140;         // the picture, in pixels
         const float kOuter      = 60;           // its radii, in pixels
         const float kInner      = 18;
         const float kStart      = 40;           // the angles shown, in degrees, clockwise from the top
         const float kTurn       = 270;
         const int   kSteps      = 9;
 
-        static Texture2D s_Picture;
-        static bool      s_PictureIsPro;
+        // clockwise and counterclockwise
+        static readonly Texture2D[] s_Pictures       = new Texture2D[2];
+        static readonly bool[]      s_PicturesArePro = new bool[2];
 
         static GUIStyle s_Label;
         static GUIStyle Label => s_Label ??= new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter };
 
         // The stairs from above: the steps around the open middle, where they start and how far they turn, and the two
-        // diameters marked under it
-        public static void Draw()
+        // diameters marked under it. Counterclockwise it is the clockwise picture mirrored left to right
+        public static void Draw(bool counterclockwise)
         {
             var rect = GUILayoutUtility.GetRect(EditorGUIUtility.currentViewWidth - 40, kSize + 34);
             if (Event.current.type != EventType.Repaint)
@@ -269,15 +273,12 @@ namespace Chisel.Editors
 
             var measure = ChiselEditorColors.Measurement;
             var picture = new Rect(rect.center.x - kSize * 0.5f, rect.y, kSize, kSize);
-            GUI.DrawTexture(picture, Picture());
+            GUI.DrawTexture(picture, Picture(counterclockwise));
 
             var center = picture.center;
-            // where the stairs start, and how far they turn
-            var startAt = center + Direction(kStart) * (kOuter + 14);
-            // the turn's name beside its arc on the left, away from the diameter under the picture
-            var turnAt  = center + Direction(270) * (kOuter + 8);
-            Text(startAt + new Vector2(30, 0),  "Start Angle", measure);
-            Text(turnAt  + new Vector2(-37, 0), "Turn Angle", measure);
+            var (startAt, turnAt) = LabelOffsets(counterclockwise);
+            Text(center + startAt, "Start Angle", measure);
+            Text(center + turnAt,  "Turn Angle", measure);
 
             // the two diameters under the picture
             var y = picture.yMax + 8;
@@ -285,6 +286,20 @@ namespace Chisel.Editors
             Text(new Vector2(center.x, y + 9), "Outer Diameter", measure);
             Horizontal(center.x - kInner, center.x + kInner, center.y, measure);
             Text(new Vector2(center.x, center.y - 9), "Inner Diameter", measure);
+        }
+
+        // where the names of the start and of the turn stand, from the middle of the picture: the start's past the end of
+        // its line, the turn's beside its arc on the far side, away from the diameter under the picture
+        static (Vector2 start, Vector2 turn) LabelOffsets(bool counterclockwise)
+        {
+            var start = Direction(kStart) * (kOuter + 14) + new Vector2(30, 0);
+            var turn  = Direction(270) * (kOuter + 8) + new Vector2(-37, 0);
+            if (counterclockwise)
+            {
+                start.x = -start.x;
+                turn.x  = -turn.x;
+            }
+            return (start, turn);
         }
 
         // clockwise from the top, as seen from above
@@ -314,12 +329,13 @@ namespace Chisel.Editors
             Label.normal.textColor = previous;
         }
 
-        // drawn once per skin, pixel by pixel
-        static Texture2D Picture()
+        // drawn once per skin and winding, pixel by pixel
+        internal static Texture2D Picture(bool counterclockwise)
         {
-            if (s_Picture && s_PictureIsPro == EditorGUIUtility.isProSkin)
-                return s_Picture;
-            s_PictureIsPro = EditorGUIUtility.isProSkin;
+            var which = counterclockwise ? 1 : 0;
+            if (s_Pictures[which] && s_PicturesArePro[which] == EditorGUIUtility.isProSkin)
+                return s_Pictures[which];
+            s_PicturesArePro[which] = EditorGUIUtility.isProSkin;
 
             var text    = EditorStyles.label.normal.textColor;
             var step    = new Color(text.r, text.g, text.b, 0.18f);
@@ -334,6 +350,9 @@ namespace Chisel.Editors
             {
                 // texture rows go up, the picture is seen with y going down
                 var p        = new Vector2(px + 0.5f, kSize - 1 - py + 0.5f) - center;
+                // counterclockwise, the clockwise picture's pixel across the middle
+                if (counterclockwise)
+                    p.x = -p.x;
                 var radius   = p.magnitude;
                 var degrees  = (Mathf.Atan2(p.x, -p.y) * Mathf.Rad2Deg + 360) % 360;
                 var turned   = (degrees - kStart + 360) % 360;
@@ -363,11 +382,11 @@ namespace Chisel.Editors
                 pixels[py * kSize + px] = color;
             }
 
-            if (!s_Picture)
-                s_Picture = new Texture2D(kSize, kSize, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear };
-            s_Picture.SetPixels(pixels);
-            s_Picture.Apply();
-            return s_Picture;
+            if (!s_Pictures[which])
+                s_Pictures[which] = new Texture2D(kSize, kSize, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear };
+            s_Pictures[which].SetPixels(pixels);
+            s_Pictures[which].Apply();
+            return s_Pictures[which];
         }
     }
 }

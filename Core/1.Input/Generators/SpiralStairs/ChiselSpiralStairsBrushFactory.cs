@@ -132,8 +132,7 @@ namespace Chisel.Core
                             var i0 = o0 - riserVector;
                             var i1 = o1 - riserVector;
 
-                            //brushMesh.halfEdges = (anglePerStep > 0) ? invertedBoxHalfEdges.ToArray() : boxHalfEdges.ToArray();
-                            brushMeshes[i] = Classified(CreateBox(new float3(i0.x, maxY, i0.y), // 0
+                            brushMeshes[i] = Classified(FacingOut(CreateBox(new float3(i0.x, maxY, i0.y), // 0
                                                        new float3(i1.x, maxY, i1.y), // 1
                                                        new float3(o1.x, maxY, o1.y), // 2
                                                        new float3(o0.x, maxY, o0.y), // 3  
@@ -144,7 +143,7 @@ namespace Chisel.Core
                                                        new float3(o1.x, (i == 0 && !haveBase) ? ground : minY, o1.y), // 6
                                                        new float3(o0.x, (i == 0 && !haveBase) ? ground : minY, o0.y), // 7
                                                        in surfaceDefinitionBlob,
-                                                       allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob);// Indirect
+                                                       allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob);// Indirect
 							if (i == 0)
                                 minY -= treadHeight;
 
@@ -232,25 +231,23 @@ namespace Chisel.Core
                                 }
 
                                 {
-                                    //brushMesh.halfEdges = (anglePerStep > 0) ? invertedSquarePyramidHalfEdges.ToArray() : squarePyramidHalfEdges.ToArray();
-                                    brushMeshes[subMeshIndex] = SmoothUnderside(Classified(CreateSquarePyramidAssetPolygons(new float3(i0.x, maxY, i0.y), // 0
+                                    brushMeshes[subMeshIndex] = SmoothUnderside(Classified(FacingOut(CreateSquarePyramidAssetPolygons(new float3(i0.x, maxY, i0.y), // 0
                                                                                                  new float3(i0.x, stepMin, i0.y), // 1
                                                                                                  new float3(o0.x, stepMin, o0.y), // 2  
                                                                                                  new float3(o0.x, maxY, o0.y), // 3
                                                                                                  new float3(o1.x, maxY, o1.y), // 4
                                                                                                  in surfaceDefinitionBlob,
-                                                                                                 allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
+                                                                                                 allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
 									subMeshIndex++;
                                 }
 
                                 {
-                                    //brushMesh.halfEdges = (anglePerStep > 0) ? invertedTriangularPyramidHalfEdges.ToArray() : triangularPyramidHalfEdges.ToArray();
-                                    brushMeshes[subMeshIndex] = SmoothUnderside(Classified(CreateTriangularPyramidAssetPolygons(new float3(i0.x, stepMin, i0.y), // 1
+                                    brushMeshes[subMeshIndex] = SmoothUnderside(Classified(FacingOut(CreateTriangularPyramidAssetPolygons(new float3(i0.x, stepMin, i0.y), // 1
                                                                                                      new float3(i0.x, maxY, i0.y), // 0
                                                                                                      new float3(i1.x, maxY, i1.y), // 2
                                                                                                      new float3(o1.x, maxY, o1.y), // 3,
                                                                                                      in surfaceDefinitionBlob, 
-                                                                                                     allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
+                                                                                                     allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
 									subMeshIndex++;
                                 }
                             
@@ -270,34 +267,32 @@ namespace Chisel.Core
                             {
                                 // with the piece below, the prism on the triangle from the chord to the apex: a pyramid on
                                 // the chord's face, turned as the first piece of each ring is on the step's front
-                                brushMeshes[subMeshIndex] = Classified(CreateSquarePyramidAssetPolygons(new float3(   i0.x, maxY,    i0.y), // 0
+                                brushMeshes[subMeshIndex] = Classified(FacingOut(CreateSquarePyramidAssetPolygons(new float3(   i0.x, maxY,    i0.y), // 0
                                                                                                  new float3(   i0.x, stepMin, i0.y), // 1
                                                                                                  new float3(   i1.x, stepMin, i1.y), // 2
                                                                                                  new float3(   i1.x, maxY,    i1.y), // 3
                                                                                                  new float3( apex.x, stepMin, apex.y), // 4
                                                                                                  in surfaceDefinitionBlob,
-                                                                                                 allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob);// Indirect
+                                                                                                 allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob);// Indirect
                                 subMeshIndex++;
                             } else
                             {
-                                //brushMesh.halfEdges = (anglePerStep > 0) ? invertedTriangularPyramidHalfEdges.ToArray() : triangularPyramidHalfEdges.ToArray();
-                                brushMeshes[subMeshIndex] = SmoothUnderside(Classified(CreateTriangularPyramidAssetPolygons(new float3(     i1.x, maxY,     i1.y), // 2
+                                brushMeshes[subMeshIndex] = SmoothUnderside(Classified(FacingOut(CreateTriangularPyramidAssetPolygons(new float3(     i1.x, maxY,     i1.y), // 2
                                                                                                  new float3(     i0.x, maxY,     i0.y), // 0
                                                                                                  new float3(     i0.x, stepMin,     i0.y), // 1
                                                                                                  new float3(   apex.x, stepMin,   apex.y), // 3
                                                                                                  in surfaceDefinitionBlob,
-                                                                                                 allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
+                                                                                                 allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
 								subMeshIndex++;
                             }
 
                             {
-                                //brushMesh.halfEdges = (anglePerStep > 0) ? invertedTriangularPyramidHalfEdges.ToArray() : triangularPyramidHalfEdges.ToArray();
-                                brushMeshes[subMeshIndex] = SmoothUnderside(Classified(CreateTriangularPyramidAssetPolygons(new float3(     i0.x, maxY,     i0.y), // 0
+                                brushMeshes[subMeshIndex] = SmoothUnderside(Classified(FacingOut(CreateTriangularPyramidAssetPolygons(new float3(     i0.x, maxY,     i0.y), // 0
                                                                                                  new float3(     i1.x, maxY,     i1.y), // 2
                                                                                                  new float3(   apex.x, maxY,   apex.y), // 1
                                                                                                  new float3(   apex.x, stepMin,   apex.y), // 3
                                                                                                  in surfaceDefinitionBlob, 
-                                                                                                 allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
+                                                                                                 allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
 								subMeshIndex++;
                             }
 
@@ -335,7 +330,7 @@ namespace Chisel.Core
                                 var scale1 = InnerRadiusAt(angle, stepInnerRadius, innerSides) / stepOuterRadius;
                                 var i0 = new float2(origin.x + c0 * scale0, origin.z + s0 * scale0);
                                 var i1 = new float2(origin.x + c1 * scale1, origin.z + s1 * scale1);
-                                brushMeshes[i] = AlignedToFront(Classified(CreateBox(new float3(i1.x, maxY, i1.y),
+                                brushMeshes[i] = AlignedToFront(Classified(FacingOut(CreateBox(new float3(i1.x, maxY, i1.y),
                                                                           new float3(i0.x, maxY, i0.y),
                                                                           new float3(o0.x, maxY, o0.y),
                                                                           new float3(o1.x, maxY, o1.y),
@@ -345,9 +340,9 @@ namespace Chisel.Core
                                                                           new float3(o0.x, bottom, o0.y),
                                                                           new float3(o1.x, bottom, o1.y),
                                                                           in surfaceDefinitionBlob,
-                                                                          allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), i0, o0);// Indirect
+                                                                          allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), i0, o0);// Indirect
                             } else
-                            brushMeshes[i] = AlignedToFront(Classified(CreateWedgeAssetPolygons(new float3( origin.x, bottom, origin.z), // 0
+                            brushMeshes[i] = AlignedToFront(Classified(FacingOut(CreateWedgeAssetPolygons(new float3( origin.x, bottom, origin.z), // 0
                                                                       new float3(     o1.x, bottom,     o1.y), // 1
                                                                       new float3(     o0.x, bottom,     o0.y), // 2
 
@@ -355,7 +350,7 @@ namespace Chisel.Core
                                                                       new float3(     o1.x, maxY,     o1.y), // 4
                                                                       new float3(     o0.x, maxY,     o0.y), // 5
                                                                       in surfaceDefinitionBlob,
-                                                                      allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), new float2(origin.x, origin.z), o0);// Indirect
+                                                                      allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), new float2(origin.x, origin.z), o0);// Indirect
 							if (i == 0)
                                 minY -= treadHeight;
 
@@ -432,8 +427,7 @@ namespace Chisel.Core
                         i0 += noseSizeDeep;
                         o0 += noseSizeDeep;
 
-                        //brushMesh.halfEdges = (anglePerStep > 0) ? invertedBoxHalfEdges.ToArray() : boxHalfEdges.ToArray();
-                        brushMeshes[i] = AlignedToFront(Classified(CreateBox(new float3(i1.x, maxY, i1.y), // 1
+                        brushMeshes[i] = AlignedToFront(Classified(FacingOut(CreateBox(new float3(i1.x, maxY, i1.y), // 1
                                                    new float3(i0.x, maxY, i0.y), // 0
                                                    new float3(o0.x, maxY, o0.y), // 3
                                                    new float3(o1.x, maxY, o1.y), // 2
@@ -443,7 +437,7 @@ namespace Chisel.Core
                                                    new float3(o0.x, minY, o0.y), // 7
                                                    new float3(o1.x, minY, o1.y), // 6
                                                    in surfaceDefinitionBlob,
-                                                   allocator), StairsPart.Tread, origin, anglePerStep, in surfaceDefinitionBlob), i0, o0);// Indirect
+                                                   allocator)), StairsPart.Tread, origin, anglePerStep, in surfaceDefinitionBlob), i0, o0);// Indirect
 
 						minY += stepHeight;
                         maxY += stepHeight;
@@ -569,7 +563,7 @@ namespace Chisel.Core
             {
                 // In front of the first step, as far out as asked: straight on from the wall's first piece, its top and
                 // bottom flat
-                if (definition.sideFrontOffset > 0 && a0 < end - ChiselSpiralStairs.kAngleEpsilon)
+                if (definition.sideFrontOffset > 0 && ChiselSpiralStairs.NotYetAt(a0, end))
                 {
                     var first   = ChiselSpiralStairs.NextSidePieceEnd(a0, end, segments, split);
                     var middle  = (a0 + first) * 0.5f;
@@ -602,7 +596,7 @@ namespace Chisel.Core
                     outerLength = 0;
                 }
 
-                while (a0 < end - ChiselSpiralStairs.kAngleEpsilon)
+                while (ChiselSpiralStairs.NotYetAt(a0, end))
                 {
                     var a1 = ChiselSpiralStairs.NextSidePieceEnd(a0, end, segments, split);
                     // the line through the fronts of the treads rises a step per step
@@ -621,7 +615,7 @@ namespace Chisel.Core
                     // step beside them up, as that step's front and back
                     var stepBeside = math.clamp((int)math.floor(((a0 + a1) * 0.5f - startAngle) / anglePerStep), 0, definition.StepCount - 1);
                     var endsFrom   = new float3(origin.x, origin.y + stepBeside * stepHeight, origin.z);
-                    var pieceBelow = (onGround && a1 <= firstStep + ChiselSpiralStairs.kAngleEpsilon) ? kToTheGround : below;
+                    var pieceBelow = (onGround && (a1 - firstStep) * math.sign(anglePerStep) <= ChiselSpiralStairs.kAngleEpsilon) ? kToTheGround : below;
                     // the tops: u across the wall from its inside, v along its middle
                     var middleNext = middleLength + math.distance((in0 + out0) * 0.5f, (in1 + out1) * 0.5f);
                     float2 inUV0 = new float2(0, middleLength), outUV0 = new float2(math.distance(in0, out0), middleLength);
@@ -656,23 +650,27 @@ namespace Chisel.Core
             var openMiddle   = definition.BaseHasOpenMiddle;
             var center       = new float2(origin.x, origin.z);
             var top          = origin.y;
-            var low          = math.min(startAngle, startAngle + anglePerStep);
-            var high         = math.max(startAngle, startAngle + anglePerStep);
-            var a0           = low;
-            for (int count = 0; a0 < high - ChiselSpiralStairs.kAngleEpsilon && count < outerSides + 2; count++)
+            // from the first step's front round to its back, whichever way the stairs wind
+            var end          = startAngle + anglePerStep;
+            var a0           = startAngle;
+            for (int count = 0; ChiselSpiralStairs.NotYetAt(a0, end) && count < outerSides + 2; count++)
             {
-                var a1     = ChiselSpiralStairs.NextSideCorner(a0, high, outerSides);
+                var a1     = ChiselSpiralStairs.NextSideCorner(a0, end, outerSides);
                 var middle = (a0 + a1) * 0.5f;
                 var out0   = Around(origin, ChiselSpiralStairs.RadiusOnSide(a0, middle, outerApothem, outerSides), a0);
                 var out1   = Around(origin, ChiselSpiralStairs.RadiusOnSide(a1, middle, outerApothem, outerSides), a1);
+                // where it meets a guard rail or the next piece, the one plane they have
+                var fromPlane = RadialPlane(origin, a0);
+                var toPlane   = RadialPlane(origin, a1);
+                var outside   = SidePlane(origin, SideOf(middle, outerSides), outerApothem, outerSides);
                 if (openMiddle)
                 {
                     var in0 = Around(origin, InnerRadiusAt(a0, innerApothem, innerSides), a0);
                     var in1 = Around(origin, InnerRadiusAt(a1, innerApothem, innerSides), a1);
-                    brushMeshes[index++] = BasePiece(FlatBottomWedge(in0, top, out0, top, out1, top, ground, in surfaceDefinitionBlob, allocator), origin, anglePerStep, center, out0, in surfaceDefinitionBlob);
-                    brushMeshes[index++] = BasePiece(FlatBottomWedge(in0, top, out1, top, in1, top, ground, in surfaceDefinitionBlob, allocator), origin, anglePerStep, center, out0, in surfaceDefinitionBlob);
+                    brushMeshes[index++] = BasePiece(WithPlanes(FlatBottomWedge(in0, top, out0, top, out1, top, ground, in surfaceDefinitionBlob, allocator), fromPlane, toPlane, outside, outside), origin, anglePerStep, center, out0, in surfaceDefinitionBlob);
+                    brushMeshes[index++] = BasePiece(WithPlanes(FlatBottomWedge(in0, top, out1, top, in1, top, ground, in surfaceDefinitionBlob, allocator), fromPlane, toPlane, outside, outside), origin, anglePerStep, center, out0, in surfaceDefinitionBlob);
                 } else
-                    brushMeshes[index++] = BasePiece(FlatBottomWedge(center, top, out0, top, out1, top, ground, in surfaceDefinitionBlob, allocator), origin, anglePerStep, center, out0, in surfaceDefinitionBlob);
+                    brushMeshes[index++] = BasePiece(WithPlanes(FlatBottomWedge(center, top, out0, top, out1, top, ground, in surfaceDefinitionBlob, allocator), fromPlane, toPlane, outside, outside), origin, anglePerStep, center, out0, in surfaceDefinitionBlob);
                 a0 = a1;
             }
         }
@@ -1040,6 +1038,13 @@ namespace Chisel.Core
                 var beta  = (du2 * a11 - du1 * a12) / det;
                 var gu = alpha.x * e1 + beta.x * e2;
                 var gv = alpha.y * e1 + beta.y * e2;
+                // seen from the side it faces the texture isn't mirrored (v is u turned a quarter, as on the steps'
+                // tops): on stairs winding the other way the corners' uvs are mirrored, so u runs the other way across
+                if (math.dot(math.cross(gu, gv), mesh.localPlanes[p].xyz) > 0)
+                {
+                    gu    = -gu;
+                    uv0.x = -uv0.x;
+                }
                 var bu = uv0.x - math.dot(gu, c0);
                 var bv = uv0.y - math.dot(gv, c0);
 

@@ -54,6 +54,12 @@ namespace Chisel.Components
             set { if (definition.settings.rotation == value) return; definition.settings.rotation = value; OnValidateState(); }
         }
 
+        public SpiralStairsWinding Winding
+        {
+            get { return definition.settings.winding; }
+            set { if (definition.settings.winding == value) return; definition.settings.winding = value; OnValidateState(); }
+        }
+
         public float OuterDiameter
         {
             get { return definition.settings.outerDiameter; }

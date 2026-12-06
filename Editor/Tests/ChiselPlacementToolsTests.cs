@@ -290,5 +290,20 @@ namespace Chisel.Editors.Tests
             }
             finally { Object.DestroyImmediate(tool); }
         }
+
+        // the way spiral stairs wind is chosen in the create tool's settings, which show what the tool serializes
+        [Test]
+        public void SpiralStairs_WindingIsAPlacementSetting()
+        {
+            var tool = Tool<ChiselSpiralStairsPlacementTool>();
+            try
+            {
+                using var settings = new SerializedObject(tool);
+                var winding = settings.FindProperty(nameof(ChiselSpiralStairsPlacementTool.winding));
+                Assert.That(winding, Is.Not.Null, "no winding setting");
+                Assert.That(winding.propertyType, Is.EqualTo(SerializedPropertyType.Enum));
+            }
+            finally { Object.DestroyImmediate(tool); }
+        }
     }
 }
