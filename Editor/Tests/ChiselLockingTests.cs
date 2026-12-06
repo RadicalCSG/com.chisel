@@ -267,30 +267,7 @@ namespace Chisel.Editors.Tests
             { "Editor/SceneView/Utilities/SingletonManager.cs",          1 },
         };
 
-        // Files that still write past ChiselEditability, with their number of writes. This list only gets shorter: what
-        // is made to check for locks is taken off it, and nothing is added to it.
-        static readonly Dictionary<string, int> kNotCheckedYet = new()
-        {
-            // surface, UV, paint, hotspot and decal tools
-            { "Editor/ComponentEditors/Decals/ChiselDecalEditor.cs",        12 },
-            { "Editor/ComponentEditors/Decals/DecalImagePicker.cs",         1 },
-            { "Editor/DragAndDrop/ChiselDragAndDropMaterial.cs",            1 },
-            { "Editor/EditorTools/ChiselBrushClip.cs",                      3 },
-            { "Editor/EditorTools/ChiselExtrudeTool.cs",                    2 },
-            { "Editor/EditorTools/ChiselHotspotGroupEdit.cs",               1 },
-            { "Editor/EditorTools/ChiselPaintTool.cs",                      2 },
-            { "Editor/EditorTools/ChiselSurfaceShapeTool.cs",               1 },
-            { "Editor/EditorTools/ChiselTextureLockEdit.cs",                1 },
-            { "Editor/EditorTools/ChiselUVConnectTool.cs",                  3 },
-            { "Editor/EditorTools/ChiselUVMoveTool.cs",                     1 },
-            { "Editor/EditorTools/ChiselUVRotateTool.cs",                   1 },
-            { "Editor/EditorTools/ChiselUVScaleTool.cs",                    1 },
-            { "Editor/EditorTools/ChiselUVToolCommon.cs",                   6 },
-            { "Editor/PropertyDrawers/HotspotTileChoice.cs",                1 },
-            { "Editor/PropertyDrawers/SurfaceDetailsPropertyDrawer.cs",     1 },
-        };
-
-        static readonly Dictionary<string, int>[] kAllowLists = { kUnsavedState, kGeneratedOutput, kEvenIfLocked, kNotCheckedYet };
+        static readonly Dictionary<string, int>[] kAllowLists = { kUnsavedState, kGeneratedOutput, kEvenIfLocked };
 
         static bool TryGetAllowed(string path, out int allowed)
         {

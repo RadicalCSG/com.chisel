@@ -129,6 +129,25 @@ namespace Chisel.Editors.Tests
             AssertCutFaceHasTheActiveMaterial(brush, Vector3.left);
         }
 
+        // A locked brush (ChiselEditability) is left whole, not removed and not split
+        [Test]
+        public void ALockedBrush_IsNotClippedRemovedOrSplit()
+        {
+            var cut   = Box(new Vector3(5, 0, 0));
+            var gone  = Box(new Vector3(20, 0, 0));
+            cut.gameObject.hideFlags  = HideFlags.NotEditable;
+            gone.gameObject.hideFlags = HideFlags.NotEditable;
+            var before = new List<Vector3>(WorldVertices(cut));
+            var count  = Object.FindObjectsByType<ChiselBrushComponent>(FindObjectsInactive.Include).Length;
+
+            Assert.That(ChiselBrushClip.Apply(new[] { cut, gone }, kPlane, ChiselClipMode.KeepBehind), Is.EquivalentTo(new[] { cut, gone }));
+            Assert.That(ChiselBrushClip.Apply(new[] { cut }, kPlane, ChiselClipMode.Split), Is.EquivalentTo(new[] { cut }));
+
+            Assert.That(gone, Is.Not.Null.And.Property("gameObject").Not.Null, "the brush on the other side");
+            Assert.That(WorldVertices(cut), Is.EqualTo(before));
+            Assert.That(Object.FindObjectsByType<ChiselBrushComponent>(FindObjectsInactive.Include).Length, Is.EqualTo(count));
+        }
+
         [Test]
         public void Splitting_MakesTwoBrushesThatMeetAtThePlane()
         {

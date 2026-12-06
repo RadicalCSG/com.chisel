@@ -56,7 +56,8 @@ namespace Chisel.Editors
             {
                 if (surface.node is not ChiselGeneratorComponent generator || generator.SurfacePaint.Count == 0)
                     continue;
-                Undo.RecordObject(generator, undoName);
+                if (!ChiselEditability.TryRecord(generator, undoName))
+                    continue;
                 if (ChiselPaintBrush.Respace(generator))
                     EditorUtility.SetDirty(generator);
             }

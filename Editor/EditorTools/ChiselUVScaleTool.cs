@@ -82,7 +82,7 @@ namespace Chisel.Editors
 
 
         #region Surface Scale Tool
-        static void ScaleSurfacesInWorldSpace(Vector3 center, Vector3 normal, float scale)
+        internal static void ScaleSurfacesInWorldSpace(Vector3 center, Vector3 normal, float scale)
         {
             if (float.IsNaN(scale) ||
                 float.IsInfinity(scale) ||
@@ -92,7 +92,8 @@ namespace Chisel.Editors
             // Get the rotation on that plane, around 'worldStartPosition'
             var worldspaceRotation = MathExtensions.ScaleFromPoint(center, normal, scale);
 
-            Undo.RecordObjects(ChiselUVToolCommon.s_SelectedNodes, "Scale UV coordinates");
+            if (!ChiselLockGUI.TryRecord(ChiselUVToolCommon.s_SelectedNodes, "Scale UV coordinates"))
+                return;
             for (int i = 0; i < ChiselUVToolCommon.s_SelectedSurfaceReferences.Length; i++)
             {
                 // a hotspot mapped surface's texture scales by its density

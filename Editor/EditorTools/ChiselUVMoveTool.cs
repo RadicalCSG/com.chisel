@@ -71,10 +71,11 @@ namespace Chisel.Editors
         }
 
         #region Surface Move Tool
-        static void TranslateSurfacesInWorldSpace(Vector3 translation)
+        internal static void TranslateSurfacesInWorldSpace(Vector3 translation)
         {
             var movementInWorldSpace = Matrix4x4.TRS(-translation, Quaternion.identity, Vector3.one); 
-            Undo.RecordObjects(ChiselUVToolCommon.s_SelectedNodes, "Moved UV coordinates");
+            if (!ChiselLockGUI.TryRecord(ChiselUVToolCommon.s_SelectedNodes, "Moved UV coordinates"))
+                return;
             for (int i = 0; i < ChiselUVToolCommon.s_SelectedSurfaceReferences.Length; i++)
             {
                 var surface = ChiselUVToolCommon.s_SelectedSurfaceReferences[i];

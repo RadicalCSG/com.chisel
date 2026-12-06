@@ -251,8 +251,7 @@ namespace Chisel.Editors
                     if (chiselMaterial.Update())
                     {
                         prop.boxedValue = chiselMaterial;
-                        prop.serializedObject.ApplyModifiedPropertiesWithoutUndo();
-                        modified = true;
+                        modified = ChiselEditability.ApplyUnlessLocked(prop.serializedObject);
                     }
                 }
             } else
@@ -274,8 +273,7 @@ namespace Chisel.Editors
                     if (chiselMaterial.Update())
                     {
                         targetProp.boxedValue = chiselMaterial;
-                        targetProp.serializedObject.ApplyModifiedPropertiesWithoutUndo();
-                        modified = true;
+                        modified |= ChiselEditability.ApplyUnlessLocked(targetProp.serializedObject);
                     }
                 }
             }
@@ -508,6 +506,8 @@ namespace Chisel.Editors
                 return;
 
 			serializedObject.UpdateIfRequiredOrScript();
+            // read-only, saying why, when one of the selected surfaces is locked
+            using var lockScope = new ChiselLockGUI.Scope(undoableObjects);
             var selectedReferences = new List<SurfaceReference>(surfaces.Length);
             foreach (var item in surfaces)
                 selectedReferences.Add(item.SurfaceReference);
@@ -561,7 +561,11 @@ namespace Chisel.Editors
             }
             if (EditorGUI.EndChangeCheck() && undoableObjects.Length > 0)
             {
-                Undo.RegisterCompleteObjectUndo(undoableObjects, undoableObjects.Length > 1 ? "Modified materials" : "Modified material");
+                if (!ChiselLockGUI.TryRecord(undoableObjects, undoableObjects.Length > 1 ? "Modified materials" : "Modified material"))
+                {
+                    serializedObject.Update();
+                    return;
+                }
                 ChiselEditability.TryApply(serializedObject);
                 foreach (var item in surfaces)
                     item.Store();
@@ -596,17 +600,15 @@ namespace Chisel.Editors
                 return;
             var state  = ChiselHotspotLinks.StateOf(a, b);
             var chosen = (ChiselHotspotLinkState)EditorGUILayout.Popup(kHotspotConnectionContents, (int)state, kHotspotConnectionNames);
-            if (chosen != state)
+            if (chosen != state && ChiselLockGUI.TryRecord(model, "Hotspot Connection"))
             {
-                Undo.RecordObject(model, "Hotspot Connection");
                 ChiselHotspotLinks.SetConnection(a, b, chosen);
                 EditorUtility.SetDirty(model);
             }
             var border       = ChiselHotspotLinks.BorderOf(a, b);
             var chosenBorder = (ChiselHotspotBorderState)EditorGUILayout.Popup(kHotspotBorderContents, (int)border, kHotspotBorderNames);
-            if (chosenBorder != border)
+            if (chosenBorder != border && ChiselLockGUI.TryRecord(model, "Hotspot Border"))
             {
-                Undo.RecordObject(model, "Hotspot Border");
                 ChiselHotspotLinks.SetBorder(a, b, chosenBorder);
                 EditorUtility.SetDirty(model);
             }
@@ -1270,9 +1272,9 @@ namespace Chisel.Editors
         static void StepHotspotVariation(int step, string undoName)
         {
             var selected = ChiselSurfaceSelectionManager.Selection;
-            if (selected == null || selected.Count == 0)
+            if (selected == null || selected.Count == 0 ||
+                !ChiselLockGUI.TryRecord(ChiselSurfaceSelectionManager.SelectedNodes.ToArray(), undoName))
                 return;
-            Undo.RecordObjects(ChiselSurfaceSelectionManager.SelectedNodes.ToArray(), undoName);
             foreach (var surface in selected)
             {
                 if (!IsHotspotMapped(surface))

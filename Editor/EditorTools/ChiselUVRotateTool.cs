@@ -85,12 +85,13 @@ namespace Chisel.Editors
         }
 
         #region Surface Rotate Tool
-        static void RotateSurfacesInWorldSpace(Vector3 center, Vector3 normal, float rotateAngle)
+        internal static void RotateSurfacesInWorldSpace(Vector3 center, Vector3 normal, float rotateAngle)
         {
             // Get the rotation on that plane, around 'worldStartPosition'
             var worldspaceRotation = MathExtensions.RotateAroundAxis(center, normal, rotateAngle);
 
-            Undo.RecordObjects(ChiselUVToolCommon.s_SelectedNodes, "Rotate UV coordinates");
+            if (!ChiselLockGUI.TryRecord(ChiselUVToolCommon.s_SelectedNodes, "Rotate UV coordinates"))
+                return;
             for (int i = 0; i < ChiselUVToolCommon.s_SelectedSurfaceReferences.Length; i++)
             {
                 // a hotspot mapped surface's texture turns by its rotation (the uv rotation is the other way round)

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Chisel.Components;
+using Chisel.Core;
 using UnityEditor;
 using UnityEditor.EditorTools;
 using UnityEngine;
@@ -57,6 +58,9 @@ namespace Chisel.Editors
                 var surfaces     = generator.SurfaceDefinition?.surfaces;
                 if (surfaceIndex < 0 || surfaces == null || surfaceIndex >= surfaces.Length)
                     continue;
+                // nothing is drawn on a surface whose shape couldn't be added
+                if (ChiselEditability.AddLockReason(generator.transform) != null)
+                    return default;
                 return new Hit
                 {
                     valid        = true,
@@ -165,10 +169,13 @@ namespace Chisel.Editors
         internal static ChiselDecalComponent Create(ChiselNodeComponent brush, int surfaceIndex, Material material, Vector3 normal, List<Vector3> outline,
                                                     Vector3 right = default)
         {
-            var decal = ChiselDecalComponent.CreateOnSurface(brush, surfaceIndex, material, normal, outline, right);
-            if (decal == null)
-                return null;
-            Undo.RegisterCreatedObjectUndo(decal.gameObject, "Draw Surface Shape");
+            var decal = ChiselDecalComponent.CreateOnSurface(brush, surfaceIndex, material, normal, outline, right, "Draw Surface Shape");
+            if (decal == null && brush != null)
+            {
+                var reason = ChiselEditability.AddLockReason(brush.transform);
+                if (reason != null)
+                    ChiselLockGUI.ShowRefused(reason);
+            }
             return decal;
         }
     }

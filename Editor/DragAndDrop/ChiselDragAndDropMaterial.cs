@@ -110,10 +110,26 @@ namespace Chisel.Editors
         /// <summary>
         /// What a dragged material goes on, of the brush or generator under the mouse (<paramref name="objectSurfaces"/>):
         /// the surface under the mouse, or all the selected surfaces when it's one of them. Inverted (the action key held),
-        /// every surface of the object but those. With shift, every surface of the object
+        /// every surface of the object but those. With shift, every surface of the object. Surfaces of locked objects
+        /// are left out (<see cref="ChiselEditability"/>)
         /// </summary>
         internal static SurfaceReference[] Targets(List<SurfaceReference> objectSurfaces, SurfaceReference hovered, bool shift,
                                                    bool inverted, HashSet<SurfaceReference> selection)
+        {
+            var targets = AllTargets(objectSurfaces, hovered, shift, inverted, selection);
+            var editable = 0;
+            foreach (var target in targets)
+            {
+                if (!ChiselEditability.IsLocked(target.node))
+                    targets[editable++] = target;
+            }
+            if (editable < targets.Length)
+                System.Array.Resize(ref targets, editable);
+            return targets;
+        }
+
+        static SurfaceReference[] AllTargets(List<SurfaceReference> objectSurfaces, SurfaceReference hovered, bool shift,
+                                             bool inverted, HashSet<SurfaceReference> selection)
         {
             if (hovered == null)
                 return System.Array.Empty<SurfaceReference>();
@@ -161,7 +177,8 @@ namespace Chisel.Editors
             UndoPrevSurfaceReference();
             if (nodes == null || nodes.Length == 0)
                 return;
-            Undo.RecordObjects(nodes, "Drag & drop material");
+            if (!ChiselLockGUI.TryRecord(nodes, "Drag & drop material"))
+                return;
             ApplyMaterialToSurface(surfaceReferences);
             Undo.CollapseUndoOperations(Undo.GetCurrentGroup());
             Undo.FlushUndoRecordObjects();

@@ -195,8 +195,9 @@ namespace Chisel.Editors
                         var details = member.SurfaceDetails;
                         if (Same(details.hotspot, settings))
                             continue;
-                        if (undoName != null)
-                            Undo.RecordObject(member.node, undoName);
+                        // a locked member keeps what it has
+                        if (undoName != null ? !ChiselEditability.TryRecord(member.node, undoName) : ChiselEditability.IsLocked(member.node))
+                            continue;
                         details.hotspot = settings;
                         member.SurfaceDetails = details;
                         changed = true;

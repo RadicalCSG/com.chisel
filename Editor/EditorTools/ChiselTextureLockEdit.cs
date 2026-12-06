@@ -35,7 +35,8 @@ namespace Chisel.Editors
                 // as it was, then carried over
                 if (wasWorld[i]) details.detailFlags |=  SurfaceDetailFlags.TextureIsInWorldSpace;
                 else             details.detailFlags &= ~SurfaceDetailFlags.TextureIsInWorldSpace;
-                Undo.RecordObject(surface.node, undoName);
+                if (!ChiselLockGUI.TryRecord(surface.node, undoName))
+                    continue;
                 surface.SurfaceDetails = ChiselTextureLock.Toggled(surface, details);
                 changed = true;
             }

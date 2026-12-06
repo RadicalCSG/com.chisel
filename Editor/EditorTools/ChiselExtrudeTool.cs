@@ -158,7 +158,6 @@ namespace Chisel.Editors
                     if (extruded == null)
                         continue;
                     ChiselMatchSurface.GiveTo(extruded, face.Surface);
-                    Undo.RegisterCreatedObjectUndo(extruded.gameObject, UndoName);
                     s_Extruded.Add(extruded);
                 }
                 return;
@@ -168,8 +167,8 @@ namespace Chisel.Editors
             {
                 if (extruded == null)
                     continue;
-                Undo.RecordObject(extruded, UndoName);
-                ChiselFaceExtrusion.SetHeight(extruded, kept);
+                if (ChiselEditability.TryRecord(extruded, UndoName))
+                    ChiselFaceExtrusion.SetHeight(extruded, kept);
             }
         }
 

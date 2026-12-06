@@ -67,7 +67,8 @@ namespace Chisel.Editors
             }
             if (changing.Count == 0)
                 return false;
-            Undo.RecordObjects(changing.ToArray(), kUndoName);
+            if (!ChiselLockGUI.TryRecord(changing.ToArray(), kUndoName))
+                return false;
             foreach (ChiselDecalComponent decal in changing)
             {
                 decal.ImageTile = image;

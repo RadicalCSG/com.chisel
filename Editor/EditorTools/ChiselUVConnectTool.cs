@@ -168,9 +168,8 @@ namespace Chisel.Editors
         static void ToggleEdgeBorder()
         {
             var model = s_EdgeSurface.node ? s_EdgeSurface.node.hierarchyItem.Model : null;
-            if (!model)
+            if (!model || !ChiselLockGUI.TryRecord(model, "Hotspot Edge Border"))
                 return;
-            Undo.RecordObject(model, "Hotspot Edge Border");
             var hidden = ChiselHotspotLinks.EdgeBorderOf(s_EdgeSurface, s_Edge) == ChiselHotspotBorderState.Hidden;
             ChiselHotspotLinks.SetEdgeBorder(s_EdgeSurface, s_Edge, hidden ? ChiselHotspotBorderState.Automatic : ChiselHotspotBorderState.Hidden);
             EditorUtility.SetDirty(model);
@@ -212,12 +211,14 @@ namespace Chisel.Editors
                 return;
             if (s_Disconnects)
             {
-                Undo.RecordObject(model, "Hotspot Disconnect");
+                if (!ChiselLockGUI.TryRecord(model, "Hotspot Disconnect"))
+                    return;
                 ChiselHotspotLinks.Disconnect(source, target);
                 EditorUtility.SetDirty(model);
                 return;
             }
-            Undo.RecordObjects(new Object[] { model, target.node }, "Hotspot Connect");
+            if (!ChiselLockGUI.TryRecord(new Object[] { model, target.node }, "Hotspot Connect"))
+                return;
             var material = source.RenderMaterial;
             if (target.RenderMaterial != material)
             {

@@ -216,6 +216,19 @@ namespace Chisel.Core
             return gameObject;
         }
 
+        /// <summary>A copy of source under parent (without one, in the active scene), its creation recorded for undo;
+        /// null, with nothing made, when objects may not be added there (<see cref="TryMakeEditableToAdd"/>)</summary>
+        public static GameObject TryInstantiate(GameObject source, Transform parent, string undoName)
+        {
+            if (!source || !TryMakeEditableToAdd(parent))
+                return null;
+            var copy = Object.Instantiate(source, parent);
+#if UNITY_EDITOR
+            Undo.RegisterCreatedObjectUndo(copy, undoName);
+#endif
+            return copy;
+        }
+
         /// <summary>A component of type added to gameObject, recorded for undo; null, with nothing added, when gameObject
         /// is locked or checking it out fails</summary>
         public static Component TryAddComponent(GameObject gameObject, System.Type type)
@@ -315,6 +328,24 @@ namespace Chisel.Core
                 return false;
             }
             return serializedObject.ApplyModifiedProperties();
+        }
+
+        /// <summary>Applies what was changed through serializedObject without recording it, for data Chisel keeps up
+        /// to date by itself (nothing a user did); thrown away when one of its objects is locked. Nothing is checked out
+        /// for it: the file is checked out when it is saved, as with Unity's own changes.</summary>
+        public static bool ApplyUnlessLocked(SerializedObject serializedObject)
+        {
+            if (serializedObject == null || !serializedObject.hasModifiedProperties)
+                return false;
+            foreach (var obj in serializedObject.targetObjects)
+            {
+                if (IsLocked(obj))
+                {
+                    serializedObject.Update();
+                    return false;
+                }
+            }
+            return serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }
 #endif
 

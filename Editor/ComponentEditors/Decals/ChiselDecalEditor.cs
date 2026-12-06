@@ -69,12 +69,17 @@ namespace Chisel.Editors
         static void CreateDecal(MenuCommand menuCommand)
         {
             var parent = menuCommand.context as GameObject;
-            var gameObject = new GameObject(ChiselDecalComponent.kNodeTypeName);
+            var parentTransform = parent ? parent.transform : null;
+            var gameObject = ChiselEditability.TryCreateGameObject(ChiselDecalComponent.kNodeTypeName, parentTransform, "Create " + ChiselDecalComponent.kNodeTypeName);
+            if (!gameObject)
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parentTransform));
+                return;
+            }
             GameObjectUtility.SetParentAndAlign(gameObject, parent);
             if (parent == null && SceneView.lastActiveSceneView != null)
                 gameObject.transform.position = SceneView.lastActiveSceneView.pivot;
-            Undo.RegisterCreatedObjectUndo(gameObject, "Create " + gameObject.name);
-            Undo.AddComponent<ChiselDecalComponent>(gameObject);
+            ChiselEditability.TryAddComponent(gameObject, typeof(ChiselDecalComponent));
             Selection.activeObject = gameObject;
         }
 
@@ -111,9 +116,8 @@ namespace Chisel.Editors
             var selected = first.part.all ? 2 : (first.part.fromEnd ? 1 : 0);
             EditorGUI.BeginChangeCheck();
             var chosen = EditorGUILayout.Popup("Counted", selected, options);
-            if (!EditorGUI.EndChangeCheck() || chosen == selected)
+            if (!EditorGUI.EndChangeCheck() || chosen == selected || !ChiselLockGUI.TryRecord(decal, "Change decal part"))
                 return;
-            Undo.RecordObject(decal, "Change decal part");
             if (chosen == 2)
                 decal.OnEveryPart = true;
             else
@@ -269,13 +273,19 @@ namespace Chisel.Editors
         static float s_ExtrudeHeight = 0.25f;
 
         // The shape becomes a brush that adds to or cuts into its surface, in place of the decal: one undo
+        // Null, with nothing made, when the decal is locked: it would have to go
         internal static ChiselExtrudedShapeComponent ExtrudeIntoBrush(ChiselDecalComponent decal, float height)
         {
+            if (!ChiselEditability.TryMakeEditable(new Object[] { decal.gameObject }))
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.LockReason(decal));
+                return null;
+            }
             var group = Undo.GetCurrentGroup();
             var extruded = decal.ExtrudeIntoBrush(height);
             if (extruded == null)
                 return null;
-            Undo.DestroyObjectImmediate(decal.gameObject);
+            ChiselEditability.TryDestroy(decal.gameObject);
             Undo.CollapseUndoOperations(group);
             Undo.SetCurrentGroupName(height > 0 ? "Extrude Surface Shape" : "Push In Surface Shape");
             Selection.activeGameObject = extruded.gameObject;
@@ -437,9 +447,8 @@ namespace Chisel.Editors
             var squareOffset = (right + up) * (size * 0.2f);
             var inPlane = Handles.Slider2D(position + squareOffset, normal, right, up, size * 0.1f, PlaneHandleCap,
                                            new Vector2(snap.x, snap.y)) - squareOffset;
-            if (EditorGUI.EndChangeCheck())
+            if (EditorGUI.EndChangeCheck() && ChiselLockGUI.TryRecord(transform, "Move Surface Shape"))
             {
-                Undo.RecordObject(transform, "Move Surface Shape");
                 transform.position = position + (alongRight - position) + (alongUp - position) + (inPlane - position);
             }
 
@@ -561,8 +570,8 @@ namespace Chisel.Editors
             var corners = new List<Vector2>(s_Corners.Count);
             foreach (var corner in s_Corners)
                 corners.Add(toDecal.MultiplyPoint3x4(corner));
-            Undo.RecordObject(decal, undoName);
-            decal.SetPolygon(corners);
+            if (ChiselLockGUI.TryRecord(decal, undoName))
+                decal.SetPolygon(corners);
         }
 
         // The outline of the brush being dragged, over it
@@ -598,7 +607,8 @@ namespace Chisel.Editors
                 s_Dragged = decal.ExtrudeIntoBrush(height);
                 return;
             }
-            Undo.RecordObject(s_Dragged, "Extrude Surface Shape");
+            if (!ChiselLockGUI.TryRecord(s_Dragged, "Extrude Surface Shape"))
+                return;
             // never flat: it is taken away when let go on the surface
             ChiselDecalComponent.SetExtrusionHeight(s_Dragged, Mathf.Abs(height) > 1e-3f ? height : (height < 0 ? -1e-3f : 1e-3f));
         }
@@ -616,7 +626,12 @@ namespace Chisel.Editors
                 Undo.RevertAllDownToGroup(s_DragUndoGroup);
                 return true;
             }
-            Undo.DestroyObjectImmediate(decal.gameObject);
+            if (!ChiselEditability.TryDestroy(decal.gameObject))
+            {
+                Undo.RevertAllDownToGroup(s_DragUndoGroup);
+                ChiselLockGUI.ShowRefused(ChiselEditability.LockReason(decal));
+                return true;
+            }
             Undo.CollapseUndoOperations(s_DragUndoGroup);
             Undo.SetCurrentGroupName(height > 0 ? "Extrude Surface Shape" : "Push In Surface Shape");
             Selection.activeGameObject = extruded.gameObject;
@@ -628,6 +643,17 @@ namespace Chisel.Editors
             var decal = target as ChiselDecalComponent;
             if (decal == null)
                 return;
+
+            // a locked decal shows where it lies, without a handle that could change it
+            if (ChiselEditability.IsLocked(decal))
+            {
+                RestoreTools();
+                if (decal.Shape == ChiselDecalShape.Trim)
+                    DrawTrimOutline(decal);
+                if (Event.current.type == EventType.Repaint)
+                    ChiselLockGUI.SceneLabel(decal.transform.position);
+                return;
+            }
 
             // a polygon decal lies on its surface: it moves in the surface's plane, and out of it is extruding
             if (decal.Shape == ChiselDecalShape.Polygon)
@@ -659,9 +685,8 @@ namespace Chisel.Editors
                 s_BoxHandle.size   = settings.size;
                 EditorGUI.BeginChangeCheck();
                 s_BoxHandle.DrawHandle();
-                if (EditorGUI.EndChangeCheck())
+                if (EditorGUI.EndChangeCheck() && ChiselLockGUI.TryRecord(decal, "Resize Decal"))
                 {
-                    Undo.RecordObject(decal, "Resize Decal");
                     settings.center = s_BoxHandle.center;
                     settings.size   = s_BoxHandle.size;
                     decal.Settings  = settings;
@@ -694,8 +719,8 @@ namespace Chisel.Editors
             var candidate = FindEdge(mousePosition);
             if (!candidate.valid)
                 return false;
-            if (recordUndo)
-                Undo.RecordObjects(new Object[] { decal, decal.transform }, "Place Trim Decal");
+            if (recordUndo && !ChiselLockGUI.TryRecord(new Object[] { decal, decal.transform }, "Place Trim Decal"))
+                return false;
             decal.SetTargets(new[] { candidate.a, candidate.b });
             decal.SetTrimEdge(false, candidate.edgeIndex);
             decal.transform.position = candidate.at;
@@ -711,8 +736,10 @@ namespace Chisel.Editors
             if (brush == null || decal.GetComponentInParent<ChiselModelComponent>() != null)
                 return;
             if (recordUndo)
-                Undo.SetTransformParent(decal.transform, brush.transform, "Place Trim Decal");
-            else
+            {
+                if (!ChiselEditability.TrySetParent(decal.transform, brush.transform, "Place Trim Decal"))
+                    return;
+            } else
                 decal.transform.SetParent(brush.transform, true);
             ChiselDecalManager.HierarchyChanged();
         }
@@ -756,9 +783,8 @@ namespace Chisel.Editors
                     s_Candidate = FindEdge(evt.mousePosition);
                     // shift adds the edge to the chain, and goes on picking
                     var addToChain = evt.shift && decal.Targets.Count >= 2;
-                    if (s_Candidate.valid)
+                    if (s_Candidate.valid && ChiselLockGUI.TryRecord(new Object[] { decal, decal.transform }, "Pick Trim Edge"))
                     {
-                        Undo.RecordObjects(new Object[] { decal, decal.transform }, "Pick Trim Edge");
                         if (addToChain)
                             decal.AddTrimEdge(s_Candidate.a, s_Candidate.b, false, s_Candidate.edgeIndex);
                         else
@@ -783,7 +809,7 @@ namespace Chisel.Editors
                         break;
                     // a decal made only to be placed goes again when placing is cancelled
                     if (s_RemoveIfUnplaced && decal.Targets.Count < 2)
-                        Undo.DestroyObjectImmediate(decal.gameObject);
+                        ChiselEditability.TryDestroy(decal.gameObject);
                     s_RemoveIfUnplaced = false;
                     s_PickingFor = null;
                     s_Candidate  = default;
