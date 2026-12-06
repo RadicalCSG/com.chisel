@@ -137,12 +137,10 @@ namespace Chisel.Editors.Tests
 
         const string kFolder = "Assets/__ChiselEditableOutlineTests";
 
-        // runs with a material of its own as the active one, the preferences put back after
+        // runs with a material of its own as the active one, kept in the test's own preferences
         static void WithActiveMaterial(System.Action<Material> test)
         {
-            var saved = new Dictionary<string, string>();
-            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
-                saved[key] = EditorPrefs.GetString(key, null);
+            using var preferences = new TestPreferences();
             if (!AssetDatabase.IsValidFolder(kFolder))
                 AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
             try
@@ -155,11 +153,6 @@ namespace Chisel.Editors.Tests
             finally
             {
                 AssetDatabase.DeleteAsset(kFolder);
-                foreach (var (key, value) in saved)
-                {
-                    if (value == null) EditorPrefs.DeleteKey(key);
-                    else EditorPrefs.SetString(key, value);
-                }
             }
         }
 

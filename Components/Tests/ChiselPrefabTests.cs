@@ -19,8 +19,7 @@ namespace Chisel.Components.Tests
         [SetUp]
         public void SetUp()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
             if (!AssetDatabase.IsValidFolder(kFolder))
                 AssetDatabase.CreateFolder("Assets", "ChiselPrefabTestsTemp");
         }
@@ -306,7 +305,7 @@ namespace Chisel.Components.Tests
             var path   = AssetDatabase.GetAssetPath(prefab);
             var own    = new Mesh { name = "my mesh" };
             AssetDatabase.AddObjectToAsset(own, path);
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(prefab);
 
             EditPrefab(prefab, contents => contents.GetComponentInChildren<ChiselBoxComponent>().Max = new float3(1, 3, 1));
             prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PathOf("own"));

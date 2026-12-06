@@ -197,7 +197,13 @@ namespace Chisel.Core
 		string IChiselSavedInFile.SavedInFile => kSettingsFilePath;
 		public void Reset() { ResetMaterials(); }
 		public void OnValidate() { if (materials == null) { Reset(); } }
-		public void Save() { Save(true); }
+		// set while a test changes the settings: the project's file stays as it is
+		[NonSerialized] internal bool keepUnsaved;
+		public void Save()
+		{
+			if (!keepUnsaved)
+				Save(true);
+		}
 #else
 		private static ChiselProjectSettings s_Instance;
 

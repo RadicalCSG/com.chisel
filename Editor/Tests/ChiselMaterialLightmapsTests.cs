@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Chisel.Components;
+using Chisel.Components.Tests;
 using Chisel.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
@@ -74,8 +75,7 @@ namespace Chisel.Editors.Tests
 
         ChiselModelComponent LightmappedModel()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
             var root = new GameObject("lightmapped model");
             created.Add(root);
             var model = root.AddComponent<ChiselModelComponent>();

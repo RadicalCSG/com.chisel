@@ -11,6 +11,11 @@ namespace Chisel.Editors.Tests
     {
         readonly List<Object> created = new();
 
+        TestPreferences preferences;
+
+        [SetUp]
+        public void SetUp() { preferences = new TestPreferences(); }
+
         [TearDown]
         public void TearDown()
         {
@@ -26,6 +31,7 @@ namespace Chisel.Editors.Tests
                 ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, savedSurfaces);
                 savedSurfaces = null;
             }
+            preferences?.Dispose();
         }
 
         ChiselLinearStairsComponent Stairs()
@@ -60,7 +66,7 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselSurfaceBrowserWindow.PartsOf(new[] { stairs }).Find(part => part.index == tread.index).material, Is.SameAs(material));
 
             Undo.PerformUndo();
-            Assert.That(stairs.SurfaceDefinition.surfaces[tread.index].RenderMaterial, Is.SameAs(before));
+            Assert.That(stairs.SurfaceDefinition.surfaces[tread.index].RenderMaterial, Is.EqualTo(before));
         }
 
         static void UpdateModels()
@@ -252,7 +258,7 @@ namespace Chisel.Editors.Tests
 
             Undo.PerformUndo();
             for (int i = 0; i < before.Count; i++)
-                Assert.That(b.SurfaceDefinition.surfaces[i].RenderMaterial, Is.SameAs(before[i]), i.ToString());
+                Assert.That(b.SurfaceDefinition.surfaces[i].RenderMaterial, Is.EqualTo(before[i]), i.ToString());
         }
 
         // With several generators, a part whose materials differ is mixed; applying sets it on all of them

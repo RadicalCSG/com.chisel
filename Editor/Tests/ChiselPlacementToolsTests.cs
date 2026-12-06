@@ -38,9 +38,7 @@ namespace Chisel.Editors.Tests
         {
             var tool = ChiselGeneratorManager.s_GeneratorModes.FirstOrDefault(mode => mode.ToolName == ChiselRevolvedShapeDefinition.kNodeTypeName);
             Assert.That(tool, Is.Not.Null);
-            var content = tool.Content;
-            if (content.image)
-                Assert.Ignore("it has an icon");
+            var content = tool.ContentWithoutIcon;
             Assert.That(content.text,    Is.EqualTo("RS"));
             Assert.That(content.tooltip, Does.StartWith(ChiselRevolvedShapeDefinition.kNodeTypeName));
         }

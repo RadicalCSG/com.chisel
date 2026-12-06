@@ -17,14 +17,13 @@ namespace Chisel.Editors.Tests
         const string kFolder = "Assets/__ChiselClipPreviewTests";
 
         readonly List<GameObject> objects = new();
-        readonly Dictionary<string, string> savedPrefs = new();
+        TestPreferences preferences;
         ChiselClipPreview preview;
 
         [SetUp]
         public void SetUp()
         {
-            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
-                savedPrefs[key] = EditorPrefs.GetString(key, null);
+            preferences = new TestPreferences();
             if (!AssetDatabase.IsValidFolder(kFolder))
                 AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
             var cutMaterial = new Material(ChiselProjectSettings.DefaultWallMaterial);
@@ -44,12 +43,7 @@ namespace Chisel.Editors.Tests
                 if (go) Object.DestroyImmediate(go);
             objects.Clear();
             AssetDatabase.DeleteAsset(kFolder);
-            foreach (var (key, value) in savedPrefs)
-            {
-                if (value == null) EditorPrefs.DeleteKey(key);
-                else EditorPrefs.SetString(key, value);
-            }
-            savedPrefs.Clear();
+            preferences?.Dispose();
         }
 
         const string kName = "__ChiselClipPreviewTests Brush";

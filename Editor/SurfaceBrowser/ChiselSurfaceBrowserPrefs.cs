@@ -33,11 +33,11 @@ namespace Chisel.Editors
                 s_ProjectName = ProjectName(Application.dataPath);
                 MoveOldKeys();
             }
-            return name + "." + s_ProjectName;
+            return ChiselUserPrefs.Key(name + "." + s_ProjectName);
         }
 
         // where they were kept before, with string.GetHashCode: the same in every run only on Mono
-        static string OldKey(string name) { return name + "." + Application.dataPath.GetHashCode().ToString("x8"); }
+        static string OldKey(string name) { return ChiselUserPrefs.Key(name + "." + Application.dataPath.GetHashCode().ToString("x8")); }
 
         /// <summary>Moves what is stored under the old keys to the new ones, unless something is stored there already</summary>
         internal static void MoveOldKeys()
@@ -131,7 +131,7 @@ namespace Chisel.Editors
             set { EditorPrefs.SetString(Key(kActiveKey), ItemOf(value) ?? string.Empty); }
         }
 
-        // where they're kept, so a test can put back what was there
+        // where they're kept, so a test can remove what it stored
         internal static string[] StorageKeys => new[] { Key(kFavoritesKey), Key(kRecentKey), Key(kActiveKey), OldKey(kFavoritesKey), OldKey(kRecentKey), OldKey(kActiveKey) };
 
         internal static string[] OldKeys => new[] { OldKey(kFavoritesKey), OldKey(kRecentKey), OldKey(kActiveKey) };

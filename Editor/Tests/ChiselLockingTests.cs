@@ -84,8 +84,7 @@ namespace Chisel.Editors.Tests
         public void ASelectedGeneratorChiselMayNotChange_IsOutlinedInTheLockedColor()
         {
             var selection   = Selection.objects;
-            var colorWasSet = ChiselColors.LockedOutline.IsSet;
-            var color       = ChiselColors.LockedOutline.Value;
+            var preferences = new TestPreferences();
             var model       = new GameObject("Model").AddComponent<ChiselModelComponent>();
             try
             {
@@ -105,7 +104,7 @@ namespace Chisel.Editors.Tests
                 Selection.objects = selection;
                 Object.DestroyImmediate(model.gameObject);
                 UpdateModels();
-                if (colorWasSet) ChiselColors.LockedOutline.Value = color; else ChiselColors.LockedOutline.Reset();
+                preferences.Dispose();
                 ChiselOutlineRenderer.Instance.UpdateBrushOutlinesNow();
             }
         }

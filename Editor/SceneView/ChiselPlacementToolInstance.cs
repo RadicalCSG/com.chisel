@@ -118,6 +118,15 @@ namespace Chisel.Editors
                 var content = ChiselEditorResources.GetIconContent(ChiselIcon.OfGenerator(ToolName), tooltip)[0];
                 if (content.image)
                     return content;
+                return ContentWithoutIcon;
+            }
+        }
+
+        internal GUIContent     ContentWithoutIcon
+        {
+            get
+            {
+                var tooltip = Tooltip;
                 if (m_ShortContent == null || m_ShortContent.tooltip != tooltip)
                     m_ShortContent = new GUIContent(ShortName(ToolName), tooltip);
                 return m_ShortContent;

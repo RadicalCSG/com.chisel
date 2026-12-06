@@ -64,7 +64,7 @@ namespace Chisel.Components.Tests
         {
             foreach (var type in new[] { typeof(ChiselExtrudedShapeComponent), typeof(ChiselRevolvedShapeComponent) })
                 for (int side = 0; side < kPoints; side++)
-                    yield return new TestCaseData(type, side).SetName($"{type.Name}, side {side}");
+                    yield return new TestCaseData(type, side).SetName($"{{m}}({type.Name}, side {side})");
         }
 
         [TestCaseSource(nameof(Cases))]

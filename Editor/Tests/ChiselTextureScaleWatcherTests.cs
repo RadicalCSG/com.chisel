@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Chisel.Components;
+using Chisel.Components.Tests;
 using Chisel.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
@@ -62,8 +63,7 @@ namespace Chisel.Editors.Tests
         [Test]
         public void ATextureOfAnotherSize_BuildsTheSurfacesUsingItAgain()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
             var material = new Material(ChiselProjectSettings.DefaultWallMaterial) { mainTexture = Texture(256, 64) };
             created.Add(material);
             var root = new GameObject("texture scale watcher test");
@@ -94,8 +94,7 @@ namespace Chisel.Editors.Tests
         [UnityTest]
         public IEnumerator UndoingAMaterialsUVScale_BuildsTheSurfacesUsingItAgain()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
             if (!AssetDatabase.IsValidFolder(kFolder))
                 AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
             try

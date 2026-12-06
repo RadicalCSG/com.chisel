@@ -163,7 +163,7 @@ namespace Chisel.Editors
 			if (value)
 				settings.profiles.Add(new ChiselPaintProfile { shader = value, modes = { ChiselPaintMode.Value("Value", ChiselPaintAttribute.TexCoord2, ChiselPaintComponents.X) } });
 			AssetDatabase.CreateAsset(settings, AssetDatabase.GenerateUniqueAssetPath(ChiselPaintSettings.kAssetPath));
-			AssetDatabase.SaveAssets();
+			AssetDatabase.SaveAssetIfDirty(settings);
 			ChiselPaintSettings.Project = settings;
 			EnsurePreloaded(settings);
 			return settings;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Chisel.Components;
+using Chisel.Components.Tests;
 using Chisel.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
@@ -16,14 +17,13 @@ namespace Chisel.Editors.Tests
         const string kFolder = "Assets/__ChiselMaterialPickerTests";
 
         readonly List<GameObject> objects = new();
-        readonly Dictionary<string, string> savedPrefs = new();
+        TestPreferences preferences;
         Material brick, stone;
 
         [SetUp]
         public void SetUp()
         {
-            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
-                savedPrefs[key] = EditorPrefs.GetString(key, null);
+            preferences = new TestPreferences();
             if (!AssetDatabase.IsValidFolder(kFolder))
                 AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
             brick = new Material(ChiselProjectSettings.DefaultWallMaterial);
@@ -42,12 +42,7 @@ namespace Chisel.Editors.Tests
                 if (go) Object.DestroyImmediate(go);
             objects.Clear();
             AssetDatabase.DeleteAsset(kFolder);
-            foreach (var (key, value) in savedPrefs)
-            {
-                if (value == null) EditorPrefs.DeleteKey(key);
-                else EditorPrefs.SetString(key, value);
-            }
-            savedPrefs.Clear();
+            preferences?.Dispose();
         }
 
         // a renderer's first material slot, as a material property
@@ -84,8 +79,7 @@ namespace Chisel.Editors.Tests
         [Test]
         public void TheEyedropper_TakesASurfacesMaterial()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
             var root = new GameObject("material picker model");
             objects.Add(root);
             var model = root.AddComponent<ChiselModelComponent>();

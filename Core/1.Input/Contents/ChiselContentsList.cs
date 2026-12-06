@@ -230,7 +230,7 @@ namespace Chisel.Core
 				UnityEditor.AssetDatabase.CreateFolder("Assets", System.IO.Path.GetFileName(kProjectFolder));
 			var list = CreateInstance<ChiselContentsList>();
 			UnityEditor.AssetDatabase.CreateAsset(list, UnityEditor.AssetDatabase.GenerateUniqueAssetPath(kProjectAssetPath));
-			UnityEditor.AssetDatabase.SaveAssets();
+			UnityEditor.AssetDatabase.SaveAssetIfDirty(list);
 			return list;
 		}
 

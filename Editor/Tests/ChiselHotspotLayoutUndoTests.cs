@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Chisel.Components;
+using Chisel.Components.Tests;
 using Chisel.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
@@ -24,8 +25,7 @@ namespace Chisel.Editors.Tests
         [SetUp]
         public void SetUp()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
 
             layout = ScriptableObject.CreateInstance<ChiselHotspotLayout>();
             layout.size = new Vector2Int(1024, 1024);

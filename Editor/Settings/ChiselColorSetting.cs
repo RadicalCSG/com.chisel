@@ -48,7 +48,7 @@ namespace Chisel.Editors
             get { Read(); return isSet ? storedColor : Default; }
             set
             {
-                EditorPrefs.SetString(Key, ColorUtility.FormatPreferenceColor(Key, value));
+                EditorPrefs.SetString(ChiselUserPrefs.Key(Key), ColorUtility.FormatPreferenceColor(Key, value));
                 s_Version++;
             }
         }
@@ -56,7 +56,7 @@ namespace Chisel.Editors
         /// <summary>Back to its default, which follows Unity's color again where it is one</summary>
         public void Reset()
         {
-            EditorPrefs.DeleteKey(Key);
+            EditorPrefs.DeleteKey(ChiselUserPrefs.Key(Key));
             s_Version++;
         }
 
@@ -68,7 +68,8 @@ namespace Chisel.Editors
             if (readVersion == s_Version)
                 return;
             readVersion = s_Version;
-            isSet = EditorPrefs.HasKey(Key) && ColorUtility.TryParsePreferenceColor(EditorPrefs.GetString(Key), out storedColor);
+            var key = ChiselUserPrefs.Key(Key);
+            isSet = EditorPrefs.HasKey(key) && ColorUtility.TryParsePreferenceColor(EditorPrefs.GetString(key), out storedColor);
         }
     }
 }

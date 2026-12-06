@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 
@@ -7,27 +6,18 @@ namespace Chisel.Editors.Tests
     [TestFixture]
     public sealed class ChiselSurfaceBrowserPrefsTests
     {
-        readonly Dictionary<string, string> savedPrefs = new();
+        TestPreferences preferences;
 
         [SetUp]
         public void SetUp()
         {
-            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
-            {
-                savedPrefs[key] = EditorPrefs.HasKey(key) ? EditorPrefs.GetString(key) : null;
-                EditorPrefs.DeleteKey(key);
-            }
+            preferences = new TestPreferences();
         }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var (key, value) in savedPrefs)
-            {
-                if (value == null) EditorPrefs.DeleteKey(key);
-                else EditorPrefs.SetString(key, value);
-            }
-            savedPrefs.Clear();
+            preferences?.Dispose();
         }
 
         // string.GetHashCode differs between runs of the editor on CoreCLR, which lost the active material, the

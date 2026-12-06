@@ -20,8 +20,7 @@ namespace Chisel.Components.Tests
         [SetUp]
         public void SetUp()
         {
-            if (Object.FindObjectsByType<ChiselModelComponent>(FindObjectsInactive.Include).Length > 0)
-                Assert.Ignore("A Chisel model is loaded; run these in a scene without one");
+            LoadedModels.AssertNone();
             first  = new Material(ChiselProjectSettings.DefaultWallMaterial) { name = "first" };
             second = new Material(ChiselProjectSettings.DefaultWallMaterial) { name = "second" };
         }
