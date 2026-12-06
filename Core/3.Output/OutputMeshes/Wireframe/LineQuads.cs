@@ -107,8 +107,8 @@ namespace Chisel.Core
 
         // Writes the corners and returns how many, or -1 when an index is outside the vertices
         [BurstCompile(FloatMode = FloatMode.Strict)]
-        static unsafe int Write(float4x4* matrix, float3* vertices, int vertexCount, int* indices, int lineCount,
-                                LineVertex* output, float thickness, float dashSize, Color32* color)
+        internal static unsafe int Write(float4x4* matrix, float3* vertices, int vertexCount, int* indices, int lineCount,
+                                         LineVertex* output, float thickness, float dashSize, Color32* color)
         {
             for (int i = 0; i < lineCount * 2; i++)
             {
@@ -134,7 +134,7 @@ namespace Chisel.Core
         }
 
         [BurstCompile(FloatMode = FloatMode.Strict)]
-        static unsafe void BoundsOf(LineVertex* vertices, int count, float3* min, float3* max)
+        internal static unsafe void BoundsOf(LineVertex* vertices, int count, float3* min, float3* max)
         {
             if (count == 0)
             {

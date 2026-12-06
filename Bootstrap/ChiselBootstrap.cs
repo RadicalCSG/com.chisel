@@ -10,6 +10,10 @@ namespace Chisel.Bootstrap
     // Custom Asset Metadata when it's missing. The rest of Chisel compiles only once it's there (a define constraint on
     // CHISEL_ASSET_METADATA, which its version define sets); this assembly doesn't need it.
     [InitializeOnLoad]
+#if UNITY_6000_7_OR_NEWER
+    // the package requests are waited on across editor updates, whether or not play mode is entered
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public static class ChiselBootstrap
     {
         public const string kMetadataName = "com.custom_asset_metadata";

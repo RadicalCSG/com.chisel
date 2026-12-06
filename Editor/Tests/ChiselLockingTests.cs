@@ -17,6 +17,10 @@ namespace Chisel.Editors.Tests
     // (ChiselEditability): inspectors are read-only through their base, a locked generator's handles change nothing, and
     // edits go through the one check that refuses them
     [TestFixture]
+#if UNITY_6000_7_OR_NEWER
+    // its statics are tables, filled once and never changed
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public sealed class ChiselLockingTests
     {
         // Records what is asked of the handles a locked generator's handles wrap, and answers with defaults

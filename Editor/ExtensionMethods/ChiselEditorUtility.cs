@@ -24,6 +24,12 @@ namespace Chisel.Editors
             return null;
         }
 
+#if UNITY_7000_0_OR_NEWER
+        // the rendering paths and deferred reflections asked about belong to the built-in render pipeline, which is gone
+        public static bool IsUsingDeferredRenderingPath() => false;
+
+        public static bool IsDeferredReflections() => false;
+#else
         // Note: this can return "use player settings" value too!
         // In order to check things like "is using deferred", use IsUsingDeferredRenderingPath
         public static RenderingPath GetSceneViewRenderingPath()
@@ -48,6 +54,7 @@ namespace Chisel.Editors
         {
             return (GraphicsSettings.GetShaderMode(BuiltinShaderType.DeferredReflections) != BuiltinShaderMode.Disabled);
         }
+#endif
 
         readonly static int EnumFieldsHashCode = "EnumFields".GetHashCode();
         public static void EnumFlagsField(GUIContent label, SerializedProperty property, Type type, GUIStyle style, params GUILayoutOption[] options)

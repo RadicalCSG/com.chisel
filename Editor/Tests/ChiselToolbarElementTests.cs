@@ -16,6 +16,10 @@ namespace Chisel.Editors.Tests
     // Chisel's toolbar buttons and toggles listen to the editor's events only while they are shown: the events are
     // static, so an element still listening once its toolbar is gone stays alive, and is called, for the whole session
     [TestFixture]
+#if UNITY_6000_7_OR_NEWER
+    // its statics are tables, filled once and never changed
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public sealed class ChiselToolbarElementTests
     {
         // The editor events the toolbar elements listen to

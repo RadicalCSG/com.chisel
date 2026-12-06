@@ -42,8 +42,11 @@ namespace Chisel.Editors
 			if (s_Initialized)
 				return;
 			s_Initialized = true;
+#if !UNITY_7000_0_OR_NEWER
+			// the built-in render pipeline; Unity 7 has only scriptable ones
 			Camera.onPreCull -= DrawWithCamera;
 			Camera.onPreCull += DrawWithCamera;
+#endif
 			RenderPipelineManager.beginCameraRendering -= CustomOnPostRender;
 			RenderPipelineManager.beginCameraRendering += CustomOnPostRender;
 		}

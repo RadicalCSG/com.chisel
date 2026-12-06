@@ -12,13 +12,6 @@ namespace Chisel.Editors.Tests
     // (AutoStaticsCleanup) or keep it (NoAutoStaticsCleanup)
     public sealed class ChiselStaticsCleanupTests
     {
-        static IEnumerable<Assembly> ChiselAssemblies()
-        {
-            yield return typeof(Chisel.Core.BrushMesh).Assembly;
-            yield return typeof(Chisel.Components.ChiselBrushComponent).Assembly;
-            yield return typeof(ChiselEditableOutline).Assembly;
-        }
-
         // a static that can be set: a field, or what an automatic property or an event keeps its value in
         static bool HasStaticState(Type type)
         {
@@ -41,7 +34,7 @@ namespace Chisel.Editors.Tests
         public void EveryTypeWithStaticState_SaysWhetherItIsReset()
         {
             var missing = new List<string>();
-            foreach (var assembly in ChiselAssemblies())
+            foreach (var assembly in ChiselAssemblies.All())
             {
                 foreach (var type in assembly.GetTypes())
                 {
@@ -52,7 +45,7 @@ namespace Chisel.Editors.Tests
                         missing.Add(type.FullName);
                 }
             }
-            Assert.That(missing, Is.Empty);
+            Assert.That(missing, Is.Empty, string.Join("\n", missing));
         }
     }
 }
