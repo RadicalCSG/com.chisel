@@ -405,7 +405,7 @@ namespace Chisel.Core
 				var localPlanes = builder.Allocate(ref root.localPlanes, polygons.Length);
 				root.localPlaneCount = polygons.Length;
 				var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
-				CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
+				CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
 				// the steps go down towards +z, so a step's front faces +z
 				for (int p = 0; p < polygons.Length; p++)
 				{
@@ -415,7 +415,7 @@ namespace Chisel.Core
 					polygon.descriptionIndex = (int)surface;
 					polygon.surface          = surfaceDefinition.surfaces[(int)surface];
 				}
-				UpdateHalfEdgePolygonIndices(ref halfEdgePolygonIndices, in polygons);
+				UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
 				root.localBounds = CalculateBounds(in localVertices);
 				return builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose
 			}

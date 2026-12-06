@@ -49,7 +49,7 @@ namespace Chisel.Core
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void UpdateHalfEdgePolygonIndices(ref BlobBuilderArray<int> halfEdgePolygonIndices, in BlobBuilderArray<BrushMeshBlob.Polygon> polygons)
+        public static void UpdateHalfEdgePolygonIndices(BlobBuilderArray<int> halfEdgePolygonIndices, in BlobBuilderArray<BrushMeshBlob.Polygon> polygons)
         {
             for (int p = 0; p < polygons.Length; p++)
             {
@@ -75,7 +75,7 @@ namespace Chisel.Core
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void FitXZ(ref BlobBuilderArray<float3> vertices, int firstVertex, int vertexCount, float2 expectedSize)
+        public static void FitXZ(BlobBuilderArray<float3> vertices, int firstVertex, int vertexCount, float2 expectedSize)
         {
             if (math.any(expectedSize == float2.zero))
                 return;
@@ -103,7 +103,7 @@ namespace Chisel.Core
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void CalculatePlanes(ref BlobBuilderArray<float4> planes, in BlobBuilderArray<BrushMeshBlob.Polygon> polygons, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges, in BlobBuilderArray<float3> vertices)
+        public static void CalculatePlanes(BlobBuilderArray<float4> planes, in BlobBuilderArray<BrushMeshBlob.Polygon> polygons, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges, in BlobBuilderArray<float3> vertices)
         {
             for (int p = 0; p < polygons.Length; p++)
                 planes[p] = CalculatePlane(in polygons[p], in halfEdges, in vertices);
@@ -127,7 +127,7 @@ namespace Chisel.Core
         }
 
         public static BrushMeshArrays GenerateSegmentedSubMesh(int horzSegments, int vertSegments, bool topCap, bool bottomCap, int topVertex, int bottomVertex,
-                                                                      in BlobBuilderArray<float3> segmentVertices,
+                                                                      BlobBuilderArray<float3> segmentVertices,
                                                                       ref InternalChiselSurfaceArray internalSurfaceArray,
                                                                       in BlobBuilder builder,
                                                                       ref BrushMeshBlob root)
@@ -283,24 +283,24 @@ namespace Chisel.Core
 
 
         public static BrushMeshArrays CreateExtrudedSubMesh(int segments, int segmentTopIndex, int segmentBottomIndex,
-                                                                   in BlobBuilderArray<float3>                       localVertices,
+                                                                   BlobBuilderArray<float3>                          localVertices,
                                                                    in BlobAssetReference<InternalChiselSurfaceArray> internalSurfaceArrayBlob,
                                                                    in BlobBuilder builder, ref BrushMeshBlob root)
         {
-            return CreateExtrudedSubMesh(segments, default(ReadOnlySpan<int>), 0, segmentTopIndex, segmentBottomIndex, in localVertices, in internalSurfaceArrayBlob, in builder, ref root);
+            return CreateExtrudedSubMesh(segments, default(ReadOnlySpan<int>), 0, segmentTopIndex, segmentBottomIndex, localVertices, in internalSurfaceArrayBlob, in builder, ref root);
         }
 
         public static BrushMeshArrays CreateExtrudedSubMesh(int segments, [ReadOnly] NativeArray<int> segmentDescriptionIndices, int segmentDescriptionLength, int segmentTopIndex, int segmentBottomIndex,
-                                                                   in BlobBuilderArray<float3>                       localVertices,
+                                                                   BlobBuilderArray<float3>                          localVertices,
                                                                    in BlobAssetReference<InternalChiselSurfaceArray> internalSurfaceArrayBlob,
                                                                    in BlobBuilder builder, ref BrushMeshBlob root)
         {
             return CreateExtrudedSubMesh(segments, segmentDescriptionIndices.AsReadOnlySpan(), segmentDescriptionLength, segmentTopIndex, segmentBottomIndex,
-                                         in localVertices, in internalSurfaceArrayBlob, in builder, ref root);
+                                         localVertices, in internalSurfaceArrayBlob, in builder, ref root);
         }
 
         static BrushMeshArrays CreateExtrudedSubMesh(int segments, ReadOnlySpan<int> segmentDescriptionIndices, int segmentDescriptionLength, int segmentTopIndex, int segmentBottomIndex,
-                                                            in BlobBuilderArray<float3>                       localVertices,
+                                                            BlobBuilderArray<float3>                          localVertices,
                                                             in BlobAssetReference<InternalChiselSurfaceArray> internalSurfaceArrayBlob,
                                                             in BlobBuilder builder, ref BrushMeshBlob root)
         {

@@ -568,7 +568,7 @@ namespace Chisel.Core
             if (!Validate(in newVertices, in newHalfEdges, in newPolygons, logErrors: true))
                 return source;
             var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, loops.Length);
-            UpdateHalfEdgePolygonIndices(ref halfEdgePolygonIndices, in newPolygons);
+            UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in newPolygons);
             root.localBounds = CalculateBounds(in newVertices);
             var result = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator);
             source.Dispose();

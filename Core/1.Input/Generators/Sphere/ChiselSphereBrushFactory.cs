@@ -42,10 +42,10 @@ namespace Chisel.Core
 			var localPlanes = builder.Allocate(ref root.localPlanes, polygons.Length);
 			root.localPlaneCount = polygons.Length;
 			var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
-			CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
+			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
 			var halfEdgeUVs = builder.Allocate(ref root.halfEdgeUVs, halfEdges.Length);
-			MapSphere(ref polygons, in halfEdges, in localVertices, in localPlanes, ref halfEdgeUVs, (localVertices[0] + localVertices[1]) * 0.5f, 0.5f * math.abs(diameterXYZ));
-			UpdateHalfEdgePolygonIndices(ref halfEdgePolygonIndices, in polygons);
+			MapSphere(polygons, in halfEdges, in localVertices, in localPlanes, halfEdgeUVs, (localVertices[0] + localVertices[1]) * 0.5f, 0.5f * math.abs(diameterXYZ));
+			UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
 			root.localBounds = CalculateBounds(in localVertices);
 			brushMesh = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose
 			return true;
@@ -57,8 +57,8 @@ namespace Chisel.Core
 		// face's uvs are interpolated between them, so faces meet exactly), and each face the flat mapping closest to it
 		// (for its tangents, decals and lightmap). The surface's own uv settings are applied to the map; a surface mapped
 		// in world space keeps its own.
-		static void MapSphere(ref BlobBuilderArray<BrushMeshBlob.Polygon> polygons, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
-							  in BlobBuilderArray<float3> localVertices, in BlobBuilderArray<float4> localPlanes, ref BlobBuilderArray<float2> halfEdgeUVs,
+		static void MapSphere(BlobBuilderArray<BrushMeshBlob.Polygon> polygons, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
+							  in BlobBuilderArray<float3> localVertices, in BlobBuilderArray<float4> localPlanes, BlobBuilderArray<float2> halfEdgeUVs,
 							  float3 centre, float3 radius)
 		{
 			var equator  = (radius.x + radius.z) * 0.5f;

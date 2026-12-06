@@ -70,8 +70,8 @@ namespace Chisel.Core
 			var localPlanes = builder.Allocate(ref root.localPlanes, polygons.Length);
 			root.localPlaneCount = polygons.Length;
 			var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
-			CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
-			UpdateHalfEdgePolygonIndices(ref halfEdgePolygonIndices, in polygons);
+			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
+			UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
 			root.localBounds = CalculateBounds(in localVertices);
 			brushMesh = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose
 			return true;
@@ -92,7 +92,7 @@ namespace Chisel.Core
                                                            rotation, segments,
                                                            in builder, ref root, inverse: false, fitToBounds: fitToBounds);
 
-                return CreateConeSubMesh(segments, in localVertices, in surfaceDefinitionBlob, in builder, ref root);
+                return CreateConeSubMesh(segments, localVertices, in surfaceDefinitionBlob, in builder, ref root);
             }
 
             if (math.all(bottomDiameter == 0))
@@ -102,7 +102,7 @@ namespace Chisel.Core
                                                            rotation, segments,
                                                            in builder, ref root, inverse: true, fitToBounds: fitToBounds);
 
-                return CreateConeSubMesh(segments, in localVertices, in surfaceDefinitionBlob, in builder, ref root);
+                return CreateConeSubMesh(segments, localVertices, in surfaceDefinitionBlob, in builder, ref root);
             }
 
             {
@@ -111,7 +111,7 @@ namespace Chisel.Core
                                                               rotation, segments,
                                                               in builder, ref root, fitToBounds: fitToBounds);
 
-                return CreateExtrudedSubMesh(segments, 0, 1, in localVertices, in surfaceDefinitionBlob, in builder, ref root);
+                return CreateExtrudedSubMesh(segments, 0, 1, localVertices, in surfaceDefinitionBlob, in builder, ref root);
             }
         }
 
@@ -145,7 +145,7 @@ namespace Chisel.Core
             }
 
             if (fitToBounds)
-                FitXZ(ref localVertices, 1, localVertices.Length - 1, bottomDiameter);
+                FitXZ(localVertices, 1, localVertices.Length - 1, bottomDiameter);
             return localVertices;
         }
 
@@ -534,8 +534,8 @@ namespace Chisel.Core
                 var localPlanes = builder.Allocate(ref root.localPlanes, polygons.Length);
                 root.localPlaneCount = polygons.Length;
                 var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
-                CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
-                UpdateHalfEdgePolygonIndices(ref halfEdgePolygonIndices, in polygons);
+                CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
+                UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
                 root.localBounds = CalculateBounds(in localVertices);
                 brushMesh = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Confirmed to dispose
                 return true;
@@ -551,7 +551,7 @@ namespace Chisel.Core
         }
 
         static BrushMeshArrays CreateConeSubMesh(int segments,
-                                                 in BlobBuilderArray<float3>                        localVertices,
+                                                 BlobBuilderArray<float3>                           localVertices,
                                                  in BlobAssetReference<InternalChiselSurfaceArray>  surfaceDefinitionBlob,
                                                  in BlobBuilder builder, ref BrushMeshBlob root)
         {

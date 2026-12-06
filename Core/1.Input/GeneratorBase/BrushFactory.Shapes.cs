@@ -156,7 +156,7 @@ namespace Chisel.Core
 			polygons[polygon3] = new BrushMeshBlob.Polygon { firstEdge = polygon3_offset, edgeCount = polygon3_count, descriptionIndex = 3, surface = surfaces[3] };
 			polygons[polygon4] = new BrushMeshBlob.Polygon { firstEdge = polygon4_offset, edgeCount = polygon4_count, descriptionIndex = 4, surface = surfaces[4] };
 
-			CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
+			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
 			root.localBounds = CalculateBounds(in localVertices);
 			return builder.CreateBlobAssetReference<BrushMeshBlob>(allocator);//Allocator.Persistent / Confirmed to dispose
 		}
@@ -317,7 +317,7 @@ namespace Chisel.Core
 			polygons[polygon2] = new BrushMeshBlob.Polygon { firstEdge = polygon2_offset, edgeCount = polygon2_count, descriptionIndex = 2, surface = surfaces[2] };
 			polygons[polygon3] = new BrushMeshBlob.Polygon { firstEdge = polygon3_offset, edgeCount = polygon3_count, descriptionIndex = 3, surface = surfaces[3] };
 
-			CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
+			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
 			root.localBounds = CalculateBounds(in localVertices);
 			return builder.CreateBlobAssetReference<BrushMeshBlob>(allocator);//Allocator.Persistent / Confirmed to dispose
 		}
@@ -513,7 +513,7 @@ namespace Chisel.Core
 			polygons[polygon3] = new BrushMeshBlob.Polygon { firstEdge = polygon3_offset, edgeCount = polygon3_count, descriptionIndex = 3, surface = surfaces[3] };
 			polygons[polygon4] = new BrushMeshBlob.Polygon { firstEdge = polygon4_offset, edgeCount = polygon4_count, descriptionIndex = 4, surface = surfaces[4] };
 
-			CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
+			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
 			root.localBounds = CalculateBounds(in localVertices);
 			return builder.CreateBlobAssetReference<BrushMeshBlob>(allocator);//Allocator.Persistent / Confirmed to dispose
 		}

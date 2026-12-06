@@ -55,7 +55,7 @@ namespace Chisel.Core
 
         // The faces of a side from a corner of the shape that is smooth (ChiselCurve2DBlob.Point.smoothSide), and not a cut
         // between pieces, are put in the smoothing group
-        static void SmoothSides(ref BlobBuilderArray<BrushMeshBlob.Polygon> polygons, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
+        static void SmoothSides(BlobBuilderArray<BrushMeshBlob.Polygon> polygons, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
                                 in UnsafeList<SegmentVertex> polygonVerticesArray, Range range, ref ChiselCurve2DBlob curve, uint smoothingGroup)
         {
             var segments = range.Length;
@@ -153,11 +153,11 @@ namespace Chisel.Core
 
                     using (segmentIndices)
                     {
-                        var arrays = CreateExtrudedSubMesh(range.Length, segmentIndices, segmentIndices.Length, 0, 1, in localVertices, in surfaceDefinitionBlob, in builder, ref root);
+                        var arrays = CreateExtrudedSubMesh(range.Length, segmentIndices, segmentIndices.Length, 0, 1, localVertices, in surfaceDefinitionBlob, in builder, ref root);
                         var polygons = arrays.polygons;
                         var halfEdges = arrays.halfEdges;
                         if (curveBlob.IsCreated)
-                            SmoothSides(ref polygons, in halfEdges, in polygonVerticesArray, range, ref curveBlob.Value, kSmoothSidesGroup);
+                            SmoothSides(polygons, in halfEdges, in polygonVerticesArray, range, ref curveBlob.Value, kSmoothSidesGroup);
 
                         if (!Validate(in localVertices, in halfEdges, in polygons, logErrors: true))
                             return false;
@@ -165,8 +165,8 @@ namespace Chisel.Core
                         var localPlanes = builder.Allocate(ref root.localPlanes, polygons.Length);
                         root.localPlaneCount = polygons.Length;
                         var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
-                        CalculatePlanes(ref localPlanes, in polygons, in halfEdges, in localVertices);
-                        UpdateHalfEdgePolygonIndices(ref halfEdgePolygonIndices, in polygons);
+                        CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
+                        UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
                         root.localBounds = CalculateBounds(in localVertices);
                         brushMeshes[brushMeshIndex] = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose
 						brushMeshIndex++;
