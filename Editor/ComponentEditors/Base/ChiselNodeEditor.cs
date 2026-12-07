@@ -504,8 +504,9 @@ namespace Chisel.Editors
             EditorGUILayout.HelpBox(kDefaultModelContents, MessageType.Warning);
             if (GUILayout.Button(kCreateAndAddToModel))
                 CreateModelFor(targetObjects);
-            if (ChiselModelManager.Instance.ActiveModel && GUILayout.Button(kAddToActiveModel))
-                MoveTargetsUnderModel(targetObjects, ChiselModelManager.Instance.ActiveModel);
+            var activeModel = ChiselModelManager.Instance.ActiveModel;
+            if (activeModel && GUILayout.Button(kAddToActiveModel))
+                MoveTargetsUnderModel(targetObjects, activeModel);
             EditorGUILayout.EndVertical();
         }
 

@@ -158,6 +158,14 @@ namespace Chisel.Editors
         }
 
 
+        // What a drawn shape is made under: the model beneath it, else the active one, made when there is none. Drawn on a
+        // shape outside any model it has no parent either: nothing can be added to the default model
+        internal static Transform ParentFor(ChiselModelComponent modelBeneathCursor)
+        {
+            var model = ChiselModelManager.Instance.GetActiveModelOrCreate(modelBeneathCursor);
+            return model && !model.IsDefaultModel ? model.transform : null;
+        }
+
         // The operation of a drawn shape when none is chosen: out of or into the surface of the model beneath it
         // (ChiselModelComponent.OperationOutOfSurface); drawn on the grid, away from any model, it adds
         internal static CSGOperationType DrawnOperation(float height, ChiselModelComponent modelBeneathCursor)

@@ -42,7 +42,7 @@ namespace Chisel.Editors
         internal static bool ValidateActiveModel(MenuCommand menuCommand)
         {
             var model = (menuCommand.context as GameObject).GetComponent<ChiselModelComponent>();
-            return model;
+            return model && !model.IsDefaultModel;
         }
 
         readonly static GUIContent kLightingContent                        = new("Lighting");
