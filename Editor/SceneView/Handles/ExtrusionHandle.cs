@@ -77,9 +77,9 @@ namespace Chisel.Editors
                 case EventType.ValidateCommand: { if (evt.commandName == PointDrawing.kSoftDeleteCommand) { evt.Use(); break; } break; }
                 case EventType.ExecuteCommand:	{ if (evt.commandName == PointDrawing.kSoftDeleteCommand) { state = Cancel(evt); break; } break; }
                 case EventType.KeyDown:			{ if (evt.keyCode == PointDrawing.kCancelKey || 
-                                                      evt.keyCode == PointDrawing.kCommitKey) { evt.Use(); break; } break; }
+                                                      PointDrawing.IsCommitKey(evt)) { evt.Use(); break; } break; }
                 case EventType.KeyUp:			{ if (evt.keyCode == PointDrawing.kCancelKey) { state = Cancel(evt); break; } else
-                                                  if (evt.keyCode == PointDrawing.kCommitKey) { state = Commit(evt); break; } break; }
+                                                  if (PointDrawing.IsCommitKey(evt)) { state = Commit(evt); break; } break; }
                     
                 case EventType.MouseDrag:
                 case EventType.MouseMove:

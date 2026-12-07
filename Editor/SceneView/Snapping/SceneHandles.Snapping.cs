@@ -258,9 +258,7 @@ namespace Chisel.Editors
         {
             get
             {
-                if (SnappingToggled)
-                    return !(BoundsSnappingEnabled || PivotSnappingEnabled);
-                return RotateSnappingEnabled;
+                return RotateSnappingEnabled != SnappingToggled;
             }
         }
         
@@ -281,9 +279,7 @@ namespace Chisel.Editors
         {
             get
             {
-                if (SnappingToggled)
-                    return !(BoundsSnappingEnabled || PivotSnappingEnabled);
-                return ScaleSnappingEnabled;
+                return ScaleSnappingEnabled != SnappingToggled;
             }
         }
 

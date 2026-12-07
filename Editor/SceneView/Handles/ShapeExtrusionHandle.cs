@@ -141,8 +141,6 @@ namespace Chisel.Editors
             }
         }
 
-        static bool IsEnter(Event evt) => evt.keyCode == PointDrawing.kCommitKey || evt.keyCode == KeyCode.KeypadEnter;
-
         public static ShapeExtrusionState Do(Rect dragArea, out Curve2D shape, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, Axis axis)
         {
             try
@@ -152,7 +150,7 @@ namespace Chisel.Editors
                     // Enter closes the shape at the corners placed so far; on its release, which would otherwise also
                     // finish the height straight away
                     var evt = Event.current;
-                    if ((evt.type == EventType.KeyDown || evt.type == EventType.KeyUp) && IsEnter(evt) &&
+                    if ((evt.type == EventType.KeyDown || evt.type == EventType.KeyUp) && PointDrawing.IsCommitKey(evt) &&
                         PointDrawing.PlacedCorners(s_Points) >= 3)
                     {
                         evt.Use();

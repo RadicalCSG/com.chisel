@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Chisel.Editors.Tests
 {
@@ -9,6 +10,12 @@ namespace Chisel.Editors.Tests
         // fits one fewer. It was always 8 wide, whatever its width
         [Test]
         public void TheGeneratorButtons_WrapToTheWidthTheyHave()
+        {
+            // the buttons' styles are made inside of a GUI
+            GUIEventWindow.Run(new Event { type = EventType.Layout }, WrapToTheWidthTheyHave);
+        }
+
+        static void WrapToTheWidthTheyHave()
         {
             for (int columns = 1; columns <= 12; columns++)
             {

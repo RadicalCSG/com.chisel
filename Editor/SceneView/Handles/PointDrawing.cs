@@ -74,6 +74,7 @@ namespace Chisel.Editors
         public static void Reset()
         {
             s_CurrentPointIndex = 0;
+            s_CommitKeyPressed = false;
 			Chisel.Editors.Grid.HoverGrid = null;
             s_MousePosition = Event.current != null ? Event.current.mousePosition : Vector2.zero;
             s_MouseJumping = false;
@@ -92,6 +93,12 @@ namespace Chisel.Editors
         public const KeyCode    kCancelKey			= KeyCode.Escape;
         public const KeyCode    kCommitKey			= KeyCode.Return;
         public const string		kSoftDeleteCommand	= "SoftDelete";
+
+        /// <summary>Enter, the main one or the numeric keypad's</summary>
+        internal static bool IsCommitKey(Event evt) => evt.keyCode == kCommitKey || evt.keyCode == KeyCode.KeypadEnter;
+
+        // the release of an Enter whose press something else used (to finish a shape) places no point
+        static bool s_CommitKeyPressed;
 
         static Vector3? GetPointAtPosition(Vector2 mousePosition, Rect dragArea)
         {
@@ -264,10 +271,26 @@ namespace Chisel.Editors
                 case EventType.ValidateCommand: { if (evt.commandName == kSoftDeleteCommand) { evt.Use(); break; } break; }
                 case EventType.ExecuteCommand:	{ if (evt.commandName == kSoftDeleteCommand) { Cancel(evt, ref points); break; } break; }
 
-                case EventType.KeyDown:			{ if (evt.keyCode == kCancelKey || 
-                                                  evt.keyCode == kCommitKey) { evt.Use(); break; } break; }
-                case EventType.KeyUp:			{ if (evt.keyCode == kCancelKey) { Cancel(evt, ref points); break; } else 
-                                                  if (evt.keyCode == kCommitKey) { Commit(evt, dragArea, ref points); break; } break; }
+                case EventType.KeyDown:
+                {
+                    if (IsCommitKey(evt))
+                        s_CommitKeyPressed = true;
+                    else if (evt.keyCode != kCancelKey)
+                        break;
+                    evt.Use();
+                    break;
+                }
+                case EventType.KeyUp:
+                {
+                    if (evt.keyCode == kCancelKey)
+                        Cancel(evt, ref points);
+                    else if (IsCommitKey(evt) && s_CommitKeyPressed)
+                    {
+                        s_CommitKeyPressed = false;
+                        Commit(evt, dragArea, ref points);
+                    }
+                    break;
+                }
                 case EventType.Layout:
                 {
                     if (SceneHandles.InCameraOrbitMode)

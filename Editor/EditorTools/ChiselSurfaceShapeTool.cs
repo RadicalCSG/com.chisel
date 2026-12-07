@@ -88,7 +88,7 @@ namespace Chisel.Editors
             var finish = false;
             if (evt.type == EventType.KeyDown)
             {
-                if ((evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter) && PlacedCorners(s_Points) >= 3)
+                if (PointDrawing.IsCommitKey(evt) && PlacedCorners(s_Points) >= 3)
                 {
                     finish = true;
                     evt.Use();
