@@ -1383,14 +1383,14 @@ namespace Chisel.Editors
         }
 
         readonly static int kAngleRingHandleHash = "DoAngleRingHandle".GetHashCode();
-        public bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null)
+        public bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null, Vector3? lineFrom = null, float sideRadius = 0)
         {
             EditorGUI.BeginChangeCheck();
             var id = GUIUtility.GetControlID(kAngleRingHandleHash, FocusType.Passive);
             this.lastHandleHadFocus = focusControl == id;
             var prevColor = color;
             color = GetStateColor(color, lastHandleHadFocus, backfaced);
-            var newAngle = AngleRingHandle.DoHandle(id, angle, center, axis, zeroDirection, radius, name);
+            var newAngle = AngleRingHandle.DoHandle(id, angle, center, axis, zeroDirection, new Vector2(radius, sideRadius > 0 ? sideRadius : radius), name, lineFrom);
             color = prevColor;
             if (!EditorGUI.EndChangeCheck() || newAngle == angle)
                 return false;

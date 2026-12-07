@@ -16,6 +16,7 @@ namespace Chisel.Core
             tubeWidth           = 0.5f,
             tubeHeight          = 0.5f,
             outerDiameter       = 1.0f,
+            offsetY             = 0,
             tubeRotation        = 0,
             startAngle          = 0.0f,
             totalAngle          = 360.0f,
@@ -26,42 +27,67 @@ namespace Chisel.Core
         };
 		public static ref readonly ChiselTorus DefaultSettings => ref kDefaultSettings;
 
-        // elliptical: a round torus as wide as outerDiameter, stretched along z to outerDiameterZ (its tube with it), so
-        // each segment stays a convex brush with flat faces; not elliptical, outerDiameterZ is outerDiameter
+        // elliptical: its outside and its tube each have a width along x and one along z (TorusRing); not elliptical, those
+        // along z are those along x
+        [Tooltip("Whether it can be wider one way than the other; otherwise its diameter is the same all round")]
         [MarshalAs(UnmanagedType.U1)]
 		public bool     isElliptical;
 
-        // Shown as "Outer Diameter X" when elliptical, else "Outer Diameter"
-        [ConditionalNamePart("{ellipsoid}", " X", "", nameof(isElliptical)), ConditionalName("Outer Diameter{ellipsoid}")]
-		public float    outerDiameter;
-
-        // Only shown when elliptical
-        [ConditionalHide(nameof(isElliptical))]
-		public float    outerDiameterZ;
-        public float    tubeWidth;
-        public float    tubeHeight;
-        public float    tubeRotation;
-        public float    startAngle;
-        public float    totalAngle;
-        public int      verticalSegments;
-        public int      horizontalSegments;
-
+        [Tooltip("Whether the tube's sides are fitted to its width and height; otherwise only its corners are on the oval that wide and high, and it can be smaller")]
         [MarshalAs(UnmanagedType.U1)]
         public bool     fitCircle;
 
+        [Tooltip("How many sides the tube has")]
+        public int      verticalSegments;
+        [Tooltip("How many pieces the ring is made of, each a brush")]
+        public int      horizontalSegments;
+
+        // the height of its middle, so its top or bottom can be moved without the other
+        [Tooltip("How far above the object's position the middle of the tube is; dragging the top or bottom handle changes it")]
+        public float    offsetY;
+
+        // Shown as "Outer Diameter X" when elliptical, else "Outer Diameter"
+        [ConditionalNamePart("{ellipsoid}", " X", "", nameof(isElliptical)), ConditionalName("Outer Diameter{ellipsoid}"), Tooltip("How wide the whole torus is, across its outside")]
+		public float    outerDiameter;
+
+        // Only shown when elliptical
+        [ConditionalHide(nameof(isElliptical)), Tooltip("How deep the whole torus is, across its outside")]
+		public float    outerDiameterZ;
+        // Shown as "Tube Width X" when elliptical, else "Tube Width"
+        [ConditionalNamePart("{ellipsoid}", " X", "", nameof(isElliptical)), ConditionalName("Tube Width{ellipsoid}"), Tooltip("How wide the tube is, from the hole to the outside")]
+        public float    tubeWidth;
+        // Only shown when elliptical; 0 when saved before there was one
+        [ConditionalHide(nameof(isElliptical)), Tooltip("How wide the tube is at the front and back, from the hole to the outside")]
+        public float    tubeWidthZ;
+        [Tooltip("How high the tube is")]
+        public float    tubeHeight;
+        [Tooltip("How far the tube's sides are turned around it, in degrees")]
+        public float    tubeRotation;
+        // in degrees: where it starts, and how far it goes round from there
+        [Tooltip("Where the torus starts, in degrees around its middle")]
+        public float    startAngle;
+        [Tooltip("How far the torus goes round from its start, in degrees; 360 for a closed ring")]
+        public float    totalAngle;
         // the smoothing group of its tube, all its brushes' (0 for none)
+        [Tooltip("The smoothing group of the tube's sides, which shades them as one round surface; 0 for flat sides")]
         public uint     smoothingGroup;
 
 
         #region Properties
 
-        const float kMinTubeDiameter = 0.1f;
+        internal const float kMinTubeDiameter = 0.1f;
+        internal const float kMinTotalAngle   = 1.0f;
+        internal const float kMaxTotalAngle   = 360.0f;
 
-        // the inner diameter along x; along z it is stretched by DepthScale
+        // the inner diameter along x
         public float InnerDiameter { get { return math.max(0, outerDiameter - (tubeWidth * 2)); } set { tubeWidth = math.max(kMinTubeDiameter, (outerDiameter - value) * 0.5f); } }
 
-        // how much the round torus is stretched along z
+        // how deep it is for its width
         public readonly float DepthScale => (isElliptical && outerDiameter > 0) ? outerDiameterZ / outerDiameter : 1.0f;
+
+        // along x and along z; without a tube width along z, the tube is stretched as the outside is
+        internal readonly float2 OuterDiameters => new(outerDiameter, isElliptical ? outerDiameterZ : outerDiameter);
+        internal readonly float2 TubeWidths     => new(tubeWidth, (isElliptical && tubeWidthZ > 0) ? tubeWidthZ : tubeWidth * DepthScale);
         #endregion
 
         #region Generate
@@ -76,23 +102,11 @@ namespace Chisel.Core
 			using var _generatedBrushMeshes = generatedBrushMeshes = new NativeList<BlobAssetReference<BrushMeshBlob>>(nodes.Length, Allocator.Temp);
             
             generatedBrushMeshes.Resize(nodes.Length, NativeArrayOptions.ClearMemory);
-            using var vertices = BrushMeshFactory.GenerateTorusVertices(outerDiameter,
-                                                                    DepthScale,
-                                                                    tubeWidth,
-                                                                    tubeHeight,
-                                                                    tubeRotation,
-                                                                    startAngle,
-                                                                    totalAngle,
-                                                                    verticalSegments,
-                                                                    horizontalSegments,
-                                                                    fitCircle,
-                                                                    Allocator.Temp);
+            using var vertices = BrushMeshFactory.GenerateTorusVertices(in this, Allocator.Temp);
 
             if (!BrushMeshFactory.GenerateTorus(generatedBrushMeshes,
                                                 in vertices,
-                                                verticalSegments,
-                                                horizontalSegments,
-                                                smoothingGroup,
+                                                in this,
                                                 in surfaceDefinitionBlob,
                                                 allocator))// Indirect
 			{
@@ -137,12 +151,13 @@ namespace Chisel.Core
             tubeWidth			= math.max(tubeWidth,  kMinTubeDiameter);
             tubeHeight			= math.max(tubeHeight, kMinTubeDiameter);
             outerDiameter		= math.max(outerDiameter, tubeWidth * 2);
-            outerDiameterZ      = isElliptical ? math.max(outerDiameterZ, kMinTubeDiameter) : outerDiameter;
+            tubeWidthZ          = isElliptical ? math.max(TubeWidths.y, kMinTubeDiameter) : tubeWidth;
+            outerDiameterZ      = isElliptical ? math.max(outerDiameterZ, tubeWidthZ * 2) : outerDiameter;
 
             horizontalSegments	= math.max(horizontalSegments, 3);
             verticalSegments	= math.max(verticalSegments, 3);
 
-            totalAngle			= math.clamp(totalAngle, 1, 360);
+            totalAngle			= math.clamp(totalAngle, kMinTotalAngle, kMaxTotalAngle);
             return true;
         }
 
@@ -232,80 +247,185 @@ namespace Chisel.Core
                 handles.color = baseColor;
             }
 
-            var topPoint	= normal * (settings.tubeHeight * 0.5f);
-            var bottomPoint	= normal * (-settings.tubeHeight * 0.5f);
+            var center      = normal * settings.offsetY;
+            var topPoint    = normal * (settings.offsetY + settings.tubeHeight * 0.5f);
+            var bottomPoint = normal * (settings.offsetY - settings.tubeHeight * 0.5f);
 
-            if (settings.isElliptical)
-                EllipseHandles(handles, normal);
-            else
-            {
-                var outerRadius = settings.outerDiameter * 0.5f;
-                var innerRadius = settings.InnerDiameter * 0.5f;
-                handles.DoRadiusHandle(ref outerRadius, normal, float3.zero);
-                handles.DoRadiusHandle(ref innerRadius, normal, float3.zero);
-                if (handles.modified)
-                {
-                    settings.outerDiameter = outerRadius * 2.0f;
-                    settings.InnerDiameter = innerRadius * 2.0f;
-                }
-            }
-            var previousModified = handles.modified;
-            handles.DoDirectionHandle(ref bottomPoint, -normal);
-            handles.DoDirectionHandle(ref topPoint, normal);
-            if (previousModified != handles.modified)
-                settings.tubeHeight = (topPoint.y - bottomPoint.y);
+            if (handles.generatorState is not SizeHandles size)
+                handles.generatorState = size = new SizeHandles(handles, center, normal);
 
-            // the sizes of the box around it; a typed width or depth sets the outer diameter along it (both when round),
-            // keeping the tube as wide
-            var box        = new Bounds(Vector3.zero, new Vector3(settings.outerDiameter, settings.tubeHeight, settings.isElliptical ? settings.outerDiameterZ : settings.outerDiameter));
-            var sizeBefore = box.size;
-            if (handles.DoBoxMeasurements(ref box))
-            {
-                var size = box.size;
-                if (size.x != sizeBefore.x) settings.outerDiameter = size.x;
-                if (size.z != sizeBefore.z)
-                {
-                    if (settings.isElliptical) settings.outerDiameterZ = size.z;
-                    else                       settings.outerDiameter  = size.z;
-                }
-                if (size.y != sizeBefore.y) settings.tubeHeight    = size.y;
-            }
-        }
+            // while an angle or a circle is hovered or dragged, only it is measured
+            var focus = AngleHandles(handles, normal, topPoint, bottomPoint);
+            focus |= settings.isElliptical ? EllipseHandles(handles, size, normal, center) : CircleHandles(handles, size, center);
 
-        // The quarters of its outside and of its hole, each dragging its x or z diameter alone
-        sealed class EllipseQuarters
-        {
-            public IChiselEllipsoidHandle[] outer;
-            public IChiselEllipsoidHandle[] inner;
-        }
+            // between the top and bottom points, as the stairs have it
+            handles.DrawLine(topPoint, bottomPoint, lineMode: LineMode.NoZTest, thickness: 1.0f, dashSize: 2.0f);
 
-        // Elliptical: its outside and its hole, each an ellipse whose x or z diameter is dragged. The hole is the outside
-        // less the tube, stretched along z as the torus is: its z diameter dragged sets the tube's width through its x
-        void EllipseHandles(IChiselHandles handles, Vector3 normal)
-        {
-            var quarters = handles.generatorState as EllipseQuarters;
-            if (quarters == null)
-                handles.generatorState = quarters = new EllipseQuarters { outer = handles.CreateEllipseQuarters(normal), inner = handles.CreateEllipseQuarters(normal) };
+            // the side opposite the dragged one stays where it is
+            var bottomDragged = handles.DoDirectionHandle(ref bottomPoint, -normal);
+            var topDragged    = handles.DoDirectionHandle(ref topPoint, normal);
+            if (bottomDragged || topDragged)
+                (settings.tubeHeight, settings.offsetY) = ChiselGeneratorLimits.SizeAndMiddle(bottomPoint.y, topPoint.y, ChiselTorus.kMinTubeDiameter, highDragged: topDragged);
 
-            var scale  = settings.DepthScale;
-            var outerX = settings.outerDiameter;
-            var outerZ = settings.outerDiameterZ;
-            var innerX = settings.InnerDiameter;
-            var innerZ = innerX * scale;
-            IChiselHandleRendererExtensions.PlaceEllipseQuarters(quarters.outer, Vector3.zero, normal, Vector3.zero, outerX, outerZ, 0);
-            IChiselHandleRendererExtensions.PlaceEllipseQuarters(quarters.inner, Vector3.zero, normal, Vector3.zero, innerX, innerZ, 0);
-
-            var previousModified = handles.modified;
-            var innerZBefore     = innerZ;
-            handles.DoDraggableEllipse(ref outerX, ref outerZ, Vector3.zero, Vector3.right, Vector3.forward, quarters.outer);
-            handles.DoDraggableEllipse(ref innerX, ref innerZ, Vector3.zero, Vector3.right, Vector3.forward, quarters.inner);
-            if (previousModified == handles.modified)
+            // one being typed in stays
+            if (focus && !handles.isEditingMeasurement)
                 return;
-            if (innerZ != innerZBefore && scale > 0)
-                innerX = innerZ / scale;
-            settings.outerDiameter  = outerX;
-            settings.outerDiameterZ = outerZ;
-            settings.InnerDiameter  = innerX;
+
+            var bottom = settings.offsetY - settings.tubeHeight * 0.5f;
+            var height = settings.tubeHeight;
+            if (!settings.isElliptical)
+            {
+                // round: one diameter, and its height, as the cylinder has them
+                var diameter = settings.outerDiameter;
+                handles.DoDiameterMeasurement(ref diameter, normal * (bottom + height), normal * bottom, name: "Outer Diameter");
+                size.ResizeX(ref settings, diameter);
+                handles.DoHeightMeasurement(ref height, normal * bottom, normal * (bottom + height), settings.outerDiameter * 0.5f);
+            } else
+            {
+                // the sizes of the box around it
+                var box = new Bounds(normal * settings.offsetY, new Vector3(settings.outerDiameter, height, settings.outerDiameterZ));
+                if (handles.DoBoxMeasurements(ref box))
+                {
+                    size.ResizeX(ref settings, box.size.x);
+                    size.ResizeZ(ref settings, box.size.z);
+                    height = box.size.y;
+                }
+            }
+            // a typed height keeps its bottom where it is
+            if (height != settings.tubeHeight)
+                (settings.tubeHeight, settings.offsetY) = ChiselGeneratorLimits.SizeAndMiddle(bottom, bottom + height, ChiselTorus.kMinTubeDiameter, highDragged: true);
+        }
+
+        // Where it starts, a knob on a ring around its bottom, and where it ends, one around its top, both counted from the
+        // same zero and with a line to it from the hole.
+        // Where it ends stays when its start is dragged; neither can be dragged past the other. Returns whether one has focus
+        bool AngleHandles(IChiselHandles handles, Vector3 normal, Vector3 topPoint, Vector3 bottomPoint)
+        {
+            // the rings are as wide and deep as the torus, so each knob is at the end it moves
+            var radius      = settings.OuterDiameters * 0.5f;
+            var ring        = new BrushMeshFactory.TorusRing(in settings);
+            var innerStart  = InnerCorner(ring.Inner(0), bottomPoint);
+            var innerEnd    = InnerCorner(ring.Inner(settings.horizontalSegments), topPoint);
+            Vector3 InnerCorner(float2 corner, Vector3 height) => new(corner.x, height.y, corner.y);
+            var startAngle  = settings.startAngle;
+            var end         = settings.startAngle + settings.totalAngle;
+            var endAngle    = end;
+            var startDragged = handles.DoAngleRingHandle(ref startAngle, bottomPoint, normal, Vector3.left, radius.x, "Change Start Angle", name: "Start Angle", lineFrom: innerStart, sideRadius: radius.y);
+            var focus        = handles.lastHandleHadFocus | handles.lastHandleIsDragged;
+            var endDragged   = handles.DoAngleRingHandle(ref endAngle, topPoint, normal, Vector3.left, radius.x, "Change End Angle", name: "End Angle", lineFrom: innerEnd, sideRadius: radius.y);
+            focus |= handles.lastHandleHadFocus | handles.lastHandleIsDragged;
+
+            if (startDragged)
+            {
+                settings.totalAngle = math.clamp(end - startAngle, ChiselTorus.kMinTotalAngle, ChiselTorus.kMaxTotalAngle);
+                settings.startAngle = end - settings.totalAngle;
+            }
+            if (endDragged)
+                settings.totalAngle = math.clamp(endAngle - settings.startAngle, ChiselTorus.kMinTotalAngle, ChiselTorus.kMaxTotalAngle);
+            return focus;
+        }
+
+        // The circles round its outside and its hole, dragged anywhere along them; elliptical, their quarters, each dragging
+        // its x or z diameter alone
+        sealed class SizeHandles
+        {
+            public readonly IChiselEllipsoidHandle   outer, inner;
+            public readonly IChiselEllipsoidHandle[] outerQuarters, innerQuarters;
+            KeptWidth keptX, keptZ;
+
+            public SizeHandles(IChiselHandleAllocation handles, Vector3 center, Vector3 normal)
+            {
+                outer         = handles.CreateEllipsoidHandle(center, normal, 0, 0);
+                inner         = handles.CreateEllipsoidHandle(center, normal, 0, 0);
+                outerQuarters = handles.CreateEllipseQuarters(normal);
+                innerQuarters = handles.CreateEllipseQuarters(normal);
+            }
+
+            public void ResizeX(ref ChiselTorus settings, float diameter) { keptX.Resize(ref settings.outerDiameter,  ref settings.tubeWidth,  diameter); }
+            public void ResizeZ(ref ChiselTorus settings, float diameter) { keptZ.Resize(ref settings.outerDiameterZ, ref settings.tubeWidthZ, diameter); }
+        }
+
+        // Resizes the outside around a tube that stays as wide, or as wide as fits without a hole. One made narrower for that
+        // gets its width back when there is room again, unless something else changed it or the outside
+        struct KeptWidth
+        {
+            float outer, tube, wanted;
+
+            public void Resize(ref float outerDiameter, ref float tubeWidth, float diameter)
+            {
+                if (diameter == outerDiameter)
+                    return;
+                if (outerDiameter != outer || tubeWidth != tube)
+                    wanted = tubeWidth;
+                outerDiameter = outer = math.max(diameter, ChiselTorus.kMinTubeDiameter * 2);
+                tubeWidth     = tube  = math.clamp(wanted, ChiselTorus.kMinTubeDiameter, outer * 0.5f);
+            }
+        }
+
+        static float TubeWidth(float outerDiameter, float innerDiameter)
+        {
+            return math.clamp((outerDiameter - innerDiameter) * 0.5f, ChiselTorus.kMinTubeDiameter, outerDiameter * 0.5f);
+        }
+
+        // Round: its outside and its hole, each a circle to drag, with points on it: without a hole there is no circle, and
+        // the points in its middle are dragged out
+        bool CircleHandles(IChiselHandles handles, SizeHandles size, Vector3 center)
+        {
+            var outerDiameter = settings.outerDiameter;
+            var innerDiameter = settings.InnerDiameter;
+            var innerBefore   = innerDiameter;
+            handles.DoDraggableCircle(ref outerDiameter, center, size.outer, "Outer Radius");
+            var focus = handles.lastHandleHadFocus;
+            handles.DoDraggableCircle(ref innerDiameter, center, size.inner, "Inner Radius");
+            focus |= handles.lastHandleHadFocus;
+
+            PointHandles(handles, ref outerDiameter, ref outerDiameter, center, facing: 1);
+            PointHandles(handles, ref innerDiameter, ref innerDiameter, center, facing: -1);
+            if (innerDiameter != innerBefore)
+                settings.tubeWidth = TubeWidth(settings.outerDiameter, innerDiameter);
+            size.ResizeX(ref settings, outerDiameter);
+            return focus;
+        }
+
+        // Elliptical: its outside and its hole, each an ellipse whose x and z diameters are dragged alone, with a point at
+        // either end of both
+        bool EllipseHandles(IChiselHandles handles, SizeHandles size, Vector3 normal, Vector3 center)
+        {
+            var outer       = settings.OuterDiameters;
+            var inner       = math.max(0, outer - (settings.TubeWidths * 2));
+            var innerBefore = inner;
+            IChiselHandleRendererExtensions.PlaceEllipseQuarters(size.outerQuarters, center, normal, Vector3.zero, outer.x, outer.y, 0);
+            IChiselHandleRendererExtensions.PlaceEllipseQuarters(size.innerQuarters, center, normal, Vector3.zero, inner.x, inner.y, 0);
+
+            var focus = handles.DoDraggableEllipse(ref outer.x, ref outer.y, center, Vector3.right, Vector3.forward, size.outerQuarters);
+            focus |= handles.DoDraggableEllipse(ref inner.x, ref inner.y, center, Vector3.right, Vector3.forward, size.innerQuarters);
+            PointHandles(handles, ref outer.x, ref outer.y, center, facing: 1);
+            PointHandles(handles, ref inner.x, ref inner.y, center, facing: -1);
+
+            if (inner.x != innerBefore.x) settings.tubeWidth  = TubeWidth(settings.outerDiameter,  inner.x);
+            if (inner.y != innerBefore.y) settings.tubeWidthZ = TubeWidth(settings.outerDiameterZ, inner.y);
+            size.ResizeX(ref settings, outer.x);
+            size.ResizeZ(ref settings, outer.y);
+            return focus;
+        }
+
+        // The points at the ends of a circle's or ellipse's diameters, facing out of the torus: away from its middle (1) on its
+        // outside, towards it (-1) in its hole. Round, both diameters are the same one
+        static void PointHandles(IChiselHandles handles, ref float diameterX, ref float diameterZ, Vector3 center, float facing)
+        {
+            var snapping = handles.moveSnappingSteps;
+            PointHandle(handles, ref diameterX, center, Vector3.right,   facing, snapping.x);
+            PointHandle(handles, ref diameterX, center, Vector3.left,    facing, snapping.x);
+            PointHandle(handles, ref diameterZ, center, Vector3.forward, facing, snapping.z);
+            PointHandle(handles, ref diameterZ, center, Vector3.back,    facing, snapping.z);
+        }
+
+        // dragged past the middle it grows again, so without a hole it's dragged open either way
+        static void PointHandle(IChiselHandles handles, ref float diameter, Vector3 center, Vector3 side, float facing, float snappingStep)
+        {
+            var point = center + side * (diameter * 0.5f);
+            if (handles.DoDirectionHandle(ref point, side * facing, snappingStep))
+                diameter = math.abs(Vector3.Dot(point - center, side)) * 2;
         }
         #endregion
     }

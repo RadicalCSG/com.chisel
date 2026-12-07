@@ -50,6 +50,19 @@ namespace Chisel.Editors.Tests
             Assert.That(AngleRingHandle.AngleOf(center, Vector3.up, Vector3.forward, point), Is.EqualTo(angle).Within(kEpsilon));
         }
 
+        [TestCase(0.0f)]
+        [TestCase(45.0f)]
+        [TestCase(170.0f)]
+        [TestCase(-100.0f)]
+        public void AngleOf_APointOnAnEllipse_IsItsAngle(float angle)
+        {
+            var center = new Vector3(-2, 0.5f, 4);
+            var radius = new Vector2(0.4f, 3);
+            var point  = AngleRingHandle.PointAt(center, Vector3.up, Vector3.forward, radius, angle);
+
+            Assert.That(AngleRingHandle.AngleOf(center, Vector3.up, Vector3.forward, radius, point), Is.EqualTo(angle).Within(1e-3f));
+        }
+
         [TestCase(90.0f)]
         [TestCase(-30.0f)]
         [TestCase(160.0f)]

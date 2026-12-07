@@ -35,6 +35,7 @@ namespace Chisel.Core
             definition.settings.outerDiameterZ = depth;
             definition.settings.tubeHeight     = height;
             definition.settings.tubeWidth      = Mathf.Min(height, width * 0.5f);
+            definition.settings.tubeWidthZ     = Mathf.Min(height, depth * 0.5f);
         }
 
         // while its base is drawn, its outer ring; then the torus that is made in the box, in its base's outline, as the

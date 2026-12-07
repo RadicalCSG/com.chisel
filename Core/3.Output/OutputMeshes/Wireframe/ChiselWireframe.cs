@@ -14,6 +14,7 @@ namespace Chisel.Core
         internal int		  originSurfaceID	= 0;
         // the outline of a node's whole shape (ChiselShapeOutline), in the node's space
         internal CSGTreeNode  originNode		= default;
+        internal bool         keepBrushEdges	= false;
 
         public float3[] Vertices            { get { return vertices; } }
         public Int32[]	VisibleOuterLines   { get { return visibleOuterLines; } }
@@ -26,7 +27,7 @@ namespace Chisel.Core
 
         public static ChiselWireframe CreateWireframe(CSGTreeBrush brush) { if (!brush.Valid) return null; return CreateBrushWireframe(brush); }
         public static ChiselWireframe CreateWireframe(CSGTreeBrush brush, int surfaceIndex) { if (!brush.Valid) return null; return CreateSurfaceWireframe(brush, surfaceIndex); }
-        public static ChiselWireframe CreateShapeWireframe(CSGTreeNode node) { if (!node.Valid) return null; var wireframe = new ChiselWireframe { originNode = node }; return UpdateShapeWireframe(wireframe) ? wireframe : null; }
+        public static ChiselWireframe CreateShapeWireframe(CSGTreeNode node, bool keepBrushEdges = false) { if (!node.Valid) return null; var wireframe = new ChiselWireframe { originNode = node, keepBrushEdges = keepBrushEdges }; return UpdateShapeWireframe(wireframe) ? wireframe : null; }
         public bool UpdateWireframe() { if (originNode.Valid) return UpdateShapeWireframe(this); if (originSurfaceID == 0) return UpdateBrushWireframe(this); else  return UpdateSurfaceWireframe(this);  }
 
         // worked out only when the shape changed
@@ -34,7 +35,7 @@ namespace Chisel.Core
         {
             var shapeVertices = new System.Collections.Generic.List<float3>();
             var shapeLines    = new System.Collections.Generic.List<int>();
-            ChiselShapeOutline.Build(wireframe.originNode, shapeVertices, shapeLines);
+            ChiselShapeOutline.Build(wireframe.originNode, shapeVertices, shapeLines, wireframe.keepBrushEdges);
             wireframe.vertices          = shapeVertices.ToArray();
             wireframe.visibleOuterLines = shapeLines.ToArray();
             wireframe.outlineHash       = ChiselShapeOutline.Hash(wireframe.originNode);

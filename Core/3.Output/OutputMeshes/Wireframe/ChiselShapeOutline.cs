@@ -14,7 +14,7 @@ namespace Chisel.Core
     // inside or outside each of them. A piece is on the surface when the shape is solid on one side of it and not on
     // the other (tested just in front and just behind its middle), and is turned to face out of the solid. The outline
     // is the pieces' edges, without the parts that two pieces in one plane share; an edge two pieces at an angle share
-    // (a crease) is kept once.
+    // (a crease) is kept once. With keepBrushEdges, so is an edge inside a flat face that two brushes share.
     public static class ChiselShapeOutline
     {
         // how far in front and behind a piece the shape is tested, and how near a plane a point is on it
@@ -173,13 +173,13 @@ namespace Chisel.Core
         }
 
         // The outline of the node's shape on its own, in its own space: corners, and pairs of them a line each
-        public static void Build(CSGTreeNode node, List<float3> vertices, List<int> lines)
+        public static void Build(CSGTreeNode node, List<float3> vertices, List<int> lines, bool keepBrushEdges = false)
         {
             vertices.Clear();
             lines.Clear();
             if (!node.Valid)
                 return;
-            Build(Gather(node), vertices, lines);
+            Build(Gather(node), vertices, lines, keepBrushEdges);
         }
 
         #region Surface pieces
@@ -245,6 +245,7 @@ namespace Chisel.Core
             public NativeList<double3>                 pieceCorners;
             public NativeList<int2>                    pieceRanges;
             public NativeList<double4>                 piecePlanes;
+            public NativeList<int>                     pieceBrushes;
 
             static double Distance(double4 plane, double3 point) { return math.dot(plane.xyz, point) + plane.w; }
 
@@ -485,6 +486,7 @@ namespace Chisel.Core
                             // facing out of the solid
                             pieceRanges.Add(new int2(pieceCorners.Length, cell.y));
                             piecePlanes.Add(solidInFront ? -plane : plane);
+                            pieceBrushes.Add(i);
                             for (int c = 0; c < cell.y; c++)
                                 pieceCorners.Add(cells[cell.x + (solidInFront ? cell.y - 1 - c : c)]);
                         }
@@ -506,6 +508,8 @@ namespace Chisel.Core
         {
             public double3[] corners;
             public double4   plane;
+            // the brush whose face it's part of
+            public int       brush;
         }
 
         // The pieces of the brushes' faces on the shape's surface, each facing out of the solid
@@ -576,6 +580,7 @@ namespace Chisel.Core
             using var pieceCorners = new NativeList<double3>(cornerCount * 2, Allocator.TempJob);
             using var pieceRanges  = new NativeList<int2>(polygonCount, Allocator.TempJob);
             using var piecePlanes  = new NativeList<double4>(polygonCount, Allocator.TempJob);
+            using var pieceBrushes = new NativeList<int>(polygonCount, Allocator.TempJob);
             new SurfacePiecesJob
             {
                 vertices     = vertices,
@@ -588,7 +593,8 @@ namespace Chisel.Core
                 oneBranch    = oneBranch,
                 pieceCorners = pieceCorners,
                 pieceRanges  = pieceRanges,
-                piecePlanes  = piecePlanes
+                piecePlanes  = piecePlanes,
+                pieceBrushes = pieceBrushes
             }.Run();
 
             var pieces = new List<Piece>(pieceRanges.Length);
@@ -598,7 +604,7 @@ namespace Chisel.Core
                 var piece = new double3[range.y];
                 for (int c = 0; c < range.y; c++)
                     piece[c] = pieceCorners[range.x + c];
-                pieces.Add(new Piece { corners = piece, plane = piecePlanes[p] });
+                pieces.Add(new Piece { corners = piece, plane = piecePlanes[p], brush = pieceBrushes[p] });
             }
             return pieces;
         }
@@ -630,7 +636,7 @@ namespace Chisel.Core
         }
 
         // The outline of the shape: its corners, and pairs of them, a line each
-        internal static void Build(Shape shape, List<float3> vertices, List<int> lines)
+        internal static void Build(Shape shape, List<float3> vertices, List<int> lines, bool keepBrushEdges = false)
         {
             vertices.Clear();
             lines.Clear();
@@ -684,14 +690,16 @@ namespace Chisel.Core
                 {
                     var edge = edges[e];
                     // the parts of it a piece in its plane is on the other side of (inside a flat face), or a piece before
-                    // it shares (a crease, drawn once)
+                    // it shares (a crease or a kept edge between two brushes, drawn once)
                     covered.Clear();
                     for (int o = 0; o < edges.Count; o++)
                     {
                         var other = edges[o];
                         if (o == e || other.piece == edge.piece || other.along == edge.along)
                             continue;
-                        if (!SamePlane(pieces[other.piece].plane, pieces[edge.piece].plane) && other.piece > edge.piece)
+                        var insideFlatFace = SamePlane(pieces[other.piece].plane, pieces[edge.piece].plane) &&
+                                             !(keepBrushEdges && pieces[other.piece].brush != pieces[edge.piece].brush);
+                        if (!insideFlatFace && other.piece > edge.piece)
                             continue;
                         var from = math.max(edge.from, other.from);
                         var to   = math.min(edge.to, other.to);

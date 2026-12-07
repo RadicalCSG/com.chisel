@@ -168,6 +168,8 @@ namespace Chisel.Editors.Tests
                 Assert.That(definition.settings.isElliptical,   Is.True);
                 Assert.That(definition.settings.outerDiameter,  Is.EqualTo(4));
                 Assert.That(definition.settings.outerDiameterZ, Is.EqualTo(2));
+                Assert.That(definition.settings.tubeWidth,      Is.EqualTo(0.5f), "its tube as wide as it is high");
+                Assert.That(definition.settings.tubeWidthZ,     Is.EqualTo(0.5f), "both ways");
             }
             finally { Object.DestroyImmediate(tool); }
         }

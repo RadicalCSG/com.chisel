@@ -187,14 +187,6 @@ namespace Chisel.Core
             //renderer.DrawLine(vertices[sides + firstBackSide], vertices[sides + lastBackSide], lineMode: lineMode, thickness: kVertLineThickness);
         }
 
-        // between two opposite sides, the dragged one kept at least the smallest size from the other
-        static (float size, float middle) SizeAndMiddle(float low, float high, float minSize, bool highDragged)
-        {
-            if (highDragged) high = math.max(high, low + minSize);
-            else             low  = math.min(low, high - minSize);
-            return (high - low, (low + high) * 0.5f);
-        }
-
         // The edges where the straight part meets a rounded end, across its top and base and up its sides: dragged along
         // it, they change how long that end is. A flat end's are at its end, to make it round again. Where the two ends
         // meet, their edges are in the same place and only one can be picked: it takes the other end's along, so it can
@@ -399,12 +391,12 @@ namespace Chisel.Core
                 settings.origin.y = bottomPoint.y;
             }
             if (leftDragged || rightDragged)
-                (settings.width, settings.origin.x) = SizeAndMiddle(rightPoint.x, leftPoint.x, ChiselStadium.kMinDiameter, highDragged: leftDragged);
+                (settings.width, settings.origin.x) = ChiselGeneratorLimits.SizeAndMiddle(rightPoint.x, leftPoint.x, ChiselStadium.kMinDiameter, highDragged: leftDragged);
             if (frontDragged || backDragged)
             {
                 // no shorter than its rounded ends
                 var minLength = math.max(ChiselStadium.kMinLength, (haveRoundedBack ? backLength : 0) + (haveRoundedFront ? frontLength : 0));
-                (settings.length, settings.origin.z) = SizeAndMiddle(backPoint.z, frontPoint.z, minLength, highDragged: frontDragged);
+                (settings.length, settings.origin.z) = ChiselGeneratorLimits.SizeAndMiddle(backPoint.z, frontPoint.z, minLength, highDragged: frontDragged);
             }
 
             DoInnerEdges(handles, front: false, baseColor);
