@@ -144,6 +144,7 @@ namespace Chisel.Editors
         {
             public Transform        modelTransform;
             public CSGTreeNode      node;
+            public bool             keepBrushEdges;
             public ChiselWireframe  wireframe;
             public bool             selected;
             public bool             locked;
@@ -162,7 +163,7 @@ namespace Chisel.Editors
         {
             var node = generator.TopTreeNode;
             if (!shapeOutlines.TryGetValue(node, out var shape))
-                shapeOutlines[node] = shape = new ShapeOutline { node = node };
+                shapeOutlines[node] = shape = new ShapeOutline { node = node, keepBrushEdges = generator.OutlinesBrushEdges };
             shape.modelTransform = modelTransform;
             shape.found          = true;
             if (selected) { shape.selected = true; shape.locked = locked; }
@@ -712,7 +713,7 @@ namespace Chisel.Editors
                 if (!shape.node.Valid)
                     shape.wireframe = null;
                 else if (shape.wireframe == null)
-                    shape.wireframe = ChiselWireframe.CreateShapeWireframe(shape.node);
+                    shape.wireframe = ChiselWireframe.CreateShapeWireframe(shape.node, shape.keepBrushEdges);
                 else if (shape.wireframe.Dirty)
                     shape.wireframe.UpdateWireframe();
             }

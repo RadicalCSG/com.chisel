@@ -97,6 +97,7 @@ namespace Chisel.Components.Tests
         [TestCase("InnerDiameter",      0.5f,  true)]
         [TestCase("TubeWidth",          0.25f, true)]
         [TestCase("TubeHeight",         0.25f, true)]
+        [TestCase("OffsetY",            0.5f,  true)]
         [TestCase("TubeRotation",       30f,   true)]
         [TestCase("StartAngle",         30f,   true)]
         [TestCase("TotalAngle",         180f,  true)]
@@ -122,6 +123,12 @@ namespace Chisel.Components.Tests
             torus.OuterDiameterZ = 2.5f;
             Update();
             Assert.That(torus.OuterDiameterZ, Is.EqualTo(2.5f), "kept");
+            Assert.That(Built(torus), Is.Not.EqualTo(before), "built again");
+
+            before = Built(torus);
+            torus.TubeWidthZ = 0.75f;
+            Update();
+            Assert.That(torus.TubeWidthZ, Is.EqualTo(0.75f), "the tube's kept");
             Assert.That(Built(torus), Is.Not.EqualTo(before), "built again");
         }
 

@@ -311,25 +311,28 @@ namespace Chisel.Core
 		}
 
 		// An ellipse's quarters (CreateEllipseQuarters) to drag, each changing one diameter alone: x along xVector, z along
-		// zVector. While one has focus, both radii
-		public static void DoDraggableEllipse(this IChiselHandles handles, ref float diameterX, ref float diameterZ, Vector3 center, Vector3 xVector, Vector3 zVector, IChiselHandle[] quarters)
+		// zVector. While one has focus, both radii. Returns whether one has
+		public static bool DoDraggableEllipse(this IChiselHandles handles, ref float diameterX, ref float diameterZ, Vector3 center, Vector3 xVector, Vector3 zVector, IChiselHandle[] quarters)
 		{
 			Debug.Assert(quarters.Length == 4);
-			diameterX = -diameterX; handles.DoSlider1DHandle(ref diameterX, center, xVector, quarters[1]); RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
-			diameterX = -diameterX; handles.DoSlider1DHandle(ref diameterX, center, xVector, quarters[0]); RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
-			diameterZ = -diameterZ; handles.DoSlider1DHandle(ref diameterZ, center, zVector, quarters[3]); RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
-			diameterZ = -diameterZ; handles.DoSlider1DHandle(ref diameterZ, center, zVector, quarters[2]); RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
+			var focus = false;
+			diameterX = -diameterX; handles.DoSlider1DHandle(ref diameterX, center, xVector, quarters[1]); focus |= RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
+			diameterX = -diameterX; handles.DoSlider1DHandle(ref diameterX, center, xVector, quarters[0]); focus |= RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
+			diameterZ = -diameterZ; handles.DoSlider1DHandle(ref diameterZ, center, zVector, quarters[3]); focus |= RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
+			diameterZ = -diameterZ; handles.DoSlider1DHandle(ref diameterZ, center, zVector, quarters[2]); focus |= RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
 			diameterX = math.abs(diameterX);
 			diameterZ = math.abs(diameterZ);
+			return focus;
 
-			static void RenderRadii(IChiselHandles handles, float diameterX, float diameterZ, Vector3 center, Vector3 xVector, Vector3 zVector)
+			static bool RenderRadii(IChiselHandles handles, float diameterX, float diameterZ, Vector3 center, Vector3 xVector, Vector3 zVector)
 			{
 				if (!handles.lastHandleHadFocus)
-					return;
+					return false;
 				var radiusX = diameterX * 0.5f;
 				var radiusZ = diameterZ * 0.5f;
 				handles.RenderDistanceMeasurement(center, center + xVector.normalized * radiusX, radiusX, "Radius");
 				handles.RenderDistanceMeasurement(center, center + zVector.normalized * radiusZ, radiusZ, "Radius");
+				return true;
 			}
 		}
 
@@ -499,7 +502,8 @@ namespace Chisel.Core
         bool DoRotatableLineHandle(ref float angle, Vector3 origin, float diameter, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, string undoMessage = null, float lineStart = 0);
         // an angle around an axis, at zero along zeroDirection: a knob to drag around a ring just outside the radius,
         // with the angle, and its name, beside the knob while it's hovered or dragged
-        bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null);
+        // round an ellipse, sideRadius is its radius square to zeroDirection; lineFrom is where a line to the knob starts
+        bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null, Vector3? lineFrom = null, float sideRadius = 0);
         bool DoTurnHandle(ref Bounds bounds, string undoMessage = null);
         // a big label, such as an arrow, out from the position in the direction, that is clicked like a button; true
         // when it is, the change it makes then recorded for undo

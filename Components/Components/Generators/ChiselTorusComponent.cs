@@ -10,6 +10,9 @@ namespace Chisel.Components
         public const string kNodeTypeName = Core.ChiselTorusDefinition.kNodeTypeName;
         public override string ChiselNodeTypeName { get { return kNodeTypeName; } }
 
+        // its segments show all around the tube, its flat top and bottom too
+        public override bool OutlinesBrushEdges => true;
+
         #region Properties
         // stretched along z to OuterDiameterZ; not elliptical it is round, as deep as it is wide
         public bool IsElliptical
@@ -32,7 +35,7 @@ namespace Chisel.Components
             set { if (definition.settings.outerDiameterZ == value) return; definition.settings.outerDiameterZ = value; OnValidateState(); }
         }
 
-        // the diameter of its hole: the outer diameter less the tube's width on both sides
+        // the diameter of its hole, along x when it is elliptical: the outer diameter less the tube's width on both sides
         public float InnerDiameter
         {
             get { return definition.settings.InnerDiameter; }
@@ -45,10 +48,24 @@ namespace Chisel.Components
             set { if (definition.settings.tubeWidth == value) return; definition.settings.tubeWidth = value; OnValidateState(); }
         }
 
+        // the width of its tube along z, when it is elliptical
+        public float TubeWidthZ
+        {
+            get { return definition.settings.tubeWidthZ; }
+            set { if (definition.settings.tubeWidthZ == value) return; definition.settings.tubeWidthZ = value; OnValidateState(); }
+        }
+
         public float TubeHeight
         {
             get { return definition.settings.tubeHeight; }
             set { if (definition.settings.tubeHeight == value) return; definition.settings.tubeHeight = value; OnValidateState(); }
+        }
+
+        // the height of its middle
+        public float OffsetY
+        {
+            get { return definition.settings.offsetY; }
+            set { if (definition.settings.offsetY == value) return; definition.settings.offsetY = value; OnValidateState(); }
         }
 
         public float TubeRotation

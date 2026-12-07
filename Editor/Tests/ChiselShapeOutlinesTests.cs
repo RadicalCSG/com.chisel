@@ -135,6 +135,36 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // its segments are its shape: where its tube is flat, as where it slopes
+        [Test]
+        public void ASelectedTorus_HasALineBetweenItsSegments_AcrossItsFlatTopAndBottom()
+        {
+            var torus = Add<ChiselTorusComponent>("Torus");
+            torus.OuterDiameter = 4;
+            torus.TubeWidth     = 1;
+            torus.VerticalSegments = 12;
+            Update();
+            Select(torus.gameObject);
+
+            var shape = ChiselOutlineRenderer.Instance.ShapeOutlineOf(torus.TopTreeNode);
+            Assert.That(shape, Is.Not.Null, "its shape");
+            var top   = torus.TubeHeight * 0.5f;
+            var lines = shape.VisibleOuterLines;
+            int onTop = 0, atBottom = 0;
+            for (int i = 0; i < lines.Length; i += 2)
+            {
+                Vector3 a = shape.Vertices[lines[i]], b = shape.Vertices[lines[i + 1]];
+                // going away from the middle
+                if (Mathf.Abs(a.y - b.y) > 1e-4f || Mathf.Abs(a.magnitude - b.magnitude) < 0.1f)
+                    continue;
+                if (Mathf.Abs(a.y - top) < 1e-4f) onTop++;
+                if (Mathf.Abs(a.y + top) < 1e-4f) atBottom++;
+            }
+            Assert.That(onTop,    Is.EqualTo(torus.HorizontalSegments), "lines across its top");
+            Assert.That(atBottom, Is.EqualTo(torus.HorizontalSegments), "lines across its bottom");
+            AssertNoLineDrawnTwice(shape);
+        }
+
         [Test]
         public void WithItsPiecesShown_EveryBrushInItIsOutlined()
         {

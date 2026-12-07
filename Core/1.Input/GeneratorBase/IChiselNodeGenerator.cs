@@ -13,6 +13,15 @@ namespace Chisel.Core
 
         /// <summary>A size of 0 (or less than min either way) as the smallest size, keeping its sign</summary>
         public static float NotZero(float size, float min = kMinSize) => math.abs(size) >= min ? size : (size < 0 ? -min : min);
+
+        /// <summary>The size between two opposite sides and the middle between them, the dragged side kept at least minSize
+        /// from the other, which stays where it is</summary>
+        public static (float size, float middle) SizeAndMiddle(float low, float high, float minSize, bool highDragged)
+        {
+            if (highDragged) high = math.max(high, low + minSize);
+            else             low  = math.min(low, high - minSize);
+            return (high - low, (low + high) * 0.5f);
+        }
     }
 
     /// <summary>A generator that names its surfaces, for the inspector</summary>

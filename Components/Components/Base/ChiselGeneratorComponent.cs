@@ -212,6 +212,9 @@ namespace Chisel.Components
         /// <summary>What its brushes are (ChiselGeneratorParts), null when it doesn't say</summary>
         public virtual IChiselGeneratorParts Parts => null;
 
+        /// <summary>Whether its outline has the lines between its brushes where they make one flat face together</summary>
+        public virtual bool OutlinesBrushEdges => false;
+
         [SerializeField, HideInInspector] protected CSGOperationType    operation;		    // NOTE: do not rename, name is directly used in editors
         // What every brush this generates is made of: an index into ChiselContentsList.Instance, 0 is Solid.
         // Scenes saved before contents existed load as Solid.

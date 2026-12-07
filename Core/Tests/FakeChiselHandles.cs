@@ -64,6 +64,12 @@ namespace Chisel.Core.Tests
         // when set, an edge with its middle here takes the drag, not a handle
         public Vector3? edgeToDrag;
         public float   dragAmount;
+        // when set, the circle this wide is dragged to another width; with dragAxis, the ellipse this wide along it
+        public (float from, float to)? circleToDrag;
+        // when set, the angle ring with this name is turned by this much
+        public (string name, float by)? ringToTurn;
+        // the knobs of the angle rings, through the matrix, by name
+        public readonly Dictionary<string, Vector3> ringKnobs = new();
         bool dragged;
         // the path point handle, counted in the order they're asked for, that is moved to pathPointMovedTo
         public int             pathPointToMove = -1;
@@ -174,14 +180,26 @@ namespace Chisel.Core.Tests
         public bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null) { return DoDirectionHandle(ref position, direction); }
         public bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle[] handles, float snappingStep = 0, string undoMessage = null)
         {
+            if (circleToDrag.HasValue)
+            {
+                if (dragged || dragAxis == Vector3.zero || Vector3.Cross(direction, dragAxis).sqrMagnitude > 1e-6f || Mathf.Abs(Mathf.Abs(distance) - circleToDrag.Value.from) > 1e-4f)
+                    return false;
+                dragged  = true;
+                modified = true;
+                distance = Mathf.Sign(distance) * circleToDrag.Value.to;
+                return true;
+            }
             if (!TryDrag(direction, out var along))
                 return false;
             distance += along;
             return true;
         }
         public bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null) { return DoSlider1DHandle(ref distance, center, direction, (IChiselHandle[])null, snappingStep, undoMessage); }
+        // the direction handles, where they are and the way they face
+        public readonly List<(Vector3 position, Vector3 direction)> directionHandles = new();
         public bool DoDirectionHandle(ref Vector3 position, Vector3 direction, float snappingStep = 0, string undoMessage = null)
         {
+            directionHandles.Add((position, direction));
             if (!TryDrag(direction, out _))
                 return false;
             position += dragAxis * dragAmount;
@@ -190,7 +208,14 @@ namespace Chisel.Core.Tests
 
         public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null) { return false; }
         public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle[] handles, string undoMessage = null) { return false; }
-        public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null) { return false; }
+        public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null)
+        {
+            if (!circleToDrag.HasValue || Mathf.Abs(distance - circleToDrag.Value.from) > 1e-4f)
+                return false;
+            distance = circleToDrag.Value.to;
+            modified = true;
+            return true;
+        }
         public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle[] handles, string undoMessage = null) { return false; }
         public bool IsSufaceBackFaced(Vector3 point, Vector3 normal) { return false; }
         public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false) { return false; }
@@ -200,7 +225,18 @@ namespace Chisel.Core.Tests
         public bool DoRadius2DHandle(ref Vector3 radius1, ref Vector3 radius2, Vector3 center, Vector3 up, float minRadius1 = 0, float minRadius2 = 0, float maxRadius1 = float.PositiveInfinity, float maxRadius2 = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null) { return false; }
         public bool DoRadius2DHandle(ref Vector3 radius, Vector3 center, Vector3 up, float minRadius = 0, float maxRadius = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null) { return false; }
         public bool DoRotatableLineHandle(ref float angle, Vector3 origin, float diameter, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, string undoMessage = null, float lineStart = 0) { return false; }
-        public bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null) { return false; }
+        public bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null, Vector3? lineFrom = null, float sideRadius = 0)
+        {
+            // on an ellipse, sideRadius square to zeroDirection
+            var radians = math.radians(angle);
+            ringKnobs[name ?? ""] = matrix.MultiplyPoint(center + zeroDirection * (math.cos(radians) * radius) +
+                                                         Vector3.Cross(axis, zeroDirection) * (math.sin(radians) * (sideRadius > 0 ? sideRadius : radius)));
+            if (!ringToTurn.HasValue || ringToTurn.Value.name != name)
+                return false;
+            angle   += ringToTurn.Value.by;
+            modified = true;
+            return true;
+        }
         public bool DoTurnHandle(ref Bounds bounds, string undoMessage = null) { return false; }
         // the label buttons drawn, and the text of the one clicked, if any
         public readonly List<(Vector3 position, Vector3 direction, string text)> labelButtons = new();

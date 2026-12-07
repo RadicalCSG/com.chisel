@@ -18,10 +18,13 @@ namespace Chisel.Core.Tests
             public bool     shown;
             public float4   plane;
             public UVMatrix uv;        // in the plane's space
+            public float2[] cornerUVs; // null when the generator gave its corners none
         }
 
         // Every surface drawn and collided with, so a face that isn't output can be told apart
-        public static BlobAssetReference<InternalChiselSurfaceArray> Surfaces(int count)
+        public static BlobAssetReference<InternalChiselSurfaceArray> Surfaces(int count) => Surfaces(count, SurfaceDetails.Default);
+
+        public static BlobAssetReference<InternalChiselSurfaceArray> Surfaces(int count, SurfaceDetails details)
         {
             using var builder = new BlobBuilder(Allocator.Temp);
             ref var root = ref builder.ConstructRoot<InternalChiselSurfaceArray>();
@@ -30,16 +33,19 @@ namespace Chisel.Core.Tests
             {
                 var surface = InternalChiselSurface.Default;
                 surface.destinationFlags = SurfaceDestinationFlags.Default;
+                surface.details          = details;
                 surfaces[i] = surface;
             }
             return builder.CreateBlobAssetReference<InternalChiselSurfaceArray>(Allocator.Persistent);
         }
 
         // The faces of each brush the generator makes, validated first
-        public static List<List<Face>> Of<T>(T settings) where T : struct, IBranchGenerator
+        public static List<List<Face>> Of<T>(T settings) where T : struct, IBranchGenerator => Of(settings, SurfaceDetails.Default);
+
+        public static List<List<Face>> Of<T>(T settings, SurfaceDetails details) where T : struct, IBranchGenerator
         {
             Assert.That(settings.Validate(), Is.True);
-            var surfaces = Surfaces(settings.RequiredSurfaceCount);
+            var surfaces = Surfaces(settings.RequiredSurfaceCount, details);
             var count    = settings.PrepareAndCountRequiredBrushMeshes();
             var nodes    = new NativeList<GeneratedNode>(count, Allocator.Temp);
             try
@@ -58,13 +64,21 @@ namespace Chisel.Core.Tests
                         var corners = new float3[polygon.edgeCount];
                         for (int e = 0; e < polygon.edgeCount; e++)
                             corners[e] = mesh.localVertices[mesh.halfEdges[polygon.firstEdge + e].vertexIndex];
+                        float2[] cornerUVs = null;
+                        if (mesh.halfEdgeUVs.Length > 0)
+                        {
+                            cornerUVs = new float2[polygon.edgeCount];
+                            for (int e = 0; e < polygon.edgeCount; e++)
+                                cornerUVs[e] = mesh.halfEdgeUVs[polygon.firstEdge + e];
+                        }
                         faces.Add(new Face
                         {
                             corners = corners,
                             surface = polygon.descriptionIndex,
                             shown   = polygon.surface.destinationFlags != SurfaceDestinationFlags.None,
                             plane   = mesh.localPlanes[p],
-                            uv      = polygon.surface.details.UV0
+                            uv      = polygon.surface.details.UV0,
+                            cornerUVs = cornerUVs
                         });
                     }
                     brushes.Add(faces);
