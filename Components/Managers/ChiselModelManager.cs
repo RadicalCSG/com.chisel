@@ -406,9 +406,17 @@ namespace Chisel.Components
 			return history;
 		}
 
+		// The default model shows the nodes outside any model: new nodes don't belong in it
+		bool CanBeActive(ChiselModelComponent model)
+		{
+			return IsSelectable(model) && !model.IsDefaultModel;
+		}
+
 		// The model goes to the end of its scene's history, as the active one
 		void MakeActive(Scene scene, ChiselModelComponent model)
 		{
+			if (model.IsDefaultModel)
+				return;
 			var history = HistoryOf(scene);
 			history.Remove(model);
 			history.Add(model);
@@ -424,7 +432,7 @@ namespace Chisel.Components
 			for (int i = history.Count - 1; i >= 0; i--)
 			{
 				var model = history[i];
-				if (!model || model.gameObject.scene != scene || !IsSelectable(model))
+				if (!model || model.gameObject.scene != scene || !CanBeActive(model))
 					continue;
 				return model;
 			}
@@ -730,8 +738,10 @@ namespace Chisel.Components
             var activeModel = ActiveModel;
             if (!activeModel)
             {
+                // none when the scene is locked
                 activeModel = CreateNewModel();
-                ActiveModel = activeModel; 
+                if (activeModel)
+                    ActiveModel = activeModel;
             }
             return activeModel;
         }
@@ -764,7 +774,7 @@ namespace Chisel.Components
                 foreach (var model in models)
                 {
                     // Skip all inactive models
-                    if (!IsSelectable(model))
+                    if (!CanBeActive(model))
                         continue;
 
                     return model;
@@ -1137,7 +1147,7 @@ namespace Chisel.Components
         internal static bool ValidateSetActiveModel()
         {
             var model = Instance.GetSelectedModel();
-            return (model != null);
+            return model && !model.IsDefaultModel;
         }
 #endif
     }

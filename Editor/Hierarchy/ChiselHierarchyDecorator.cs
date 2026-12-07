@@ -104,7 +104,8 @@ namespace Chisel.Editors
         static bool IsActiveModel(ChiselNodeComponent node)
         {
             var model = node as ChiselModelComponent;
-            if (ReferenceEquals(model, null))
+            // the default model never is, and without any other model the whole scene would be searched for one
+            if (ReferenceEquals(model, null) || model.IsDefaultModel)
                 return false;
             return model == ChiselModelManager.Instance.ActiveModel;
         }

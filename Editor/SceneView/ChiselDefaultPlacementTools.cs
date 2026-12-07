@@ -144,9 +144,7 @@ namespace Chisel.Editors
                         {
                             var center2D = shape.Center;
                             var center3D = new Vector3(center2D.x, 0, center2D.y);
-                            Transform parentTransform = null;
-                            var model = ChiselModelManager.Instance.GetActiveModelOrCreate(modelBeneathCursor);
-                            if (model != null) parentTransform = model.transform;
+                            var parentTransform = ParentFor(modelBeneathCursor);
                             generatedComponent = ChiselComponentFactory.Create(generatorType, ToolName, parentTransform,
                                                                                   transformation * Matrix4x4.TRS(center3D, Quaternion.identity, Vector3.one))
                                                 as ChiselNodeGeneratorComponent<DefinitionType>;
@@ -238,9 +236,7 @@ namespace Chisel.Editors
                                                                      ChiselSurface surfaceBeneath = null)
         {
             this.surfaceBeneath = surfaceBeneath;
-            Transform parentTransform = null;
-            var model = ChiselModelManager.Instance.GetActiveModelOrCreate(modelBeneathCursor);
-            if (model != null) parentTransform = model.transform;
+            var parentTransform = ParentFor(modelBeneathCursor);
             generatedComponent  = ChiselComponentFactory.Create(generatorType, ToolName, parentTransform, transformation)
                                 as ChiselNodeGeneratorComponent<DefinitionType>;
             if (!generatedComponent)
