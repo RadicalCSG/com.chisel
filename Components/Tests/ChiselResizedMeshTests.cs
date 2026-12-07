@@ -17,6 +17,9 @@ namespace Chisel.Components.Tests
         public void SetUp()
         {
             LoadedModels.AssertNone();
+            // the drawer only takes changes in the player loop, unless a test says otherwise
+            ChiselRenderObjects.s_FindDrawerUpdate  = () => null;
+            ChiselRenderObjects.s_DrawerTookInFrame = -1;
         }
 
         [TearDown]
@@ -28,6 +31,7 @@ namespace Chisel.Components.Tests
                     Object.DestroyImmediate(root);
             }
             roots.Clear();
+            ChiselRenderObjects.s_FindDrawerUpdate = ChiselRenderObjects.FindDrawerUpdate;
             Update();
         }
 
@@ -88,6 +92,7 @@ namespace Chisel.Components.Tests
             var before = Drawn(model);
             var mesh   = before.sharedMesh;
             var count  = IndexCount(mesh);
+            before.TakenByDrawer();
 
             // overlapping the other box splits its faces
             moved.Min = new float3(1, 1, 1);
@@ -98,17 +103,111 @@ namespace Chisel.Components.Tests
             Assert.That(IndexCount(after.sharedMesh), Is.Not.EqualTo(count), "the overlap changes the index count");
             Assert.That(after.sharedMesh, Is.Not.SameAs(mesh), "a new mesh, so its renderer is registered again");
             Assert.That(after.meshFilter.sharedMesh, Is.SameAs(after.sharedMesh), "the renderer draws the new mesh");
-            // the drawer draws the renders before it takes the new mesh with the old one (its shadow pass)
-            Assert.That(mesh != null, Is.True, "the old mesh is still there after the update that replaced it");
+        }
+
+        // The GPU Resident Drawer takes a renderer's changes in the player loop. Until then it draws with the mesh it had, and
+        // an editor in the background renders without running the player loop.
+        static void AssertOutlivesRendersUntilThePlayerLoopRan(Mesh mesh)
+        {
+            var frame = Time.frameCount;
+            for (int render = 0; render < 10; render++)
+                ChiselRenderObjects.DestroyReplacedMeshes(frame);
+            Assert.That(mesh != null, Is.True, "still there however often it is rendered without the player loop");
+            ChiselRenderObjects.DestroyReplacedMeshes(frame + ChiselRenderObjects.kFramesBeforeDestroy);
+            Assert.That(mesh == null, Is.True, "and destroyed once the player loop ran");
+        }
+
+        static void IgnoreWithoutARenderPipeline()
+        {
             if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline == null)
-                return;
+                Assert.Ignore("there is no GPU Resident Drawer without a render pipeline");
+        }
+
+        [Test]
+        public void AReplacedMesh_IsKeptUntilTheDrawerLetGoOfIt()
+        {
+            IgnoreWithoutARenderPipeline();
+            var model = TwoBoxes(out var moved);
+            var drawn = Drawn(model);
+            var mesh  = drawn.sharedMesh;
+            drawn.TakenByDrawer();
+            moved.Min = new float3(1, 1, 1);
+            moved.Max = new float3(3, 3, 3);
+            Update();
+            Assert.That(drawn.sharedMesh, Is.Not.SameAs(mesh));
+            AssertOutlivesRendersUntilThePlayerLoopRan(mesh);
+        }
+
+        [Test]
+        public void ARemovedRenderersMesh_IsKeptUntilTheDrawerLetGoOfIt()
+        {
+            IgnoreWithoutARenderPipeline();
+            var model = TwoBoxes(out _);
+            var drawn = Drawn(model);
+            var mesh  = drawn.sharedMesh;
+            drawn.TakenByDrawer();
+            drawn.Destroy();
+            AssertOutlivesRendersUntilThePlayerLoopRan(mesh);
+        }
+
+        // so the editor never repaints with the old mesh
+        [Test]
+        public void TheDrawerTakesANewMesh_InTheUpdateThatMadeIt_AndTheOldOneIsDestroyed()
+        {
+            IgnoreWithoutARenderPipeline();
+            var model = TwoBoxes(out var moved);
+            var drawn = Drawn(model);
+            var mesh  = drawn.sharedMesh;
+            Mesh taken = null;
+            var  oldWasThere = false;
+            ChiselRenderObjects.s_FindDrawerUpdate = () => () =>
+            {
+                if (taken)
+                    return;
+                taken       = drawn.meshFilter.sharedMesh;
+                oldWasThere = mesh != null;
+            };
+            drawn.TakenByDrawer();
+            moved.Min = new float3(1, 1, 1);
+            moved.Max = new float3(3, 3, 3);
+            Update();
+            Assert.That(drawn.sharedMesh, Is.Not.SameAs(mesh));
+            Assert.That(taken, Is.SameAs(drawn.sharedMesh), "the drawer has the new mesh");
+            Assert.That(oldWasThere, Is.True, "the old one was there until it had");
+            Assert.That(mesh == null, Is.True, "and then destroyed");
+        }
+
+        // a renderer can be removed, and the view drawn, before the next update
+        [Test]
+        public void AMeshTheDrawerTookInThisFrame_IsKeptWhenItsRendererIsRemoved()
+        {
+            IgnoreWithoutARenderPipeline();
+            ChiselRenderObjects.s_FindDrawerUpdate = () => () => { };
+            var drawn = Drawn(TwoBoxes(out _));
+            var mesh  = drawn.sharedMesh;
+            drawn.Destroy();
+            AssertOutlivesRendersUntilThePlayerLoopRan(mesh);
+        }
+
+        // so that updates in an editor in the background don't pile up meshes
+        [Test]
+        public void AMeshReplacedBeforeTheDrawerTookIt_IsDestroyedAtOnce()
+        {
+            IgnoreWithoutARenderPipeline();
+            var model = TwoBoxes(out var moved);
+            var drawn = Drawn(model);
+            var taken = drawn.sharedMesh;
+            drawn.TakenByDrawer();
+            moved.Min = new float3(1, 1, 1);
+            moved.Max = new float3(3, 3, 3);
+            Update();
+            var between = drawn.sharedMesh;
             moved.Min = new float3(10, 0, 0);
             moved.Max = new float3(12, 2, 2);
             Update();
-            Assert.That(mesh != null, Is.True, "and after more updates without a render");
-            for (int render = 0; render < ChiselRenderObjects.kRendersBeforeDestroy; render++)
-                ChiselRenderObjects.OnRendered(default, null);
-            Assert.That(mesh == null, Is.True, "and destroyed once enough renders have passed");
+            Assert.That(drawn.sharedMesh, Is.Not.SameAs(between));
+            Assert.That(between == null, Is.True, "never taken by the drawer");
+            Assert.That(taken != null, Is.True, "the one the drawer has");
         }
 
         [Test]
