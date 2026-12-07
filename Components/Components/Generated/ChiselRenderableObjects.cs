@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Chisel.Core;
 using UnityEngine;
+using UnityEngine.LowLevel;
 using UnityEngine.Rendering;
 using UnityEngine.Profiling;
 using UnityEngine.Pool;
@@ -64,6 +65,10 @@ namespace Chisel.Components
         // the last update kept its mesh as it was (ChiselGeneratedObjects.FindRenderables)
         [System.NonSerialized] public bool meshKept;
         [System.NonSerialized] public bool containerInBakedLight;
+        // the frame its mesh was made in; kTaken when that isn't known, as the GPU Resident Drawer may have it
+        [System.NonSerialized] int meshFrame = kTaken;
+        const int kTaken = -1;
+        internal void TakenByDrawer() { meshFrame = kTaken; }
 #if UNITY_EDITOR
         [System.NonSerialized] public Mesh partialMesh;
         [System.NonSerialized] public int  selectionMeshHashcode = ~0;
@@ -154,6 +159,7 @@ namespace Chisel.Components
             if (ChiselObjectUtility.IsAsset(sharedMesh))
             {
                 sharedMesh = new Mesh { name = meshFilter.gameObject.name };
+                meshFrame  = Time.frameCount;
                 meshFilter.sharedMesh = sharedMesh;
 #if UNITY_EDITOR
                 partialMeshDirty = true;
@@ -165,7 +171,11 @@ namespace Chisel.Components
 
         void EnsureMeshesAllocated()
         {
-            if (sharedMesh == null) sharedMesh = new Mesh { name = meshFilter.gameObject.name };
+            if (sharedMesh == null)
+            {
+                sharedMesh = new Mesh { name = meshFilter.gameObject.name };
+                meshFrame  = Time.frameCount;
+            }
 #if UNITY_EDITOR
             if (partialMesh == null)
             {
@@ -202,7 +212,7 @@ namespace Chisel.Components
             ChiselObjectUtility.SafeDestroy(partialMesh);   partialMesh = null;
             ChiselObjectUtility.SafeDestroy(selectionMesh); selectionMesh = null;
 #endif
-			ChiselObjectUtility.SafeDestroy(sharedMesh);
+            Retire(sharedMesh, meshFrame);
             ChiselObjectUtility.SafeDestroy(container, ignoreHierarchyEvents: true);
             container       = null;
             sharedMesh      = null;
@@ -799,52 +809,132 @@ namespace Chisel.Components
             return indexCount != (long)triangleCount * 3;
         }
 
-        // How many renders a replaced mesh outlives: the GPU Resident Drawer draws the renders before it takes the new one
-        // with the mesh it had (its shadow pass), several updates can come before a render
-        internal const int kRendersBeforeDestroy = 2;
+        // How many frames a replaced mesh outlives, unless UpdateDrawer comes first. The GPU Resident Drawer takes the
+        // changes to renderers and meshes at the end of the player loop and draws with the meshes it had until then (its
+        // shadow pass). The editor can render any number of times in between: in the background it doesn't run the player
+        // loop.
+        internal const int kFramesBeforeDestroy = 2;
 
-        // Meshes replaced, with how many renders they still wait for. Kept when play mode is entered without a domain
-        // reload: they are still waiting for those renders.
-        static readonly List<(Mesh mesh, int renders)> s_Replaced = new();
-        static bool s_WaitingForRenders;
+        // Meshes no renderer uses anymore, with the frame that was in. Kept when play mode is entered without a domain
+        // reload: they are still waiting for those frames.
+        static readonly List<(Mesh mesh, int frame)> s_Replaced = new();
+        static bool s_WaitingForFrames;
+        // the last frame UpdateDrawer ran in: the drawer can have a mesh made in that frame
+        internal static int s_DrawerTookInFrame = -1;
 
-        // A mesh replaced on a renderer: destroyed once the drawer can no longer draw it; at once without a render
-        // pipeline, which has no GPU Resident Drawer
-        static void Retire(Mesh mesh)
+        // A mesh its renderer no longer uses: destroyed once the drawer can no longer draw it; at once without a render
+        // pipeline, which has no GPU Resident Drawer, or when the drawer never took it. Outside play mode that is when it was
+        // made in this same frame: updates run between player loops there.
+        static void Retire(Mesh mesh, int madeInFrame)
         {
-            if (GraphicsSettings.currentRenderPipeline == null)
+            if (!mesh || ChiselObjectUtility.IsAsset(mesh))
+                return;
+            if (GraphicsSettings.currentRenderPipeline == null ||
+                (!Application.isPlaying && madeInFrame == Time.frameCount && s_DrawerTookInFrame != Time.frameCount))
             {
                 ChiselObjectUtility.SafeDestroy(mesh);
                 return;
             }
-            s_Replaced.Add((mesh, kRendersBeforeDestroy));
-            if (!s_WaitingForRenders)
+            s_Replaced.Add((mesh, Time.frameCount));
+            if (!s_WaitingForFrames)
             {
                 RenderPipelineManager.endContextRendering += OnRendered;
-                s_WaitingForRenders = true;
+#if UNITY_EDITOR
+                UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += DestroyAllReplacedMeshes;
+#endif
+                s_WaitingForFrames = true;
             }
         }
 
-        // After a render: a replaced mesh that has waited for enough of them is destroyed
-        internal static void OnRendered(ScriptableRenderContext context, List<Camera> cameras)
+        static void OnRendered(ScriptableRenderContext context, List<Camera> cameras)
+        {
+            DestroyReplacedMeshes(Time.frameCount);
+        }
+
+        // The replaced meshes that have waited for enough frames
+        internal static void DestroyReplacedMeshes(int frame)
         {
             for (int i = s_Replaced.Count - 1; i >= 0; i--)
             {
-                var (mesh, renders) = s_Replaced[i];
-                if (renders > 1)
+                var (mesh, replacedIn) = s_Replaced[i];
+                // entering play mode starts counting frames again
+                if (frame < replacedIn)
                 {
-                    s_Replaced[i] = (mesh, renders - 1);
+                    s_Replaced[i] = (mesh, frame);
                     continue;
                 }
+                if (frame - replacedIn < kFramesBeforeDestroy)
+                    continue;
                 ChiselObjectUtility.SafeDestroy(mesh);
                 s_Replaced.RemoveAt(i);
             }
-            if (s_Replaced.Count == 0 && s_WaitingForRenders)
-            {
-                RenderPipelineManager.endContextRendering -= OnRendered;
-                s_WaitingForRenders = false;
-            }
+            if (s_Replaced.Count == 0)
+                StopWaitingForFrames();
         }
+
+        static void StopWaitingForFrames()
+        {
+            if (!s_WaitingForFrames)
+                return;
+            RenderPipelineManager.endContextRendering -= OnRendered;
+#if UNITY_EDITOR
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= DestroyAllReplacedMeshes;
+#endif
+            s_WaitingForFrames = false;
+        }
+
+#if UNITY_EDITOR
+        // Has the GPU Resident Drawer take the changes to the renderers now, not at the end of the player loop: the editor can
+        // repaint before that runs, which would draw the old meshes under outlines and handles that are up to date. Only
+        // outside play mode, where updates run between player loops. The replaced meshes aren't drawn anymore after it
+        internal static void UpdateDrawer()
+        {
+            if (Application.isPlaying || GraphicsSettings.currentRenderPipeline == null)
+                return;
+            var update = s_FindDrawerUpdate();
+            if (update == null)
+                return;
+            Profiler.BeginSample("UpdateDrawer");
+            try
+            {
+                update();
+                s_DrawerTookInFrame = Time.frameCount;
+                DestroyAllReplacedMeshes();
+            }
+            finally { Profiler.EndSample(); }
+        }
+
+        internal static Func<PlayerLoopSystem.UpdateFunction> s_FindDrawerUpdate = FindDrawerUpdate;
+        static PlayerLoopSystem.UpdateFunction s_DrawerUpdate;
+
+        // The drawer's own step of the player loop, which it adds when it's turned on; null without one. Once found it's kept:
+        // it does nothing while the drawer is off
+        internal static PlayerLoopSystem.UpdateFunction FindDrawerUpdate()
+        {
+            if (s_DrawerUpdate != null)
+                return s_DrawerUpdate;
+            foreach (var phase in PlayerLoop.GetCurrentPlayerLoop().subSystemList ?? Array.Empty<PlayerLoopSystem>())
+            {
+                if (phase.type != typeof(UnityEngine.PlayerLoop.PostLateUpdate) || phase.subSystemList == null)
+                    continue;
+                foreach (var step in phase.subSystemList)
+                {
+                    if (step.type != null && step.type.FullName == "UnityEngine.Rendering.GPUResidentDrawer")
+                        return s_DrawerUpdate = step.updateDelegate;
+                }
+            }
+            return null;
+        }
+
+        // A domain reload forgets which meshes are waiting; the drawer is made anew after it
+        static void DestroyAllReplacedMeshes()
+        {
+            foreach (var (mesh, _) in s_Replaced)
+                ChiselObjectUtility.SafeDestroy(mesh);
+            s_Replaced.Clear();
+            StopWaitingForFrames();
+        }
+#endif
 
         public static void UpdateSettings(List<ChiselMeshUpdate> meshUpdates, List<ChiselRenderObjectUpdate> objectUpdates, Dictionary<ChiselModelComponent, GameObjectState> gameObjectStates, List<Mesh> foundMeshes, ref VertexBufferContents vertexBufferContents)
         {
@@ -866,7 +956,8 @@ namespace Chisel.Components
                 {
                     var replacement = new Mesh { name = sharedMesh.name, hideFlags = sharedMesh.hideFlags };
                     foundMeshes[foundIndex] = replacement;
-                    Retire(sharedMesh);
+                    Retire(sharedMesh, instance.meshFrame);
+                    instance.meshFrame = Time.frameCount;
                     instance.sharedMesh = sharedMesh = replacement;
                 }
 

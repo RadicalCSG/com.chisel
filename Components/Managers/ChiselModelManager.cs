@@ -362,6 +362,9 @@ namespace Chisel.Components
 				PostUpdateModels?.Invoke();
 				Profiler.EndSample();
 			}
+#if UNITY_EDITOR
+			ChiselRenderObjects.UpdateDrawer();
+#endif
 		}
 
 		// The models made active in each scene, the current one last. One that is deleted or disabled is skipped, so the
