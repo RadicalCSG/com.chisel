@@ -55,6 +55,34 @@ namespace Chisel.Components
             set { if (definition.settings.tubeWidthZ == value) return; definition.settings.tubeWidthZ = value; OnValidateState(); }
         }
 
+        // added to its width: the straight sides at its front and back
+        public float StraightLengthX
+        {
+            get { return definition.settings.straightLengthX; }
+            set { if (definition.settings.straightLengthX == value) return; definition.settings.straightLengthX = value; OnValidateState(); }
+        }
+
+        // added to its depth: the straight sides at its left and right
+        public float StraightLengthZ
+        {
+            get { return definition.settings.straightLengthZ; }
+            set { if (definition.settings.straightLengthZ == value) return; definition.settings.straightLengthZ = value; OnValidateState(); }
+        }
+
+        // starting on a straight side, how much of it it has
+        public float StartStraight
+        {
+            get { return definition.settings.startStraight; }
+            set { if (definition.settings.startStraight == value) return; definition.settings.startStraight = value; OnValidateState(); }
+        }
+
+        // ending on a straight side, how much of it it has
+        public float EndStraight
+        {
+            get { return definition.settings.endStraight; }
+            set { if (definition.settings.endStraight == value) return; definition.settings.endStraight = value; OnValidateState(); }
+        }
+
         public float TubeHeight
         {
             get { return definition.settings.tubeHeight; }

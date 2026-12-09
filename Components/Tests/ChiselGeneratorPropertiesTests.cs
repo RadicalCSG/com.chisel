@@ -97,6 +97,11 @@ namespace Chisel.Components.Tests
         [TestCase("InnerDiameter",      0.5f,  true)]
         [TestCase("TubeWidth",          0.25f, true)]
         [TestCase("TubeHeight",         0.25f, true)]
+        [TestCase("StraightLengthX",    1.5f,  true)]
+        [TestCase("StraightLengthZ",    1.5f,  true)]
+        // without straight sides, it has none to start or end on
+        [TestCase("StartStraight",      0.5f,  false)]
+        [TestCase("EndStraight",        0.5f,  false)]
         [TestCase("OffsetY",            0.5f,  true)]
         [TestCase("TubeRotation",       30f,   true)]
         [TestCase("StartAngle",         30f,   true)]

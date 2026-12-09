@@ -504,6 +504,9 @@ namespace Chisel.Core
         // with the angle, and its name, beside the knob while it's hovered or dragged
         // round an ellipse, sideRadius is its radius square to zeroDirection; lineFrom is where a line to the knob starts
         bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null, Vector3? lineFrom = null, float sideRadius = 0);
+        // The same with a position on an outline instead of an angle, its x along zeroDirection; the ring is the outline
+        // moved out. ring: how many rings further out than the first one it is on, to keep knobs on the same plane apart
+        bool DoAngleRingHandle(ref float position, Vector3 center, Vector3 axis, Vector3 zeroDirection, RingOutline outline, string undoMessage = null, string name = null, Vector3? lineFrom = null, int ring = 0);
         bool DoTurnHandle(ref Bounds bounds, string undoMessage = null);
         // a big label, such as an arrow, out from the position in the direction, that is clicked like a button; true
         // when it is, the change it makes then recorded for undo

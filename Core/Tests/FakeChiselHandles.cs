@@ -68,8 +68,12 @@ namespace Chisel.Core.Tests
         public (float from, float to)? circleToDrag;
         // when set, the angle ring with this name is turned by this much
         public (string name, float by)? ringToTurn;
+        // when set, the knob of the angle ring with this name is moved to this place along the straight side it is on
+        public (string name, float along)? ringToSlide;
         // the knobs of the angle rings, through the matrix, by name
         public readonly Dictionary<string, Vector3> ringKnobs = new();
+        // the middle of each angle ring and how many rings out it is, by name
+        public readonly Dictionary<string, (Vector3 center, int ring)> rings = new();
         bool dragged;
         // the path point handle, counted in the order they're asked for, that is moved to pathPointMovedTo
         public int             pathPointToMove = -1;
@@ -166,7 +170,9 @@ namespace Chisel.Core.Tests
         // IChiselHandles
         public bool    modified             { get; private set; }
         public bool    lastHandleHadFocus   => false;
-        public bool    lastHandleIsDragged  => false;
+        public bool    lastHandleIsDragged  => holding;
+        // when set, every handle is held, as during a drag that goes on over more than one edit
+        public bool    holding;
         public Vector3 moveSnappingSteps    => Vector3.zero;
         public object  generatorState       { get; set; }
         public Ray     mouseRay             => default;
@@ -227,13 +233,29 @@ namespace Chisel.Core.Tests
         public bool DoRotatableLineHandle(ref float angle, Vector3 origin, float diameter, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, string undoMessage = null, float lineStart = 0) { return false; }
         public bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null, Vector3? lineFrom = null, float sideRadius = 0)
         {
-            // on an ellipse, sideRadius square to zeroDirection
-            var radians = math.radians(angle);
-            ringKnobs[name ?? ""] = matrix.MultiplyPoint(center + zeroDirection * (math.cos(radians) * radius) +
-                                                         Vector3.Cross(axis, zeroDirection) * (math.sin(radians) * (sideRadius > 0 ? sideRadius : radius)));
+            var outline  = new RingOutline(new float2(radius, sideRadius > 0 ? sideRadius : radius), float2.zero);
+            var position = outline.Position(angle, 0);
+            if (!DoAngleRingHandle(ref position, center, axis, zeroDirection, outline, undoMessage, name, lineFrom))
+                return false;
+            angle = RingOutline.Angle(position);
+            return true;
+        }
+        public bool DoAngleRingHandle(ref float position, Vector3 center, Vector3 axis, Vector3 zeroDirection, RingOutline outline, string undoMessage = null, string name = null, Vector3? lineFrom = null, int ring = 0)
+        {
+            var point = outline.Point(position);
+            rings[name ?? ""]     = (matrix.MultiplyPoint(center), ring);
+            ringKnobs[name ?? ""] = matrix.MultiplyPoint(center + zeroDirection * point.x + Vector3.Cross(axis, zeroDirection) * point.y);
+            if (ringToSlide.HasValue && ringToSlide.Value.name == name)
+            {
+                // along the straight side it is on
+                var k = math.floor(position * 0.5f);
+                position = 2 * k + ringToSlide.Value.along;
+                modified = true;
+                return true;
+            }
             if (!ringToTurn.HasValue || ringToTurn.Value.name != name)
                 return false;
-            angle   += ringToTurn.Value.by;
+            position = outline.Position(RingOutline.Angle(position) + ringToTurn.Value.by, RingOutline.Along(position));
             modified = true;
             return true;
         }
