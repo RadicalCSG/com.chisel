@@ -154,8 +154,9 @@ namespace Chisel.Core.Tests
         [TestCase(2)]
         public void StartingAndEndingElsewhere_LeavesTheTextureWhereItIs(float depth)
         {
+            // as many segments to a full ring: the part's 6 are the whole's
             var whole = Faces(Elliptical(Torus(0, 360, 8), depth));
-            var part  = Faces(Elliptical(Torus(45, 270, 6), depth));
+            var part  = Faces(Elliptical(Torus(45, 270, 8), depth));
             var found = 0;
             foreach (var face in part)
             {

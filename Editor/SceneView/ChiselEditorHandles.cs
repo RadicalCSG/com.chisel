@@ -1385,19 +1385,29 @@ namespace Chisel.Editors
         readonly static int kAngleRingHandleHash = "DoAngleRingHandle".GetHashCode();
         public bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null, Vector3? lineFrom = null, float sideRadius = 0)
         {
+            var outline  = new RingOutline(new float2(radius, sideRadius > 0 ? sideRadius : radius), float2.zero);
+            var position = outline.Position(angle, 0);
+            if (!DoAngleRingHandle(ref position, center, axis, zeroDirection, outline, undoMessage, name, lineFrom))
+                return false;
+            angle = RingOutline.Angle(position);
+            return true;
+        }
+
+        public bool DoAngleRingHandle(ref float position, Vector3 center, Vector3 axis, Vector3 zeroDirection, RingOutline outline, string undoMessage = null, string name = null, Vector3? lineFrom = null, int ring = 0)
+        {
             EditorGUI.BeginChangeCheck();
             var id = GUIUtility.GetControlID(kAngleRingHandleHash, FocusType.Passive);
             this.lastHandleHadFocus = focusControl == id;
             var prevColor = color;
             color = GetStateColor(color, lastHandleHadFocus, backfaced);
-            var newAngle = AngleRingHandle.DoHandle(id, angle, center, axis, zeroDirection, new Vector2(radius, sideRadius > 0 ? sideRadius : radius), name, lineFrom);
+            var newPosition = AngleRingHandle.DoHandle(id, position, center, axis, zeroDirection, outline, name, lineFrom, ring);
             color = prevColor;
-            if (!EditorGUI.EndChangeCheck() || newAngle == angle)
+            if (!EditorGUI.EndChangeCheck() || newPosition == position)
                 return false;
 
             if (!RecordUndo(undoMessage))
                 return false;
-            angle = newAngle;
+            position = newPosition;
             this.modified = true;
             return true;
         }

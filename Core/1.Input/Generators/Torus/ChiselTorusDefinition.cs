@@ -39,7 +39,7 @@ namespace Chisel.Core
 
         [Tooltip("How many sides the tube has")]
         public int      verticalSegments;
-        [Tooltip("How many pieces the ring is made of, each a brush")]
+        [Tooltip("How many pieces a full ring is made of, each a brush; a part of one has pieces as long, as many as fit")]
         public int      horizontalSegments;
 
         // the height of its middle, so its top or bottom can be moved without the other
@@ -53,6 +53,11 @@ namespace Chisel.Core
         // Only shown when elliptical
         [ConditionalHide(nameof(isElliptical)), Tooltip("How deep the whole torus is, across its outside")]
 		public float    outerDiameterZ;
+        // added to its width and depth: it is split at every 90 degrees a straight side is at, with the side in between
+        [Tooltip("How long its straight sides along x are, at its front and back, between its round ends; 0 for none")]
+        public float    straightLengthX;
+        [Tooltip("How long its straight sides along z are, at its left and right, between its round ends; 0 for none")]
+        public float    straightLengthZ;
         // Shown as "Tube Width X" when elliptical, else "Tube Width"
         [ConditionalNamePart("{ellipsoid}", " X", "", nameof(isElliptical)), ConditionalName("Tube Width{ellipsoid}"), Tooltip("How wide the tube is, from the hole to the outside")]
         public float    tubeWidth;
@@ -68,6 +73,12 @@ namespace Chisel.Core
         public float    startAngle;
         [Tooltip("How far the torus goes round from its start, in degrees; 360 for a closed ring")]
         public float    totalAngle;
+        // starting or ending where a straight side is, where on it, going round: from its end before that angle (0) to its
+        // end after it (1). Going all the way round, it is closed unless it ends before where it starts on it
+        [Tooltip("Starting where a straight side is, where on it it starts, from the side's start (0) to its end (1)"), Range(0, 1)]
+        public float    startStraight;
+        [Tooltip("Ending where a straight side is, where on it it ends, from the side's start (0) to its end (1); going all the way round, ending before where it starts leaves a gap"), Range(0, 1)]
+        public float    endStraight;
         // the smoothing group of its tube, all its brushes' (0 for none)
         [Tooltip("The smoothing group of the tube's sides, which shades them as one round surface; 0 for flat sides")]
         public uint     smoothingGroup;
@@ -93,7 +104,7 @@ namespace Chisel.Core
         #region Generate
         public int PrepareAndCountRequiredBrushMeshes()
         {
-            return horizontalSegments;
+            return BrushMeshFactory.TorusRing.CountPieces(in this);
         }
 
         public readonly bool GenerateNodes(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes, Allocator allocator = Allocator.Persistent)// Indirect
@@ -102,10 +113,7 @@ namespace Chisel.Core
 			using var _generatedBrushMeshes = generatedBrushMeshes = new NativeList<BlobAssetReference<BrushMeshBlob>>(nodes.Length, Allocator.Temp);
             
             generatedBrushMeshes.Resize(nodes.Length, NativeArrayOptions.ClearMemory);
-            using var vertices = BrushMeshFactory.GenerateTorusVertices(in this, Allocator.Temp);
-
             if (!BrushMeshFactory.GenerateTorus(generatedBrushMeshes,
-                                                in vertices,
                                                 in this,
                                                 in surfaceDefinitionBlob,
                                                 allocator))// Indirect
@@ -137,9 +145,9 @@ namespace Chisel.Core
         [BurstDiscard]
         public readonly string GetSurfaceName(int index) { return (index >= 0 && index < kSurfaceNames.Length) ? kSurfaceNames[index] : null; }
 
-        // going all the way round, it has no start or end
+        // closed, it has no start or end
         [BurstDiscard]
-        public readonly bool IsSurfaceUsed(int index) { return index >= 2 || totalAngle < 360.0f; }
+        public readonly bool IsSurfaceUsed(int index) { return index >= 2 || !BrushMeshFactory.TorusRing.IsClosed(in this); }
 
         [BurstDiscard]
         public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition) { }
@@ -158,6 +166,10 @@ namespace Chisel.Core
             verticalSegments	= math.max(verticalSegments, 3);
 
             totalAngle			= math.clamp(totalAngle, kMinTotalAngle, kMaxTotalAngle);
+            straightLengthX     = math.max(straightLengthX, 0);
+            straightLengthZ     = math.max(straightLengthZ, 0);
+            startStraight       = math.saturate(startStraight);
+            endStraight         = math.saturate(endStraight);
             return true;
         }
 
@@ -187,13 +199,12 @@ namespace Chisel.Core
         const float kHorzLineThickness			= 1.0f;
 
         // dotted, as a placement preview: drawn as the cylinder's is
+        // the tube where each piece starts and ends, and the lines between them; closed, the last is the first
         internal static void DrawOutline(IChiselHandleRenderer renderer, ChiselTorusDefinition definition, float3[] vertices, LineMode lineMode, bool dotted = false)
         {
-            var horzSegments	= definition.settings.horizontalSegments;
             var vertSegments	= definition.settings.verticalSegments;
-            
-            if (definition.settings.totalAngle != 360)
-                horzSegments++;
+            var ends            = vertices.Length / vertSegments;
+            var horzSegments	= BrushMeshFactory.TorusRing.IsClosed(in definition.settings) ? ends - 1 : ends;
             
             var prevColor		= renderer.color;
             prevColor.a *= 0.8f;
@@ -211,15 +222,8 @@ namespace Chisel.Core
 
             for (int k = 0; k < vertSegments; k++)
             {
-                for (int i = 0, j = 0; i < horzSegments - 1; i++, j += vertSegments)
+                for (int i = 0, j = 0; i < ends - 1; i++, j += vertSegments)
                     Line(renderer, vertices[j + k], vertices[j + k + vertSegments], lineMode, dotted);
-            }
-            if (definition.settings.totalAngle == 360)
-            {
-                for (int k = 0; k < vertSegments; k++)
-                {
-                    Line(renderer, vertices[k], vertices[k + ((horzSegments - 1) * vertSegments)], lineMode, dotted);
-                }
             }
             renderer.color = prevColor;
         }
@@ -251,12 +255,13 @@ namespace Chisel.Core
             var topPoint    = normal * (settings.offsetY + settings.tubeHeight * 0.5f);
             var bottomPoint = normal * (settings.offsetY - settings.tubeHeight * 0.5f);
 
-            if (handles.generatorState is not SizeHandles size)
-                handles.generatorState = size = new SizeHandles(handles, center, normal);
+            if (handles.generatorState is not HandleState size)
+                handles.generatorState = size = new HandleState(handles, normal);
 
-            // while an angle or a circle is hovered or dragged, only it is measured
-            var focus = AngleHandles(handles, normal, topPoint, bottomPoint);
-            focus |= settings.isElliptical ? EllipseHandles(handles, size, normal, center) : CircleHandles(handles, size, center);
+            // while an angle or a curved piece is hovered or dragged, only it is measured
+            var focus = AngleHandles(handles, normal, center, size);
+            SideHandles(handles, size, center);
+            focus |= settings.isElliptical ? EllipseHandles(handles, size, center) : CircleHandles(handles, size, center);
 
             // between the top and bottom points, as the stairs have it
             handles.DrawLine(topPoint, bottomPoint, lineMode: LineMode.NoZTest, thickness: 1.0f, dashSize: 2.0f);
@@ -273,7 +278,11 @@ namespace Chisel.Core
 
             var bottom = settings.offsetY - settings.tubeHeight * 0.5f;
             var height = settings.tubeHeight;
-            if (!settings.isElliptical)
+            if (math.any(Straight != 0))
+            {
+                // with straight sides, its height
+                handles.DoHeightMeasurement(ref height, normal * bottom, normal * (bottom + height), (settings.OuterDiameters.x + Straight.x) * 0.5f);
+            } else if (!settings.isElliptical)
             {
                 // round: one diameter, and its height, as the cylinder has them
                 var diameter = settings.outerDiameter;
@@ -296,54 +305,176 @@ namespace Chisel.Core
                 (settings.tubeHeight, settings.offsetY) = ChiselGeneratorLimits.SizeAndMiddle(bottom, bottom + height, ChiselTorus.kMinTubeDiameter, highDragged: true);
         }
 
-        // Where it starts, a knob on a ring around its bottom, and where it ends, one around its top, both counted from the
-        // same zero and with a line to it from the hole.
-        // Where it ends stays when its start is dragged; neither can be dragged past the other. Returns whether one has focus
-        bool AngleHandles(IChiselHandles handles, Vector3 normal, Vector3 topPoint, Vector3 bottomPoint)
-        {
-            // the rings are as wide and deep as the torus, so each knob is at the end it moves
-            var radius      = settings.OuterDiameters * 0.5f;
-            var ring        = new BrushMeshFactory.TorusRing(in settings);
-            var innerStart  = InnerCorner(ring.Inner(0), bottomPoint);
-            var innerEnd    = InnerCorner(ring.Inner(settings.horizontalSegments), topPoint);
-            Vector3 InnerCorner(float2 corner, Vector3 height) => new(corner.x, height.y, corner.y);
-            var startAngle  = settings.startAngle;
-            var end         = settings.startAngle + settings.totalAngle;
-            var endAngle    = end;
-            var startDragged = handles.DoAngleRingHandle(ref startAngle, bottomPoint, normal, Vector3.left, radius.x, "Change Start Angle", name: "Start Angle", lineFrom: innerStart, sideRadius: radius.y);
-            var focus        = handles.lastHandleHadFocus | handles.lastHandleIsDragged;
-            var endDragged   = handles.DoAngleRingHandle(ref endAngle, topPoint, normal, Vector3.left, radius.x, "Change End Angle", name: "End Angle", lineFrom: innerEnd, sideRadius: radius.y);
-            focus |= handles.lastHandleHadFocus | handles.lastHandleIsDragged;
+        float2 Straight => new(settings.straightLengthX, settings.straightLengthZ);
 
-            if (startDragged)
+        // the middle of the quarter a side of it is in, seen from above: its curved piece's, moved out by its straight sides
+        float2 QuarterMiddle(float2 side) => math.sign(side) * Straight * 0.5f;
+
+        // The points in the middle of its sides, facing out, where its outside is furthest from its middle: one dragged, the
+        // one across from it as far out, as its middle stays. Dragged past the middle it grows again. Each step of a drag
+        // resizes it as it was when the drag started
+        void SideHandles(IChiselHandles handles, HandleState state, Vector3 center)
+        {
+            if (!state.sizing)
+                state.sizeFrom = settings;
+            var half     = (settings.OuterDiameters + Straight) * 0.5f;
+            var snapping = handles.moveSnappingSteps;
+            var held     = false;
+            for (int i = 0; i < 4; i++)
             {
-                settings.totalAngle = math.clamp(end - startAngle, ChiselTorus.kMinTotalAngle, ChiselTorus.kMaxTotalAngle);
-                settings.startAngle = end - settings.totalAngle;
+                var axis      = i < 2 ? 0 : 1;
+                var direction = axis == 0 ? Vector3.right : Vector3.forward;
+                if ((i & 1) == 1)
+                    direction = -direction;
+                var point = center + direction * half[axis];
+                if (handles.DoDirectionHandle(ref point, direction, axis == 0 ? snapping.x : snapping.z))
+                    ResizeAll(state.sizeFrom, axis, math.abs(Vector3.Dot(point - center, direction)) * 2);
+                held |= handles.lastHandleIsDragged;
             }
-            if (endDragged)
-                settings.totalAngle = math.clamp(endAngle - settings.startAngle, ChiselTorus.kMinTotalAngle, ChiselTorus.kMaxTotalAngle);
+            state.sizing = held;
+        }
+
+        // Its whole width (0) or depth (1), from how it was: what is more than its round part is its straight sides. With
+        // none left, its round part is that long, its tube as wide as fits; round, it is as deep or as wide the other way
+        // as it was, by its straight sides that way
+        void ResizeAll(in ChiselTorus from, int axis, float length)
+        {
+            var round    = from.OuterDiameters;
+            var straight = new float2(from.straightLengthX, from.straightLengthZ);
+            var tube     = from.TubeWidths;
+            straight[axis] = math.max(0, length - round[axis]);
+            if (length < round[axis])
+            {
+                length = math.max(length, ChiselTorus.kMinTubeDiameter * 2);
+                if (settings.isElliptical)
+                    round[axis] = length;
+                else
+                {
+                    var other = 1 - axis;
+                    straight[other] += round[other] - length;
+                    round = length;
+                }
+                tube = math.clamp(tube, ChiselTorus.kMinTubeDiameter, round * 0.5f);
+            }
+            settings.outerDiameter   = round.x;
+            settings.outerDiameterZ  = round.y;
+            settings.tubeWidth       = tube.x;
+            settings.tubeWidthZ      = tube.y;
+            settings.straightLengthX = straight.x;
+            settings.straightLengthZ = straight.y;
+        }
+
+        // Where it starts and where it ends, knobs on rings around its middle the shape of its outline, the end's further
+        // out, with a line to each from the hole. Where it ends stays when its start is dragged, and the other way round;
+        // neither is dragged past the other, except going all the way round: dragged on from there, it opens on the side
+        // it is dragged to, the knob dragged then being its other end. Returns whether one has focus
+        bool AngleHandles(IChiselHandles handles, Vector3 normal, Vector3 center, HandleState state)
+        {
+            var outline    = BrushMeshFactory.TorusRing.Outline(in settings);
+            BrushMeshFactory.TorusRing.Ends(in settings, out var from, out var to, out _);
+            using var ring = new BrushMeshFactory.TorusRing(in settings, Unity.Collections.Allocator.Temp);
+            var innerStart = new Vector3(ring.inner[0].x, center.y, ring.inner[0].y);
+            var innerEnd   = new Vector3(ring.inner[ring.Pieces].x, center.y, ring.inner[ring.Pieces].y);
+
+            // the first knob shows its end while it is dragged as that
+            var swapped     = state.knobsSwapped;
+            var first       = swapped ? to : from;
+            var firstMoved  = swapped
+                ? handles.DoAngleRingHandle(ref first, center, normal, Vector3.left, outline, "Change End Angle", name: "End Angle", lineFrom: innerEnd, ring: 1)
+                : handles.DoAngleRingHandle(ref first, center, normal, Vector3.left, outline, "Change Start Angle", name: "Start Angle", lineFrom: innerStart);
+            var firstHeld   = handles.lastHandleIsDragged;
+            var focus       = handles.lastHandleHadFocus | firstHeld;
+            var second      = swapped ? from : to;
+            var secondMoved = swapped
+                ? handles.DoAngleRingHandle(ref second, center, normal, Vector3.left, outline, "Change Start Angle", name: "Start Angle", lineFrom: innerStart)
+                : handles.DoAngleRingHandle(ref second, center, normal, Vector3.left, outline, "Change End Angle", name: "End Angle", lineFrom: innerEnd, ring: 1);
+            var secondHeld  = handles.lastHandleIsDragged;
+            focus |= handles.lastHandleHadFocus | secondHeld;
+
+            if (firstMoved)  MoveKnob(!swapped, first,  state);
+            if (secondMoved) MoveKnob(swapped,  second, state);
+            if (!firstHeld && !secondHeld)
+                state.EndTurn();
             return focus;
         }
 
-        // The circles round its outside and its hole, dragged anywhere along them; elliptical, their quarters, each dragging
-        // its x or z diameter alone
-        sealed class SizeHandles
+        // A knob moved to a position on its outline: where it starts or where it ends. Moved on from all the way round, it
+        // opens on that side, and the knob is its other end from then on, a turn on from where it was dragged. Moved a turn
+        // or more from the other end it goes all the way round, and moved onto or past it, as little round as it can
+        void MoveKnob(bool isStart, float position, HandleState state)
         {
-            public readonly IChiselEllipsoidHandle   outer, inner;
-            public readonly IChiselEllipsoidHandle[] outerQuarters, innerQuarters;
+            BrushMeshFactory.TorusRing.Ends(in settings, out var from, out var to, out var closed);
+            position += state.knobTurn;
+            var length = isStart ? to - position : position - from;
+            if (closed)
+            {
+                // it ends exactly where it starts
+                settings.endStraight = RingOutline.Along(to);
+                if (length > RingOutline.kTurn)
+                {
+                    state.knobsSwapped = !state.knobsSwapped;
+                    state.knobTurn    += isStart ? RingOutline.kTurn : -RingOutline.kTurn;
+                    isStart = !isStart;
+                    length  = 2 * RingOutline.kTurn - length;
+                }
+            }
+            length = math.min(length, RingOutline.kTurn);
+
+            // at least the least angle from the other end
+            var outline  = BrushMeshFactory.TorusRing.Outline(in settings);
+            var endAngle = settings.startAngle + settings.totalAngle;
+            var moved    = isStart ? math.min(to - length, outline.Position(endAngle - ChiselTorus.kMinTotalAngle, 1))
+                                   : math.max(from + length, outline.Position(settings.startAngle + ChiselTorus.kMinTotalAngle, 0));
+            var angle    = RingOutline.Angle(moved);
+            settings.totalAngle = math.clamp(isStart ? endAngle - angle : angle - settings.startAngle, ChiselTorus.kMinTotalAngle, ChiselTorus.kMaxTotalAngle);
+            if (isStart)
+            {
+                settings.startAngle    = endAngle - settings.totalAngle;
+                settings.startStraight = RingOutline.Along(moved);
+            } else
+                settings.endStraight   = RingOutline.Along(moved);
+        }
+
+        // What its handles keep between edits. The curved pieces of its outside and of its hole, each a quarter around the
+        // middle of its quarter, from +z towards +x (in the handles' degrees): round, each dragged anywhere along it;
+        // elliptical, each half of one drags the x or z diameter it is nearest to alone
+        sealed class HandleState
+        {
+            public readonly IChiselEllipsoidHandle[] outer = new IChiselEllipsoidHandle[4], inner = new IChiselEllipsoidHandle[4];
+            public readonly IChiselEllipsoidHandle[] outerHalves = new IChiselEllipsoidHandle[8], innerHalves = new IChiselEllipsoidHandle[8];
             KeptWidth keptX, keptZ;
 
-            public SizeHandles(IChiselHandleAllocation handles, Vector3 center, Vector3 normal)
+            // while an angle knob is dragged: whether the knobs show the other end each, and how much further round its
+            // outline the knob dragged is than where it was dragged from
+            public bool  knobsSwapped;
+            public float knobTurn;
+
+            public void EndTurn() { knobsSwapped = false; knobTurn = 0; }
+
+            // while a side is dragged: how it was when the drag started
+            public ChiselTorus sizeFrom;
+            public bool        sizing;
+
+            public HandleState(IChiselHandleAllocation handles, Vector3 normal)
             {
-                outer         = handles.CreateEllipsoidHandle(center, normal, 0, 0);
-                inner         = handles.CreateEllipsoidHandle(center, normal, 0, 0);
-                outerQuarters = handles.CreateEllipseQuarters(normal);
-                innerQuarters = handles.CreateEllipseQuarters(normal);
+                for (int i = 0; i < 4; i++)
+                {
+                    outer[i] = handles.CreateEllipsoidHandle(Vector3.zero, normal, 0, 0, startAngle: i * 90, angles: 90);
+                    inner[i] = handles.CreateEllipsoidHandle(Vector3.zero, normal, 0, 0, startAngle: i * 90, angles: 90);
+                }
+                for (int i = 0; i < 8; i++)
+                {
+                    outerHalves[i] = handles.CreateEllipsoidHandle(Vector3.zero, normal, 0, 0, startAngle: i * 45, angles: 45);
+                    innerHalves[i] = handles.CreateEllipsoidHandle(Vector3.zero, normal, 0, 0, startAngle: i * 45, angles: 45);
+                }
             }
 
             public void ResizeX(ref ChiselTorus settings, float diameter) { keptX.Resize(ref settings.outerDiameter,  ref settings.tubeWidth,  diameter); }
             public void ResizeZ(ref ChiselTorus settings, float diameter) { keptZ.Resize(ref settings.outerDiameterZ, ref settings.tubeWidthZ, diameter); }
         }
+
+        // the side seen from above, x and z, of the quarter a curved piece is in, from +z towards +x (in the handles' degrees)
+        static float2 QuarterSide(int quarter) => quarter switch { 0 => new float2(1, 1), 1 => new float2(1, -1), 2 => new float2(-1, -1), _ => new float2(-1, 1) };
 
         // Resizes the outside around a tube that stays as wide, or as wide as fits without a hole. One made narrower for that
         // gets its width back when there is room again, unless something else changed it or the outside
@@ -367,40 +498,40 @@ namespace Chisel.Core
             return math.clamp((outerDiameter - innerDiameter) * 0.5f, ChiselTorus.kMinTubeDiameter, outerDiameter * 0.5f);
         }
 
-        // Round: its outside and its hole, each a circle to drag, with points on it: without a hole there is no circle, and
-        // the points in its middle are dragged out
-        bool CircleHandles(IChiselHandles handles, SizeHandles size, Vector3 center)
+        // Round: the curved pieces of its outside and of its hole, each dragged anywhere along it, and the points in its hole:
+        // without a hole there are no curved pieces there, and the points in its middle are dragged out
+        bool CircleHandles(IChiselHandles handles, HandleState size, Vector3 center)
         {
             var outerDiameter = settings.outerDiameter;
             var innerDiameter = settings.InnerDiameter;
             var innerBefore   = innerDiameter;
-            handles.DoDraggableCircle(ref outerDiameter, center, size.outer, "Outer Radius");
-            var focus = handles.lastHandleHadFocus;
-            handles.DoDraggableCircle(ref innerDiameter, center, size.inner, "Inner Radius");
-            focus |= handles.lastHandleHadFocus;
+            var focus = false;
+            for (int q = 0; q < 4; q++)
+            {
+                var middle = center + ToVector(QuarterMiddle(QuarterSide(q)));
+                handles.DoDraggableCircle(ref outerDiameter, middle, size.outer[q], "Outer Radius");
+                focus |= handles.lastHandleHadFocus;
+                handles.DoDraggableCircle(ref innerDiameter, middle, size.inner[q], "Inner Radius");
+                focus |= handles.lastHandleHadFocus;
+            }
 
-            PointHandles(handles, ref outerDiameter, ref outerDiameter, center, facing: 1);
-            PointHandles(handles, ref innerDiameter, ref innerDiameter, center, facing: -1);
+            PointHandles(handles, ref innerDiameter, ref innerDiameter, center, Straight);
             if (innerDiameter != innerBefore)
                 settings.tubeWidth = TubeWidth(settings.outerDiameter, innerDiameter);
             size.ResizeX(ref settings, outerDiameter);
             return focus;
         }
 
-        // Elliptical: its outside and its hole, each an ellipse whose x and z diameters are dragged alone, with a point at
-        // either end of both
-        bool EllipseHandles(IChiselHandles handles, SizeHandles size, Vector3 normal, Vector3 center)
+        // Elliptical: the curved pieces of its outside and of its hole, each half dragging the x or z diameter it is nearest
+        // to alone, and the points in its hole
+        bool EllipseHandles(IChiselHandles handles, HandleState size, Vector3 center)
         {
             var outer       = settings.OuterDiameters;
             var inner       = math.max(0, outer - (settings.TubeWidths * 2));
             var innerBefore = inner;
-            IChiselHandleRendererExtensions.PlaceEllipseQuarters(size.outerQuarters, center, normal, Vector3.zero, outer.x, outer.y, 0);
-            IChiselHandleRendererExtensions.PlaceEllipseQuarters(size.innerQuarters, center, normal, Vector3.zero, inner.x, inner.y, 0);
-
-            var focus = handles.DoDraggableEllipse(ref outer.x, ref outer.y, center, Vector3.right, Vector3.forward, size.outerQuarters);
-            focus |= handles.DoDraggableEllipse(ref inner.x, ref inner.y, center, Vector3.right, Vector3.forward, size.innerQuarters);
-            PointHandles(handles, ref outer.x, ref outer.y, center, facing: 1);
-            PointHandles(handles, ref inner.x, ref inner.y, center, facing: -1);
+            var focus = DragHalves(handles, size.outerHalves, ref outer, center);
+            focus |= DragHalves(handles, size.innerHalves, ref inner, center);
+            PointHandles(handles, ref inner.x, ref inner.y, center, Straight);
 
             if (inner.x != innerBefore.x) settings.tubeWidth  = TubeWidth(settings.outerDiameter,  inner.x);
             if (inner.y != innerBefore.y) settings.tubeWidthZ = TubeWidth(settings.outerDiameterZ, inner.y);
@@ -409,23 +540,54 @@ namespace Chisel.Core
             return focus;
         }
 
-        // The points at the ends of a circle's or ellipse's diameters, facing out of the torus: away from its middle (1) on its
-        // outside, towards it (-1) in its hole. Round, both diameters are the same one
-        static void PointHandles(IChiselHandles handles, ref float diameterX, ref float diameterZ, Vector3 center, float facing)
+        // Each half of a curved piece, from +z towards +x (in the handles' degrees): those next to x drag the x diameter,
+        // those next to z the z one, from the middle of their quarter. While one has focus, its radius
+        bool DragHalves(IChiselHandles handles, IChiselEllipsoidHandle[] halves, ref float2 diameters, Vector3 center)
         {
-            var snapping = handles.moveSnappingSteps;
-            PointHandle(handles, ref diameterX, center, Vector3.right,   facing, snapping.x);
-            PointHandle(handles, ref diameterX, center, Vector3.left,    facing, snapping.x);
-            PointHandle(handles, ref diameterZ, center, Vector3.forward, facing, snapping.z);
-            PointHandle(handles, ref diameterZ, center, Vector3.back,    facing, snapping.z);
+            var focus = false;
+            for (int i = 0; i < 8; i++)
+            {
+                var side      = QuarterSide(i / 2);
+                var middle    = center + ToVector(QuarterMiddle(side));
+                var alongX    = i == 1 || i == 2 || i == 5 || i == 6;
+                var axis      = alongX ? 0 : 1;
+                var direction = alongX ? Vector3.right * side.x : Vector3.forward * side.y;
+                var half      = halves[i];
+                half.Center    = middle;
+                half.Normal    = Vector3.up;
+                half.DiameterX = diameters.x;
+                half.DiameterZ = diameters.y;
+                var diameter = diameters[axis];
+                handles.DoSlider1DHandle(ref diameter, middle, direction, half);
+                diameters[axis] = math.abs(diameter);
+                if (!handles.lastHandleHadFocus)
+                    continue;
+                focus = true;
+                var radius = diameters[axis] * 0.5f;
+                handles.RenderDistanceMeasurement(middle, middle + direction * radius, radius, "Radius");
+            }
+            return focus;
         }
 
-        // dragged past the middle it grows again, so without a hole it's dragged open either way
-        static void PointHandle(IChiselHandles handles, ref float diameter, Vector3 center, Vector3 side, float facing, float snappingStep)
+        static Vector3 ToVector(float2 flat) => new(flat.x, 0, flat.y);
+
+        // The points at the ends of the hole's diameters, facing the middle of the torus, moved out by its straight sides.
+        // Round, both diameters are the same one
+        static void PointHandles(IChiselHandles handles, ref float diameterX, ref float diameterZ, Vector3 center, float2 straight)
         {
-            var point = center + side * (diameter * 0.5f);
-            if (handles.DoDirectionHandle(ref point, side * facing, snappingStep))
-                diameter = math.abs(Vector3.Dot(point - center, side)) * 2;
+            var snapping = handles.moveSnappingSteps;
+            PointHandle(handles, ref diameterX, center, Vector3.right,   straight.x, snapping.x);
+            PointHandle(handles, ref diameterX, center, Vector3.left,    straight.x, snapping.x);
+            PointHandle(handles, ref diameterZ, center, Vector3.forward, straight.y, snapping.z);
+            PointHandle(handles, ref diameterZ, center, Vector3.back,    straight.y, snapping.z);
+        }
+
+        // dragged past the middle of its quarter it closes the hole
+        static void PointHandle(IChiselHandles handles, ref float diameter, Vector3 center, Vector3 side, float straight, float snappingStep)
+        {
+            var point = center + side * ((diameter + straight) * 0.5f);
+            if (handles.DoDirectionHandle(ref point, -side, snappingStep))
+                diameter = math.max(0, Vector3.Dot(point - center, side) * 2 - straight);
         }
         #endregion
     }

@@ -1,4 +1,6 @@
+using Chisel.Core;
 using NUnit.Framework;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Chisel.Editors.Tests
@@ -144,6 +146,77 @@ namespace Chisel.Editors.Tests
             Assert.That(away.magnitude, Is.EqualTo(1).Within(kEpsilon));
             var flat = label - center; flat.y = 0;
             Assert.That(flat.magnitude, Is.EqualTo(2.7f).Within(kEpsilon));
+        }
+
+        // a ring 2 by 1.5 with straight sides 3 long along zero and 2 square to it, around a point away from the origin
+        static readonly RingOutline kOutline = new(new float2(2, 1.5f), new float2(3, 2));
+        static readonly Vector3 kCenter = new(1, 2, 3);
+
+        // a place on the ring, its position, is where on its plane it is: zero along forward, a quarter turn to the right
+        [TestCase(0.0f)]
+        [TestCase(0.5f)]
+        [TestCase(1.0f)]
+        [TestCase(1.5f)]
+        [TestCase(2.75f)]
+        [TestCase(6.2f)]
+        public void APlaceOnTheRing_IsThePositionItIsAt(float position)
+        {
+            var point = AngleRingHandle.PointAt(kCenter, Vector3.up, Vector3.forward, kOutline, position);
+            var flat  = kOutline.Point(position);
+            Assert.That(Vector3.Distance(point, kCenter + Vector3.forward * flat.x + Vector3.right * flat.y), Is.LessThan(kEpsilon), "where it is");
+            Assert.That(AngleRingHandle.PositionOf(kCenter, Vector3.up, Vector3.forward, kOutline, point), Is.EqualTo(position).Within(kEpsilon), "its position");
+        }
+
+        // the mouse over the ring of a generator away from the origin is at the place under it
+        [TestCase(0.25f)]
+        [TestCase(3.5f)]
+        public void Mouse_OverTheRingOfAGeneratorAwayFromTheOrigin_IsAtThePlaceUnderIt(float position)
+        {
+            var toWorld = Matrix4x4.TRS(new Vector3(5, 1, -3), Quaternion.Euler(0, 40, 0), Vector3.one);
+            var onRing  = toWorld.MultiplyPoint(AngleRingHandle.PointAt(kCenter, Vector3.up, Vector3.forward, kOutline, position));
+            var ray     = new Ray(onRing + Vector3.up * 10, Vector3.down);
+            Assert.That(AngleRingHandle.TryGetRayPosition(toWorld.inverse, ray, kCenter, Vector3.up, Vector3.forward, kOutline, out var mousePosition), Is.True);
+            Assert.That(mousePosition, Is.EqualTo(position).Within(1e-3f));
+        }
+
+        // Its arrows are beside its knob, a gap from it along the ring and as long, going the way they point: also at the
+        // ends of a straight side, across it or round the curve
+        [Test]
+        public void ItsArrows_AreBesideItsKnob_AlongTheRing([Values(0f, 1f, 1.4f, 2.5f, 3f)] float position, [Values(-1, 1)] int side)
+        {
+            const float handleSize = 1.0f;
+            var points = new Vector3[16];
+            AngleRingHandle.GetArrowArc(kCenter, Vector3.up, Vector3.forward, kOutline, position, handleSize, side, points);
+
+            var knob   = AngleRingHandle.PointAt(kCenter, Vector3.up, Vector3.forward, kOutline, position);
+            var way    = AngleRingHandle.PointAt(kCenter, Vector3.up, Vector3.forward, kOutline, position + side * 0.01f) - knob;
+            var length = 0.0f;
+            for (int i = 1; i < points.Length; i++)
+                length += Vector3.Distance(points[i - 1], points[i]);
+            Assert.That(Vector3.Distance(knob, points[0]), Is.EqualTo(0.12f * handleSize).Within(1e-3f), "its gap");
+            Assert.That(length, Is.EqualTo(0.3f * handleSize).Within(1e-3f), "its length");
+            Assert.That(Vector3.Dot(points[0] - knob, way), Is.GreaterThan(0), "the way it points");
+            foreach (var point in points)
+                Assert.That(OnTheRing(point - kCenter), Is.EqualTo(1).Within(1e-3f), "on the ring");
+        }
+
+        // 1 on the ring: its curved quarters are an ellipse's, moved out by half the straight sides
+        static float OnTheRing(Vector3 offset)
+        {
+            var along  = Mathf.Max(0, Mathf.Abs(offset.z) - kOutline.straight.x * 0.5f) / kOutline.radius.x;
+            var square = Mathf.Max(0, Mathf.Abs(offset.x) - kOutline.straight.y * 0.5f) / kOutline.radius.y;
+            return along * along + square * square;
+        }
+
+        // with rotation snapping, round a quarter it is at the angle snapped; along a straight side, where it is
+        [TestCase(1.3f, 1 + 30 / 90.0f)]
+        [TestCase(1.95f, 2)]
+        [TestCase(3.04f, 3)]
+        [TestCase(2.4f, 2.4f)]
+        public void Snapping_RoundsTheAngleOnACurve_NotAlongAStraightSide(float position, float snapped)
+        {
+            Assert.That(AngleRingHandle.Snap(kOutline, position, snapping: true, snapStep: 15), Is.EqualTo(snapped).Within(kEpsilon));
+            Assert.That(AngleRingHandle.Snap(kOutline, position, snapping: false, snapStep: 15), Is.EqualTo(position));
         }
     }
 }
