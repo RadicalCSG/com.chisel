@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using Chisel.Core;
 using NUnit.Framework;
@@ -5,6 +6,7 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.TestTools;
 using static Chisel.Components.Tests.ChiselBakeScene;
 
 namespace Chisel.Components.Tests
@@ -261,8 +263,8 @@ namespace Chisel.Components.Tests
 
         // A brush hidden, the scene view draws a copy of its renderer without it: lit as Unity lights the renderer, with
         // its lightmap, the lightmap's direction and its shadow mask, or its light probes
-        [Test]
-        public void ACopyWithoutAHiddenBrush_IsLitAsTheRenderer([Values] Lighting lighting)
+        [UnityTest]
+        public IEnumerator ACopyWithoutAHiddenBrush_IsLitAsTheRenderer([Values] Lighting lighting)
         {
             var mixed = lighting == Lighting.Shadowmask || lighting == Lighting.Subtractive;
             bakeScene.settings.directionalityMode = lighting == Lighting.Directional ? LightmapsMode.CombinedDirectional : LightmapsMode.NonDirectional;
@@ -309,7 +311,8 @@ namespace Chisel.Components.Tests
                 if (lighting == Lighting.LightProbes)
                     Assert.That(ProbeBrightness(new Vector3(3.5f, 1, 3.5f)), Is.GreaterThan(0.01f),
                                 $"the light probes are lit ({LightmapSettings.lightProbes?.count ?? 0} probes, renderer probe usage {renderables[0].meshRenderer.lightProbeUsage})");
-                var itself = InTheDark(() => Brightness(camera));
+                var itself = 0f;
+                yield return Measured(() => InTheDark(() => Brightness(camera)), measured => itself = measured);
                 Assert.That(itself, Is.GreaterThan(0.02f), $"the floor is lit ({BakeState(renderables[0].meshRenderer)})");
 
                 UnityEditor.SceneVisibilityManager.instance.Hide(hidden.gameObject, false);
@@ -319,11 +322,12 @@ namespace Chisel.Components.Tests
                     Assert.That(renderable.DrawnMesh, Is.SameAs(renderable.partialMesh), "drawn through a copy without the hidden brush");
                     Assert.That(renderable.meshRenderer.forceRenderingOff, Is.True, "a brush hidden, the copy is drawn instead of the renderer");
                 }
-                var copy = InTheDark(() =>
+                var copy = 0f;
+                yield return Measured(() => InTheDark(() =>
                 {
                     ChiselModelManager.Instance.OnRenderModels(camera, DrawModeFlags.None);
                     return Brightness(camera);
-                });
+                }), measured => copy = measured);
                 Assert.That(copy, Is.EqualTo(itself).Within(itself * 0.02f), $"{lighting}: the copy is lit otherwise than the renderer");
             }
             finally
@@ -336,8 +340,8 @@ namespace Chisel.Components.Tests
 
         // A brush whose material's shader can't sample a lightmap gets no lightmap, and its renderer takes light probes;
         // it still takes part in the bake: it shadows the lit floor behind it
-        [Test]
-        public void AnUnlitBrush_GetsNoLightmap_AndStillShadowsTheBake()
+        [UnityTest]
+        public IEnumerator AnUnlitBrush_GetsNoLightmap_AndStillShadowsTheBake()
         {
             var unlit = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "unlit" };
             try
@@ -367,8 +371,10 @@ namespace Chisel.Components.Tests
                     } else
                         AssertFitsItsLightmap(renderable, kTexelsPerUnit * model.RenderSettings.scaleInLightmap);
                 }
-                var shadowed = InTheDark(() => Brightness(behindThePillar));
-                var lit      = InTheDark(() => Brightness(besideTheLamp));
+                var shadowed = 0f;
+                yield return Measured(() => InTheDark(() => Brightness(behindThePillar)), measured => shadowed = measured);
+                var lit = 0f;
+                yield return Measured(() => InTheDark(() => Brightness(besideTheLamp)), measured => lit = measured);
                 Assert.That(lit, Is.GreaterThan(0.02f), "the floor beside the lamp is lit");
                 Assert.That(shadowed, Is.LessThan(lit * 0.2f), "the unlit pillar shadows the floor behind it");
             }

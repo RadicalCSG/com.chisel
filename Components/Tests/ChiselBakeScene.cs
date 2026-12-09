@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
@@ -65,7 +66,8 @@ namespace Chisel.Components.Tests
             Assert.That(InTheDark(() => Lightmapping.Bake()), Is.True, "baking");
         }
 
-        // Only the lights of the scene: none from the sky or reflections
+        // Only the lights of the scene: none from the sky or reflections. The GPU Resident Drawer takes the ambient light
+        // only as it updates: it is updated as the light is changed, and as it is given back
         public static T InTheDark<T>(Func<T> lit)
         {
             var ambientMode         = RenderSettings.ambientMode;
@@ -79,6 +81,7 @@ namespace Chisel.Components.Tests
                 RenderSettings.skybox              = null;
                 RenderSettings.reflectionIntensity = 0;
                 Physics.SyncTransforms();
+                ChiselRenderObjects.UpdateDrawer();
                 return lit();
             }
             finally
@@ -87,6 +90,28 @@ namespace Chisel.Components.Tests
                 RenderSettings.ambientLight        = ambientLight;
                 RenderSettings.skybox              = skybox;
                 RenderSettings.reflectionIntensity = reflectionIntensity;
+                ChiselRenderObjects.UpdateDrawer();
+            }
+        }
+
+        // Measures again, an editor update later, while shaders are compiling. A shader variant drawn for the first time
+        // is compiled as the editor updates, and until then the GPU Resident Drawer draws nothing with it, even with
+        // asynchronous shader compilation off
+        public static IEnumerator Measured<T>(Func<T> measure, Action<T> result)
+        {
+            const int kMaxSeconds = 120;
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                var measured = measure();
+                if (!ShaderUtil.anythingCompiling)
+                {
+                    result(measured);
+                    yield break;
+                }
+                if (waited.Elapsed.TotalSeconds > kMaxSeconds)
+                    Assert.Fail($"shaders still compiling after {kMaxSeconds} seconds");
+                yield return null;
             }
         }
 
@@ -182,12 +207,12 @@ namespace Chisel.Components.Tests
 
         // Bakes the lamp, and how bright the camera sees the baked light alone: with the lamp off, as before a bake a baked
         // light is drawn live
-        public static float BakedBrightness(Light lamp, Camera camera)
+        public static IEnumerator BakedBrightness(Light lamp, Camera camera, Action<float> result)
         {
             lamp.enabled = true;
             Bake();
             lamp.enabled = false;
-            return InTheDark(() => Brightness(camera));
+            return Measured(() => InTheDark(() => Brightness(camera)), result);
         }
     }
 }

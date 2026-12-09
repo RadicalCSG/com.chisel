@@ -117,7 +117,9 @@ namespace Chisel.Core
     {
         public const string kNodeTypeName = "Extruded Shape";
 
-        public readonly static Curve2D  kDefaultShape           = new Curve2D(new[]{ new CurveControlPoint2D(-1,-1), new CurveControlPoint2D( 1,-1), new CurveControlPoint2D( 1, 1), new CurveControlPoint2D(-1, 1) });
+        readonly static Curve2D         kDefaultShape           = new Curve2D(new[]{ new CurveControlPoint2D(-1,-1), new CurveControlPoint2D( 1,-1), new CurveControlPoint2D( 1, 1), new CurveControlPoint2D(-1, 1) });
+        // a copy: a shape is changed where it is, by the curve handles too
+        public static Curve2D           DefaultShape            => new(kDefaultShape);
 
         public Curve2D                  shape;
         public ChiselPath               path;
@@ -127,7 +129,7 @@ namespace Chisel.Core
 
         public override void Reset()
         {
-            shape = new Curve2D(kDefaultShape);
+            shape = DefaultShape;
             path  = new ChiselPath(ChiselPath.Default);
             base.Reset();
         }
@@ -148,7 +150,7 @@ namespace Chisel.Core
 
         public override bool Validate()
         {
-            shape ??= new Curve2D(kDefaultShape);
+            shape ??= DefaultShape;
             path  ??= new ChiselPath(ChiselPath.Default);
             // never flat: a point of the path on the one before it is moved out by the smallest size, the way it faces
             for (int i = 1; path.segments != null && i < path.segments.Length; i++)
