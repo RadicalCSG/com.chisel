@@ -312,11 +312,11 @@ namespace Chisel.Components
         protected override void OnCleanup()
         {
             ModelSettingsStore.Remove(UnityEngine.EntityId.ToULong(GetEntityId()));
+            // The generated objects are rebuilt, not undone, so undo doesn't record them, and Unity warns about such
+            // children when an undo destroys their model. They go first; their meshes stay, for the renderers that
+            // undoing a deletion brings back
             if (generated != null)
-            {
-                if (!this && generated.generatedDataContainer)
-                    generated.DestroyWithUndo();
-            }
+                ChiselObjectUtility.SafeDestroy(generated.generatedDataContainer, ignoreHierarchyEvents: true);
             base.OnCleanup();
         }
 
