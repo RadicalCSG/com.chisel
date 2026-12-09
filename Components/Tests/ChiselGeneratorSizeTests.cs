@@ -2763,8 +2763,9 @@ namespace Chisel.Components.Tests
                 }
                 foreach (var surface in normals.Keys)
                     Assert.That(generator.IsSurfaceUsed(surface), Is.True, $"{generator.GetSurfaceName(surface)} is drawn but not shown");
-                // a revolved shape has no surface facing one way only; the others have their top and bottom at least
-                if (type != typeof(ChiselRevolvedShapeComponent))
+                // a revolved shape and a torus have no surface facing one way only; the others have their top and bottom at
+                // least
+                if (type != typeof(ChiselRevolvedShapeComponent) && type != typeof(ChiselTorusComponent))
                     Assert.That(named, Is.GreaterThanOrEqualTo(2), "too few surfaces with a direction");
             }
             finally { foreach (var m in materials) UnityEngine.Object.DestroyImmediate(m); }

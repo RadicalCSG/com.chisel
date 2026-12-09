@@ -349,6 +349,9 @@ namespace Chisel.Core
             var pieces = ring.Pieces;
             if (brushMeshes.Length != pieces)
                 return false;
+            var sideSurfaces = settings.sideMaterials == TorusSideMaterials.RoundTheTube ? verticalSegments : pieces;
+            if (surfaceDefinitionBlob.Value.surfaces.Length < ChiselTorus.kCapSurfaces + sideSurfaces)
+                return false;
 
             NativeArray<float2> sideV;
             using var _sideV = sideV = new NativeArray<float2>(verticalSegments, Allocator.Temp);
@@ -381,23 +384,15 @@ namespace Chisel.Core
 				var arrays = CreateExtrudedSubMesh(verticalSegments, segmentIndices, segmentIndices.Length, 0, 1, localVertices, in surfaceDefinitionBlob, in builder, ref root);
 				var polygons = arrays.polygons;
 				var halfEdges = arrays.halfEdges;
-				// the segment's ends are where the torus starts and ends; round the tube, a face is on its top or bottom, or
-				// on its outside or inside, by the way it faces
+				// the segment's ends are where the torus starts and ends; round the tube, a face is its piece's side, or its own
+				// side of the tube (they follow the ends, in order round it)
 				for (int p = 0; p < polygons.Length; p++)
 				{
 					int index;
-					if (p < 2)
+					if (p < ChiselTorus.kCapSurfaces || settings.sideMaterials == TorusSideMaterials.RoundTheTube)
 						index = p;
 					else
-					{
-						var normal  = CalculatePlane(in polygons[p], in halfEdges, in localVertices).xyz;
-						var center  = PolygonCenter(in polygons[p], in halfEdges, in localVertices);
-						var outward = math.dot(normal.xz, math.normalizesafe(center.xz));
-						if (math.abs(normal.y) > math.abs(outward))
-							index = normal.y > 0 ? 2 : 3;
-						else
-							index = outward > 0 ? 4 : 5;
-					}
+						index = ChiselTorus.kCapSurfaces + n0;
 					SetSurface(ref polygons[p], index, ref surfaceDefinitionBlob.Value);
 				}
 				// the tube, not the segment's ends

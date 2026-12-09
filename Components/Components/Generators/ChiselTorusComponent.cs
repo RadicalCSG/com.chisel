@@ -132,6 +132,12 @@ namespace Chisel.Components
             set { if (definition.settings.fitCircle == value) return; definition.settings.fitCircle = value; OnValidateState(); }
         }
 
+        public TorusSideMaterials SideMaterials
+        {
+            get { return definition.settings.sideMaterials; }
+            set { if (definition.settings.sideMaterials == value) return; definition.settings.sideMaterials = value; OnValidateState(); }
+        }
+
         public uint SmoothingGroup
         {
             get { return definition.settings.smoothingGroup; }

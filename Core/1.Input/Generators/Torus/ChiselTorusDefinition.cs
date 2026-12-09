@@ -8,6 +8,15 @@ using Unity.Entities;
 
 namespace Chisel.Core
 {
+    // what the sides of a torus, its surfaces after where it starts and ends, are for
+    public enum TorusSideMaterials : byte
+    {
+        [InspectorName("Round The Ring"), Tooltip("A side for each piece round the ring")]
+        RoundTheRing,
+        [InspectorName("Round The Tube"), Tooltip("A side for each side round the tube, all the way round the ring")]
+        RoundTheTube
+    }
+
     [Serializable]
     public struct ChiselTorus : IBranchGenerator, IChiselSurfaceNames
     {
@@ -79,6 +88,8 @@ namespace Chisel.Core
         public float    startStraight;
         [Tooltip("Ending where a straight side is, where on it it ends, from the side's start (0) to its end (1); going all the way round, ending before where it starts leaves a gap"), Range(0, 1)]
         public float    endStraight;
+        [Tooltip("What its sides are: one for each piece round the ring, or one for each side round the tube")]
+        public TorusSideMaterials sideMaterials;
         // the smoothing group of its tube, all its brushes' (0 for none)
         [Tooltip("The smoothing group of the tube's sides, which shades them as one round surface; 0 for flat sides")]
         public uint     smoothingGroup;
@@ -136,14 +147,31 @@ namespace Chisel.Core
         #endregion
 
         #region Surfaces
-        [BurstDiscard]
-        public int RequiredSurfaceCount { get { return 6; } }
+        internal const int kCapSurfaces = 2;
 
-        static readonly string[] kSurfaceNames = { "Start", "End", ChiselSurfaceNames.Top, ChiselSurfaceNames.Bottom, "Outside", "Inside" };
+        // how many surfaces its tube has, after where it starts and ends
+        internal readonly int SideSurfaceCount
+        {
+            get
+            {
+                return sideMaterials == TorusSideMaterials.RoundTheTube ? verticalSegments : BrushMeshFactory.TorusRing.CountPieces(in this);
+            }
+        }
 
-        // where it starts and ends going round, and the tube's top, bottom, outside and inside
         [BurstDiscard]
-        public readonly string GetSurfaceName(int index) { return (index >= 0 && index < kSurfaceNames.Length) ? kSurfaceNames[index] : null; }
+        public int RequiredSurfaceCount { get { return kCapSurfaces + SideSurfaceCount; } }
+
+        // where it starts and ends going round, then its sides
+        [BurstDiscard]
+        public readonly string GetSurfaceName(int index)
+        {
+            if (index == 0) return "Start";
+            if (index == 1) return "End";
+            var side = index - kCapSurfaces;
+            if (side < 0 || side >= SideSurfaceCount)
+                return null;
+            return ChiselSurfaceNames.Side(side + 1);
+        }
 
         // closed, it has no start or end
         [BurstDiscard]
