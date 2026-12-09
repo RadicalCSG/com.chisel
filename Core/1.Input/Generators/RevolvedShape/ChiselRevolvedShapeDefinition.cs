@@ -126,7 +126,8 @@ namespace Chisel.Core
         public const string kNodeTypeName = "Revolved Shape";
 
         readonly static Curve2D	kDefaultShape = new(new[]{ new CurveControlPoint2D(-1,-1), new CurveControlPoint2D( 1,-1), new CurveControlPoint2D( 1, 1), new CurveControlPoint2D(-1, 1) });
-        public static ref readonly Curve2D DefaultShape => ref kDefaultShape;
+        // a copy: a shape is changed where it is, by the curve handles too
+        public static Curve2D DefaultShape => new(kDefaultShape);
 
 		public Curve2D  shape;
 

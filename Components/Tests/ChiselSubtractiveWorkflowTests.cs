@@ -1,9 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Chisel.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.TestTools;
 using static Chisel.Components.Tests.ChiselBakeScene;
 
 namespace Chisel.Components.Tests
@@ -863,9 +865,9 @@ namespace Chisel.Components.Tests
 
         // How much brighter a room's wall, floor or ceiling looks, from its middle looking that way, with a lamp in the
         // middle of the room
-        float LitByALamp(Vector3 looking) => LitByALamp(kRoomMiddle, kRoomMiddle, looking, LightShadows.None);
+        IEnumerator LitByALamp(Vector3 looking, Action<float> result) => LitByALamp(kRoomMiddle, kRoomMiddle, looking, LightShadows.None, result);
 
-        float LitByALamp(Vector3 lampAt, Vector3 cameraAt, Vector3 looking, LightShadows shadows)
+        IEnumerator LitByALamp(Vector3 lampAt, Vector3 cameraAt, Vector3 looking, LightShadows shadows, Action<float> result)
         {
             var lampObject = new GameObject("lamp");
             roots.Add(lampObject);
@@ -877,25 +879,34 @@ namespace Chisel.Components.Tests
             lamp.shadows   = shadows;
 
             var camera = Looking(roots, cameraAt, looking);
-            return InTheDark(() =>
+            return Measured(() => InTheDark(() =>
             {
+                lamp.enabled = true;
                 var lit = Brightness(camera);
                 lamp.enabled = false;
                 var unlit = Brightness(camera);
                 return lit - unlit;
-            });
+            }), result);
         }
 
         // A lightmapped room with a lamp baked into its middle and light probes round it: how bright its floor looks, and
         // the probes are in its middle
-        (float floor, float probe) Baked(Floor floor, out ChiselModelComponent model, out Camera camera, out Light lamp)
+        sealed class BakedRoom
         {
-            model = FloorModel(floor);
+            public ChiselModelComponent model;
+            public Camera camera;
+            public Light  lamp;
+            public float  floor, probe;
+        }
+
+        IEnumerator Baked(Floor floor, BakedRoom room)
+        {
+            var model = room.model = FloorModel(floor);
             Lightmapped(model);
             var lampObject = new GameObject("lamp");
             roots.Add(lampObject);
             lampObject.transform.position = kRoomMiddle;
-            lamp = lampObject.AddComponent<Light>();
+            var lamp = room.lamp = lampObject.AddComponent<Light>();
             lamp.type             = LightType.Point;
             lamp.range            = 8;
             lamp.intensity        = 3;
@@ -903,54 +914,60 @@ namespace Chisel.Components.Tests
             var probes = lampObject.AddComponent<LightProbeGroup>();
             probes.probePositions = new[] { new Vector3(-1, -1, -1), new Vector3(1, -1, -1), new Vector3(-1, -1, 1), new Vector3(1, -1, 1),
                                             new Vector3(-1,  1, -1), new Vector3(1,  1, -1), new Vector3(-1,  1, 1), new Vector3(1,  1, 1) };
-            var view = camera = Looking(roots, new Vector3(2, 1, 2), Vector3.down);
+            room.camera = Looking(roots, new Vector3(2, 1, 2), Vector3.down);
 
-            var baked = BakedBrightness(lamp, view);
+            yield return BakedBrightness(lamp, room.camera, measured => room.floor = measured);
             Assert.That(RendererOf(model).lightmapIndex, Is.GreaterThanOrEqualTo(0), $"{floor} has a lightmap");
-            Assert.That(baked, Is.GreaterThan(0.05f), $"the baked lamp lights the floor of {floor} ({BakeState(RendererOf(model))})");
-            var probe = ProbeBrightness(kRoomMiddle);
-            Assert.That(probe, Is.GreaterThan(0), $"the light probes in {floor} are lit");
-            return (baked, probe);
+            Assert.That(room.floor, Is.GreaterThan(0.05f), $"the baked lamp lights the floor of {floor} ({BakeState(RendererOf(model))})");
+            room.probe = ProbeBrightness(kRoomMiddle);
+            Assert.That(room.probe, Is.GreaterThan(0), $"the light probes in {floor} are lit");
         }
 
         // A lamp baked into a room lights its floor and its light probes as in the same room carved out of a solid, and
         // after the room is changed, baking again lights it again
-        [Test]
-        public void ABakedLamp_LightsARoomAsACarvedOne_AndAgainAfterAnEdit()
+        [UnityTest]
+        public IEnumerator ABakedLamp_LightsARoomAsACarvedOne_AndAgainAfterAnEdit()
         {
             using var bakeScene = new ChiselBakeScene();
-            var carved = Baked(Floor.OfACarvedRoom, out _, out _, out _);
+            var carved = new BakedRoom();
+            yield return Baked(Floor.OfACarvedRoom, carved);
             foreach (var root in roots)
                 UnityEngine.Object.DestroyImmediate(root);
             roots.Clear();
             Update();
             UnityEditor.Lightmapping.Clear();
 
-            var room = Baked(Floor.OfASubtractiveWorkflowRoom, out var model, out var camera, out var lamp);
+            var room = new BakedRoom();
+            yield return Baked(Floor.OfASubtractiveWorkflowRoom, room);
             Assert.That(room.floor, Is.EqualTo(carved.floor).Within(carved.floor * 0.15f), $"the floor: {room.floor}, in the carved room {carved.floor}");
             Assert.That(room.probe, Is.EqualTo(carved.probe).Within(carved.probe * 0.15f), $"the light probes: {room.probe}, in the carved room {carved.probe}");
 
             // the room made longer: its lightmap no longer fits, and baking again gives it one that does
-            var box = model.GetComponentInChildren<ChiselBoxComponent>();
+            var box = room.model.GetComponentInChildren<ChiselBoxComponent>();
             box.Max = new float3(5, 3, 4);
             box.OnValidate();
             Update();
-            Assert.That(RendererOf(model).lightmapIndex, Is.EqualTo(-1), "the changed room kept a lightmap that doesn't fit it");
-            var again = BakedBrightness(lamp, camera);
-            Assert.That(RendererOf(model).lightmapIndex, Is.GreaterThanOrEqualTo(0), "the changed room has a lightmap");
+            Assert.That(RendererOf(room.model).lightmapIndex, Is.EqualTo(-1), "the changed room kept a lightmap that doesn't fit it");
+            var again = 0f;
+            yield return BakedBrightness(room.lamp, room.camera, measured => again = measured);
+            Assert.That(RendererOf(room.model).lightmapIndex, Is.GreaterThanOrEqualTo(0), "the changed room has a lightmap");
             Assert.That(again, Is.EqualTo(room.floor).Within(room.floor * 0.25f), $"the floor after baking again: {again}, before {room.floor}");
         }
 
         // A lamp in a room lights its walls, floor and ceiling as it does those of the same room carved out of a solid: they
         // face it, their normals into the room
-        [Test]
-        public void ALampInARoom_LightsItAsInACarvedRoom()
+        [UnityTest]
+        public IEnumerator ALampInARoom_LightsItAsInACarvedRoom()
         {
             var looking = new[] { Vector3.down, Vector3.up, Vector3.left, Vector3.forward };
             var carved  = new float[looking.Length];
             FloorModel(Floor.OfACarvedRoom);
             for (int i = 0; i < looking.Length; i++)
-                carved[i] = LitByALamp(looking[i]);
+            {
+                var measured = 0f;
+                yield return LitByALamp(looking[i], result => measured = result);
+                carved[i] = measured;
+            }
             foreach (var root in roots)
                 UnityEngine.Object.DestroyImmediate(root);
             roots.Clear();
@@ -960,7 +977,8 @@ namespace Chisel.Components.Tests
             for (int i = 0; i < looking.Length; i++)
             {
                 Assume.That(carved[i], Is.GreaterThan(0.05f), $"the lamp lights the carved room looking {looking[i]}");
-                var lit = LitByALamp(looking[i]);
+                var lit = 0f;
+                yield return LitByALamp(looking[i], result => lit = result);
                 Assert.That(lit, Is.EqualTo(carved[i]).Within(carved[i] * 0.02f), $"looking {looking[i]}: {lit}, in the carved room {carved[i]}");
             }
         }
@@ -1016,8 +1034,8 @@ namespace Chisel.Components.Tests
 
         // A pillar between a lamp and the floor shadows it, in the subtractive workflow (a subtractive brush in the room) as
         // in a room carved out of a solid (an additive brush in it)
-        [Test]
-        public void APillarInARoom_ShadowsTheFloorFromALamp([Values(Floor.OfACarvedRoom, Floor.OfASubtractiveWorkflowRoom)] Floor floor)
+        [UnityTest]
+        public IEnumerator APillarInARoom_ShadowsTheFloorFromALamp([Values(Floor.OfACarvedRoom, Floor.OfASubtractiveWorkflowRoom)] Floor floor)
         {
             // a lamp casts shadows only where the render pipeline lets lights other than the main one cast them: turned on
             // for the test, whatever the project has
@@ -1030,7 +1048,7 @@ namespace Chisel.Components.Tests
             try
             {
                 setting.SetValue(pipeline, true);
-                PillarShadowsTheFloor(floor);
+                yield return PillarShadowsTheFloor(floor);
             }
             finally
             {
@@ -1038,16 +1056,18 @@ namespace Chisel.Components.Tests
             }
         }
 
-        void PillarShadowsTheFloor(Floor floor)
+        IEnumerator PillarShadowsTheFloor(Floor floor)
         {
             var model = FloorModel(floor);
             Box(model, new float3(2, 0, 1.5f), new float3(2.5f, 3, 2.5f),
                 floor == Floor.OfASubtractiveWorkflowRoom ? CSGOperationType.Subtractive : CSGOperationType.Additive);
             var lampAt   = new Vector3(1, 1.5f, 2);
             var cameraAt = new Vector3(3.3f, 1, 2);
-            var unshadowed = LitByALamp(lampAt, cameraAt, Vector3.down, LightShadows.None);
+            var unshadowed = 0f;
+            yield return LitByALamp(lampAt, cameraAt, Vector3.down, LightShadows.None, result => unshadowed = result);
             Assume.That(unshadowed, Is.GreaterThan(0.05f), "the lamp lights the floor without shadows");
-            var shadowed = LitByALamp(lampAt, cameraAt, Vector3.down, LightShadows.Hard);
+            var shadowed = 0f;
+            yield return LitByALamp(lampAt, cameraAt, Vector3.down, LightShadows.Hard, result => shadowed = result);
             Assert.That(shadowed, Is.LessThan(unshadowed * 0.2f), $"the pillar doesn't shadow the floor: {shadowed} with shadows, {unshadowed} without");
         }
 

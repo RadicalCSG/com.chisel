@@ -139,6 +139,28 @@ namespace Chisel.Components.Tests
             Assert.That(generator.GetDefinitionInputHash(), Is.Not.EqualTo(before));
         }
 
+        // Each generator has a shape of its own: a point of one moved where it is, as the curve handles move it, moves no
+        // point of another, nor of the default shape new ones start with
+        [Test]
+        public void MovingAPointOfTheShape_LeavesOtherGeneratorsShapes([Values(typeof(ChiselExtrudedShapeComponent), typeof(ChiselRevolvedShapeComponent), typeof(ChiselPathedStairsComponent))] Type type)
+        {
+            Curve2D ShapeOf(ChiselGeneratorComponent generator) => (Curve2D)generator.GetType().GetProperty("Shape").GetValue(generator);
+            ChiselGeneratorComponent Add()
+            {
+                var added = (ChiselGeneratorComponent)new GameObject(type.Name).AddComponent(type);
+                added.transform.SetParent(root.transform, false);
+                return added;
+            }
+
+            var other  = Add();
+            var before = ShapeOf(other).controlPoints[0].position;
+            var moved  = Add();
+            ShapeOf(moved).controlPoints[0].position += new Vector2(0.25f, 0);
+
+            Assert.That(ShapeOf(other).controlPoints[0].position, Is.EqualTo(before), "the other generator's shape");
+            Assert.That(ShapeOf(Add()).controlPoints[0].position, Is.EqualTo(before), "a new generator's shape");
+        }
+
         [Test]
         public void MovingAPointOfThePath_IsAChange()
         {
