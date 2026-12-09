@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Chisel.Components;
+using Chisel.Core;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -34,7 +35,7 @@ namespace Chisel.Editors.Tests
         }
 
         // the height of the first point of the component's shape, unfolded
-        float PointHeight<T>() where T : Component
+        float PointHeight<T>(bool rounded = false) where T : Component
         {
             var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
             created.Add(model.gameObject);
@@ -44,6 +45,11 @@ namespace Chisel.Editors.Tests
             var point = serializedObject.FindProperty("definition.shape.controlPoints.Array.data[0]");
             Assert.That(point, Is.Not.Null, typeof(T).Name);
             point.isExpanded = true;
+            if (rounded)
+            {
+                point.FindPropertyRelative(nameof(CurveControlPoint2D.constraint1)).intValue = (int)ControlPointConstraint.Rounded;
+                point.FindPropertyRelative(nameof(CurveControlPoint2D.constraint2)).intValue = (int)ControlPointConstraint.Rounded;
+            }
             return EditorGUI.GetPropertyHeight(point, true);
         }
 
@@ -54,6 +60,15 @@ namespace Chisel.Editors.Tests
             var oneMore  = path + EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
             Assert.That(PointHeight<ChiselExtrudedShapeComponent>(), Is.EqualTo(oneMore).Within(1e-3f), "extruded shape");
             Assert.That(PointHeight<ChiselRevolvedShapeComponent>(), Is.EqualTo(oneMore).Within(1e-3f), "revolved shape");
+        }
+
+        // a point's radius does something only where it is rounded
+        [Test]
+        public void ARoundedPoint_ShowsItsRadius_OthersDoNot()
+        {
+            var straight = PointHeight<ChiselExtrudedShapeComponent>();
+            var oneMore  = straight + EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
+            Assert.That(PointHeight<ChiselExtrudedShapeComponent>(rounded: true), Is.EqualTo(oneMore).Within(1e-3f));
         }
     }
 }

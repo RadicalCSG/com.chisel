@@ -2035,6 +2035,38 @@ namespace Chisel.Components.Tests
             Assert.That(sizes[2], Is.GreaterThanOrEqualTo(2 - 1e-3f), "a half is missing");
         }
 
+        static CurveControlPoint2D RoundedPoint(float x, float y, float radius)
+        {
+            return new CurveControlPoint2D(x, y) { constraint1 = ControlPointConstraint.Rounded, constraint2 = ControlPointConstraint.Rounded, radius = radius };
+        }
+
+        // Shapes with rounded points, each where the outline's arcs are hardest to join up
+        static readonly (string name, Func<Curve2D> shape)[] kRoundedShapes =
+        {
+            // arcs that meet on every side, using them all up: a circle
+            ("arcs that meet", () => new Curve2D(RoundedPoint(0, 0, 2), RoundedPoint(2, 0, 2), RoundedPoint(2, 2, 2), RoundedPoint(0, 2, 2))),
+            // an arc that uses up a side up to a sharp corner
+            ("an arc up to a corner", () => new Curve2D(RoundedPoint(0, 0, 0.4f), RoundedPoint(10, 0, 12), new CurveControlPoint2D(10, 1), new CurveControlPoint2D(0, 1))),
+            // a corner turning the other way
+            ("an inside corner", () => new Curve2D(new CurveControlPoint2D(0, 0), new CurveControlPoint2D(4, 0), new CurveControlPoint2D(4, 2),
+                                                   RoundedPoint(2, 2, 1), new CurveControlPoint2D(2, 4), new CurveControlPoint2D(0, 4))),
+            // an arc next to a curved side, held back by it, and arcs next to it
+            ("arcs next to a curve", () => new Curve2D(RoundedPoint(-2, -2, 1.0602f), RoundedPoint(2, -2, 4),
+                                                       new CurveControlPoint2D(2, 2) { constraint1 = ControlPointConstraint.Broken, tangent1 = new Vector2(-2, 0) },
+                                                       RoundedPoint(0, 1, 1.0716f), RoundedPoint(-2, 2, 1.0119f))),
+        };
+
+        [Test]
+        public void AnExtrudedShapeWithRoundedPoints_IsClosed([Values(0, 1, 2, 3)] int which, [Values(4, 8, 32)] int curveSegments)
+        {
+            var shape = Generator<ChiselExtrudedShapeComponent>(out var model);
+            shape.definition.shape = kRoundedShapes[which].shape();
+            shape.definition.settings.curveSegments = curveSegments;
+            shape.OnValidate();
+            Update();
+            AssertClosed(model, $"{kRoundedShapes[which].name} in {curveSegments}");
+        }
+
         // Upside down, its rounded ends keep their heights (they were stuck at 0, leaving a cylinder)
         [Test]
         public void ACapsuleUpsideDown_KeepsItsRoundedEnds()

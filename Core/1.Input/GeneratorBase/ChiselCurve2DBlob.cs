@@ -13,7 +13,7 @@ namespace Chisel.Core
         public bool     cut;
     }
 
-    public struct ChiselCurve2DBlob
+    public partial struct ChiselCurve2DBlob
     {
         public struct Point
         {
@@ -23,6 +23,7 @@ namespace Chisel.Core
             public ControlPointConstraint constraint1;
             public ControlPointConstraint constraint2;
             public bool smoothSide;
+            public float radius;
         }
 
         public bool closed;
@@ -37,7 +38,8 @@ namespace Chisel.Core
                 tangent2 = srcPoint.tangent2,
                 constraint1 = srcPoint.constraint1,
                 constraint2 = srcPoint.constraint2,
-                smoothSide  = srcPoint.smoothSide
+                smoothSide  = srcPoint.smoothSide,
+                radius      = srcPoint.radius
             };
         }
 
@@ -52,96 +54,25 @@ namespace Chisel.Core
             return ((1 - t) * (1 - t) * (p1 - p0)) + (2 * t * (1 - t) * (p2 - p1)) + (t * t * (p3 - p2));
         }
 
+        // The outline with each curved side and rounded corner cut into curveSegments parts (a rounded corner into an even
+        // number of them)
         public void AddPathVertices(int shapeCurveSegments, NativeList<SegmentVertex> shapeVertices)
         {
-            var length = controlPoints.Length;
-
-            for (int i = 0; i < length; i++)
-            {
-                var index1 = i;
-                var index2 = (i + 1) % length;
-                var p1 = controlPoints[index1];
-                var p2 = controlPoints[index2];
-                var v1 = p1.position;
-                var v2 = p2.position;
-
-                if (shapeCurveSegments == 0 ||
-                    (controlPoints[index1].constraint2 == ControlPointConstraint.Straight &&
-                     controlPoints[index2].constraint1 == ControlPointConstraint.Straight))
-                {
-                    shapeVertices.Add(new SegmentVertex { position = v1, segmentIndex = i });
-                    continue;
-                }
-
-                float2 v0, v3;
-
-                if (p1.constraint2 != ControlPointConstraint.Straight)
-                    v0 = v1 - p1.tangent2;
-                else
-                    v0 = v1;
-                if (p2.constraint1 != ControlPointConstraint.Straight)
-                    v3 = v2 - p2.tangent1;
-                else
-                    v3 = v2;
-
-                shapeVertices.Add(new SegmentVertex { position = v1, segmentIndex = i });
-                for (int n = 1; n < shapeCurveSegments; n++)
-                {
-                    shapeVertices.Add(new SegmentVertex { position = PointOnBezier(v1, v0, v3, v2, n / (float)shapeCurveSegments), segmentIndex = i });
-                }
-            }
+            var vertices = new UnsafeList<SegmentVertex>(controlPoints.Length * 4, Allocator.Temp);
+            AddOutline(shapeCurveSegments, 0, ref vertices);
+            for (int i = 0; i < vertices.Length; i++)
+                shapeVertices.Add(vertices[i]);
+            vertices.Dispose();
         }
 
         const int kTurnSamples = 64;
 
-        // The path with each curved span cut into as many parts as it needs for none to turn more than maxTurn
-        // (radians), each turning as much as the others
+        // The path with each curved side and rounded corner cut into as many parts as it needs for none to turn more than
+        // maxTurn (radians), each turning as much as the others
         public UnsafeList<SegmentVertex> GetPathVerticesByTurn(float maxTurn, Allocator allocator)
         {
-            var length = controlPoints.Length;
-            var shapeVertices = new UnsafeList<SegmentVertex>(length * 4, allocator);
-            var turns = new NativeArray<float>(kTurnSamples + 1, Allocator.Temp);
-            for (int i = 0; i < length; i++)
-            {
-                var p1 = controlPoints[i];
-                var p2 = controlPoints[(i + 1) % length];
-                var v1 = p1.position;
-                var v2 = p2.position;
-                shapeVertices.Add(new SegmentVertex { position = v1, segmentIndex = i });
-                if (p1.constraint2 == ControlPointConstraint.Straight &&
-                    p2.constraint1 == ControlPointConstraint.Straight)
-                    continue;
-
-                var v0 = (p1.constraint2 != ControlPointConstraint.Straight) ? v1 - p1.tangent2 : v1;
-                var v3 = (p2.constraint1 != ControlPointConstraint.Straight) ? v2 - p2.tangent1 : v2;
-
-                // how far it has turned by each sample
-                turns[0] = 0;
-                var prevDirection = math.normalizesafe(DirectionOnBezier(v1, v0, v3, v2, 0));
-                for (int s = 1; s <= kTurnSamples; s++)
-                {
-                    var direction = math.normalizesafe(DirectionOnBezier(v1, v0, v3, v2, s / (float)kTurnSamples));
-                    var turn = 0.0f;
-                    if (math.any(prevDirection != float2.zero) && math.any(direction != float2.zero))
-                        turn = math.abs(math.atan2((prevDirection.x * direction.y) - (prevDirection.y * direction.x), math.dot(prevDirection, direction)));
-                    turns[s] = turns[s - 1] + turn;
-                    if (math.any(direction != float2.zero))
-                        prevDirection = direction;
-                }
-
-                var parts = (int)math.ceil(turns[kTurnSamples] / maxTurn - 1e-4f);
-                for (int n = 1, s = 1; n < parts; n++)
-                {
-                    var target = turns[kTurnSamples] * n / parts;
-                    while (s < kTurnSamples && turns[s] < target)
-                        s++;
-                    var span = turns[s] - turns[s - 1];
-                    var fraction = (span > 0) ? (target - turns[s - 1]) / span : 0;
-                    var t = (s - 1 + fraction) / kTurnSamples;
-                    shapeVertices.Add(new SegmentVertex { position = PointOnBezier(v1, v0, v3, v2, t), segmentIndex = i });
-                }
-            }
-            turns.Dispose();
+            var shapeVertices = new UnsafeList<SegmentVertex>(controlPoints.Length * 4, allocator);
+            AddOutline(0, maxTurn, ref shapeVertices);
             return shapeVertices;
         }
 

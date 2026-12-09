@@ -10,14 +10,15 @@ namespace Chisel.Core
     {
         Straight,   // Tangents are ignored (straight lines)
         Broken,     // Both tangents can go in different directions and there will be a break in the curvature
-        Mirrored    // Both tangents are aligned and mirror each other
+        Mirrored,   // Both tangents are aligned and mirror each other
+        Rounded     // No tangents: the corner is cut by an arc of a circle of the point's radius, which meets both sides along them
     }
     
     [Serializable]
     public struct CurveControlPoint2D
     {
-        public CurveControlPoint2D(Vector2 position) { this.position = position; this.tangent1 = Vector2.zero; this.tangent2 = Vector2.zero; constraint1 = ControlPointConstraint.Straight; constraint2 = ControlPointConstraint.Straight; smoothSide = false; }
-        public CurveControlPoint2D(float x, float y) { this.position = new Vector2(x,y); this.tangent1 = Vector2.zero; this.tangent2 = Vector2.zero; constraint1 = ControlPointConstraint.Straight; constraint2 = ControlPointConstraint.Straight; smoothSide = false; }
+        public CurveControlPoint2D(Vector2 position) { this.position = position; this.tangent1 = Vector2.zero; this.tangent2 = Vector2.zero; constraint1 = ControlPointConstraint.Straight; constraint2 = ControlPointConstraint.Straight; smoothSide = false; radius = 0; radiusHandle = 0; }
+        public CurveControlPoint2D(float x, float y) { this.position = new Vector2(x,y); this.tangent1 = Vector2.zero; this.tangent2 = Vector2.zero; constraint1 = ControlPointConstraint.Straight; constraint2 = ControlPointConstraint.Straight; smoothSide = false; radius = 0; radiusHandle = 0; }
 
         [PositionValue] public Vector2 position;
         [DistanceValue] public Vector2 tangent1;
@@ -26,6 +27,16 @@ namespace Chisel.Core
         public ControlPointConstraint constraint2;
         // the side of a shape from this point to the next shades smooth, as one surface, and with the smooth sides next to it
         public bool smoothSide;
+        // a Rounded point's arc: as big as this, smaller where its sides don't have room for it
+        [DistanceValue] public float radius;
+        // where a Rounded point's radius handle sits along its arc: 0 its middle, -0.5 where it starts, 0.5 where it ends.
+        // Only for editing: the shape doesn't depend on it
+        [HideInInspector] public float radiusHandle;
+
+        public readonly bool IsRounded => constraint1 == ControlPointConstraint.Rounded || constraint2 == ControlPointConstraint.Rounded;
+
+        // whether the curve leaves the point along a tangent on that side
+        public static bool HasTangent(ControlPointConstraint constraint) => constraint == ControlPointConstraint.Broken || constraint == ControlPointConstraint.Mirrored;
 
         
         public Vector2					GetTangentPosition	(int index) { if (index == 0) return position - tangent1; else return position - tangent2; }
@@ -109,7 +120,7 @@ namespace Chisel.Core
         static bool Same(in CurveControlPoint2D a, in CurveControlPoint2D b)
         {
             return a.position.Equals(b.position) && a.tangent1.Equals(b.tangent1) && a.tangent2.Equals(b.tangent2) &&
-                   a.constraint1 == b.constraint1 && a.constraint2 == b.constraint2 && a.smoothSide == b.smoothSide;
+                   a.constraint1 == b.constraint1 && a.constraint2 == b.constraint2 && a.smoothSide == b.smoothSide && a.radius.Equals(b.radius);
         }
     }
 
@@ -141,6 +152,7 @@ namespace Chisel.Core
                 hash.Append(ref point.tangent1);
                 hash.Append(ref point.tangent2);
                 hash.Append(ref constraints);
+                hash.Append(ref point.radius);
             }
         }
 

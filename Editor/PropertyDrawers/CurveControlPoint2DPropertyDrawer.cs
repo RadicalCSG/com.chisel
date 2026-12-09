@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Chisel.Editors
 {
     // A point of a 2D shape as its fields are, but whether the side from it is smooth only where the shape has sides
-    // that can be: the extruded and the revolved shape
+    // that can be (the extruded and the revolved shape), and its radius only where it is rounded
     [CustomPropertyDrawer(typeof(CurveControlPoint2D))]
     public sealed class CurveControlPoint2DPropertyDrawer : PropertyDrawer
     {
@@ -22,9 +22,25 @@ namespace Chisel.Editors
             return true;
         }
 
-        static bool Shown(SerializedProperty child, bool showsSmoothSide)
+        static bool IsRounded(SerializedProperty point)
         {
-            return showsSmoothSide || child.name != nameof(CurveControlPoint2D.smoothSide);
+            return MayBeRounded(point.FindPropertyRelative(nameof(CurveControlPoint2D.constraint1))) ||
+                   MayBeRounded(point.FindPropertyRelative(nameof(CurveControlPoint2D.constraint2)));
+        }
+
+        // rounded, or one of several selected points' may be
+        static bool MayBeRounded(SerializedProperty constraint)
+        {
+            return constraint != null && (constraint.hasMultipleDifferentValues || constraint.intValue == (int)ControlPointConstraint.Rounded);
+        }
+
+        static bool Shown(SerializedProperty child, bool showsSmoothSide, bool isRounded)
+        {
+            if (child.name == nameof(CurveControlPoint2D.smoothSide))
+                return showsSmoothSide;
+            if (child.name == nameof(CurveControlPoint2D.radius))
+                return isRounded;
+            return true;
         }
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
@@ -33,11 +49,12 @@ namespace Chisel.Editors
             if (!property.isExpanded)
                 return height;
             var showsSmoothSide = ShowsSmoothSide(property.serializedObject);
+            var isRounded = IsRounded(property);
             var child = property.Copy();
             var end   = property.GetEndProperty();
             for (var more = child.NextVisible(true); more && !SerializedProperty.EqualContents(child, end); more = child.NextVisible(false))
             {
-                if (Shown(child, showsSmoothSide))
+                if (Shown(child, showsSmoothSide, isRounded))
                     height += EditorGUIUtility.standardVerticalSpacing + EditorGUI.GetPropertyHeight(child, true);
             }
             return height;
@@ -51,12 +68,13 @@ namespace Chisel.Editors
             if (property.isExpanded)
             {
                 var showsSmoothSide = ShowsSmoothSide(property.serializedObject);
+                var isRounded = IsRounded(property);
                 EditorGUI.indentLevel++;
                 var child = property.Copy();
                 var end   = property.GetEndProperty();
                 for (var more = child.NextVisible(true); more && !SerializedProperty.EqualContents(child, end); more = child.NextVisible(false))
                 {
-                    if (!Shown(child, showsSmoothSide))
+                    if (!Shown(child, showsSmoothSide, isRounded))
                         continue;
                     line.y     += line.height + EditorGUIUtility.standardVerticalSpacing;
                     line.height = EditorGUI.GetPropertyHeight(child, true);
