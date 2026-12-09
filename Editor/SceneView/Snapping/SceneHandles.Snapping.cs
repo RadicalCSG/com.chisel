@@ -1029,7 +1029,9 @@ namespace Chisel.Editors
             }
         }
 
-        public bool DragTo(Vector2 currentGUIPosition, SnappingMode snappingMode = SnappingMode.Default)
+        // snapToStart: whether a coordinate the drag has barely moved stays where the drag started, rather than snapping.
+        // Off for a handle that doesn't start on the grid, which it would otherwise keep off it
+        public bool DragTo(Vector2 currentGUIPosition, SnappingMode snappingMode = SnappingMode.Default, bool snapToStart = true)
         {
             if (worldSlideGrid == null)
             {
@@ -1048,7 +1050,7 @@ namespace Chisel.Editors
             
             this.worldSlidePosition = this.worldSlideOrigin + worldDelta;
             var newWorldPosition	= (snappingMode == SnappingMode.Never) ? worldSlidePosition :
-                    this.worldSlideGrid.SnapExtents3D(this.gridSlideExtents, this.worldSlidePosition, this.worldSlideOrigin, this.worldSlideGrid, out this.snapResult, ignoreStartPoint: (snappingMode == SnappingMode.Always));
+                    this.worldSlideGrid.SnapExtents3D(this.gridSlideExtents, this.worldSlidePosition, this.worldSlideOrigin, this.worldSlideGrid, out this.snapResult, ignoreStartPoint: (snappingMode == SnappingMode.Always) || !snapToStart);
                         
             // this doesn't make sense since we're locking axis in world space, but should be grid space, which we're already doing in SnapExtents3D?
             //newWorldPosition = SnappingUtility.PerformAxisLocking(this.worldSlideOrigin, newWorldPosition);

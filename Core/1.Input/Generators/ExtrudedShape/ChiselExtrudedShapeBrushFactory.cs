@@ -176,51 +176,5 @@ namespace Chisel.Core
             //Profiler.EndSample();
             return true;
         }
-
-        static Vector2 PointOnBezier(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
-        {
-            return (1 - t) * (1 - t) * (1 - t) * p0 + 3 * t * (1 - t) * (1 - t) * p1 + 3 * t * t * (1 - t) * p2 + t * t * t * p3;
-        }
-
-        public static void GetPathVertices(Curve2D shape, int shapeCurveSegments, List<SegmentVertex> shapeVertices)
-        {
-            var points = shape.controlPoints;
-            var length = points.Length;
-
-            for (int i = 0; i < length; i++)
-            {
-                var index1 = i;
-                var index2 = (i + 1) % length;
-                var p1 = points[index1];
-                var p2 = points[index2];
-                var v1 = p1.position;
-                var v2 = p2.position;
-
-                if (shapeCurveSegments == 0 ||
-                    (points[index1].constraint2 == ControlPointConstraint.Straight &&
-                     points[index2].constraint1 == ControlPointConstraint.Straight))
-                {
-                    shapeVertices.Add(new SegmentVertex { position = v1, segmentIndex = i });
-                    continue;
-                }
-
-                float2 v0, v3;
-
-                if (p1.constraint2 != ControlPointConstraint.Straight)
-                    v0 = v1 - p1.tangent2;
-                else
-                    v0 = v1;
-                if (p2.constraint1 != ControlPointConstraint.Straight)
-                    v3 = v2 - p2.tangent1;
-                else
-                    v3 = v2;
-
-                shapeVertices.Add(new SegmentVertex { position = v1, segmentIndex = i });
-                for (int n = 1; n < shapeCurveSegments; n++)
-                {
-                    shapeVertices.Add(new SegmentVertex { position = PointOnBezier(v1, v0, v3, v2, n / (float)shapeCurveSegments), segmentIndex = i });
-                }
-            }
-        }
     }
 }

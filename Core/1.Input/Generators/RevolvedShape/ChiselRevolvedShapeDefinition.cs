@@ -190,10 +190,25 @@ namespace Chisel.Core
             var baseColor		= handles.color;
             var normal			= Vector3.up;
 
-            var controlPoints	= shape.controlPoints;
-            
-            var shapeVertices		= new System.Collections.Generic.List<SegmentVertex>();
-            BrushMeshFactory.GetPathVertices(this.shape, settings.curveSegments, shapeVertices);
+            // the outline as it is built, and where it goes round: its points, a rounded one's where its arc meets its sides
+            using var shapeVertices = new NativeList<SegmentVertex>(Allocator.Temp);
+            using var ringPoints    = new NativeList<float2>(Allocator.Temp);
+            using (var blob = ChiselCurve2DBlob.Convert(shape, Allocator.Temp))
+            {
+                blob.Value.AddPathVertices(settings.curveSegments, shapeVertices);
+                var corners = new NativeArray<ChiselCurve2DBlob.Corner>(shape.controlPoints.Length, Allocator.Temp);
+                blob.Value.GetCorners(corners);
+                for (int i = 0; i < corners.Length; i++)
+                {
+                    if (corners[i].rounded)
+                    {
+                        ringPoints.Add(corners[i].start);
+                        ringPoints.Add(corners[i].end);
+                    } else
+                        ringPoints.Add(shape.controlPoints[i].position);
+                }
+                corners.Dispose();
+            }
 
             
             var horzSegments			= settings.revolveSegments;
@@ -208,13 +223,11 @@ namespace Chisel.Core
                 var hDegree1	= math.radians((h  * horzDegreePerSegment) + horzOffset);
                 var rotation0	= quaternion.AxisAngle(normal, hDegree0);
                 var rotation1	= quaternion.AxisAngle(normal, hDegree1);
-                for (int p0 = controlPoints.Length - 1, p1 = 0; p1 < controlPoints.Length; p0 = p1, p1++)
+                for (int p = 0; p < ringPoints.Length; p++)
                 {
-                    var point0	= controlPoints[p0].position;
-                    //var point1	= controlPoints[p1].position;
+                    var point0	= ringPoints[p];
                     var vertexA	= math.mul(rotation0, new float3(point0.x, point0.y, 0));
                     var vertexB	= math.mul(rotation1, new float3(point0.x, point0.y, 0));
-                    //var vertexC	= rotation0 * new Vector3(point1.x, 0, point1.y);
 
                     handles.color = noZTestcolor;
                     handles.DrawLine(vertexA, vertexB, lineMode: LineMode.NoZTest, thickness: kHorzLineThickness);//, dashSize: kLineDash);
@@ -223,7 +236,7 @@ namespace Chisel.Core
                     handles.DrawLine(vertexA, vertexB, lineMode: LineMode.ZTest,   thickness: kHorzLineThickness);//, dashSize: kLineDash);
                 }
 
-                for (int v0 = shapeVertices.Count - 1, v1 = 0; v1 < shapeVertices.Count; v0=v1, v1++)
+                for (int v0 = shapeVertices.Length - 1, v1 = 0; v1 < shapeVertices.Length; v0=v1, v1++)
                 {
                     var point0	= shapeVertices[v0].position;
                     var point1	= shapeVertices[v1].position;

@@ -65,21 +65,35 @@ namespace Chisel.Editors
             if (Event.current.type != EventType.Repaint)
                 return;
 
-            // Only apply matrix to the position because its camera facing
-            position = SceneHandles.Matrix.MultiplyPoint(position);
-
-            var camera		= Camera.current;
-            var transform	= camera.transform;
-            var forward		= transform.forward;
+            var transform	= Camera.current.transform;
             const float kSqrt2 = 1.414213562373095f; // Sqrt(2) to make it roughly equal size to the other dots
 
             var sideways	= (transform.right * size * kSqrt2);
             var up			= (transform.up    * size * kSqrt2);
-            
-            var p0 = position + (-sideways);
-            var p1 = position + (-up      );
-            var p2 = position + ( sideways);
-            var p3 = position + ( up      );
+            RenderBorderedQuad(position, -sideways, -up, sideways, up);
+        }
+
+        public static void RenderBorderedSquare(Vector3 position, float size)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+
+            var transform	= Camera.current.transform;
+            var sideways	= (transform.right * size);
+            var up			= (transform.up    * size);
+            RenderBorderedQuad(position, -sideways - up, sideways - up, sideways + up, up - sideways);
+        }
+
+        // A camera facing quad round position, its corners at the offsets from it
+        static void RenderBorderedQuad(Vector3 position, Vector3 offset0, Vector3 offset1, Vector3 offset2, Vector3 offset3)
+        {
+            // Only apply matrix to the position because its camera facing
+            position = SceneHandles.Matrix.MultiplyPoint(position);
+
+            var p0 = position + offset0;
+            var p1 = position + offset1;
+            var p2 = position + offset2;
+            var p3 = position + offset3;
 
             Color col = SceneHandles.Color;
 
