@@ -11,7 +11,8 @@
         "Unity.Mathematics",
         "Unity.Mathematics.Extensions",
         "AssetMetadataRuntime",
-        "AssetMetadataEditor"
+        "AssetMetadataEditor",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [
         "Editor"
