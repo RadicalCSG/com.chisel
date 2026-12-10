@@ -46,23 +46,26 @@ namespace Chisel.Core
                 return new RingOutline(settings.OuterDiameters * 0.5f, new float2(settings.straightLengthX, settings.straightLengthZ));
             }
 
-            // Where it starts and where it ends on its outline. All the way round, or ending on the straight side it starts on
-            // a turn on, it ends where it starts a turn on, unless it starts on a straight side and ends before that on it:
-            // then there is a gap between
+            // in positions: ends this near each other are at the same place
+            const float kSamePlace = 1e-5f;
+
+            // Where it starts and where it ends on its outline, at the places they are, it ending after it starts and less
+            // than a turn on, and at least the least it is built going round. Ending where it starts, it goes all the way
+            // round, a turn on
             public static void Ends(in ChiselTorus settings, out float from, out float to, out bool closed)
             {
                 var outline = Outline(in settings);
-                from = outline.Position(settings.startAngle, settings.startStraight);
-                to   = outline.Position(settings.startAngle + settings.totalAngle, settings.endStraight);
-                var aTurn = settings.totalAngle >= ChiselTorus.kMaxTotalAngle ||
-                            (RingOutline.OnSide(from, out var startSide) && RingOutline.OnSide(to, out var endSide) && endSide == startSide + 4);
-                closed = false;
-                if (!aTurn)
-                    return;
-                // where it ends a turn back, on the same side as where it starts
-                var end = outline.Position(settings.startAngle, settings.endStraight);
-                closed  = end >= from;
-                to      = (closed ? from : end) + RingOutline.kTurn;
+                from   = outline.Place(settings.start);
+                to     = outline.Place(settings.end);
+                closed = math.abs(RingOutline.Turned(from, to)) < kSamePlace;
+                if (closed)
+                    to = from + RingOutline.kTurn;
+                else
+                {
+                    if (to < from)
+                        to += RingOutline.kTurn;
+                    to = math.max(to, from + ChiselTorus.kMinLength);
+                }
             }
 
             // whether it goes all the way round without a gap
@@ -198,7 +201,13 @@ namespace Chisel.Core
             {
                 var last = corners.Length - 1;
                 float from, to;
-                if (edge < 0)
+                if (last == 0)
+                {
+                    // all of it on one straight side: around its one corner a segment either way, so it's cut straight
+                    // across at both ends
+                    from = corners[0] - (edge < 0 ? step : 0);
+                    to   = corners[0] + (edge < 0 ? 0 : step);
+                } else if (edge < 0)
                 {
                     from = closed ? corners[last - 1] - 2 * math.PI : 2 * corners[0] - corners[1];
                     to   = closed ? corners[last]     - 2 * math.PI : corners[0];

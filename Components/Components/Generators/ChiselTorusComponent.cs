@@ -72,20 +72,6 @@ namespace Chisel.Components
             set { if (definition.settings.straightLengthZ == value) return; definition.settings.straightLengthZ = value; OnValidateState(); }
         }
 
-        // starting on a straight side, how much of it it has
-        public float StartStraight
-        {
-            get { return definition.settings.startStraight; }
-            set { if (definition.settings.startStraight == value) return; definition.settings.startStraight = value; OnValidateState(); }
-        }
-
-        // ending on a straight side, how much of it it has
-        public float EndStraight
-        {
-            get { return definition.settings.endStraight; }
-            set { if (definition.settings.endStraight == value) return; definition.settings.endStraight = value; OnValidateState(); }
-        }
-
         public float TubeHeight
         {
             get { return definition.settings.tubeHeight; }
@@ -105,16 +91,28 @@ namespace Chisel.Components
             set { if (definition.settings.tubeRotation == value) return; definition.settings.tubeRotation = value; OnValidateState(); }
         }
 
-        public float StartAngle
+        // Where it starts and where it ends, as a part of the way round it from 0 to 1, each straight side with length and
+        // each quarter of its round part an equal part. Ending where it starts, it goes all the way round
+        public float Start
         {
-            get { return definition.settings.startAngle; }
-            set { if (definition.settings.startAngle == value) return; definition.settings.startAngle = value; OnValidateState(); }
+            get { return Outline.PartOf(definition.settings.start); }
+            set { SetEnd(ref definition.settings.start, value); }
         }
 
-        public float TotalAngle
+        public float End
         {
-            get { return definition.settings.totalAngle; }
-            set { if (definition.settings.totalAngle == value) return; definition.settings.totalAngle = value; OnValidateState(); }
+            get { return Outline.PartOf(definition.settings.end); }
+            set { SetEnd(ref definition.settings.end, value); }
+        }
+
+        RingOutline Outline => BrushMeshFactory.TorusRing.Outline(in definition.settings);
+
+        void SetEnd(ref float position, float part)
+        {
+            if (Outline.PartOf(position) == part)
+                return;
+            position = Outline.AtPart(part);
+            OnValidateState();
         }
 
         public int HorizontalSegments

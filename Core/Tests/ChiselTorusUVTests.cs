@@ -19,9 +19,8 @@ namespace Chisel.Core.Tests
             settings.tubeWidth          = 1;
             settings.tubeHeight         = 0.8f;
             settings.offsetY            = 3;
-            settings.startAngle         = startAngle;
-            settings.totalAngle         = totalAngle;
             settings.horizontalSegments = segments;
+            TorusEnds.Set(ref settings, startAngle, totalAngle);
             return settings;
         }
 

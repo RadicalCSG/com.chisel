@@ -23,8 +23,8 @@ namespace Chisel.Core.Tests
             settings.horizontalSegments = 8;
             settings.verticalSegments   = kTubeSides;
             settings.straightLengthX    = 1;
-            settings.totalAngle         = totalAngle;
             settings.materialLayout     = materialLayout;
+            TorusEnds.Set(ref settings, 0, totalAngle);
             return settings;
         }
 

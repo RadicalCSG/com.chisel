@@ -143,6 +143,82 @@ namespace Chisel.Core.Tests
             Assert.That(kOutline.StraightBefore(position), Is.EqualTo(length).Within(kEpsilon));
         }
 
+        static readonly RingOutline kRound      = new(new float2(2, 1.2f), float2.zero);
+        static readonly RingOutline kSidesAlongX = new(new float2(2, 1.2f), new float2(1.5f, 0));
+
+        // A place's part of the way round counts each of its pieces as an equal part, its quarters and its straight sides
+        // with length alike, whatever their lengths
+        [TestCase(0.5f, 0.5f / 8)]
+        [TestCase(2.5f, 2.5f / 8)]
+        [TestCase(7,    7.0f / 8)]
+        public void APartOfTheWayRound_CountsEachPieceAlike(float position, float part)
+        {
+            Assert.That(kOutline.PartOf(position), Is.EqualTo(part).Within(kEpsilon));
+            Assert.That(kOutline.AtPart(part), Is.EqualTo(position).Within(kEpsilon));
+        }
+
+        // Straight sides without length aren't pieces: round, a quarter of the way round is a quarter turn
+        [Test]
+        public void StraightSidesWithoutLength_AreNoPartOfTheWayRound()
+        {
+            Assert.That(kRound.PieceCount, Is.EqualTo(4));
+            Assert.That(kRound.PartOf(3), Is.EqualTo(0.25f).Within(kEpsilon), "90 degrees");
+            Assert.That(RingOutline.Angle(kRound.AtPart(0.25f)), Is.EqualTo(90).Within(kEpsilon));
+            Assert.That(RingOutline.Angle(kRound.AtPart(0.6f)), Is.EqualTo(216).Within(kEpsilon));
+            Assert.That(kRound.PartOf(0.3f), Is.Zero, "on the side at 0 degrees without length: at 0 degrees");
+
+            // with sides along x only, at 90 and 270 degrees: six pieces
+            Assert.That(kSidesAlongX.PieceCount, Is.EqualTo(6));
+            Assert.That(kSidesAlongX.AtPart(1 / 6.0f), Is.EqualTo(2).Within(kEpsilon), "the side at 90 degrees, its start");
+            Assert.That(kSidesAlongX.AtPart(1.5f / 6), Is.EqualTo(2.5f).Within(kEpsilon), "halfway along it");
+            Assert.That(kSidesAlongX.PartOf(5.5f), Is.EqualTo(3.5f / 6).Within(kEpsilon), "halfway round the quarter after 180 degrees");
+        }
+
+        // A place is where a position is, from 0 to a turn: on a side without length, its one place; next to the end of a
+        // piece, at that end
+        [TestCase(8.5f,             0.5f)]
+        [TestCase(-1.5f,            6.5f)]
+        [TestCase(0.001f,           0)]
+        [TestCase(0.999f,           1)]
+        [TestCase(1.002f,           1)]
+        [TestCase(4.4f,             4.4f)]
+        public void APlace_IsWhereAPositionIs(float position, float place)
+        {
+            Assert.That(kOutline.Place(position), Is.EqualTo(place).Within(kEpsilon));
+        }
+
+        [Test]
+        public void APlaceOnASideWithoutLength_IsThatSidesOnePlace()
+        {
+            Assert.That(kRound.Place(0.3f), Is.EqualTo(1).Within(kEpsilon));
+            Assert.That(kRound.Place(4.7f), Is.EqualTo(5).Within(kEpsilon));
+            Assert.That(kSidesAlongX.Place(2.3f), Is.EqualTo(2.3f).Within(kEpsilon), "the side at 90 degrees has length");
+            Assert.That(kRound.Place(1.999995f), Is.EqualTo(3).Within(kEpsilon), "the end of a quarter, at a side without length");
+        }
+
+        // Across from a place on a straight side is the same place on the side across, straight across from it; across
+        // from a place on a quarter, half a turn round
+        [TestCase(2.25f, 1, -1)]
+        [TestCase(6.25f, 1, -1)]
+        [TestCase(0.25f, -1, 1)]
+        [TestCase(5,     -1, 1)]
+        [TestCase(3.5f,  -1, -1)]
+        [TestCase(7.9f,  -1, -1)]
+        public void AcrossFromAPlace_IsStraightAcrossOnAStraightSide(float position, float x, float y)
+        {
+            var across = kOutline.Across(position);
+            Assert.That(across, Is.InRange(0, RingOutline.kTurn), "from 0 to a turn");
+            AreEqual(kOutline.Point(position) * new float2(x, y), kOutline.Point(across));
+        }
+
+        // a straight side without length is a place on a quarter
+        [Test]
+        public void AcrossFromASideWithoutLength_IsHalfATurnRound()
+        {
+            Assert.That(kRound.Across(1), Is.EqualTo(5).Within(kEpsilon));
+            Assert.That(kRound.Across(0.4f), Is.EqualTo(5).Within(kEpsilon));
+        }
+
         // dragged on past a full turn, the short way
         [TestCase(7.5f, 0.5f, 1)]
         [TestCase(0.5f, 7.5f, -1)]

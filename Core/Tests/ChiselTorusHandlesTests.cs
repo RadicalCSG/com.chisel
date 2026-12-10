@@ -17,9 +17,16 @@ namespace Chisel.Core.Tests
             definition.settings.tubeWidth     = 1;
             definition.settings.tubeHeight    = 1;
             definition.settings.offsetY       = 2;
-            definition.settings.startAngle    = startAngle;
-            definition.settings.totalAngle    = totalAngle;
+            TorusEnds.Set(ref definition.settings, startAngle, totalAngle);
             return definition;
+        }
+
+        // where it starts, in degrees from 0 to 360, and how far round it goes from there
+        static void AssertEnds(ChiselTorusDefinition definition, float startAngle, float totalAngle)
+        {
+            BrushMeshFactory.TorusRing.Ends(in definition.settings, out var from, out var to, out _);
+            Assert.That(Mathf.Repeat(RingOutline.Angle(from), 360), Is.EqualTo(Mathf.Repeat(startAngle, 360)).Within(kEpsilon), "start");
+            Assert.That(RingOutline.Angle(to) - RingOutline.Angle(from), Is.EqualTo(totalAngle).Within(kEpsilon), "total");
         }
 
         // its bottom is at 1.5 and its top at 2.5
@@ -222,22 +229,60 @@ namespace Chisel.Core.Tests
         }
 
         // it goes from 30 degrees to 120
-        [TestCase("Start Angle",   20,  50,  70)]
-        [TestCase("Start Angle",  -20,  10, 110)]
-        [TestCase("End Angle",   20,  30, 110)]
-        [TestCase("End Angle",  -20,  30,  70)]
-        // neither goes past the other, either way round
-        [TestCase("Start Angle",  100, 119,   1)]
-        [TestCase("Start Angle", -300, -240, 360)]
-        [TestCase("End Angle", -100,  30,   1)]
-        [TestCase("End Angle",  300,  30, 360)]
+        [TestCase("Start",   20,  50,  70)]
+        [TestCase("Start",  -20,  10, 110)]
+        [TestCase("End",   20,  30, 110)]
+        [TestCase("End",  -20,  30,  70)]
+        // dragged past the other, it goes round the other way from there
+        [TestCase("Start",  100, 130, 350)]
+        [TestCase("Start", -300,  90,  30)]
+        [TestCase("End",   -100,  30, 350)]
+        [TestCase("End",    300,  30,  30)]
+        // dragged round more than a turn, it goes on round
+        [TestCase("Start",  400,  70,  50)]
+        [TestCase("End",   -400,  30,  50)]
         public void ItsStartAndItsEnd_AreTurnedAlone(string ring, float by, float startAngle, float totalAngle)
         {
             var definition = Torus(startAngle: 30, totalAngle: 90);
             definition.OnEdit(new FakeChiselHandles { ringToTurn = (ring, by) });
+            AssertEnds(definition, startAngle, totalAngle);
+        }
 
-            Assert.That(definition.settings.startAngle, Is.EqualTo(startAngle).Within(kEpsilon), "start");
-            Assert.That(definition.settings.totalAngle, Is.EqualTo(totalAngle).Within(kEpsilon), "total");
+        // it goes from 30 degrees to 120: dragged near the other end, a knob catches on it, all the way round; near where
+        // the other end is across from, on that, half way round
+        [TestCase("Start",  88, 120, 360)]
+        [TestCase("Start",  92, 120, 360)]
+        [TestCase("End",   -88,  30, 360)]
+        [TestCase("Start", -88, 300, 180)]
+        [TestCase("End",    88,  30, 180)]
+        [TestCase("End",    92,  30, 180)]
+        public void ItsStartAndItsEnd_CatchOnTheOtherEnd_AndAcrossFromIt(string ring, float by, float startAngle, float totalAngle)
+        {
+            var definition = Torus(startAngle: 30, totalAngle: 90);
+            definition.OnEdit(new FakeChiselHandles { ringToTurn = (ring, by) });
+            AssertEnds(definition, startAngle, totalAngle);
+        }
+
+        // across from where the other end is on a straight side is straight across from it, on the side across
+        [Test]
+        public void AcrossFromAnEndOnAStraightSide_IsAsFarAlongTheSideAcross()
+        {
+            var definition = Torus();
+            definition.settings.straightLengthX = 2;
+            definition.settings.start = 2.25f;
+            definition.settings.end   = 6.5f;
+            definition.OnEdit(new FakeChiselHandles { ringToSlide = ("End", 0.73f) });
+            Assert.That(definition.settings.end, Is.EqualTo(6.75f).Within(kEpsilon));
+        }
+
+        // all the way round, a knob dragged a little stays where it is
+        [TestCase("Start",  2)]
+        [TestCase("End",   -2)]
+        public void AllTheWayRound_AKnobDraggedALittle_StaysCaught(string ring, float by)
+        {
+            var definition = Torus(startAngle: 30, totalAngle: 360);
+            definition.OnEdit(new FakeChiselHandles { ringToTurn = (ring, by) });
+            AssertEnds(definition, 30, 360);
         }
 
         // Starting at 0 degrees, on its straight side along z at -x: its start knob dragged along that side is where it
@@ -246,52 +291,49 @@ namespace Chisel.Core.Tests
         [TestCase(1.0f)]
         public void ItsStartKnob_DraggedAlongAStraightSide_IsWhereItStartsOnIt(float along)
         {
-            var definition = Torus(startAngle: 0, totalAngle: 270);
+            var definition = Torus();
             definition.settings.straightLengthX = 2;
             definition.settings.straightLengthZ = 1;
-            definition.OnEdit(new FakeChiselHandles { ringToSlide = ("Start Angle", along) });
-            Assert.That(definition.settings.startStraight, Is.EqualTo(along).Within(kEpsilon), "where it starts on it");
-            Assert.That(definition.settings.startAngle,    Is.EqualTo(0), "its angle");
+            TorusEnds.Set(ref definition.settings, 0, 270);
+            definition.OnEdit(new FakeChiselHandles { ringToSlide = ("Start", along) });
+            Assert.That(definition.settings.start, Is.EqualTo(along).Within(kEpsilon), "where it starts on the side at 0 degrees");
 
             var handles = new FakeChiselHandles();
             definition.OnEdit(handles);
             var start = EndMiddle(Of(definition.settings)[0], 0);
-            Assert.That(handles.ringKnobs["Start Angle"].z, Is.EqualTo(start.z).Within(kEpsilon), "in line with its start");
+            Assert.That(handles.ringKnobs["Start"].z, Is.EqualTo(start.z).Within(kEpsilon), "in line with its start");
         }
 
         // All the way round from its straight side along z, starting and ending halfway along it: one knob dragged along it
         // opens it on the side it is dragged to, the knob dragged being its start forwards and its end backwards
-        [TestCase("Start Angle", 0.7f, 0.7f, 0.5f)]
-        [TestCase("Start Angle", 0.3f, 0.5f, 0.3f)]
-        [TestCase("End Angle",   0.7f, 0.7f, 0.5f)]
-        [TestCase("End Angle",   0.3f, 0.5f, 0.3f)]
+        [TestCase("Start", 0.7f, 0.7f, 0.5f)]
+        [TestCase("Start", 0.3f, 0.5f, 0.3f)]
+        [TestCase("End",   0.7f, 0.7f, 0.5f)]
+        [TestCase("End",   0.3f, 0.5f, 0.3f)]
         public void AllTheWayRound_AKnobDraggedAlongTheStraightSideItStartsOn_OpensIt(string ring, float along, float startStraight, float endStraight)
         {
-            var definition = Torus(startAngle: 0, totalAngle: 360);
+            var definition = Torus();
             definition.settings.straightLengthZ = 1;
-            definition.settings.startStraight   = 0.5f;
-            definition.settings.endStraight     = 0.5f;
+            definition.settings.start           = 0.5f;
+            definition.settings.end             = 0.5f;
             definition.OnEdit(new FakeChiselHandles { ringToSlide = (ring, along) });
 
-            Assert.That(definition.settings.startAngle,    Is.EqualTo(0),   "where it starts");
-            Assert.That(definition.settings.totalAngle,    Is.EqualTo(360), "how far round");
-            Assert.That(definition.settings.startStraight, Is.EqualTo(startStraight).Within(kEpsilon), "where it starts on it");
-            Assert.That(definition.settings.endStraight,   Is.EqualTo(endStraight).Within(kEpsilon),   "where it ends on it");
+            // on the side at 0 degrees
+            Assert.That(definition.settings.start, Is.EqualTo(startStraight).Within(kEpsilon), "where it starts on it");
+            Assert.That(definition.settings.end,   Is.EqualTo(endStraight).Within(kEpsilon),   "where it ends on it");
         }
 
         // all the way round from 30 degrees, either knob dragged either way opens it on that side: forwards it starts there,
         // backwards it ends there
-        [TestCase("Start Angle",  20, 50, 340)]
-        [TestCase("Start Angle", -20, 30, 340)]
-        [TestCase("End Angle",   -20, 30, 340)]
-        [TestCase("End Angle",    20, 50, 340)]
+        [TestCase("Start",  20, 50, 340)]
+        [TestCase("Start", -20, 30, 340)]
+        [TestCase("End",   -20, 30, 340)]
+        [TestCase("End",    20, 50, 340)]
         public void AllTheWayRound_EitherKnob_OpensItOnTheSideItIsDraggedTo(string ring, float by, float startAngle, float totalAngle)
         {
             var definition = Torus(startAngle: 30, totalAngle: 360);
             definition.OnEdit(new FakeChiselHandles { ringToTurn = (ring, by) });
-
-            Assert.That(definition.settings.startAngle, Is.EqualTo(startAngle).Within(kEpsilon), "start");
-            Assert.That(definition.settings.totalAngle, Is.EqualTo(totalAngle).Within(kEpsilon), "total");
+            AssertEnds(definition, startAngle, totalAngle);
         }
 
         // both knobs are on rings around its middle, the end's further out than the start's
@@ -305,9 +347,9 @@ namespace Chisel.Core.Tests
             definition.OnEdit(handles);
 
             var middle = new Vector3(0, definition.settings.offsetY, 0);
-            Assert.That(Vector3.Distance(handles.rings["Start Angle"].center, middle), Is.LessThan(kEpsilon), "the start's");
-            Assert.That(Vector3.Distance(handles.rings["End Angle"].center,   middle), Is.LessThan(kEpsilon), "the end's");
-            Assert.That(handles.rings["End Angle"].ring, Is.GreaterThan(handles.rings["Start Angle"].ring), "the end's further out");
+            Assert.That(Vector3.Distance(handles.rings["Start"].center, middle), Is.LessThan(kEpsilon), "the start's");
+            Assert.That(Vector3.Distance(handles.rings["End"].center,   middle), Is.LessThan(kEpsilon), "the end's");
+            Assert.That(handles.rings["End"].ring, Is.GreaterThan(handles.rings["Start"].ring), "the end's further out");
         }
 
         // each knob is in line with the end it moves, also stretched to an ellipse, and with straight sides from the middle of
@@ -315,18 +357,19 @@ namespace Chisel.Core.Tests
         [Test]
         public void TheAngleKnobs_AreInLineWithItsEnds([Values(4, 2)] float depth, [Values(0, 1.5f)] float straight, [Values(30, 90)] float startAngle)
         {
-            var definition = Torus(startAngle: startAngle, totalAngle: startAngle == 90 ? 180 : 100);
+            var definition = Torus();
             definition.settings.isElliptical    = depth != definition.settings.outerDiameter;
             definition.settings.outerDiameterZ  = depth;
             definition.settings.straightLengthX = straight;
             definition.settings.straightLengthZ = straight * 0.5f;
+            TorusEnds.Set(ref definition.settings, startAngle, startAngle == 90 ? 180 : 100);
             var handles = new FakeChiselHandles();
             definition.OnEdit(handles);
 
             var brushes = Of(definition.settings);
             var lengths = new Vector2(definition.settings.straightLengthX, definition.settings.straightLengthZ);
-            AssertInLine(handles.ringKnobs["Start Angle"], EndMiddle(brushes[0], 0), lengths, "start");
-            AssertInLine(handles.ringKnobs["End Angle"], EndMiddle(brushes[brushes.Count - 1], 1), lengths, "end");
+            AssertInLine(handles.ringKnobs["Start"], EndMiddle(brushes[0], 0), lengths, "start");
+            AssertInLine(handles.ringKnobs["End"], EndMiddle(brushes[brushes.Count - 1], 1), lengths, "end");
         }
 
         // going all the way round from a straight side, it ends where it starts: after that side
@@ -340,8 +383,8 @@ namespace Chisel.Core.Tests
 
             var brushes = Of(definition.settings);
             var lengths = new Vector2(0, 2);
-            AssertInLine(handles.ringKnobs["Start Angle"], EndMiddle(brushes[0], 0), lengths, "start");
-            AssertInLine(handles.ringKnobs["End Angle"], EndMiddle(brushes[brushes.Count - 1], 1), lengths, "end");
+            AssertInLine(handles.ringKnobs["Start"], EndMiddle(brushes[0], 0), lengths, "start");
+            AssertInLine(handles.ringKnobs["End"], EndMiddle(brushes[brushes.Count - 1], 1), lengths, "end");
         }
 
         // Starting a tenth of the way along its straight side at -z, from +x, and going round to 1 degree: it starts there,
@@ -349,12 +392,11 @@ namespace Chisel.Core.Tests
         [Test]
         public void ItsStartKnob_PartwayAlongAStraightSide_IsWhereItStarts()
         {
-            var definition = Torus(startAngle: -90, totalAngle: 91);
+            var definition = Torus();
             definition.settings.straightLengthX    = 1.5f;
             definition.settings.straightLengthZ    = 2;
-            definition.settings.startStraight      = 0.1f;
-            definition.settings.endStraight        = 1;
             definition.settings.horizontalSegments = 16;
+            TorusEnds.Set(ref definition.settings, -90, 91, startStraight: 0.1f, endStraight: 1);
             var handles = new FakeChiselHandles();
             definition.OnEdit(handles);
 
@@ -362,7 +404,7 @@ namespace Chisel.Core.Tests
             var start   = EndMiddle(brushes[0], 0);
             Assert.That(start.x, Is.EqualTo(0.75f - 1.5f * 0.1f).Within(kEpsilon), "where it starts along the side");
             Assert.That(start.z, Is.LessThan(-2), "on the side at -z");
-            Assert.That(handles.ringKnobs["Start Angle"].x, Is.EqualTo(start.x).Within(kEpsilon), "its knob");
+            Assert.That(handles.ringKnobs["Start"].x, Is.EqualTo(start.x).Within(kEpsilon), "its knob");
             // the rest of that side, four segments of 22.5 degrees, the side at -x and a degree round from it
             Assert.That(brushes.Count, Is.EqualTo(7));
         }
