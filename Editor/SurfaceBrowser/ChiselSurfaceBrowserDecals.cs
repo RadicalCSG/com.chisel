@@ -476,12 +476,15 @@ namespace Chisel.Editors
 
         Texture2D checker;
 
-        // a transparency checkerboard under an image
-        void DrawChecker(Rect rect)
+        // a transparency checkerboard to draw under images
+        Texture2D Checker
         {
-            if (checker == null)
-                checker = HotspotSheetView.CreateChecker();
-            GUI.DrawTextureWithTexCoords(rect, checker, new Rect(0, 0, rect.width / 16, rect.height / 16));
+            get
+            {
+                if (checker == null)
+                    checker = HotspotSheetView.CreateChecker();
+                return checker;
+            }
         }
 
         void DestroyDecalResources()
@@ -492,30 +495,14 @@ namespace Chisel.Editors
         // a decal's image flat, only its own tile, at its aspect, over a checkerboard, fitted into rect
         void DrawImage(Rect rect, Material material, int tile)
         {
-            var texture = ChiselSurfaceBrowserDecals.ImageTextureOf(material);
-            var aspect  = ChiselDecalComponent.ImageAspectOf(material, tile);
-            var fitted  = rect;
-            if (aspect > rect.width / rect.height)
-            {
-                fitted.height = rect.width / aspect;
-                fitted.y += (rect.height - fitted.height) / 2;
-            } else
-            {
-                fitted.width = rect.height * aspect;
-                fitted.x += (rect.width - fitted.width) / 2;
-            }
-            DrawChecker(fitted);
-            // tinted by the material's color; a material without a texture is its color
-            var tint = ChiselSurfaceBrowserDecals.ColorOf(material);
-            if (texture == null)
-            {
-                EditorGUI.DrawRect(fitted, tint);
-                return;
-            }
-            var prev = GUI.color;
-            GUI.color = prev * tint;
-            GUI.DrawTextureWithTexCoords(fitted, texture, ChiselDecalComponent.ImageRectOf(material, tile), true);
-            GUI.color = prev;
+            ChiselMaterialThumbnail.DrawDecalImage(rect, material, tile, Checker);
+        }
+
+        // a material's thumbnail; painted again until its preview has loaded
+        void DrawThumbnail(Rect rect, Material material)
+        {
+            if (!ChiselMaterialThumbnail.Draw(rect, material, Checker))
+                Repaint();
         }
 
         // The selected decal material's preview, and for a sheet its images, to pick the one to place

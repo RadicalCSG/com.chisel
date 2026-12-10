@@ -1,3 +1,4 @@
+using System.IO;
 using NUnit.Framework;
 using UnityEditor;
 
@@ -7,11 +8,15 @@ namespace Chisel.Editors.Tests
     public sealed class ChiselSurfaceBrowserPrefsTests
     {
         TestPreferences preferences;
+        // items of materials that are there: one of a deleted material is forgotten when read
+        string favoriteA, favoriteB, recentA, recentB;
 
         [SetUp]
         public void SetUp()
         {
             preferences = new TestPreferences();
+            var items = TestPreferences.Items(4);
+            (favoriteA, favoriteB, recentA, recentB) = (items[0], items[1], items[2], items[3]);
         }
 
         [TearDown]
@@ -20,39 +25,70 @@ namespace Chisel.Editors.Tests
             preferences?.Dispose();
         }
 
-        // string.GetHashCode differs between runs of the editor on CoreCLR, which lost the active material, the
-        // favorites and the recently used on every restart
+        // string.GetHashCode differs between runs of the editor on CoreCLR: what tests store is kept under keys of the
+        // project's, the same in every run
         [Test]
         public void AProject_IsKnownByTheSameNameInEveryRunOfTheEditor()
         {
             Assert.That(ChiselSurfaceBrowserPrefs.ProjectName("C:/Projects/My Game/Assets"), Is.EqualTo("7414f792ef5ef0e85f029724b2c2ddeb"));
         }
 
+        // Kept per user in the project, where source control doesn't take it: Unity's UserSettings folder
         [Test]
-        public void WhatWasStoredUnderTheOldKeys_IsMovedToTheNewOnes()
+        public void TheFavoritesAndRecentlyUsed_AreKeptInTheProjectsUserSettings()
         {
-            var oldKeys = ChiselSurfaceBrowserPrefs.OldKeys;
-            EditorPrefs.SetString(oldKeys[0], "favorite-a;favorite-b");
-            EditorPrefs.SetString(oldKeys[1], "recent-a");
+            Assert.That(ChiselSurfaceBrowserPrefs.kStoragePath, Does.StartWith("UserSettings/"));
 
-            ChiselSurfaceBrowserPrefs.MoveOldKeys();
+            ChiselSurfaceBrowserPrefs.SetFavorite(favoriteA, true);
+            ChiselSurfaceBrowserPrefs.MarkUsed(recentA);
+            ChiselSurfaceBrowserPrefs.MarkUsed(recentB);
 
-            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { "favorite-a", "favorite-b" }));
-            Assert.That(ChiselSurfaceBrowserPrefs.Recent, Is.EqualTo(new[] { "recent-a" }));
-            foreach (var oldKey in oldKeys)
-                Assert.That(EditorPrefs.HasKey(oldKey), Is.False, oldKey);
+            ChiselSurfaceBrowserPrefs.ReadAgain();
+            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { favoriteA }));
+            Assert.That(ChiselSurfaceBrowserPrefs.Recent, Is.EqualTo(new[] { recentB, recentA }));
+            Assert.That(File.Exists(ChiselSurfaceBrowserPrefs.StoragePath), Is.True);
         }
 
         [Test]
-        public void WhatIsStoredUnderTheNewKeys_IsKeptOverTheOldOnes()
+        public void WhatThePreferencesHeld_IsMovedToTheFile_Once()
         {
-            ChiselSurfaceBrowserPrefs.SetFavorite("favorite-new", true);
-            EditorPrefs.SetString(ChiselSurfaceBrowserPrefs.OldKeys[0], "favorite-old");
+            var keys = ChiselSurfaceBrowserPrefs.PreferenceKeys;
+            EditorPrefs.SetString(keys[0], favoriteA + ";" + favoriteB);
+            EditorPrefs.SetString(keys[1], recentA);
 
-            ChiselSurfaceBrowserPrefs.MoveOldKeys();
+            ChiselSurfaceBrowserPrefs.ReadAgain();
 
-            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { "favorite-new" }));
-            Assert.That(EditorPrefs.HasKey(ChiselSurfaceBrowserPrefs.OldKeys[0]), Is.False);
+            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { favoriteA, favoriteB }));
+            Assert.That(ChiselSurfaceBrowserPrefs.Recent, Is.EqualTo(new[] { recentA }));
+            Assert.That(File.Exists(ChiselSurfaceBrowserPrefs.StoragePath), Is.True);
+            foreach (var key in keys)
+                Assert.That(EditorPrefs.HasKey(key), Is.False, key);
+        }
+
+        [Test]
+        public void WhatTheFileHolds_IsKeptOverThePreferences()
+        {
+            ChiselSurfaceBrowserPrefs.SetFavorite(favoriteA, true);
+            EditorPrefs.SetString(ChiselSurfaceBrowserPrefs.PreferenceKeys[0], favoriteB);
+
+            ChiselSurfaceBrowserPrefs.ReadAgain();
+
+            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { favoriteA }));
+            Assert.That(EditorPrefs.HasKey(ChiselSurfaceBrowserPrefs.PreferenceKeys[0]), Is.False);
+        }
+
+        // a file that can't be read is the same as none: nothing is remembered, and it is written again
+        [Test]
+        public void ABrokenFile_RemembersNothing()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ChiselSurfaceBrowserPrefs.StoragePath));
+            File.WriteAllText(ChiselSurfaceBrowserPrefs.StoragePath, "{ not json");
+            ChiselSurfaceBrowserPrefs.ReadAgain();
+
+            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.Empty);
+            ChiselSurfaceBrowserPrefs.MarkUsed(recentA);
+            ChiselSurfaceBrowserPrefs.ReadAgain();
+            Assert.That(ChiselSurfaceBrowserPrefs.Recent, Is.EqualTo(new[] { recentA }));
         }
     }
 }

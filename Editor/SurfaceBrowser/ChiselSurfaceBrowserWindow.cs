@@ -133,8 +133,8 @@ namespace Chisel.Editors
                 // just made, and not told of yet
                 var path = AssetDatabase.GUIDToAssetPath(selectedGuid);
                 var type = AssetDatabase.GetMainAssetTypeAtPath(path);
-                if ((type == typeof(Material) && IsMaterialPath(path)) || type == typeof(ChiselGeneratorMaterialPreset))
-                    model.AddOrUpdate(ItemAt(path, selectedGuid, type == typeof(ChiselGeneratorMaterialPreset)));
+                if ((type == typeof(Material) && ChiselMaterialCatalog.IsMaterialPath(path)) || type == typeof(ChiselGeneratorMaterialPreset))
+                    model.AddOrUpdate(ChiselMaterialCatalog.ItemAt(path, selectedGuid, type == typeof(ChiselGeneratorMaterialPreset)));
             }
             model.MarkStale(selectedGuid);
             rebuildWhenLearned = true;
@@ -154,7 +154,7 @@ namespace Chisel.Editors
             Repaint();
         }
 
-        static string HiddenFoldersKey() { return string.Join("\n", ChiselProjectSettings.HiddenFolders); }
+        static string HiddenFoldersKey() { return ChiselMaterialCatalog.HiddenFoldersKey(); }
 
         // repaints now and then, so the selection and scene counts stay current
         void OnInspectorUpdate() { Repaint(); }
@@ -174,52 +174,12 @@ namespace Chisel.Editors
             return s_Loaded;
         }
 
-        static bool IsMaterialPath(string path) { return path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase); }
-
-        static ChiselSurfaceBrowserModel.Item ItemAt(string path, string guid, bool preset)
-        {
-            return new ChiselSurfaceBrowserModel.Item { guid = guid, path = path, name = System.IO.Path.GetFileNameWithoutExtension(path), preset = preset };
-        }
-
-        // only the assets that changed are learned again; a shader changed can change what any material is
+        // only the assets that changed are learned again
         void OnAssetsChanged(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
         {
             if (!listed)
                 return;
-            var changed = false;
-            foreach (var path in deleted)
-            {
-                foreach (var item in model.Items)
-                {
-                    if (item.path == path)
-                    {
-                        model.Remove(item.guid);
-                        changed = true;
-                        break;
-                    }
-                }
-            }
-            var all = false;
-            foreach (var paths in new[] { imported, moved })
-            {
-                foreach (var path in paths)
-                {
-                    var type = AssetDatabase.GetMainAssetTypeAtPath(path);
-                    if (type == typeof(Shader) || path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
-                        all = true;
-                    var isMaterial = type == typeof(Material) && IsMaterialPath(path);
-                    var isPreset   = type == typeof(ChiselGeneratorMaterialPreset);
-                    if (!isMaterial && !isPreset)
-                        continue;
-                    if (!path.StartsWith("Assets/", StringComparison.Ordinal) && !path.StartsWith("Packages/", StringComparison.Ordinal))
-                        continue;
-                    model.AddOrUpdate(ItemAt(path, AssetDatabase.AssetPathToGUID(path), isPreset));
-                    changed = true;
-                }
-            }
-            if (all)
-                model.MarkAllStale();
-            if (changed || all)
+            if (ChiselMaterialCatalog.ApplyAssetChanges(model, imported, deleted, moved, presets: true))
             {
                 rebuildWhenLearned = true;
                 Repaint();
@@ -229,17 +189,8 @@ namespace Chisel.Editors
         // a material or preset changed in the editor (its settings, its metadata) is learned again
         void OnChangesPublished(ref ObjectChangeEventStream stream)
         {
-            for (int i = 0; i < stream.length; i++)
-            {
-                if (stream.GetEventType(i) != ObjectChangeKind.ChangeAssetObjectProperties)
-                    continue;
-                stream.GetChangeAssetObjectPropertiesEvent(i, out var change);
-                var item = model.ItemOf(change.guid.ToString());
-                if (item == null)
-                    continue;
-                model.MarkStale(item);
+            if (ChiselMaterialCatalog.ApplyObjectChanges(model, ref stream))
                 rebuildWhenLearned = true;
-            }
         }
 
         static ChiselSurfaceMetadata MetadataOf(Material material)
@@ -331,15 +282,7 @@ namespace Chisel.Editors
             listed = true;
             ChiselProjectSettingsEditor.EnsureDefaultHiddenFolders();
             hiddenFoldersKey = HiddenFoldersKey();
-            var items = new List<ChiselSurfaceBrowserModel.Item>();
-            foreach (var guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets", "Packages" }))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                if (IsMaterialPath(path))
-                    items.Add(ItemAt(path, guid, preset: false));
-            }
-            AddPresetItems(items);
-            model.SetItems(items);
+            model.SetItems(ChiselMaterialCatalog.ListAll(presets: true));
             Rebuild();
         }
 
@@ -875,24 +818,6 @@ namespace Chisel.Editors
             KeyboardGUI(columns);
         }
 
-        internal static Texture PreviewOf(Material material, bool flat)
-        {
-            if (material == null)
-                return null;
-            var mainTexture = flat ? ChiselTextureScale.MainTextureOf(material) : null;
-            if (mainTexture != null)
-                return mainTexture;
-            var preview = AssetPreview.GetAssetPreview(material);
-            return preview != null ? preview : AssetPreview.GetMiniThumbnail(material);
-        }
-
-        // hotspot and decal materials are sheets: shown flat
-        static bool IsSheet(Material material)
-        {
-            var metadata = MetadataOf(material);
-            return metadata != null && (metadata.hotspotLayout != null || metadata.decalDefaults.isDecal);
-        }
-
         void CardGUI(Rect rect, ChiselSurfaceBrowserModel.Item item)
         {
             if (item.preset)
@@ -916,16 +841,7 @@ namespace Chisel.Editors
             if (evt.type == EventType.Repaint)
             {
                 EditorGUI.DrawRect(thumbRect, ChiselEditorColors.ThumbnailBackground);
-                if (ChiselSurfaceBrowserDecals.IsDecal(material))
-                    DrawImage(thumbRect, material, 0);      // flat: a decal draws nothing on a preview sphere
-                else
-                {
-                    var texture = PreviewOf(material, IsSheet(material));
-                    if (texture != null)
-                        GUI.DrawTexture(thumbRect, texture, ScaleMode.ScaleToFit);
-                    else
-                        Repaint();  // previews load in the background
-                }
+                DrawThumbnail(thumbRect, material);
             }
 
             // indicators: a hotspot layout, a decal material, a favorite, its use in the scene

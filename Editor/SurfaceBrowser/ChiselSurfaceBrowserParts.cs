@@ -435,7 +435,7 @@ namespace Chisel.Editors
                 else
                 {
                     // never the generic material icon: nothing until the preview has loaded
-                    var sheetTexture = IsSheet(material) ? ChiselTextureScale.MainTextureOf(material) : null;
+                    var sheetTexture = ChiselMaterialThumbnail.IsSheet(material) ? ChiselTextureScale.MainTextureOf(material) : null;
                     var preview = sheetTexture != null ? sheetTexture : AssetPreview.GetAssetPreview(material);
                     if (preview != null)
                         GUI.DrawTexture(thumb, preview, ScaleMode.ScaleToFit);

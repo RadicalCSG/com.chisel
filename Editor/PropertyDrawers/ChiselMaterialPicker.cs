@@ -10,8 +10,9 @@ using UnityEngine;
 namespace Chisel.Editors
 {
     // Chisel's material field: the material's thumbnail and name; a click opens ChiselMaterialPicker, a material dragged
-    // onto it is taken. What the picker or the eyedropper picks reaches the field on its next draw, inside the caller's
-    // change check, so it is applied and undone as any edit of the field is
+    // onto it is taken. A decal's field takes only decal materials, a surface's any other. What the picker or the
+    // eyedropper picks reaches the field on its next draw, inside the caller's change check, so it is applied and undone
+    // as any edit of the field is
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -51,7 +52,13 @@ namespace Chisel.Editors
 
         internal static void ClearPicked() { s_Picked = null; }
 
-        public static void Draw(Rect position, SerializedProperty property)
+        /// <summary>Whether a field for decals, or for surfaces, takes a material</summary>
+        internal static bool Takes(Material material, bool decals)
+        {
+            return material != null && ChiselSurfaceBrowserDecals.IsDecal(material) == decals;
+        }
+
+        public static void Draw(Rect position, SerializedProperty property, bool decals = false)
         {
             TakePicked(property);
             var id = GUIUtility.GetControlID(kFieldHash, FocusType.Keyboard, position);
@@ -63,7 +70,7 @@ namespace Chisel.Editors
             {
                 case EventType.DragUpdated:
                 case EventType.DragPerform:
-                    if (position.Contains(current.mousePosition) && Dragged() is Material dragged)
+                    if (position.Contains(current.mousePosition) && Dragged(decals) is Material dragged)
                     {
                         DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
                         if (current.type == EventType.DragPerform)
@@ -78,12 +85,12 @@ namespace Chisel.Editors
                     break;
                 case EventType.MouseDown when current.button == 0 && position.Contains(current.mousePosition):
                     GUIUtility.keyboardControl = id;
-                    Open(position, property);
+                    Open(position, property, decals);
                     current.Use();
                     break;
                 case EventType.KeyDown when GUIUtility.keyboardControl == id &&
                                             (current.keyCode == KeyCode.Return || current.keyCode == KeyCode.KeypadEnter || current.keyCode == KeyCode.Space):
-                    Open(position, property);
+                    Open(position, property, decals);
                     current.Use();
                     break;
                 case EventType.Repaint:
@@ -97,19 +104,21 @@ namespace Chisel.Editors
             }
         }
 
-        static UnityEngine.Object Dragged()
+        static Material Dragged(bool decals)
         {
             foreach (var dragged in DragAndDrop.objectReferences)
-                if (dragged is Material) return dragged;
+                if (dragged is Material material && Takes(material, decals)) return material;
             return null;
         }
 
-        static void Open(Rect position, SerializedProperty property)
+        // the eyedropper takes a surface's material: only for a surface's field
+        static void Open(Rect position, SerializedProperty property, bool decals)
         {
             var target = property.serializedObject.targetObject;
             var path = property.propertyPath;
             var current = property.hasMultipleDifferentValues ? null : property.objectReferenceValue as Material;
-            PopupWindow.Show(position, new ChiselMaterialPicker(current, picked => Pick(target, path, picked), () => StartEyedropper(target, path)));
+            PopupWindow.Show(position, new ChiselMaterialPicker(current, decals, picked => Pick(target, path, picked),
+                                                                decals ? null : () => StartEyedropper(target, path)));
         }
 
         // The eyedropper: a click on a Chisel surface in the Scene view picks its material; anywhere else nothing, and
@@ -196,51 +205,68 @@ namespace Chisel.Editors
     }
 
     // A compact material picker for Chisel's material fields: search, an eyedropper for Chisel surfaces, the recently
-    // used materials, the materials beside the current one (or found by the search), None, and the Surface Browser.
-    // Hidden folders are left out
+    // used materials, a grid of every material the field takes (ChiselMaterialCatalog), None, and the Surface Browser.
+    // A decal's field takes only decal materials, a surface's only the others. Hidden folders are left out
     sealed class ChiselMaterialPicker : PopupWindowContent
     {
-        const float kWidth     = 320;
-        const float kPad       = 6;
-        const float kRow       = 24;
-        const float kThumb     = 42;
-        const int   kMaxRows   = 10;
-        const int   kMaxFound  = 200;
+        const float  kWidth       = 360;
+        const float  kPad         = 6;
+        const float  kHeader      = 18;
+        const float  kCell        = 64;
+        const float  kThumb       = 56;
+        const float  kRecentThumb = 42;
+        const int    kGridRows    = 4;
+        const double kLearnSeconds = 0.01;
         const string kSearchControl = "ChiselMaterialPickerSearch";
 
-
         const string kEyedropperTooltip = "Pick a material from a Chisel surface in the Scene view (Escape stops)";
-        static readonly GUIContent kNoneContent      = new("None", "No material");
-        static readonly GUIContent kBrowserContent    = new("Open Surface Browser", "Open the Surface Browser with this material selected");
-        static readonly GUIContent kHotspotContent    = new(string.Empty, "Has a hotspot layout");
+        static readonly GUIContent kNoneContent    = new("None", "No material");
+        static readonly GUIContent kBrowserContent = new("Open Surface Browser", "Open the Surface Browser with this material selected");
+        static readonly GUIContent kHotspotContent = new(string.Empty, "Has a hotspot layout");
 
         readonly Material current;
+        readonly bool decals;
         readonly Action<Material> pick;
         readonly Action eyedropper;
         readonly GUIContent eyedropperContent = EyedropperContent();
-        readonly List<string> allPaths;
         readonly List<string> recent;
+        readonly List<string> listed = new();
         string search = string.Empty;
-        List<string> listed;
-        string listTitle;
         int highlighted = -1;
+        int hovered = -1;
+        int columns = 1;
         Vector2 scroll;
         bool focused;
+        Texture2D checker;
 
-        public ChiselMaterialPicker(Material current, Action<Material> pick, Action eyedropper = null)
+        public ChiselMaterialPicker(Material current, bool decals, Action<Material> pick, Action eyedropper = null)
         {
             this.current = current;
+            this.decals = decals;
             this.pick = pick;
             this.eyedropper = eyedropper;
-            allPaths = MaterialPaths(ChiselProjectSettings.IsHidden);
-            recent = RecentPaths(ChiselSurfaceBrowserPrefs.Recent, AssetDatabase.GUIDToAssetPath, ChiselProjectSettings.IsHidden);
+            recent = RecentPaths(ChiselSurfaceBrowserPrefs.Recent, AssetDatabase.GUIDToAssetPath, ChiselProjectSettings.IsHidden,
+                                 path => ChiselMaterialField.Takes(AssetDatabase.LoadAssetAtPath<Material>(path), decals));
+            ChiselMaterialCatalog.LearnSome(kLearnSeconds);
             UpdateList();
+            var currentPath = current != null ? AssetDatabase.GetAssetPath(current) : null;
+            highlighted = listed.Count == 0 ? -1 : Mathf.Max(0, listed.IndexOf(currentPath));
         }
 
-        internal IReadOnlyList<string> Listed => listed;
-        internal string ListTitle => listTitle;
+        /// <summary>The paths of the materials in the grid, in order</summary>
+        internal List<string> Listed => listed;
         internal IReadOnlyList<string> RecentlyUsed => recent;
-        internal string Search { get => search; set { search = value ?? string.Empty; UpdateList(); } }
+        internal string Search
+        {
+            get => search;
+            set
+            {
+                search = value ?? string.Empty;
+                UpdateList();
+                highlighted = listed.Count == 0 ? -1 : 0;
+                scroll = Vector2.zero;
+            }
+        }
 
         // Unity's eyedropper icon, as the color field has it
         internal static GUIContent EyedropperContent()
@@ -251,22 +277,10 @@ namespace Chisel.Editors
             return icon != null ? new GUIContent(icon, kEyedropperTooltip) : new GUIContent("Pick", kEyedropperTooltip);
         }
 
-        // Every material's path in the project, but for those in hidden folders
-        internal static List<string> MaterialPaths(Func<string, bool> isHidden)
-        {
-            var paths = new List<string>();
-            foreach (var guid in AssetDatabase.FindAssets("t:Material"))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                if (path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) && !isHidden(path))
-                    paths.Add(path);
-            }
-            paths.Sort(StringComparer.OrdinalIgnoreCase);
-            return paths;
-        }
-
-        // The recently used materials (item guids, the most recent first) that are materials and aren't hidden
-        internal static List<string> RecentPaths(IReadOnlyList<string> items, Func<string, string> pathOf, Func<string, bool> isHidden)
+        // The recently used materials (item guids, the most recent first) that are materials the field takes and aren't
+        // hidden, each once
+        internal static List<string> RecentPaths(IReadOnlyList<string> items, Func<string, string> pathOf, Func<string, bool> isHidden,
+                                                 Func<string, bool> takes)
         {
             var paths = new List<string>();
             foreach (var item in items)
@@ -274,80 +288,66 @@ namespace Chisel.Editors
                 if (item.Contains(":"))
                     continue;   // a decal image of a sheet
                 var path = pathOf(item);
-                if (!string.IsNullOrEmpty(path) && path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) && !isHidden(path) && !paths.Contains(path))
+                if (!string.IsNullOrEmpty(path) && path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) && !isHidden(path) &&
+                    !paths.Contains(path) && takes(path))
                     paths.Add(path);
             }
             return paths;
         }
 
-        internal static string FolderOf(string path) => string.IsNullOrEmpty(path) ? string.Empty : Path.GetDirectoryName(path).Replace('\\', '/');
-
-        // The materials directly in a folder
-        internal static List<string> InFolder(IEnumerable<string> paths, string folder)
-        {
-            var found = new List<string>();
-            foreach (var path in paths)
-                if (string.Equals(FolderOf(path), folder, StringComparison.OrdinalIgnoreCase)) found.Add(path);
-            return found;
-        }
-
-        // The materials whose name has the search in it, ignoring case
-        internal static List<string> Found(IEnumerable<string> paths, string search, int max)
-        {
-            var found = new List<string>();
-            foreach (var path in paths)
-            {
-                if (Path.GetFileNameWithoutExtension(path).IndexOf(search.Trim(), StringComparison.OrdinalIgnoreCase) < 0)
-                    continue;
-                found.Add(path);
-                if (found.Count >= max)
-                    break;
-            }
-            return found;
-        }
-
+        // the materials learned so far that the field takes, by name, keeping the highlighted one highlighted
         void UpdateList()
         {
-            if (!string.IsNullOrWhiteSpace(search))
+            var highlightedPath = highlighted >= 0 && highlighted < listed.Count ? listed[highlighted] : null;
+            listed.Clear();
+            foreach (var item in ChiselMaterialCatalog.Applicable(search, decals))
+                listed.Add(item.path);
+            if (highlightedPath != null)
             {
-                listed = Found(allPaths, search, kMaxFound);
-                listTitle = "FOUND";
-            } else
-            {
-                var currentPath = current != null ? AssetDatabase.GetAssetPath(current) : null;
-                var folder = FolderOf(!string.IsNullOrEmpty(currentPath) ? currentPath : recent.Count > 0 ? recent[0] : "Assets/x");
-                listed = InFolder(allPaths, folder);
-                listTitle = folder.ToUpperInvariant();
+                var at = listed.IndexOf(highlightedPath);
+                highlighted = at >= 0 ? at : Mathf.Min(highlighted, listed.Count - 1);
             }
-            var currentAt = current != null ? listed.IndexOf(AssetDatabase.GetAssetPath(current)) : -1;
-            highlighted = listed.Count == 0 ? -1 : Mathf.Max(0, currentAt);
         }
 
-        float ListHeight => Mathf.Max(1, Mathf.Min(listed.Count, kMaxRows)) * kRow;
-        float RecentHeight => recent.Count > 0 ? 18 + kThumb + kPad : 0;
+        float RecentHeight => recent.Count > 0 ? kHeader + kRecentThumb + kPad : 0;
 
         public override Vector2 GetWindowSize()
         {
-            return new Vector2(kWidth, kPad + 22 + kPad + RecentHeight + 18 + kMaxRows * kRow + kPad + 24 + kPad);
+            return new Vector2(kWidth, kPad + 22 + kPad + RecentHeight + kHeader + kGridRows * kCell + kPad + 22 + kPad);
         }
 
         public override void OnOpen()
         {
             editorWindow.wantsMouseMove = true;
+            checker = HotspotSheetView.CreateChecker();
+        }
+
+        public override void OnClose()
+        {
+            if (checker != null)
+                UnityEngine.Object.DestroyImmediate(checker);
         }
 
         public override void OnGUI(Rect rect)
         {
             var currentEvent = Event.current;
+            // the materials not learned yet are learned while it's open, a little at a time
+            if (currentEvent.type == EventType.Layout && ChiselMaterialCatalog.Learning)
+            {
+                ChiselMaterialCatalog.LearnSome(kLearnSeconds);
+                UpdateList();
+                editorWindow.Repaint();
+            }
             if (currentEvent.type == EventType.KeyDown)
                 Keys(currentEvent);
 
             // search and the eyedropper
             var y = rect.y + kPad;
-            var eyeWidth = eyedropperContent.image != null ? 28f : 44f;
+            var eyeWidth = eyedropper == null ? 0 : eyedropperContent.image != null ? 28f : 44f;
             GUI.SetNextControlName(kSearchControl);
             EditorGUI.BeginChangeCheck();
-            var typed = EditorGUI.TextField(new Rect(rect.x + kPad, y + 2, rect.width - 3 * kPad - eyeWidth, 18), search, EditorStyles.toolbarSearchField);
+            var searchWidth = rect.width - 2 * kPad - (eyeWidth > 0 ? eyeWidth + kPad : 0);
+            var typed = EditorGUI.TextField(new Rect(rect.x + kPad, y + 2, searchWidth, 18), search, EditorStyles.toolbarSearchField);
             if (EditorGUI.EndChangeCheck())
                 Search = typed;
             if (!focused)
@@ -355,80 +355,51 @@ namespace Chisel.Editors
                 EditorGUI.FocusTextInControl(kSearchControl);
                 focused = true;
             }
-            using (new EditorGUI.DisabledScope(eyedropper == null))
+            if (eyedropper != null && GUI.Button(new Rect(rect.xMax - kPad - eyeWidth, y, eyeWidth, 22), eyedropperContent, EditorStyles.miniButton))
             {
-                if (GUI.Button(new Rect(rect.xMax - kPad - eyeWidth, y, eyeWidth, 22), eyedropperContent, EditorStyles.miniButton))
-                {
-                    eyedropper?.Invoke();
-                    editorWindow.Close();
-                    GUIUtility.ExitGUI();
-                }
+                eyedropper.Invoke();
+                editorWindow.Close();
+                GUIUtility.ExitGUI();
             }
             y += 22 + kPad;
 
-            // recently used
+            // recently used, the latest first
             if (recent.Count > 0)
             {
-                Header(new Rect(rect.x, y, rect.width, 18), "RECENT");
-                y += 18;
+                Header(new Rect(rect.x, y, rect.width, kHeader), "RECENT");
+                y += kHeader;
                 var x = rect.x + kPad;
                 foreach (var path in recent)
                 {
-                    if (x + kThumb > rect.xMax - kPad)
+                    if (x + kRecentThumb > rect.xMax - kPad)
                         break;
-                    var cell = new Rect(x, y + 2, kThumb, kThumb);
+                    var cell = new Rect(x, y + 2, kRecentThumb, kRecentThumb);
                     var material = AssetDatabase.LoadAssetAtPath<Material>(path);
                     if (currentEvent.type == EventType.Repaint)
                     {
                         if (material == current && current != null)
                             EditorGUI.DrawRect(new Rect(cell.x - 2, cell.y - 2, cell.width + 4, cell.height + 4), ChiselEditorColors.ChosenRow);
-                        var preview = AssetPreview.GetAssetPreview(material) ?? AssetPreview.GetMiniThumbnail(material);
-                        if (preview != null) GUI.DrawTexture(cell, preview, ScaleMode.ScaleToFit);
+                        Thumbnail(cell, material);
                     }
                     GUI.Label(cell, new GUIContent(string.Empty, material != null ? material.name : path));
                     if (currentEvent.type == EventType.MouseDown && currentEvent.button == 0 && cell.Contains(currentEvent.mousePosition))
                         Choose(material);
-                    x += kThumb + 4;
+                    x += kRecentThumb + 4;
                 }
-                y += kThumb + kPad;
+                y += kRecentThumb + kPad;
             }
 
-            // the folder's materials, or the found ones
-            Header(new Rect(rect.x, y, rect.width, 18), listTitle);
-            y += 18;
-            var listRect = new Rect(rect.x, y, rect.width, kMaxRows * kRow);
-            var content = new Rect(0, 0, rect.width - (listed.Count > kMaxRows ? 14 : 0), listed.Count * kRow);
-            scroll = GUI.BeginScrollView(listRect, scroll, content);
-            for (int i = 0; i < listed.Count; i++)
-            {
-                var row = new Rect(0, i * kRow, content.width, kRow);
-                if (row.yMax < scroll.y || row.y > scroll.y + listRect.height)
-                    continue;
-                var material = AssetDatabase.LoadAssetAtPath<Material>(listed[i]);
-                if (currentEvent.type == EventType.Repaint)
-                {
-                    if (i == highlighted)
-                        EditorGUI.DrawRect(row, ChiselEditorColors.ChosenRow);
-                    else if (row.Contains(currentEvent.mousePosition))
-                        EditorGUI.DrawRect(row, ChiselEditorColors.RowHover);
-                    var thumb = AssetPreview.GetMiniThumbnail(material);
-                    if (thumb != null) GUI.DrawTexture(new Rect(row.x + kPad, row.y + 2, kRow - 4, kRow - 4), thumb, ScaleMode.ScaleToFit);
-                    GUI.Label(new Rect(row.x + kPad + kRow + 2, row.y, row.width - kRow * 2 - kPad, row.height), Path.GetFileNameWithoutExtension(listed[i]));
-                }
-                if (HotspotTransformGUI.LayoutOf(material) != null)
-                {
-                    var icon = new Rect(row.xMax - kRow, row.y + 5, 14, 14);
-                    if (currentEvent.type == EventType.Repaint)
-                        DrawHotspotIcon(icon);
-                    GUI.Label(icon, kHotspotContent);
-                }
-                if (currentEvent.type == EventType.MouseDown && currentEvent.button == 0 && row.Contains(currentEvent.mousePosition))
-                    Choose(material);
-                if (currentEvent.type == EventType.MouseMove && row.Contains(currentEvent.mousePosition))
-                    editorWindow.Repaint();
-            }
-            GUI.EndScrollView();
-            y += listRect.height + kPad;
+            // every material the field takes; the one under the mouse, or else the highlighted one, named in the header
+            var named = hovered >= 0 && hovered < listed.Count ? hovered : highlighted;
+            var title = decals ? "DECAL MATERIALS" : "MATERIALS";
+            if (named >= 0 && named < listed.Count)
+                title += "  " + Path.GetFileNameWithoutExtension(listed[named]);
+            else if (listed.Count == 0 && ChiselMaterialCatalog.Learning)
+                title += "  (finding them)";
+            Header(new Rect(rect.x, y, rect.width, kHeader), title);
+            y += kHeader;
+            GridGUI(new Rect(rect.x, y, rect.width, kGridRows * kCell), currentEvent);
+            y += kGridRows * kCell + kPad;
 
             // None and the browser
             if (GUI.Button(new Rect(rect.x + kPad, y, 70, 22), kNoneContent))
@@ -442,6 +413,71 @@ namespace Chisel.Editors
                 else ChiselSurfaceBrowserWindow.Open();
                 GUIUtility.ExitGUI();
             }
+        }
+
+        // the materials as thumbnails, as many to a row as fit; only the rows in view are drawn
+        void GridGUI(Rect gridRect, Event currentEvent)
+        {
+            const float kScrollbar = 14;
+            columns = Mathf.Max(1, Mathf.FloorToInt((gridRect.width - 2 * kPad - kScrollbar) / kCell));
+            var rows = (listed.Count + columns - 1) / columns;
+            var content = new Rect(0, 0, gridRect.width - kScrollbar, rows * kCell);
+            var newHovered = -1;
+            scroll = GUI.BeginScrollView(gridRect, scroll, content);
+            var firstRow = Mathf.Max(0, Mathf.FloorToInt(scroll.y / kCell));
+            var lastRow  = Mathf.Min(rows - 1, Mathf.FloorToInt((scroll.y + gridRect.height) / kCell));
+            for (int row = firstRow; row <= lastRow; row++)
+            {
+                for (int column = 0; column < columns; column++)
+                {
+                    var i = row * columns + column;
+                    if (i >= listed.Count)
+                        break;
+                    var cell = new Rect(kPad + column * kCell, row * kCell, kCell, kCell);
+                    var thumb = new Rect(cell.x + (kCell - kThumb) / 2, cell.y + (kCell - kThumb) / 2, kThumb, kThumb);
+                    var material = AssetDatabase.LoadAssetAtPath<Material>(listed[i]);
+                    var over = cell.Contains(currentEvent.mousePosition);
+                    if (over)
+                        newHovered = i;
+                    if (currentEvent.type == EventType.Repaint)
+                    {
+                        if (i == highlighted)
+                            EditorGUI.DrawRect(cell, ChiselEditorColors.ChosenRow);
+                        else if (over)
+                            EditorGUI.DrawRect(cell, ChiselEditorColors.RowHover);
+                        EditorGUI.DrawRect(thumb, ChiselEditorColors.ThumbnailBackground);
+                        Thumbnail(thumb, material);
+                    }
+                    if (HotspotTransformGUI.LayoutOf(material) != null)
+                    {
+                        var icon = new Rect(thumb.xMax - 15, thumb.y + 1, 14, 14);
+                        if (currentEvent.type == EventType.Repaint)
+                            DrawHotspotIcon(icon);
+                        GUI.Label(icon, kHotspotContent);
+                    }
+                    GUI.Label(cell, new GUIContent(string.Empty, Path.GetFileNameWithoutExtension(listed[i])));
+                    if (currentEvent.type == EventType.MouseDown && currentEvent.button == 0 && over)
+                        Choose(material);
+                }
+            }
+            GUI.EndScrollView();
+            if (currentEvent.type == EventType.MouseMove || currentEvent.type == EventType.Repaint)
+            {
+                if (!gridRect.Contains(currentEvent.mousePosition))
+                    newHovered = -1;
+                if (newHovered != hovered)
+                {
+                    hovered = newHovered;
+                    editorWindow.Repaint();
+                }
+            }
+        }
+
+        // painted again until the previews have loaded
+        void Thumbnail(Rect rect, Material material)
+        {
+            if (!ChiselMaterialThumbnail.Draw(rect, material, checker))
+                editorWindow.Repaint();
         }
 
         static void Header(Rect rect, string title)
@@ -463,19 +499,41 @@ namespace Chisel.Editors
             EditorGUI.DrawRect(new Rect(rect.x + rect.width * 0.45f, rect.y + rect.height * 0.4f, t, rect.height * 0.6f), ChiselEditorColors.Highlight);
         }
 
-        // Up and down go through the list, Enter picks, Escape closes
+        /// <summary>Where the highlighted material moves with an arrow key in a grid this many to a row: left and right by
+        /// one, up and down by a row, staying in the grid</summary>
+        internal static int Step(int highlighted, KeyCode key, int columns, int count)
+        {
+            if (count == 0)
+                return -1;
+            if (highlighted < 0)
+                return 0;
+            var step = key switch
+            {
+                KeyCode.LeftArrow  => -1,
+                KeyCode.RightArrow => 1,
+                KeyCode.UpArrow    => -columns,
+                KeyCode.DownArrow  => columns,
+                _                  => 0
+            };
+            var next = highlighted + step;
+            return next < 0 || next >= count ? Mathf.Clamp(highlighted, 0, count - 1) : next;
+        }
+
+        // The arrows go through the grid, Enter picks, Escape closes
         void Keys(Event currentEvent)
         {
             switch (currentEvent.keyCode)
             {
-                case KeyCode.DownArrow:
                 case KeyCode.UpArrow:
+                case KeyCode.DownArrow:
+                case KeyCode.LeftArrow when string.IsNullOrEmpty(search):
+                case KeyCode.RightArrow when string.IsNullOrEmpty(search):
                     if (listed.Count == 0)
                         return;
-                    highlighted = Mathf.Clamp(highlighted + (currentEvent.keyCode == KeyCode.DownArrow ? 1 : -1), 0, listed.Count - 1);
-                    var top = highlighted * kRow;
+                    highlighted = Step(highlighted, currentEvent.keyCode, columns, listed.Count);
+                    var top = (highlighted / columns) * kCell;
                     if (top < scroll.y) scroll.y = top;
-                    else if (top + kRow > scroll.y + kMaxRows * kRow) scroll.y = top + kRow - kMaxRows * kRow;
+                    else if (top + kCell > scroll.y + kGridRows * kCell) scroll.y = top + kCell - kGridRows * kCell;
                     currentEvent.Use();
                     editorWindow.Repaint();
                     break;

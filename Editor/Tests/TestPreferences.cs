@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Chisel.Core;
 using UnityEditor;
 using UnityEngine;
@@ -6,19 +7,30 @@ using UnityEngine;
 namespace Chisel.Editors.Tests
 {
     /// <summary>
-    /// Until disposed, the Surface Browser's favorites, recently used and active material, Chisel's colors and the paint
-    /// brush's settings are kept under keys of the test's own, starting with nothing set, and the project settings
-    /// aren't written to their file. Project settings a test changes in memory it still puts back, before disposing this.
+    /// Until disposed, the Surface Browser's favorites, recently used and active material are kept in a file of the
+    /// test's own, and Chisel's colors and the paint brush's settings under keys of the test's own, all starting with
+    /// nothing set, and the project settings aren't written to their file. Project settings a test changes in memory it
+    /// still puts back, before disposing this.
     /// </summary>
     sealed class TestPreferences : IDisposable
     {
+        internal const string kStoragePath = "Library/ChiselTests/SurfaceBrowser.json";
+
+        /// <summary>Items of assets that are there to remember (the package's own), as many as asked, sorted; an item of an
+        /// asset that's gone is forgotten when read</summary>
+        internal static string[] Items(int count)
+        {
+            var guids = AssetDatabase.FindAssets(string.Empty, new[] { "Packages/com.chisel" });
+            Array.Sort(guids, StringComparer.Ordinal);
+            NUnit.Framework.Assert.That(guids.Length, NUnit.Framework.Is.GreaterThanOrEqualTo(count), "the package's assets");
+            return guids[..count];
+        }
+
         public TestPreferences()
         {
-            // the first use moves the user's old keys, which has to happen without the prefix
-            _ = ChiselSurfaceBrowserPrefs.StorageKeys;
-
             // EditorPrefs are shared by every project on the machine, which can be running tests too
             ChiselUserPrefs.TestPrefix = "Chisel.Tests." + ChiselSurfaceBrowserPrefs.ProjectName(Application.dataPath) + ".";
+            ChiselSurfaceBrowserPrefs.TestStoragePath = kStoragePath;
             ChiselProjectSettings.instance.keepUnsaved = true;
             DeleteStored();
         }
@@ -29,14 +41,19 @@ namespace Chisel.Editors.Tests
                 return;
             DeleteStored();
             ChiselUserPrefs.TestPrefix = null;
+            ChiselSurfaceBrowserPrefs.TestStoragePath = null;
+            ChiselSurfaceBrowserPrefs.ReadAgain();
             ChiselProjectSettings.instance.keepUnsaved = false;
             ChiselColorSetting.ReadAgain();
         }
 
         static void DeleteStored()
         {
-            foreach (var key in ChiselSurfaceBrowserPrefs.StorageKeys)
+            if (File.Exists(kStoragePath))
+                File.Delete(kStoragePath);
+            foreach (var key in ChiselSurfaceBrowserPrefs.PreferenceKeys)
                 EditorPrefs.DeleteKey(key);
+            ChiselSurfaceBrowserPrefs.ReadAgain();
             foreach (var key in ChiselPaintTool.kSettingsPrefs)
                 EditorPrefs.DeleteKey(ChiselUserPrefs.Key(key));
             foreach (var setting in ChiselColors.All)

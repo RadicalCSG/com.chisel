@@ -146,6 +146,19 @@ namespace Chisel.Editors
             sceneView.Frame(bounds, false);
         }
 
+        // Chisel's material field, listing only decal materials
+        static void MaterialField(SerializedProperty material)
+        {
+            var rect = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
+            var label = EditorGUI.BeginProperty(rect, kMaterialContent, material);
+            var field = EditorGUI.PrefixLabel(rect, label);
+            var prevIndent = EditorGUI.indentLevel;
+            EditorGUI.indentLevel = 0;
+            ChiselMaterialField.Draw(field, material, decals: true);
+            EditorGUI.indentLevel = prevIndent;
+            EditorGUI.EndProperty();
+        }
+
         protected override void OnChiselInspectorGUI()
         {
             serializedObject.Update();
@@ -155,7 +168,7 @@ namespace Chisel.Editors
             var transparent = settings.FindPropertyRelative(nameof(ChiselDecalSettings.transparent));
             var shapeValue = serializedObject.FindProperty(ChiselDecalComponent.kShapeName);
             var isTrim = !shapeValue.hasMultipleDifferentValues && shapeValue.enumValueIndex == (int)ChiselDecalShape.Trim;
-            EditorGUILayout.PropertyField(material, kMaterialContent);
+            MaterialField(material);
             MaterialToggles(transparent, isTrim ? serializedObject.FindProperty(ChiselDecalComponent.kTrimMirrorName) : null);
             // opaque decals replace the surface below, so only transparent ones fade
             if (transparent.boolValue || transparent.hasMultipleDifferentValues)
