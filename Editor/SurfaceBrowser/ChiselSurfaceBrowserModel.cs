@@ -46,39 +46,57 @@ namespace Chisel.Editors
             public List<Folder> children = new();
         }
 
-        // NotSetUp: no Chisel settings of its own yet, so surfaces using it take Chisel's defaults. In the presets' mode
-        // only All, Favorites and RecentlyUsed apply
-        public enum QuickAccess { All, Favorites, RecentlyUsed, InThisScene, UnusedInThisScene, Decals, NotSetUp }
+        // NotSetUp: no Chisel settings of its own yet, so surfaces using it take Chisel's defaults
+        public enum QuickAccess { All, Favorites, RecentlyUsed, InThisScene, UnusedInThisScene, NotSetUp }
 
-        /// <summary>Whether a quick access list applies to presets (the others are about materials)</summary>
-        public static bool AppliesToPresets(QuickAccess quick)
+        /// <summary>What is listed: materials, decal materials or generator material presets. Each mode leaves the
+        /// others' items out of everything: the grid, counts, folders and labels</summary>
+        public enum Mode { Materials, Decals, Presets }
+
+        public Mode mode;
+
+        /// <summary>Whether a quick access list applies in a mode: presets have only All, Favorites and RecentlyUsed;
+        /// a decal is always set up</summary>
+        public static bool AppliesTo(QuickAccess quick, Mode mode)
         {
-            return quick == QuickAccess.All || quick == QuickAccess.Favorites || quick == QuickAccess.RecentlyUsed;
+            switch (mode)
+            {
+                case Mode.Presets: return quick == QuickAccess.All || quick == QuickAccess.Favorites || quick == QuickAccess.RecentlyUsed;
+                case Mode.Decals:  return quick != QuickAccess.NotSetUp;
+                default:           return true;
+            }
         }
 
-        /// <summary>What is listed: generator material presets, else materials. Each mode leaves the other's items out
-        /// of everything: the grid, counts, folders and labels</summary>
-        public bool presets;
+        // the mode an item is listed in. Whether a material is a decal is known once it is learned: until then it waits
+        // among the materials
+        static Mode ModeOf(Item item) { return item.preset ? Mode.Presets : item.known && item.decal ? Mode.Decals : Mode.Materials; }
 
-        bool InMode(Item item) { return item.preset == presets; }
+        bool InMode(Item item) { return ModeOf(item) == mode; }
 
         public Func<Item, bool> isDecal = _ => false;
         public Func<Item, bool> isSetUp = _ => true;
 
-        // Something a material has or not (paintable, a skybox, hotspots); a filter asks for it, or for its absence
+        // Something a material or a decal has or not (paintable, a skybox, hotspots, a trim decal); a filter asks for it,
+        // or for its absence. It filters and counts only the items of its own mode
         public sealed class Trait
         {
             public string           name;
             public Func<Item, bool> has;
+            public Mode             mode = Mode.Materials;
             // a plain trait: none of these (learned from what was learned of them, not asked again)
             internal List<Trait>    noneOf;
         }
         public enum TraitFilter { Any, With, Without }
 
-        /// <summary>A plain material: one with none of the other traits</summary>
+        /// <summary>A plain material: one with none of the other materials' traits (the decals' don't count)</summary>
         public static Trait PlainTrait(IReadOnlyList<Trait> others)
         {
-            var copy = new List<Trait>(others);
+            var copy = new List<Trait>();
+            foreach (var other in others)
+            {
+                if (other.mode == Mode.Materials)
+                    copy.Add(other);
+            }
             return new Trait
             {
                 name   = "Plain",
@@ -104,13 +122,17 @@ namespace Chisel.Editors
         /// <summary>The next of Any, With, Without, round again</summary>
         public static TraitFilter Next(TraitFilter filter) { return (TraitFilter)(((int)filter + 1) % 3); }
 
-        // traits are a material's: a preset has none to filter on. One not learned yet passes only when no filter asks.
+        // an item is filtered only on the traits of its own mode; presets have none. One not learned yet passes only when
+        // no filter asks.
         bool PassesTraits(Item item)
         {
-            if (item.preset)
+            var itemMode = ModeOf(item);
+            if (itemMode == Mode.Presets)
                 return true;
             for (int t = 0; t < traits.Count; t++)
             {
+                if (traits[t].mode != itemMode)
+                    continue;
                 var filter = FilterOf(traits[t].name);
                 if (filter == TraitFilter.Any)
                     continue;
@@ -120,10 +142,10 @@ namespace Chisel.Editors
             return true;
         }
 
-        /// <summary>How many of the visible materials learned have a trait</summary>
+        /// <summary>How many of the visible items learned in this mode have a trait: none when it's another mode's</summary>
         public int CountWith(Trait trait)
         {
-            if (presets)
+            if (trait == null || trait.mode != mode)
                 return 0;
             var index = traits.IndexOf(trait);
             return index >= 0 && index < traitCounts.Count ? traitCounts[index] : 0;
@@ -209,13 +231,13 @@ namespace Chisel.Editors
         #region Learning
         // the items to learn (again), in the order they were marked
         readonly Queue<Item> queue = new();
-        // of the visible items learned: per mode (materials, presets) how many, and of the materials how many have each
-        // trait, are decals and are not set up
-        readonly int[] shownCounts = new int[2];
+        // of the visible items learned: per mode how many, and of the materials how many have each trait and are not
+        // set up
+        readonly int[] shownCounts = new int[3];
         readonly List<int> traitCounts = new();
-        int decalCount, notSetUpCount;
+        int notSetUpCount;
         // the quick lists asked of the outside (favorites, recent, in the scene), counted once until they change
-        readonly Dictionary<(bool, QuickAccess), int> listCounts = new();
+        readonly Dictionary<(Mode, QuickAccess), int> listCounts = new();
 
         /// <summary>Whether items are waiting to be learned</summary>
         public bool Learning => queue.Count > 0;
@@ -289,15 +311,17 @@ namespace Chisel.Editors
             item.traitBits = 0;
             if (!item.preset)
             {
+                // only its own mode's traits are asked of it
+                var itemMode = item.decal ? Mode.Decals : Mode.Materials;
                 for (int t = 0; t < traits.Count; t++)
                 {
-                    if (traits[t].noneOf == null && traits[t].has(item))
+                    if (traits[t].mode == itemMode && traits[t].noneOf == null && traits[t].has(item))
                         item.traitBits |= 1ul << t;
                 }
                 for (int t = 0; t < traits.Count; t++)
                 {
                     var noneOf = traits[t].noneOf;
-                    if (noneOf == null)
+                    if (noneOf == null || traits[t].mode != itemMode)
                         continue;
                     var none = true;
                     foreach (var other in noneOf)
@@ -328,25 +352,27 @@ namespace Chisel.Editors
         {
             if (item.hidden)
                 return;
-            shownCounts[item.preset ? 1 : 0] += sign;
-            if (item.preset)
+            var itemMode = ModeOf(item);
+            shownCounts[(int)itemMode] += sign;
+            if (itemMode == Mode.Presets)
                 return;
+            // an item has bits only for its own mode's traits
             for (int t = 0; t < traitCounts.Count; t++)
             {
                 if ((item.traitBits >> t & 1) != 0)
                     traitCounts[t] += sign;
             }
-            if (item.decal)  decalCount    += sign;
-            if (!item.setUp) notSetUpCount += sign;
+            if (itemMode == Mode.Materials && !item.setUp)
+                notSetUpCount += sign;
         }
 
         void ClearCounts()
         {
-            shownCounts[0] = shownCounts[1] = 0;
+            Array.Clear(shownCounts, 0, shownCounts.Length);
             traitCounts.Clear();
             for (int t = 0; t < traits.Count; t++)
                 traitCounts.Add(0);
-            decalCount = notSetUpCount = 0;
+            notSetUpCount = 0;
             listCounts.Clear();
         }
         #endregion
@@ -421,15 +447,14 @@ namespace Chisel.Editors
                 case QuickAccess.RecentlyUsed: return Contains(recent(), item.guid);
                 case QuickAccess.All:          return true;
             }
-            // the others are about materials
+            // the others are about materials and decals
             if (item.preset)
                 return false;
             switch (quick)
             {
                 case QuickAccess.InThisScene:  return isInScene(item);
                 case QuickAccess.UnusedInThisScene: return !isInScene(item);
-                case QuickAccess.Decals:       return item.known && item.decal;
-                case QuickAccess.NotSetUp:     return item.known && !item.setUp;
+                case QuickAccess.NotSetUp:     return item.known && !item.decal && !item.setUp;
                 default:                       return true;
             }
         }
@@ -495,16 +520,17 @@ namespace Chisel.Editors
         /// of the outside counted once until they change (QuickListsChanged)</summary>
         public int Count(QuickAccess quick)
         {
-            var shown = shownCounts[presets ? 1 : 0];
+            if (!AppliesTo(quick, mode))
+                return 0;
+            var shown = shownCounts[(int)mode];
             switch (quick)
             {
                 case QuickAccess.All:      return shown;
-                case QuickAccess.Decals:   return presets ? 0 : decalCount;
-                case QuickAccess.NotSetUp: return presets ? 0 : notSetUpCount;
+                case QuickAccess.NotSetUp: return notSetUpCount;
                 case QuickAccess.UnusedInThisScene:
-                    return presets ? 0 : shown - Count(QuickAccess.InThisScene);
+                    return shown - Count(QuickAccess.InThisScene);
             }
-            if (listCounts.TryGetValue((presets, quick), out var cached))
+            if (listCounts.TryGetValue((mode, quick), out var cached))
                 return cached;
             var count = 0;
             foreach (var item in items)
@@ -512,7 +538,7 @@ namespace Chisel.Editors
                 if (item.known && !item.hidden && InMode(item) && InQuickAccess(item, quick))
                     count++;
             }
-            listCounts[(presets, quick)] = count;
+            listCounts[(mode, quick)] = count;
             return count;
         }
 

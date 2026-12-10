@@ -14,7 +14,7 @@ namespace Chisel.Editors.Tests
         {
             window = EditorWindow.CreateWindow<ChiselSurfaceBrowserWindow>();
             window.position = new Rect(100, 100, 1000, 600);
-            window.SetPresetMode(false);
+            window.SetMode(ChiselSurfaceBrowserModel.Mode.Materials);
             window.ShowQuickAccess(ChiselSurfaceBrowserModel.QuickAccess.All);
             // a first event lays it out and fills it
             window.SendEvent(new Event { type = EventType.Layout });
@@ -102,7 +102,7 @@ namespace Chisel.Editors.Tests
             window.StartRename(item);
             Assert.That(window.IsRenamingCard, Is.True);
             // the name isn't changed, so nothing is renamed
-            window.SetPresetMode(true);
+            window.SetMode(ChiselSurfaceBrowserModel.Mode.Presets);
             Assert.That(window.IsRenamingCard, Is.False);
         }
     }

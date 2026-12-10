@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Chisel.Components;
 using Chisel.Core;
 using NUnit.Framework;
@@ -54,11 +55,64 @@ namespace Chisel.Editors.Tests
             preferences?.Dispose();
         }
 
-        ChiselSurfaceBrowserWindow OpenWindow(bool presets)
+        ChiselSurfaceBrowserWindow OpenWindow(ChiselSurfaceBrowserModel.Mode mode)
         {
             window = EditorWindow.CreateWindow<ChiselSurfaceBrowserWindow>();
-            window.SetPresetMode(presets);
+            window.SetMode(mode);
             return window;
+        }
+
+        // every material listed and learned, all of them shown
+        void ListEverything()
+        {
+            window.position = new Rect(100, 100, 1000, 600);
+            window.ShowQuickAccess(ChiselSurfaceBrowserModel.QuickAccess.All);
+            window.SendEvent(new Event { type = EventType.Layout });
+            window.LearnNow();
+        }
+
+        bool Lists(Material material) => window.Shown.Any(item => item.guid == ChiselSurfaceBrowserPrefs.ItemOf(material));
+
+        // Decal materials are listed among the decals only, the other materials among the materials only; the decals
+        // have no parts beside them, which are for materials
+        [Test]
+        public void DecalMaterials_AreListedOnlyAmongTheDecals()
+        {
+            OpenWindow(ChiselSurfaceBrowserModel.Mode.Materials);
+            ListEverything();
+            Assert.That(Lists(brick), Is.True);
+            Assert.That(Lists(decal), Is.False, "a decal among the materials");
+            Assert.That(window.ShowsParts, Is.True);
+
+            window.SetMode(ChiselSurfaceBrowserModel.Mode.Decals);
+            Assert.That(Lists(decal), Is.True);
+            Assert.That(Lists(brick), Is.False, "a material among the decals");
+            Assert.That(window.ShowsParts, Is.False);
+            Assert.That(window.QuickAccessShown, Has.No.Member(ChiselSurfaceBrowserModel.QuickAccess.NotSetUp));
+            Assert.That(window.FiltersShown, Is.EquivalentTo(new[] { "Box decal", "Trim decal" }), "the decals' own filters");
+
+            window.SetMode(ChiselSurfaceBrowserModel.Mode.Materials);
+            Assert.That(window.QuickAccessShown, Has.Member(ChiselSurfaceBrowserModel.QuickAccess.NotSetUp));
+            Assert.That(window.FiltersShown, Has.No.Member("Box decal").And.No.Member("Trim decal"));
+            Assert.That(window.FiltersShown, Has.Member("Paintable").And.Member("Plain"));
+
+            window.SetMode(ChiselSurfaceBrowserModel.Mode.Presets);
+            Assert.That(window.FiltersShown, Is.Empty);
+        }
+
+        // The browser opened on a material shows it where it's listed: a decal among the decals, a material among the
+        // materials
+        [Test]
+        public void ShowingAMaterial_PicksItsMode()
+        {
+            OpenWindow(ChiselSurfaceBrowserModel.Mode.Presets);
+            ListEverything();
+            window.ShowMaterial(decal);
+            Assert.That(window.Mode, Is.EqualTo(ChiselSurfaceBrowserModel.Mode.Decals));
+            Assert.That(window.SelectedGuid, Is.EqualTo(ChiselSurfaceBrowserPrefs.ItemOf(decal)));
+            window.ShowMaterial(brick);
+            Assert.That(window.Mode, Is.EqualTo(ChiselSurfaceBrowserModel.Mode.Materials));
+            Assert.That(window.SelectedGuid, Is.EqualTo(ChiselSurfaceBrowserPrefs.ItemOf(brick)));
         }
 
         T Generator<T>() where T : ChiselGeneratorComponent
@@ -77,7 +131,7 @@ namespace Chisel.Editors.Tests
             // nothing selected, so picking changes nothing in the scene
             Selection.objects = new Object[0];
             ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference>());
-            OpenWindow(presets: false);
+            OpenWindow(ChiselSurfaceBrowserModel.Mode.Materials);
 
             window.ApplyOnSelection(brick);
             Assert.That(ChiselSurfaceBrowserPrefs.ActiveMaterial, Is.EqualTo(brick));
@@ -94,7 +148,7 @@ namespace Chisel.Editors.Tests
         public void DeselectingAPreset_KeepsTheActiveMaterial()
         {
             ChiselSurfaceBrowserPrefs.ActiveMaterial = brick;
-            OpenWindow(presets: true);
+            OpenWindow(ChiselSurfaceBrowserModel.Mode.Presets);
             window.Deselect();
             Assert.That(ChiselSurfaceBrowserPrefs.ActiveMaterial, Is.EqualTo(brick));
         }
@@ -129,7 +183,7 @@ namespace Chisel.Editors.Tests
         public void WithAGeneratorSelected_APickedMaterialGoesOnEverySide_InASurfaceTool()
         {
             var box = SelectedBoxWithMixedSides();
-            OpenWindow(presets: false);
+            OpenWindow(ChiselSurfaceBrowserModel.Mode.Materials);
 
             window.ApplyOnSelection(brick, surfaceTool: true);
             foreach (var surface in box.SurfaceDefinition.surfaces)
@@ -141,7 +195,7 @@ namespace Chisel.Editors.Tests
         public void WithAGeneratorSelected_APickedMaterialIsOnlyTheDefault_OutsideTheSurfaceTools()
         {
             var box = SelectedBoxWithMixedSides();
-            OpenWindow(presets: false);
+            OpenWindow(ChiselSurfaceBrowserModel.Mode.Materials);
 
             window.ApplyOnSelection(brick, surfaceTool: false);
             Assert.That(ChiselSurfaceBrowserPrefs.ActiveMaterial, Is.EqualTo(brick));
@@ -155,7 +209,7 @@ namespace Chisel.Editors.Tests
         public void TheSelectedCard_ClickedAgain_IsPutOnTheSelectionAgain()
         {
             var box = SelectedBoxWithMixedSides();
-            OpenWindow(presets: false);
+            OpenWindow(ChiselSurfaceBrowserModel.Mode.Materials);
             var item = ChiselSurfaceBrowserPrefs.ItemOf(brick);
             var path = AssetDatabase.GetAssetPath(brick);
             window.ClickCard(item, path, brick, onName: false, surfaceTool: true);
@@ -171,7 +225,7 @@ namespace Chisel.Editors.Tests
         // The card being tested, alone in the grid, and a point inside its thumbnail
         Vector2 ShowOnlyTheBrickCard()
         {
-            OpenWindow(presets: false);
+            OpenWindow(ChiselSurfaceBrowserModel.Mode.Materials);
             window.position = new Rect(100, 100, 1000, 600);
             window.ShowQuickAccess(ChiselSurfaceBrowserModel.QuickAccess.All);
             window.SendEvent(new Event { type = EventType.Layout });

@@ -204,8 +204,9 @@ namespace Chisel.Editors
         }
     }
 
-    // A compact material picker for Chisel's material fields: search, an eyedropper for Chisel surfaces, the recently
-    // used materials, a grid of every material the field takes (ChiselMaterialCatalog), None, and the Surface Browser.
+    // A compact material picker for Chisel's material fields: search, an eyedropper for Chisel surfaces, the favorite and
+    // the recently used materials, a grid of every material the field takes (ChiselMaterialCatalog), None, and the
+    // Surface Browser.
     // A decal's field takes only decal materials, a surface's only the others. Hidden folders are left out
     sealed class ChiselMaterialPicker : PopupWindowContent
     {
@@ -229,11 +230,14 @@ namespace Chisel.Editors
         readonly Action<Material> pick;
         readonly Action eyedropper;
         readonly GUIContent eyedropperContent = EyedropperContent();
+        readonly List<string> favorites;
         readonly List<string> recent;
         readonly List<string> listed = new();
         string search = string.Empty;
         int highlighted = -1;
         int hovered = -1;
+        string hoveredRow;      // the title of the row of thumbnails the mouse is over, and which of them
+        int hoveredInRow = -1;
         int columns = 1;
         Vector2 scroll;
         bool focused;
@@ -245,8 +249,9 @@ namespace Chisel.Editors
             this.decals = decals;
             this.pick = pick;
             this.eyedropper = eyedropper;
-            recent = RecentPaths(ChiselSurfaceBrowserPrefs.Recent, AssetDatabase.GUIDToAssetPath, ChiselProjectSettings.IsHidden,
-                                 path => ChiselMaterialField.Takes(AssetDatabase.LoadAssetAtPath<Material>(path), decals));
+            bool Takes(string path) => ChiselMaterialField.Takes(AssetDatabase.LoadAssetAtPath<Material>(path), decals);
+            favorites = MaterialPaths(ChiselSurfaceBrowserPrefs.Favorites, AssetDatabase.GUIDToAssetPath, ChiselProjectSettings.IsHidden, Takes);
+            recent    = MaterialPaths(ChiselSurfaceBrowserPrefs.Recent, AssetDatabase.GUIDToAssetPath, ChiselProjectSettings.IsHidden, Takes);
             ChiselMaterialCatalog.LearnSome(kLearnSeconds);
             UpdateList();
             var currentPath = current != null ? AssetDatabase.GetAssetPath(current) : null;
@@ -256,6 +261,7 @@ namespace Chisel.Editors
         /// <summary>The paths of the materials in the grid, in order</summary>
         internal List<string> Listed => listed;
         internal IReadOnlyList<string> RecentlyUsed => recent;
+        internal IReadOnlyList<string> FavoriteMaterials => favorites;
         internal string Search
         {
             get => search;
@@ -277,9 +283,9 @@ namespace Chisel.Editors
             return icon != null ? new GUIContent(icon, kEyedropperTooltip) : new GUIContent("Pick", kEyedropperTooltip);
         }
 
-        // The recently used materials (item guids, the most recent first) that are materials the field takes and aren't
-        // hidden, each once
-        internal static List<string> RecentPaths(IReadOnlyList<string> items, Func<string, string> pathOf, Func<string, bool> isHidden,
+        // Of the items remembered (guids, as the favorites or recently used keep them, in their order), the paths of the
+        // materials the field takes that aren't hidden, each once
+        internal static List<string> MaterialPaths(IReadOnlyList<string> items, Func<string, string> pathOf, Func<string, bool> isHidden,
                                                  Func<string, bool> takes)
         {
             var paths = new List<string>();
@@ -309,11 +315,11 @@ namespace Chisel.Editors
             }
         }
 
-        float RecentHeight => recent.Count > 0 ? kHeader + kRecentThumb + kPad : 0;
+        static float RowHeight(List<string> paths) => paths.Count > 0 ? kHeader + kRecentThumb + kPad : 0;
 
         public override Vector2 GetWindowSize()
         {
-            return new Vector2(kWidth, kPad + 22 + kPad + RecentHeight + kHeader + kGridRows * kCell + kPad + 22 + kPad);
+            return new Vector2(kWidth, kPad + 22 + kPad + RowHeight(favorites) + RowHeight(recent) + kHeader + kGridRows * kCell + kPad + 22 + kPad);
         }
 
         public override void OnOpen()
@@ -363,30 +369,17 @@ namespace Chisel.Editors
             }
             y += 22 + kPad;
 
-            // recently used, the latest first
-            if (recent.Count > 0)
+            // the favorites, in the order they were made favorites, then the recently used, the latest first
+            string newRow = null;
+            var newInRow = -1;
+            RowGUI(rect, ref y, "FAVORITES", favorites, currentEvent, ref newRow, ref newInRow);
+            RowGUI(rect, ref y, "RECENT", recent, currentEvent, ref newRow, ref newInRow);
+            if ((currentEvent.type == EventType.MouseMove || currentEvent.type == EventType.Repaint) &&
+                (newRow != hoveredRow || newInRow != hoveredInRow))
             {
-                Header(new Rect(rect.x, y, rect.width, kHeader), "RECENT");
-                y += kHeader;
-                var x = rect.x + kPad;
-                foreach (var path in recent)
-                {
-                    if (x + kRecentThumb > rect.xMax - kPad)
-                        break;
-                    var cell = new Rect(x, y + 2, kRecentThumb, kRecentThumb);
-                    var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-                    if (currentEvent.type == EventType.Repaint)
-                    {
-                        if (material == current && current != null)
-                            EditorGUI.DrawRect(new Rect(cell.x - 2, cell.y - 2, cell.width + 4, cell.height + 4), ChiselEditorColors.ChosenRow);
-                        Thumbnail(cell, material);
-                    }
-                    GUI.Label(cell, new GUIContent(string.Empty, material != null ? material.name : path));
-                    if (currentEvent.type == EventType.MouseDown && currentEvent.button == 0 && cell.Contains(currentEvent.mousePosition))
-                        Choose(material);
-                    x += kRecentThumb + 4;
-                }
-                y += kRecentThumb + kPad;
+                hoveredRow = newRow;
+                hoveredInRow = newInRow;
+                editorWindow.Repaint();
             }
 
             // every material the field takes; the one under the mouse, or else the highlighted one, named in the header
@@ -413,6 +406,45 @@ namespace Chisel.Editors
                 else ChiselSurfaceBrowserWindow.Open();
                 GUIUtility.ExitGUI();
             }
+        }
+
+        // a row of thumbnails under a title, as many as fit; none, and no title, when there are none. As in the grid, the
+        // one under the mouse is highlighted and named in the title
+        void RowGUI(Rect rect, ref float y, string title, List<string> paths, Event currentEvent, ref string overRow, ref int overIndex)
+        {
+            if (paths.Count == 0)
+                return;
+            var named = hoveredRow == title && hoveredInRow < paths.Count ? hoveredInRow : -1;
+            Header(new Rect(rect.x, y, rect.width, kHeader), named >= 0 ? title + "  " + Path.GetFileNameWithoutExtension(paths[named]) : title);
+            y += kHeader;
+            var x = rect.x + kPad;
+            for (int i = 0; i < paths.Count; i++)
+            {
+                if (x + kRecentThumb > rect.xMax - kPad)
+                    break;
+                var cell = new Rect(x, y + 2, kRecentThumb, kRecentThumb);
+                var frame = new Rect(cell.x - 2, cell.y - 2, cell.width + 4, cell.height + 4);
+                var material = AssetDatabase.LoadAssetAtPath<Material>(paths[i]);
+                var over = frame.Contains(currentEvent.mousePosition);
+                if (over)
+                {
+                    overRow = title;
+                    overIndex = i;
+                }
+                if (currentEvent.type == EventType.Repaint)
+                {
+                    if (material == current && current != null)
+                        EditorGUI.DrawRect(frame, ChiselEditorColors.ChosenRow);
+                    else if (over)
+                        EditorGUI.DrawRect(frame, ChiselEditorColors.RowHover);
+                    Thumbnail(cell, material);
+                }
+                GUI.Label(cell, new GUIContent(string.Empty, material != null ? material.name : paths[i]));
+                if (currentEvent.type == EventType.MouseDown && currentEvent.button == 0 && over)
+                    Choose(material);
+                x += kRecentThumb + 4;
+            }
+            y += kRecentThumb + kPad;
         }
 
         // the materials as thumbnails, as many to a row as fit; only the rows in view are drawn
