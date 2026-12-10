@@ -267,7 +267,7 @@ namespace Chisel.Editors
                 menu.AddDisabledItem(new GUIContent("Delete..."));
             menu.AddSeparator(string.Empty);
             var generators = SelectedGenerators();
-            if (generators.Count > 0)
+            if (generators.Exists(generator => generator != null && generator.HasMaterialPresets))
                 menu.AddItem(new GUIContent("Apply to Selected Generators"), false, () => ApplyPresetOnSelection(preset));
             else
                 menu.AddDisabledItem(new GUIContent("Apply to Selected Generators"));
@@ -288,7 +288,7 @@ namespace Chisel.Editors
 
             // picking it puts it on the selected generators; this takes theirs into it
             var generators = SelectedGenerators();
-            using (new EditorGUI.DisabledScope(generators.Count != 1 || !editable))
+            using (new EditorGUI.DisabledScope(generators.Count != 1 || !ChiselGeneratorMaterialPresets.HavePresets(generators) || !editable))
             {
                 if (GUILayout.Button(new GUIContent("Copy from Selected Generator", "Take the selected generator's materials, as it is now")))
                 {

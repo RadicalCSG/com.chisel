@@ -70,7 +70,7 @@ namespace Chisel.Components
         public List<KeyValuePair<int, Material>> ChangesFor(ChiselGeneratorComponent target)
         {
             var changes = new List<KeyValuePair<int, Material>>();
-            var surfaces = target != null ? target.SurfaceDefinition?.surfaces : null;
+            var surfaces = target != null && target.HasMaterialPresets ? target.SurfaceDefinition?.surfaces : null;
             if (surfaces == null)
                 return changes;
             for (int i = 0; i < surfaces.Length; i++)

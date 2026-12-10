@@ -10,6 +10,9 @@ namespace Chisel.Components
     {
         public const string kNodeTypeName = Core.ChiselCapsuleDefinition.kNodeTypeName;
         public override string ChiselNodeTypeName { get { return kNodeTypeName; } }
+
+        // its number of parts depends on its settings
+        public override bool HasMaterialPresets => false;
         
         #region Properties
         public float Height

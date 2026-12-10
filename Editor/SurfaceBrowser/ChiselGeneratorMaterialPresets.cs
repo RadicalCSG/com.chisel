@@ -40,10 +40,24 @@ namespace Chisel.Editors
             return changed.Count;
         }
 
-        /// <summary>A new preset asset from a generator as it is now, at a path in the project</summary>
+        /// <summary>Whether all the generators have material presets (see <see cref="ChiselGeneratorComponent.HasMaterialPresets"/>)</summary>
+        public static bool HavePresets(IReadOnlyList<ChiselGeneratorComponent> generators)
+        {
+            if (generators == null || generators.Count == 0)
+                return false;
+            foreach (var generator in generators)
+            {
+                if (generator == null || !generator.HasMaterialPresets)
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>A new preset asset from a generator as it is now, at a path in the project; none from a generator
+        /// without presets</summary>
         public static ChiselGeneratorMaterialPreset Create(ChiselGeneratorComponent generator, string path)
         {
-            if (generator == null || string.IsNullOrEmpty(path))
+            if (generator == null || !generator.HasMaterialPresets || string.IsNullOrEmpty(path))
                 return null;
             var preset = ScriptableObject.CreateInstance<ChiselGeneratorMaterialPreset>();
             preset.CopyFrom(generator);
@@ -55,7 +69,7 @@ namespace Chisel.Editors
         /// <summary>Asks where to save a generator's materials as a preset, and saves it there</summary>
         public static ChiselGeneratorMaterialPreset SaveAs(ChiselGeneratorComponent generator)
         {
-            if (generator == null)
+            if (generator == null || !generator.HasMaterialPresets)
                 return null;
             var path = EditorUtility.SaveFilePanelInProject("Save Material Preset", generator.name + " Materials", "asset",
                                                             "Save the materials of this generator's parts as a preset");
@@ -117,10 +131,12 @@ namespace Chisel.Editors
                 AssetDatabase.SaveAssetIfDirty(preset);
         }
 
-        /// <summary>Takes a generator's materials into a preset, undoably; not when the preset is locked</summary>
+        /// <summary>Takes a generator's materials into a preset, undoably; not when the preset is locked or the generator
+        /// has no presets</summary>
         public static void UpdateFrom(ChiselGeneratorMaterialPreset preset, ChiselGeneratorComponent generator)
         {
-            if (preset == null || generator == null || !ChiselLockGUI.TryRecord(preset, "Update Material Preset"))
+            if (preset == null || generator == null || !generator.HasMaterialPresets ||
+                !ChiselLockGUI.TryRecord(preset, "Update Material Preset"))
                 return;
             preset.CopyFrom(generator);
             EditorUtility.SetDirty(preset);
@@ -132,7 +148,7 @@ namespace Chisel.Editors
         /// material the preset sets for it</summary>
         public static bool Dresses(ChiselGeneratorMaterialPreset preset, ChiselGeneratorComponent generator)
         {
-            var surfaces = generator != null ? generator.SurfaceDefinition?.surfaces : null;
+            var surfaces = generator != null && generator.HasMaterialPresets ? generator.SurfaceDefinition?.surfaces : null;
             if (preset == null || surfaces == null)
                 return false;
             var any = false;
@@ -232,7 +248,8 @@ namespace Chisel.Editors
             menu.AddItem(new GUIContent(path), false, () => { Apply(preset, generators); applied?.Invoke(); });
         }
 
-        /// <summary>The inspector's row: apply a preset to the generators shown, or save the one shown as a preset</summary>
+        /// <summary>The inspector's row: apply a preset to the generators shown, or save the one shown as a preset; none
+        /// for generators without presets</summary>
         public static void InspectorGUI(Object[] targets)
         {
             var presetContent = new GUIContent("Material Preset", "Give all of the generator's parts their materials in one go");
@@ -244,7 +261,7 @@ namespace Chisel.Editors
                 if (target is ChiselGeneratorComponent generator)
                     generators.Add(generator);
             }
-            if (generators.Count == 0)
+            if (!HavePresets(generators))
                 return;
             using (new EditorGUILayout.HorizontalScope())
             {

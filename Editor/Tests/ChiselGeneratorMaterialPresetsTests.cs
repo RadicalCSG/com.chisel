@@ -323,5 +323,83 @@ namespace Chisel.Editors.Tests
             ChiselGeneratorMaterialPresets.Apply(preset, new[] { stairs });
             Assert.That(MaterialOf(stairs, StairsSurface.RiserFront), Is.SameAs(stone));
         }
+
+        ChiselGeneratorComponent Generator(System.Type type)
+        {
+            var generator = (ChiselGeneratorComponent)new GameObject(type.Name).AddComponent(type);
+            created.Add(generator.gameObject);
+            return generator;
+        }
+
+        // Generators whose number of parts depends on their settings: a preset's parts wouldn't fit another one of them
+        static readonly System.Type[] kPartsDependOnSettings =
+        {
+            typeof(ChiselBrushComponent), typeof(ChiselCapsuleComponent), typeof(ChiselCylinderComponent),
+            typeof(ChiselExtrudedShapeComponent), typeof(ChiselRevolvedShapeComponent), typeof(ChiselTorusComponent)
+        };
+
+        static readonly System.Type[] kFixedParts =
+        {
+            typeof(ChiselBoxComponent), typeof(ChiselHemisphereComponent), typeof(ChiselLinearStairsComponent),
+            typeof(ChiselPathedStairsComponent), typeof(ChiselSphereComponent), typeof(ChiselSpiralStairsComponent),
+            typeof(ChiselStadiumComponent)
+        };
+
+        // Only generators with a fixed set of parts have material presets
+        [Test]
+        public void OnlyGeneratorsWithFixedParts_HaveMaterialPresets()
+        {
+            foreach (var type in kPartsDependOnSettings)
+                Assert.That(ChiselGeneratorMaterialPresets.HavePresets(new[] { Generator(type) }), Is.False, type.Name);
+            foreach (var type in kFixedParts)
+                Assert.That(ChiselGeneratorMaterialPresets.HavePresets(new[] { Generator(type) }), Is.True, type.Name);
+            var mixed = new[] { Generator(typeof(ChiselBoxComponent)), Generator(typeof(ChiselTorusComponent)) };
+            Assert.That(ChiselGeneratorMaterialPresets.HavePresets(mixed), Is.False, "one without them among them");
+        }
+
+        // A generator without presets is never changed by one, even one naming each of its parts
+        [TestCaseSource(nameof(kPartsDependOnSettings))]
+        public void AGeneratorWithoutPresets_IsLeftAsItIs(System.Type type)
+        {
+            var generator = Generator(type);
+            var wood = NewMaterial("Wood");
+            var preset = ScriptableObject.CreateInstance<ChiselGeneratorMaterialPreset>();
+            created.Add(preset);
+            preset.generator = ChiselGeneratorMaterialPreset.KindOf(generator);
+            var surfaces = generator.SurfaceDefinition.surfaces;
+            var before = new List<Material>();
+            for (int i = 0; i < surfaces.Length; i++)
+            {
+                before.Add(surfaces[i].RenderMaterial);
+                preset.parts.Add(new ChiselGeneratorMaterialPreset.Part { name = ChiselGeneratorMaterialPreset.PartName(generator, i), material = wood });
+            }
+            Assume.That(surfaces.Length, Is.GreaterThan(0));
+
+            Assert.That(preset.ChangesFor(generator), Is.Empty);
+            Assert.That(ChiselGeneratorMaterialPresets.Apply(preset, new[] { generator }), Is.Zero);
+            for (int i = 0; i < surfaces.Length; i++)
+                Assert.That(surfaces[i].RenderMaterial, Is.EqualTo(before[i]));
+
+            foreach (var surface in surfaces)
+                surface.RenderMaterial = wood;
+            Assert.That(ChiselGeneratorMaterialPresets.Dresses(preset, generator), Is.False, "dressed with it");
+        }
+
+        // A generator without presets is never saved as one, nor copied into one
+        [TestCaseSource(nameof(kPartsDependOnSettings))]
+        public void AGeneratorWithoutPresets_IsNotSavedAsOne(System.Type type)
+        {
+            var generator = Generator(type);
+            const string path = "Assets/ChiselTestNoPreset.asset";
+            createdAssets.Add(path);
+            Assert.That(ChiselGeneratorMaterialPresets.Create(generator, path), Is.Null);
+            Assert.That(AssetDatabase.LoadAssetAtPath<ChiselGeneratorMaterialPreset>(path), Is.Null);
+
+            var preset = PresetOf(Generator<ChiselLinearStairsComponent>("Stairs"));
+            var parts = preset.parts.ConvertAll(part => part.name);
+            ChiselGeneratorMaterialPresets.UpdateFrom(preset, generator);
+            Assert.That(preset.parts.ConvertAll(part => part.name), Is.EqualTo(parts));
+            Assert.That(preset.IsFor(generator), Is.False);
+        }
     }
 }
