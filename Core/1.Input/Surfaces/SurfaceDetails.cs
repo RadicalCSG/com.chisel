@@ -29,6 +29,10 @@ namespace Chisel.Core
 
 		VertexPainted			= (int)((uint)1 << 2), // subdivide surfaces to be able to vertex paint it
 
+		// Set on the surfaces a displaced surface's columns are made with, not by hand: the columns of one surface are
+		// smoothed together, whatever their smoothing groups
+		SmoothedAsColumns		= (int)((uint)1 << 3),
+
 		Default = None
     }
 

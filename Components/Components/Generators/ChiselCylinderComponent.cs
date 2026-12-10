@@ -90,10 +90,11 @@ namespace Chisel.Components
             set { if (value == definition.settings.IsElliptical) return; definition.settings.IsElliptical = value; OnValidateState(); }
         }
         
-        public uint SmoothingGroup
+        // Whether its sides are smoothed where they meet (Mixed when their surfaces' smoothing groups are set by hand)
+        public Smoothing Smoothing
         {
-            get { return definition.settings.smoothingGroup; }
-            set { if (value == definition.settings.smoothingGroup) return; definition.settings.smoothingGroup = value; OnValidateState(); }
+            get { return definition.settings.Sides(SmoothingSurfaces); }
+            set { SetSmoothing(surfaces => definition.settings.SetSides(surfaces, value)); }
         }
 
         public int Sides

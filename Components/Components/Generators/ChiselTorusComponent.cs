@@ -132,16 +132,30 @@ namespace Chisel.Components
             set { if (definition.settings.fitCircle == value) return; definition.settings.fitCircle = value; OnValidateState(); }
         }
 
-        public TorusSideMaterials SideMaterials
+        public TorusMaterialLayout MaterialLayout
         {
-            get { return definition.settings.sideMaterials; }
-            set { if (definition.settings.sideMaterials == value) return; definition.settings.sideMaterials = value; OnValidateState(); }
+            get { return definition.settings.materialLayout; }
+            set { if (definition.settings.materialLayout == value) return; definition.settings.materialLayout = value; OnValidateState(); }
         }
 
-        public uint SmoothingGroup
+        // Whether the faces of its tube are smoothed where they meet, round the ring, round the tube, or both (Mixed when
+        // their surfaces' smoothing groups are set by hand)
+        public Smoothing RoundTheRingSmoothing
         {
-            get { return definition.settings.smoothingGroup; }
-            set { if (value == definition.settings.smoothingGroup) return; definition.settings.smoothingGroup = value; OnValidateState(); }
+            get { return definition.settings.RoundTheRing(SmoothingSurfaces); }
+            set { SetSmoothing(surfaces => definition.settings.SetRoundTheRing(surfaces, value)); }
+        }
+
+        public Smoothing RoundTheTubeSmoothing
+        {
+            get { return definition.settings.RoundTheTube(SmoothingSurfaces); }
+            set { SetSmoothing(surfaces => definition.settings.SetRoundTheTube(surfaces, value)); }
+        }
+
+        public Smoothing Smoothing
+        {
+            get { return definition.settings.Tube(SmoothingSurfaces); }
+            set { SetSmoothing(surfaces => definition.settings.SetTube(surfaces, value)); }
         }
         #endregion
     }

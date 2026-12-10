@@ -342,14 +342,13 @@ namespace Chisel.Core
                                                 Allocator allocator = Allocator.Persistent)// Indirect
 		{
             var verticalSegments   = settings.verticalSegments;
-            var smoothingGroup     = settings.smoothingGroup;
 
             using var ring     = new TorusRing(in settings, Allocator.Temp);
             using var vertices = GenerateTorusVertices(in settings, in ring, Allocator.Temp);
             var pieces = ring.Pieces;
             if (brushMeshes.Length != pieces)
                 return false;
-            var sideSurfaces = settings.sideMaterials == TorusSideMaterials.RoundTheTube ? verticalSegments : pieces;
+            var sideSurfaces = settings.SideSurfaceCountOf(pieces);
             if (surfaceDefinitionBlob.Value.surfaces.Length < ChiselTorus.kCapSurfaces + sideSurfaces)
                 return false;
 
@@ -384,22 +383,12 @@ namespace Chisel.Core
 				var arrays = CreateExtrudedSubMesh(verticalSegments, segmentIndices, segmentIndices.Length, 0, 1, localVertices, in surfaceDefinitionBlob, in builder, ref root);
 				var polygons = arrays.polygons;
 				var halfEdges = arrays.halfEdges;
-				// the segment's ends are where the torus starts and ends; round the tube, a face is its piece's side, or its own
-				// side of the tube (they follow the ends, in order round it)
+				// the segment's ends are where the torus starts and ends; round the tube (after the ends, in order round it), a
+				// face's surface is by the material layout
 				for (int p = 0; p < polygons.Length; p++)
 				{
-					int index;
-					if (p < ChiselTorus.kCapSurfaces || settings.sideMaterials == TorusSideMaterials.RoundTheTube)
-						index = p;
-					else
-						index = ChiselTorus.kCapSurfaces + n0;
+					var index = p < ChiselTorus.kCapSurfaces ? p : settings.SideSurface(n0, p - ChiselTorus.kCapSurfaces);
 					SetSurface(ref polygons[p], index, ref surfaceDefinitionBlob.Value);
-				}
-				// the tube, not the segment's ends
-				if (smoothingGroup != 0)
-				{
-					for (int p = 2; p < polygons.Length; p++)
-						polygons[p].surface.details.smoothingGroup = smoothingGroup;
 				}
 
 				if (!Validate(in localVertices, in halfEdges, in polygons, logErrors: true))

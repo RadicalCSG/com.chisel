@@ -569,7 +569,7 @@ namespace Chisel.Components.Tests
             switch (room)
             {
                 case "a cylinder smoothed by the model's angle":
-                    ((ChiselCylinderComponent)generator).SmoothingGroup = 0;
+                    ((ChiselCylinderComponent)generator).Smoothing = Smoothing.Unsmoothed;
                     model.renderSettings.normalSmoothing      = true;
                     model.renderSettings.normalSmoothingAngle = 45;
                     model.SyncModelSettingsStore();

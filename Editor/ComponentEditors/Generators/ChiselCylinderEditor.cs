@@ -1,6 +1,7 @@
 ﻿using Chisel.Core;
 using Chisel.Components;
 using UnityEditor;
+using UnityEngine;
 
 namespace Chisel.Editors
 {
@@ -9,6 +10,13 @@ namespace Chisel.Editors
     {
         [MenuItem(kGameObjectMenuNodePath + ChiselCylinderComponent.kNodeTypeName, false, kGameObjectMenuNodePriority)]
         static void CreateAsGameObject(MenuCommand menuCommand) { CreateAsGameObjectMenuCommand(menuCommand, ChiselCylinderComponent.kNodeTypeName); }
+
+        static readonly GUIContent kSmoothingContent = new("Smoothing", "How its sides meet; its top and bottom stay flat");
+
+        protected override void OnAfterSettingsGUI()
+        {
+            SmoothingField(kSmoothingContent, cylinder => cylinder.Smoothing, (cylinder, value) => cylinder.Smoothing = value);
+        }
 
         protected override void OnInspector()
         {

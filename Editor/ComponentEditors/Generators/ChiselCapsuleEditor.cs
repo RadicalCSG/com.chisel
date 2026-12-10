@@ -1,6 +1,7 @@
 using Chisel.Core;
 using Chisel.Components;
 using UnityEditor;
+using UnityEngine;
 
 namespace Chisel.Editors
 {
@@ -9,6 +10,13 @@ namespace Chisel.Editors
     {
         [MenuItem(kGameObjectMenuNodePath + ChiselCapsuleComponent.kNodeTypeName, false, kGameObjectMenuNodePriority)]
         static void CreateAsGameObject(MenuCommand menuCommand) { CreateAsGameObjectMenuCommand(menuCommand, ChiselCapsuleComponent.kNodeTypeName); }
+
+        static readonly GUIContent kSmoothingContent = new("Smoothing", "How its round faces meet: of its rounded top and bottom, and its sides; a flat top or bottom stays flat");
+
+        protected override void OnAfterSettingsGUI()
+        {
+            SmoothingField(kSmoothingContent, capsule => capsule.Smoothing, (capsule, value) => capsule.Smoothing = value);
+        }
 
         protected override void OnInspector()
         {

@@ -52,11 +52,8 @@ namespace Chisel.Core
             riserDepth	    = 0.03f,
 
             smoothSubdivisions      = kDefaultSmoothSubdivisions,
-            bottomSmoothingGroup    = 1,
 
             centerType      = SpiralStairsCenterType.Open,
-            columnSmoothingGroup = 2,
-            sideSmoothingGroup   = 3,
             columnThickness = 0.1f,
 
             innerSide       = StairsSideType.None,
@@ -105,18 +102,11 @@ namespace Chisel.Core
         [ConditionalHide(nameof(riserType), StairsRiserType.None, StairsRiserType.ThinRiser, StairsRiserType.ThickRiser, StairsRiserType.FillDown)]
         public int                      smoothSubdivisions;
 
-        [ConditionalName("Underside Smoothing Group"), Tooltip("The smoothing group of the sloped underside, so it shades as one curved surface; 0 to show its flat pieces")]
-        [ConditionalHide(nameof(riserType), StairsRiserType.None, StairsRiserType.ThinRiser, StairsRiserType.ThickRiser, StairsRiserType.FillDown)]
-        public uint					    bottomSmoothingGroup;
-
         [ConditionalName("Center"), Tooltip("What is in the center the steps turn around: open, a solid column, or a hollow column with a wall as thick as set. With an inner diameter of 0 the steps meet in the center and there is nothing there")]
         public SpiralStairsCenterType   centerType;
         [ConditionalName("Column Wall Thickness"), Tooltip("How thick the hollow column's wall is")]
         [ConditionalHide(nameof(centerType), SpiralStairsCenterType.Open, SpiralStairsCenterType.Solid)]
         [DistanceValue] public float    columnThickness;
-        [ConditionalName("Column Smoothing Group"), Tooltip("The smoothing group of the column's round sides, so they shade as one curved surface; 0 to show its flat pieces")]
-        [ConditionalHide(nameof(centerType), SpiralStairsCenterType.Open)]
-        public uint                     columnSmoothingGroup;
 
         [ConditionalName("Outer"), Tooltip("A guard rail along the outside of the steps: below them, above them, or both")]
         public StairsSideType           outerSide;
@@ -135,9 +125,6 @@ namespace Chisel.Core
         [ConditionalHideIfAll(StairsSideType.None, nameof(outerSide), nameof(innerSide))]
         [ConditionalName("Front Offset"), Tooltip("How far the guard rails reach out past the steps' fronts, round the stairs")]
         [DistanceValue] public float	sideFrontOffset;
-        [ConditionalHideIfAll(StairsSideType.None, nameof(outerSide), nameof(innerSide))]
-        [ConditionalName("Smoothing Group"), Tooltip("The smoothing group of the guard rails' round faces, so they shade as one curved surface; 0 to show their flat pieces")]
-        public uint                     sideSmoothingGroup;
 
         #region Properties
 
@@ -434,7 +421,43 @@ namespace Chisel.Core
         [BurstDiscard]
         public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition)
         {
+            // new, its round parts start smoothed, each by a smoothing group of its own (where they meet, they stay sharp)
+            var surfaces = surfaceDefinition.surfaces;
+            for (int i = 0; i < surfaces.Length; i++)
+            {
+                if (surfaces[i].HasMaterial)
+                    continue;
+                surfaces[i].surfaceDetails.smoothingGroup = SmoothingGroupOf((StairsSurface)i);
+            }
             StairsSurfaces.UpdateSurfaces(ref surfaceDefinition);
+        }
+
+        // the smoothing groups a new surface starts with: one bit for each round part
+        internal static uint SmoothingGroupOf(StairsSurface surface)
+        {
+            switch (surface)
+            {
+                case StairsSurface.Underside: return 1u << 0;
+                case StairsSurface.Column:    return 1u << 1;
+                case StairsSurface.Wall:      return 1u << 2;
+                default:                      return 0;
+            }
+        }
+
+        static SurfaceGrid RoundPart(StairsSurface surface) => new() { first = (int)surface, countA = 1, countB = 1, bit = SmoothingGroupOf(surface) };
+
+        // where the faces of a round part meet: its sloped underside, its column or its guard rails
+        [BurstDiscard]
+        public static Smoothing RoundPart(ChiselSurface[] surfaces, StairsSurface surface)
+        {
+            return SurfaceSmoothing.AlongA(surfaces, RoundPart(surface));
+        }
+
+        [BurstDiscard]
+        public static void SetRoundPart(ChiselSurface[] surfaces, StairsSurface surface, Smoothing value)
+        {
+            var smoothed = SurfaceSmoothing.IsSmoothed(value);
+            SurfaceSmoothing.Write(surfaces, RoundPart(surface), smoothed, smoothed);
         }
         #endregion
         

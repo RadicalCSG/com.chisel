@@ -32,7 +32,6 @@ namespace Chisel.Core
             isElliptical         = false,
             fitToBounds         = true,
             sides               = 16,
-            smoothingGroup      = 1,
             type                = CylinderShapeType.Cylinder,
             surfaceUVVersion    = kSurfaceUVVersion
         };
@@ -72,9 +71,6 @@ namespace Chisel.Core
 
         [DistanceValue] public float height;
         [DistanceValue] public float bottomOffset;
-
-        // the smoothing group of its sides, not its flat caps (0 for none)
-        public uint smoothingGroup;
 
         [UnityEngine.HideInInspector, AngleValue]
         public float rotation;
@@ -352,8 +348,28 @@ namespace Chisel.Core
                 surfaceUVVersion = kSurfaceUVVersion;
             }
 
-            for (int i = 2; i < 2 + sides && i < surfaces.Length; i++)
-                surfaces[i].surfaceDetails.smoothingGroup = smoothingGroup;
+            // new, its sides start smoothed
+            for (int i = 2; i < surfaces.Length; i++)
+            {
+                if (!surfaces[i].HasMaterial)
+                    surfaces[i].surfaceDetails.smoothingGroup = kSmoothingGroup;
+            }
+        }
+
+        internal const uint kSmoothingGroup = 1;
+
+        // its sides, round it along B
+        [BurstDiscard]
+        public readonly SurfaceGrid SideSurfaces => new() { first = 2, countA = 1, countB = sides, closedB = true, bit = kSmoothingGroup };
+
+        // where its sides meet
+        [BurstDiscard]
+        public readonly Smoothing Sides(ChiselSurface[] surfaces) { return SurfaceSmoothing.AlongB(surfaces, SideSurfaces); }
+
+        [BurstDiscard]
+        public readonly void SetSides(ChiselSurface[] surfaces, Smoothing value)
+        {
+            SurfaceSmoothing.Write(surfaces, SideSurfaces, alongA: false, SurfaceSmoothing.IsSmoothed(value));
         }
 
         // Where a surface's texture starts: the caps centered, each side after the one before it round the cylinder, so

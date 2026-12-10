@@ -103,10 +103,24 @@ namespace Chisel.Components
             set { if (value == definition.settings.smoothSubdivisions) return; definition.settings.smoothSubdivisions = value; OnValidateState(); }
         }
 
-        public uint BottomSmoothingGroup
+        // Whether the faces of its round parts are smoothed where they meet: its sloped underside, its column and its guard
+        // rails (Mixed when their surfaces' smoothing groups are set by hand)
+        public Smoothing UndersideSmoothing
         {
-            get { return definition.settings.bottomSmoothingGroup; }
-            set { if (value == definition.settings.bottomSmoothingGroup) return; definition.settings.bottomSmoothingGroup = value; OnValidateState(); }
+            get { return ChiselSpiralStairs.RoundPart(SmoothingSurfaces, StairsSurface.Underside); }
+            set { SetSmoothing(surfaces => ChiselSpiralStairs.SetRoundPart(surfaces, StairsSurface.Underside, value)); }
+        }
+
+        public Smoothing ColumnSmoothing
+        {
+            get { return ChiselSpiralStairs.RoundPart(SmoothingSurfaces, StairsSurface.Column); }
+            set { SetSmoothing(surfaces => ChiselSpiralStairs.SetRoundPart(surfaces, StairsSurface.Column, value)); }
+        }
+
+        public Smoothing GuardRailSmoothing
+        {
+            get { return ChiselSpiralStairs.RoundPart(SmoothingSurfaces, StairsSurface.Wall); }
+            set { SetSmoothing(surfaces => ChiselSpiralStairs.SetRoundPart(surfaces, StairsSurface.Wall, value)); }
         }
 
         public int StepCount

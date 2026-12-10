@@ -61,7 +61,7 @@ namespace Chisel.Components.Tests
             cylinder.Sides = 16;
             cylinder.Diameter = 2;
             cylinder.Height = 2;
-            cylinder.SmoothingGroup = 1;
+            cylinder.Smoothing = Smoothing.Smoothed;
             Update();
             if (material != null)
             {

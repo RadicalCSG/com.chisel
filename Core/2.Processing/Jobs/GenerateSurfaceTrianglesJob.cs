@@ -289,6 +289,7 @@ namespace Chisel.Core
 												   slot, surf, volume.GetDestinationFlags(flags), decalParms, outputFlags);
 					surfaceBuffers[slot].decalEntityID = volume.entityID;
 						surfaceBuffers[slot].smoothingGroup = baseSurfaces[surf].smoothingGroup;
+						surfaceBuffers[slot].smoothingKey   = baseSurfaces[surf].smoothingKey;
 					surfaceBuffers[slot].decalHidesBorder = !volume.IsTransparent && !volume.HasHotspotBorder;
 					// the volumes stack lowest first
 					if (volume.IsTransparent)
@@ -325,6 +326,7 @@ namespace Chisel.Core
 						uniqueVertexMapper.surfaceRenderVertices,
 						surf, surf, flags, parms, outputFlags);
 			buf.smoothingGroup = baseSurfaces[surf].smoothingGroup;
+			buf.smoothingKey   = baseSurfaces[surf].smoothingKey;
 			buf.sectionInput = sectionInput;
 			buf.hotspot       = hotspotInfo;
 			buf.hotspotSource = hotspotSource;
@@ -359,12 +361,15 @@ namespace Chisel.Core
 			public float3 normal;   // facing as drawn
 			public int    brush;
 			public ulong  entity;   // the brush's, shared by a generator's brushes
-			public uint   group;
+			public uint   group;    // its smoothing groups, as bits
+			public uint   key;      // a displaced surface's columns are smoothed as one (BaseSurface.smoothingKey)
 
-			// A smoothing group is a brush's own, or its generator's (all the brushes it made)
+			// Faces are smoothed together when their smoothing groups have a bit in common, as in 3ds Max, or they have the
+			// same key; within a brush, or its generator (all the brushes it made)
 			public readonly bool InGroupWith(in SmoothingFace other)
 			{
-				return group != 0 && group == other.group && (brush == other.brush || (entity != 0 && entity == other.entity));
+				var shared = (group & other.group) != 0 || (key != 0 && key == other.key);
+				return shared && (brush == other.brush || (entity != 0 && entity == other.entity));
 			}
 		}
 
@@ -500,10 +505,11 @@ namespace Chisel.Core
 		{
 			var result = new SurfaceCorners { faceNormal = finalFaceNormal };
 			var smoothingGroup = baseSurfaces[surf].smoothingGroup;
+			var smoothingKey   = baseSurfaces[surf].smoothingKey;
 			var byAngle        = normalSmoothingAngle > 0.0001f;
 			ref var blob = ref basePolygonCache[brushNodeOrder].Value;
 			var givenNormals   = baseSurfaces[surf].cornerNormals && blob.edgeNormals.Length == blob.edges.Length;
-			var wantsNormals   = byAngle || smoothingGroup != 0 || givenNormals;
+			var wantsNormals   = byAngle || smoothingGroup != 0 || smoothingKey != 0 || givenNormals;
 			var wantsUVs       = baseSurfaces[surf].cornerUVs && blob.edgeUVs.Length == blob.edges.Length;
 			if (!wantsNormals && !wantsUVs)
 				return result;
@@ -583,7 +589,7 @@ namespace Chisel.Core
 				var position = positions[v];
 				// the surfaces the vertex is on, this one first
 				faces.Clear();
-				faces.Add(new SmoothingFace { normal = finalFaceNormal, brush = brushNodeOrder, entity = entityID, group = smoothingGroup });
+				faces.Add(new SmoothingFace { normal = finalFaceNormal, brush = brushNodeOrder, entity = entityID, group = smoothingGroup, key = smoothingKey });
 				for (int a = 0; a < planes.Length; a++)
 				{
 					var plane = planes[a];
@@ -595,18 +601,19 @@ namespace Chisel.Core
 					// inwards against inwards in the subtractive workflow
 					var normal = subtractiveWorkflow ? -plane.xyz : plane.xyz;
 					var brush  = nearby[a].x;
-					var group  = basePolygonCache[brush].Value.surfaces[nearby[a].y].smoothingGroup;
-					// a face of a subtractive brush is drawn turned round: one in this one's smoothing group that faces
-					// well away from it is that (a wall between two brushes, across the surface, is not)
-					if (group != 0 && group == smoothingGroup && math.dot(normal, finalFaceNormal) < -0.5f)
-						normal = -normal;
-					// a surface of another brush in the same plane, in the same smoothing group, is the same surface; one in
-					// another group is not, or which of the two came first would decide what is smoothed
+					ref var otherSurface = ref basePolygonCache[brush].Value.surfaces[nearby[a].y];
+					var other  = new SmoothingFace { normal = normal, brush = brush, entity = EntityOf(brush), group = otherSurface.smoothingGroup, key = otherSurface.smoothingKey };
+					// a face of a subtractive brush is drawn turned round: one smoothed with this one that faces well away
+					// from it is that (a wall between two brushes, across the surface, is not)
+					if (faces[0].InGroupWith(other) && math.dot(normal, finalFaceNormal) < -0.5f)
+						other.normal = normal = -normal;
+					// a surface of another brush in the same plane, with the same smoothing, is the same surface; one with
+					// other smoothing is not, or which of the two came first would decide what is smoothed
 					var same   = false;
 					for (int f = 0; f < faces.Length && !same; f++)
-						same = faces[f].brush != brush && faces[f].group == group && math.dot(faces[f].normal, normal) > 0.99999f;
+						same = faces[f].brush != brush && faces[f].group == other.group && faces[f].key == other.key && math.dot(faces[f].normal, normal) > 0.99999f;
 					if (!same)
-						faces.Add(new SmoothingFace { normal = normal, brush = brush, entity = EntityOf(brush), group = group });
+						faces.Add(other);
 				}
 
 				// the surfaces joined to this one, one after another
@@ -625,7 +632,8 @@ namespace Chisel.Core
 					{
 						if (joined[o])
 							continue;
-						if (!faces[f].InGroupWith(faces[o]) && math.dot(faces[f].normal, faces[o].normal) < smoothingCos)
+						// by smoothing group only with this face, as in 3ds Max; by angle, on from face to face
+						if (!faces[0].InGroupWith(faces[o]) && math.dot(faces[f].normal, faces[o].normal) < smoothingCos)
 							continue;
 						joined[o] = true;
 						stack.Add(o);
@@ -991,7 +999,7 @@ namespace Chisel.Core
 				// its surfaces take their smoothing groups from the brush's
 				var noSmoothingGroups = true;
 				for (int surf = 0; surf < baseSurfaceCount; surf++)
-					noSmoothingGroups &= baseSurfaces[surf].smoothingGroup == 0;
+					noSmoothingGroups &= baseSurfaces[surf].smoothingGroup == 0 && baseSurfaces[surf].smoothingKey == 0;
 				root.noSmoothingGroups = noSmoothingGroups;
 				var anyDiscarded = false;
 				for (int p = 0; p < parts.Length && !anyDiscarded; p++)

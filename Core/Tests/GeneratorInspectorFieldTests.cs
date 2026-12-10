@@ -1,23 +1,26 @@
 using System;
 using System.Reflection;
 using NUnit.Framework;
-using UnityEngine;
 
 namespace Chisel.Core.Tests
 {
     [TestFixture]
     public class GeneratorInspectorFieldTests
     {
-        // Every generator that applies a smoothing group lets it be edited in the inspector
+        // A generator's smoothing is stored in its surfaces' smoothing groups only: its settings have none of their own,
+        // which would override what is set on a surface
         [TestCase(typeof(ChiselCylinder))]
         [TestCase(typeof(ChiselCapsule))]
         [TestCase(typeof(ChiselSphere))]
         [TestCase(typeof(ChiselTorus))]
-        public void SmoothingGroup_IsShownInTheInspector(Type generator)
+        [TestCase(typeof(ChiselSpiralStairs))]
+        public void Smoothing_IsNotASetting(Type generator)
         {
-            var field = generator.GetField("smoothingGroup", BindingFlags.Public | BindingFlags.Instance);
-            Assert.That(field, Is.Not.Null);
-            Assert.That(field.IsDefined(typeof(HideInInspector), inherit: true), Is.False);
+            foreach (var field in generator.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                Assert.That(field.Name.IndexOf("smoothing", StringComparison.OrdinalIgnoreCase), Is.LessThan(0),
+                            $"{generator.Name}.{field.Name}");
+            }
         }
     }
 }

@@ -110,31 +110,43 @@ namespace Chisel.Components.Tests
         [TestCase("VerticalSegments",   12,    true)]
         [TestCase("FitCircle",          false, true)]
         // its surfaces, not its shape
-        [TestCase("SideMaterials",      TorusSideMaterials.RoundTheTube, false)]
+        [TestCase("MaterialLayout",     TorusMaterialLayout.PerTubeSide, false)]
         // turned elliptical it starts as deep as it is wide
         [TestCase("IsElliptical",       true,  false)]
         public void Torus(string name, object value, bool changesShape) { AssertProperty<ChiselTorusComponent>(name, value, changesShape); }
 
-        // the surfaces of its built brushes' tube faces, after where it starts and ends: by piece round the ring, or by side
-        // round the tube
+        // the surfaces of its built brushes' tube faces, after where it starts and ends, by its material layout, as it is
+        // switched from one to another
         [Test]
-        public void TorusSideMaterials_AreTheSurfacesOfItsBuiltBrushes()
+        public void TorusMaterialLayout_IsTheSurfacesOfItsBuiltBrushes()
         {
             var torus = Generator<ChiselTorusComponent>();
             torus.HorizontalSegments = 8;
             torus.VerticalSegments   = 6;
-            torus.SideMaterials      = TorusSideMaterials.RoundTheTube;
+            torus.MaterialLayout     = TorusMaterialLayout.PerTubeSide;
             Update();
             var tube = TubeSurfaces(torus);
             Assert.That(tube.Count, Is.EqualTo(8), "a brush for each piece");
             foreach (var surfaces in tube)
                 Assert.That(surfaces, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7 }), "each side of the tube its own");
 
-            torus.SideMaterials = TorusSideMaterials.RoundTheRing;
+            torus.MaterialLayout = TorusMaterialLayout.PerPiece;
             Update();
             tube = TubeSurfaces(torus);
             for (int b = 0; b < tube.Count; b++)
                 Assert.That(tube[b], Is.EqualTo(new[] { 2 + b, 2 + b, 2 + b, 2 + b, 2 + b, 2 + b }), $"piece {b} its own");
+
+            torus.MaterialLayout = TorusMaterialLayout.PerFace;
+            Update();
+            tube = TubeSurfaces(torus);
+            for (int b = 0; b < tube.Count; b++)
+                for (int t = 0; t < 6; t++)
+                    Assert.That(tube[b][t], Is.EqualTo(2 + b * 6 + t), $"piece {b}, side {t} its own");
+
+            torus.MaterialLayout = TorusMaterialLayout.OneMaterial;
+            Update();
+            foreach (var surfaces in TubeSurfaces(torus))
+                Assert.That(surfaces, Is.EqualTo(new[] { 2, 2, 2, 2, 2, 2 }), "one for all of the tube");
         }
 
         // by brush, the surfaces of its faces round the tube in order

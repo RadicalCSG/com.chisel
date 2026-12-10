@@ -874,7 +874,11 @@ namespace Chisel.Editors
             EditorGUI.BeginChangeCheck();
             {
                 for (int i = 0; i < children.Count; i++)
+                {
                     EditorGUILayout.PropertyField(children[i], true);
+                    if (children[i].name == kSettingsName)
+                        AfterSettings();
+                }
             }
             if (EditorGUI.EndChangeCheck())
             {
@@ -941,6 +945,18 @@ namespace Chisel.Editors
         readonly HashSet<string> m_DrawnDefinition = new();
         const string kSettingsName = "settings";
 
+        // What is drawn right after the settings, above the surfaces, that isn't a setting itself
+        protected virtual void OnAfterSettingsGUI() { }
+
+        // drawn inside the settings' change check, it changes the generators itself, so it is not counted as their change
+        void AfterSettings()
+        {
+            var changed = GUI.changed;
+            OnAfterSettingsGUI();
+            GUI.changed = changed;
+        }
+
+        // the groups, then the settings not in them
         protected void OnGroupedInspector(Action drawGroups)
         {
             s_Warnings.StartWarnings();
@@ -962,15 +978,17 @@ namespace Chisel.Editors
                     }
                     var iterator = children[i].Copy();
                     var end      = iterator.GetEndProperty();
-                    if (!iterator.NextVisible(true))
-                        continue;
-                    while (!SerializedProperty.EqualContents(iterator, end))
+                    if (iterator.NextVisible(true))
                     {
-                        if (!m_DrawnSettings.Contains(iterator.name))
-                            EditorGUILayout.PropertyField(iterator, true);
-                        if (!iterator.NextVisible(false))
-                            break;
+                        while (!SerializedProperty.EqualContents(iterator, end))
+                        {
+                            if (!m_DrawnSettings.Contains(iterator.name))
+                                EditorGUILayout.PropertyField(iterator, true);
+                            if (!iterator.NextVisible(false))
+                                break;
+                        }
                     }
+                    AfterSettings();
                 }
             }
             if (EditorGUI.EndChangeCheck())
@@ -1090,6 +1108,45 @@ namespace Chisel.Editors
             }
             if (turnedOff)
                 serializedObject.Update();
+        }
+
+        static readonly GUIContent kSmoothedContent   = new("Smoothed",   "Shade the faces as one curved surface: each shares a smoothing group with the faces next to it");
+        static readonly GUIContent kUnsmoothedContent = new("Unsmoothed", "Shade each face flat, with sharp edges: none shares a smoothing group with the faces next to it");
+
+        // Two buttons, Smoothed and Unsmoothed, for how a part's faces meet. They store nothing: what is lit is read from
+        // the surfaces' smoothing groups, and neither is lit when those are set by hand (or differ between the selected)
+        protected void SmoothingField(GUIContent label, Func<T, Smoothing> get, Action<T, Smoothing> set, bool visible = true)
+        {
+            if (!visible)
+                return;
+            Smoothing? state = null;
+            foreach (var target in targets)
+            {
+                if (target is not T generator)
+                    continue;
+                var smoothing = get(generator);
+                state = state.HasValue ? SurfaceSmoothing.Combine(state.Value, smoothing) : smoothing;
+            }
+            if (!state.HasValue)
+                return;
+
+            var rect = EditorGUILayout.GetControlRect();
+            rect = EditorGUI.PrefixLabel(rect, label);
+            var left  = new Rect(rect.x, rect.y, rect.width * 0.5f, rect.height);
+            var right = new Rect(left.xMax, rect.y, rect.width - left.width, rect.height);
+            var clicked = (Smoothing?)null;
+            if (GUI.Toggle(left,  state == Smoothing.Smoothed,   kSmoothedContent,   EditorStyles.miniButtonLeft)  && state != Smoothing.Smoothed)
+                clicked = Smoothing.Smoothed;
+            if (GUI.Toggle(right, state == Smoothing.Unsmoothed, kUnsmoothedContent, EditorStyles.miniButtonRight) && state != Smoothing.Unsmoothed)
+                clicked = Smoothing.Unsmoothed;
+            if (!clicked.HasValue || !ChiselLockGUI.TryRecord(targets, label.text))
+                return;
+            foreach (var target in targets)
+            {
+                if (target is T generator)
+                    set(generator, clicked.Value);
+            }
+            serializedObject.Update();
         }
 
         // Whether an enum setting is, on all that are selected, one value; or differs between them, so what goes with it

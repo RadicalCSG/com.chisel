@@ -58,15 +58,11 @@ namespace Chisel.Core
 				}
 			}
 
-			if (settings.smoothingGroup != 0)
-			{
-				for (int p = 0; p < polygons.Length; p++)
-				{
-					if ((topCap && p == 0) || (bottomCap && p == polygons.Length - 1))
-						continue;
-					polygons[p].surface.details.smoothingGroup = settings.smoothingGroup;
-				}
-			}
+			// a flat cap is never smoothed with the sides round it, whatever smoothing groups its surface has
+			if (topCap)
+				polygons[0].surface.details.smoothingGroup = 0;
+			if (bottomCap)
+				polygons[polygons.Length - 1].surface.details.smoothingGroup = 0;
 
 			var localPlanes = builder.Allocate(ref root.localPlanes, polygons.Length);
 			root.localPlaneCount = polygons.Length;
