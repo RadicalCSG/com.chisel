@@ -12,7 +12,8 @@ namespace Chisel.Core.Tests
     {
         const int kCaps = 2; // the surfaces where the torus starts and ends come first
 
-        static ChiselTorus Torus(float straightX, float straightZ, int segments = 8, float startAngle = 0, float totalAngle = 360, bool elliptical = false)
+        static ChiselTorus Torus(float straightX, float straightZ, int segments = 8, float startAngle = 0, float totalAngle = 360, bool elliptical = false,
+                                 float startStraight = 0, float endStraight = 0)
         {
             var settings = ChiselTorus.DefaultSettings;
             settings.outerDiameter      = 4;
@@ -21,10 +22,9 @@ namespace Chisel.Core.Tests
             settings.tubeWidth          = 1;
             settings.tubeHeight         = 0.5f;
             settings.horizontalSegments = segments;
-            settings.startAngle         = startAngle;
-            settings.totalAngle         = totalAngle;
             settings.straightLengthX    = straightX;
             settings.straightLengthZ    = straightZ;
+            TorusEnds.Set(ref settings, startAngle, totalAngle, startStraight, endStraight);
             return settings;
         }
 
@@ -89,20 +89,17 @@ namespace Chisel.Core.Tests
         }
 
         // every piece's end is where the next one starts, except where the torus starts and ends; going all the way round
-        // from a straight side, also where it starts and ends on it, unless it ends before it starts
+        // from a straight side, also where it starts and ends on it, unless it ends somewhere else on it
         [TestCase(0, 360, 0, 0, ExpectedResult = 0)]
         [TestCase(10, 360, 0, 0, ExpectedResult = 0)]
         [TestCase(10, 200, 0, 0, ExpectedResult = 2)]
         [TestCase(0, 360, 0.5f, 0.5f, ExpectedResult = 0)]
-        [TestCase(0, 360, 0.5f, 1, ExpectedResult = 0)]
+        [TestCase(0, 360, 0.5f, 1, ExpectedResult = 2)]
         [TestCase(0, 360, 0.5f, 0.2f, ExpectedResult = 2)]
         [TestCase(0, 270, 0.5f, 0.5f, ExpectedResult = 2)]
         public int ItsPieces_FollowOnWithoutGaps(float startAngle, float totalAngle, float startStraight, float endStraight)
         {
-            var settings = Torus(2, 1, 8, startAngle, totalAngle);
-            settings.startStraight = startStraight;
-            settings.endStraight   = endStraight;
-            return UnmatchedEnds(Of(settings));
+            return UnmatchedEnds(Of(Torus(2, 1, 8, startAngle, totalAngle, startStraight: startStraight, endStraight: endStraight)));
         }
 
         // Starting and ending anywhere, on a curve, at a straight side or along one: every brush is made, convex with flat
@@ -115,14 +112,90 @@ namespace Chisel.Core.Tests
             foreach (var startAngle in startAngles)
             foreach (var totalAngle in totalAngles)
             {
-                var settings = Torus(2, 1, segments, startAngle, totalAngle);
-                settings.startStraight = along;
-                settings.endStraight   = along;
+                var settings = Torus(2, 1, segments, startAngle, totalAngle, startStraight: along, endStraight: along);
                 var brushes = Of(settings);
                 AssertConvexAndPlanar(brushes);
                 var closed = BrushMeshFactory.TorusRing.IsClosed(in settings);
                 Assert.That(UnmatchedEnds(brushes), Is.EqualTo(closed ? 0 : 2), $"from {startAngle} round {totalAngle}");
             }
+        }
+
+        // Starting a quarter of the way along its straight side along x at +z, from -x, and ending on a curve at 200 degrees:
+        // as its straight sides get longer or shorter it still starts a quarter of the way along that side, and ends at 200
+        // degrees
+        [TestCase(2, 1)]
+        [TestCase(4, 1)]
+        [TestCase(2, 0)]
+        [TestCase(0.5f, 3)]
+        public void ItsEnds_StayOnTheirPieces_AsItsStraightSidesChange(float straightX, float straightZ)
+        {
+            var settings = Torus(2, 1, totalAngle: 200);
+            settings.start = 2.25f;
+            settings.straightLengthX = straightX;
+            settings.straightLengthZ = straightZ;
+
+            var start = Middle(Of(settings)[0].Find(face => face.surface == 0));
+            Assert.That(start.x, Is.EqualTo(-0.25f * straightX).Within(kEpsilon), "a quarter of the way along the side");
+            Assert.That(start.z, Is.GreaterThan(1), "on the side at +z");
+            BrushMeshFactory.TorusRing.Ends(in settings, out _, out var to, out var closed);
+            Assert.That(RingOutline.Angle(to), Is.EqualTo(200).Within(kEpsilon), "where it ends");
+            Assert.That(closed, Is.False);
+        }
+
+        // starting and ending on its straight side along z at -x, from -0.5 to 0.5 along z, the end after the start: it is
+        // one straight piece from one to the other, cut straight across
+        [Test]
+        public void StartingAndEndingOnOneStraightSide_ItIsOneStraightPiece()
+        {
+            var settings = Torus(2, 1);
+            settings.start = 0.2f;
+            settings.end   = 0.7f;
+            var brushes = Of(settings);
+            Assert.That(brushes.Count, Is.EqualTo(1));
+            AssertConvexAndPlanar(brushes);
+            foreach (var (surface, z) in new[] { (0, -0.3f), (1, 0.2f) })
+            {
+                var end = brushes[0].Find(face => face.surface == surface);
+                foreach (var corner in end.corners)
+                    Assert.That(corner.z, Is.EqualTo(z).Within(kEpsilon), $"its end {surface}, cut straight across");
+            }
+        }
+
+        // ending before it starts, it goes on round past 0: from 270 degrees to 90, half way round
+        [Test]
+        public void EndingBeforeItStarts_ItGoesOnRoundPast0()
+        {
+            var settings = Torus(0, 0, 8);
+            var outline  = BrushMeshFactory.TorusRing.Outline(in settings);
+            settings.start = outline.Position(270, 0);
+            settings.end   = outline.Position(90, 0);
+            BrushMeshFactory.TorusRing.Ends(in settings, out var from, out var to, out var closed);
+            Assert.That(RingOutline.Angle(from), Is.EqualTo(270).Within(kEpsilon), "where it starts");
+            Assert.That(RingOutline.Angle(to),   Is.EqualTo(450).Within(kEpsilon), "where it ends, past 0");
+            Assert.That(closed, Is.False);
+            Assert.That(Of(settings).Count, Is.EqualTo(4), "a piece for each eighth");
+        }
+
+        // ending where it starts it goes all the way round, ending just after it, it goes round at least a degree
+        [TestCase(0.001f)]
+        [TestCase(0.0001f)]
+        public void EndingJustAfterItStarts_ItGoesRoundAtLeastADegree(float after)
+        {
+            var settings = Torus(0, 0, 8);
+            settings.start = 3.5f;
+            settings.end   = 3.5f + after;
+            settings.Validate();
+            BrushMeshFactory.TorusRing.Ends(in settings, out var from, out var to, out var closed);
+            Assert.That(closed, Is.False);
+            Assert.That(RingOutline.Angle(to) - RingOutline.Angle(from), Is.EqualTo(1).Within(kEpsilon));
+        }
+
+        static float3 Middle(Face face)
+        {
+            var middle = float3.zero;
+            foreach (var corner in face.corners)
+                middle += corner;
+            return middle / face.corners.Length;
         }
 
         // the ends of pieces that aren't where another piece ends
@@ -153,9 +226,7 @@ namespace Chisel.Core.Tests
         [TestCase(1,    1,    9)]
         public void WhereItStartsAndEndsOnAStraightSide_ItHasThatMuchOfIt(float startStraight, float endStraight, int pieces)
         {
-            var settings = Torus(2, 1, 8, 0, 270);
-            settings.startStraight = startStraight;
-            settings.endStraight   = endStraight;
+            var settings = Torus(2, 1, 8, 0, 270, startStraight: startStraight, endStraight: endStraight);
             var brushes = Of(settings);
 
             Assert.That(brushes.Count, Is.EqualTo(pieces), "pieces");
@@ -165,14 +236,6 @@ namespace Chisel.Core.Tests
             Assert.That(start.x, Is.LessThan(-2), "on the side at -x");
             Assert.That(end.x, Is.EqualTo(1 - 2 * endStraight).Within(kEpsilon), "where it ends");
             Assert.That(end.z, Is.LessThan(-1), "on the side at -z");
-
-            static float3 Middle(Face face)
-            {
-                var middle = float3.zero;
-                foreach (var corner in face.corners)
-                    middle += corner;
-                return middle / face.corners.Length;
-            }
         }
 
         // the outside of the straight piece in front, and how far the texture goes along it

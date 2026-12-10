@@ -52,6 +52,70 @@ namespace Chisel.Core
             return 2 * quarter + 1 + (quarters - quarter);
         }
 
+        // The place a position is at, from 0 to a turn. On a straight side without length, that side's one place. Next to
+        // an end of a straight side, or of a quarter where a straight side is, at that end, so no piece cut there is a
+        // sliver too thin to be a brush; next to the end of a quarter without one, at it, as an angle is
+        public float Place(float position)
+        {
+            position -= kTurn * math.floor(position / kTurn);
+            var k    = math.floor(position * 0.5f);
+            var rest = position - 2 * k;
+            float place;
+            if (rest <= 1)
+            {
+                if (SideLength((int)k) <= 0)
+                    return 2 * k + 1;
+                place = 2 * k + (rest < kNearSide ? 0 : (rest > 1 - kNearSide ? 1 : rest));
+            } else
+            {
+                var part = rest - 1;
+                if (part <= Near(k))
+                    return 2 * k + 1;
+                if (1 - part <= Near(k + 1))
+                    return Place(2 * k + 2);
+                place = position;
+            }
+            return place >= kTurn ? place - kTurn : place;
+        }
+
+        // in quarters: how near the straight side at k quarter turns a place on a quarter is at it
+        float Near(float k) => SideLength((int)k) > 0 ? kNearSide : kOnSide / 90;
+
+        // the number of its pieces: its four quarters, and its straight sides that have length
+        public int PieceCount => 4 + (straight.x > 0 ? 2 : 0) + (straight.y > 0 ? 2 : 0);
+
+        // How far round it the place at a position is, from 0 to 1 from position 0: each of its pieces an equal part, its
+        // quarters and its straight sides alike, whatever their lengths
+        public float PartOf(float position)
+        {
+            var place = Place(position);
+            var k     = math.floor(place * 0.5f);
+            var rest  = place - 2 * k;
+            // of the sides before the one at k, ceil(k / 2) are along y and floor(k / 2) along x
+            var sides = (straight.y > 0 ? math.ceil(k * 0.5f) : 0) + (straight.x > 0 ? math.floor(k * 0.5f) : 0);
+            var side  = SideLength((int)k) > 0 ? math.min(rest, 1) : 0;
+            return (k + sides + side + math.max(0, rest - 1)) / PieceCount;
+        }
+
+        // The position a part of the way round is at (see PartOf); a whole turn more or less is the same place
+        public float AtPart(float part)
+        {
+            var units = (part - math.floor(part)) * PieceCount;
+            for (int k = 0; k < 4; k++)
+            {
+                if (SideLength(k) > 0)
+                {
+                    if (units <= 1)
+                        return 2 * k + units;
+                    units -= 1;
+                }
+                if (units <= 1)
+                    return 2 * k + 1 + units;
+                units -= 1;
+            }
+            return 0;
+        }
+
         // The angle in degrees at a position; all along a straight side, the angle it is at
         public static float Angle(float position)
         {
@@ -66,6 +130,17 @@ namespace Chisel.Core
         {
             var k = math.floor(position * 0.5f);
             return math.min(1, position - 2 * k);
+        }
+
+        // The place across from where a position is: on a straight side with length, the same place on the side across,
+        // straight across from it; otherwise half a turn round
+        public float Across(float position)
+        {
+            var place = Place(position);
+            var across = OnSide(place, out var k) && SideLength((int)k) > 0
+                ? 2 * (k + 2) + (1 - (place - 2 * k))
+                : place + kTurn * 0.5f;
+            return across >= kTurn ? across - kTurn : across;
         }
 
         // Whether a position is on a straight side, at either of its ends too, and which one: at k quarter turns

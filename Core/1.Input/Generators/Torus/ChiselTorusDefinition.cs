@@ -31,8 +31,8 @@ namespace Chisel.Core
             outerDiameter       = 1.0f,
             offsetY             = 0,
             tubeRotation        = 0,
-            startAngle          = 0.0f,
-            totalAngle          = 360.0f,
+            start               = 0.0f,
+            end                 = 0.0f,
             horizontalSegments  = 8,
             verticalSegments    = 8,
             materialLayout      = TorusMaterialLayout.PerPiece,
@@ -81,17 +81,13 @@ namespace Chisel.Core
         public float    tubeHeight;
         [Tooltip("How far the tube's sides are turned around it, in degrees")]
         public float    tubeRotation;
-        // in degrees: where it starts, and how far it goes round from there
-        [Tooltip("Where the torus starts, in degrees around its middle")]
-        public float    startAngle;
-        [Tooltip("How far the torus goes round from its start, in degrees; 360 for a closed ring")]
-        public float    totalAngle;
-        // starting or ending where a straight side is, where on it, going round: from its end before that angle (0) to its
-        // end after it (1). Going all the way round, it is closed unless it ends before where it starts on it
-        [Tooltip("Starting where a straight side is, where on it it starts, from the side's start (0) to its end (1)"), Range(0, 1)]
-        public float    startStraight;
-        [Tooltip("Ending where a straight side is, where on it it ends, from the side's start (0) to its end (1); going all the way round, ending before where it starts leaves a gap"), Range(0, 1)]
-        public float    endStraight;
+        // Where it starts and where it ends, as positions on its outline (RingOutline): one on a straight side stays at its
+        // part of that side, one on a round part at its angle, whatever the lengths of its sides. Shown as a part of the
+        // way round. Ending where it starts, it goes all the way round; ending before, it goes on round past 0
+        [Tooltip("Where the torus starts, as a part of the way round it, from its left: each straight side and each quarter of its round part an equal part"), RingPart(nameof(straightLengthX), nameof(straightLengthZ))]
+        public float    start;
+        [Tooltip("Where the torus ends, as a part of the way round it; where it starts for a closed ring, just before it on a straight side for a ring with a gap"), RingPart(nameof(straightLengthX), nameof(straightLengthZ))]
+        public float    end;
         [Tooltip("How its tube is split into surfaces, after where it starts and ends: one for all of it, one for each piece round the ring, one for each side round the tube, or one for each face")]
         public TorusMaterialLayout materialLayout;
 
@@ -99,8 +95,8 @@ namespace Chisel.Core
         #region Properties
 
         internal const float kMinTubeDiameter = 0.1f;
-        internal const float kMinTotalAngle   = 1.0f;
-        internal const float kMaxTotalAngle   = 360.0f;
+        // in positions on its outline (RingOutline): the least it is built going round, a degree of a round part
+        internal const float kMinLength       = 1 / 90.0f;
 
         // the inner diameter along x
         public float InnerDiameter { get { return math.max(0, outerDiameter - (tubeWidth * 2)); } set { tubeWidth = math.max(kMinTubeDiameter, (outerDiameter - value) * 0.5f); } }
@@ -292,11 +288,14 @@ namespace Chisel.Core
             horizontalSegments	= math.max(horizontalSegments, 3);
             verticalSegments	= math.max(verticalSegments, 3);
 
-            totalAngle			= math.clamp(totalAngle, kMinTotalAngle, kMaxTotalAngle);
             straightLengthX     = math.max(straightLengthX, 0);
             straightLengthZ     = math.max(straightLengthZ, 0);
-            startStraight       = math.saturate(startStraight);
-            endStraight         = math.saturate(endStraight);
+
+            // where it starts and ends, from 0 to a turn round
+            start               = math.select(start, 0, !math.isfinite(start));
+            end                 = math.select(end,   0, !math.isfinite(end));
+            start              -= RingOutline.kTurn * math.floor(start / RingOutline.kTurn);
+            end                -= RingOutline.kTurn * math.floor(end   / RingOutline.kTurn);
             return true;
         }
 
@@ -494,8 +493,9 @@ namespace Chisel.Core
 
         // Where it starts and where it ends, knobs on rings around its middle the shape of its outline, the end's further
         // out, with a line to each from the hole. Where it ends stays when its start is dragged, and the other way round;
-        // neither is dragged past the other, except going all the way round: dragged on from there, it opens on the side
-        // it is dragged to, the knob dragged then being its other end. Returns whether one has focus
+        // dragged past the other, it goes round the other way from there. Each catches on the other, and on where the other
+        // is across from. Going all the way round, dragged on from there it opens on the side it is dragged to, the knob
+        // dragged then being its other end. Returns whether one has focus
         bool AngleHandles(IChiselHandles handles, Vector3 normal, Vector3 center, HandleState state)
         {
             var outline    = BrushMeshFactory.TorusRing.Outline(in settings);
@@ -508,14 +508,14 @@ namespace Chisel.Core
             var swapped     = state.knobsSwapped;
             var first       = swapped ? to : from;
             var firstMoved  = swapped
-                ? handles.DoAngleRingHandle(ref first, center, normal, Vector3.left, outline, "Change End Angle", name: "End Angle", lineFrom: innerEnd, ring: 1)
-                : handles.DoAngleRingHandle(ref first, center, normal, Vector3.left, outline, "Change Start Angle", name: "Start Angle", lineFrom: innerStart);
+                ? handles.DoAngleRingHandle(ref first, center, normal, Vector3.left, outline, "Change End", name: "End", lineFrom: innerEnd, ring: 1)
+                : handles.DoAngleRingHandle(ref first, center, normal, Vector3.left, outline, "Change Start", name: "Start", lineFrom: innerStart);
             var firstHeld   = handles.lastHandleIsDragged;
             var focus       = handles.lastHandleHadFocus | firstHeld;
             var second      = swapped ? from : to;
             var secondMoved = swapped
-                ? handles.DoAngleRingHandle(ref second, center, normal, Vector3.left, outline, "Change Start Angle", name: "Start Angle", lineFrom: innerStart)
-                : handles.DoAngleRingHandle(ref second, center, normal, Vector3.left, outline, "Change End Angle", name: "End Angle", lineFrom: innerEnd, ring: 1);
+                ? handles.DoAngleRingHandle(ref second, center, normal, Vector3.left, outline, "Change Start", name: "Start", lineFrom: innerStart)
+                : handles.DoAngleRingHandle(ref second, center, normal, Vector3.left, outline, "Change End", name: "End", lineFrom: innerEnd, ring: 1);
             var secondHeld  = handles.lastHandleIsDragged;
             focus |= handles.lastHandleHadFocus | secondHeld;
 
@@ -526,41 +526,38 @@ namespace Chisel.Core
             return focus;
         }
 
-        // A knob moved to a position on its outline: where it starts or where it ends. Moved on from all the way round, it
-        // opens on that side, and the knob is its other end from then on, a turn on from where it was dragged. Moved a turn
-        // or more from the other end it goes all the way round, and moved onto or past it, as little round as it can
+        // in positions on its outline: how near the other end, or where it is across from, a knob catches on it; 3 degrees
+        // of a round part
+        const float kKnobCatch = 1 / 30.0f;
+
+        // A knob moved to a position on its outline: where it starts or where it ends, past the other end and round as far
+        // as it goes. Near the other end it is at it, all the way round, and near where that is across from (see
+        // RingOutline.Across), at that. Dragged on from all the way round, as it was when the drag started, it opens on that side, and
+        // the knob is its other end from then on
         void MoveKnob(bool isStart, float position, HandleState state)
         {
             BrushMeshFactory.TorusRing.Ends(in settings, out var from, out var to, out var closed);
-            position += state.knobTurn;
-            var length = isStart ? to - position : position - from;
-            if (closed)
+            if (!state.turning)
             {
-                // it ends exactly where it starts
-                settings.endStraight = RingOutline.Along(to);
-                if (length > RingOutline.kTurn)
-                {
-                    state.knobsSwapped = !state.knobsSwapped;
-                    state.knobTurn    += isStart ? RingOutline.kTurn : -RingOutline.kTurn;
-                    isStart = !isStart;
-                    length  = 2 * RingOutline.kTurn - length;
-                }
+                state.turning      = true;
+                state.turnedClosed = closed;
             }
-            length = math.min(length, RingOutline.kTurn);
-
-            // at least the least angle from the other end
-            var outline  = BrushMeshFactory.TorusRing.Outline(in settings);
-            var endAngle = settings.startAngle + settings.totalAngle;
-            var moved    = isStart ? math.min(to - length, outline.Position(endAngle - ChiselTorus.kMinTotalAngle, 1))
-                                   : math.max(from + length, outline.Position(settings.startAngle + ChiselTorus.kMinTotalAngle, 0));
-            var angle    = RingOutline.Angle(moved);
-            settings.totalAngle = math.clamp(isStart ? endAngle - angle : angle - settings.startAngle, ChiselTorus.kMinTotalAngle, ChiselTorus.kMaxTotalAngle);
-            if (isStart)
+            var other   = isStart ? to : from;
+            var outline = BrushMeshFactory.TorusRing.Outline(in settings);
+            if (math.abs(RingOutline.Turned(other, position)) < kKnobCatch)
+                position = other;
+            else if (math.abs(RingOutline.Turned(outline.Across(other), position)) < kKnobCatch)
+                position = outline.Across(other);
+            else if (closed && state.turnedClosed && (isStart ? RingOutline.Turned(from, position) < 0 : RingOutline.Turned(to, position) > 0))
             {
-                settings.startAngle    = endAngle - settings.totalAngle;
-                settings.startStraight = RingOutline.Along(moved);
-            } else
-                settings.endStraight   = RingOutline.Along(moved);
+                state.knobsSwapped = !state.knobsSwapped;
+                isStart = !isStart;
+            }
+            position -= RingOutline.kTurn * math.floor(position / RingOutline.kTurn);
+            if (isStart)
+                settings.start = position;
+            else
+                settings.end   = position;
         }
 
         // What its handles keep between edits. The curved pieces of its outside and of its hole, each a quarter around the
@@ -572,12 +569,12 @@ namespace Chisel.Core
             public readonly IChiselEllipsoidHandle[] outerHalves = new IChiselEllipsoidHandle[8], innerHalves = new IChiselEllipsoidHandle[8];
             KeptWidth keptX, keptZ;
 
-            // while an angle knob is dragged: whether the knobs show the other end each, and how much further round its
-            // outline the knob dragged is than where it was dragged from
-            public bool  knobsSwapped;
-            public float knobTurn;
+            // while an angle knob is dragged: whether the knobs show the other end each, and whether it went all the way
+            // round when the drag started
+            public bool knobsSwapped;
+            public bool turning, turnedClosed;
 
-            public void EndTurn() { knobsSwapped = false; knobTurn = 0; }
+            public void EndTurn() { knobsSwapped = false; turning = false; turnedClosed = false; }
 
             // while a side is dragged: how it was when the drag started
             public ChiselTorus sizeFrom;

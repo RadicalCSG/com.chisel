@@ -75,9 +75,8 @@ namespace Chisel.Core.Tests
         {
             var settings = Torus(true, 6, 3);
             settings.horizontalSegments = segments;
-            settings.startAngle         = startAngle;
-            settings.totalAngle         = totalAngle;
             settings.tubeWidthZ         = tubeZ;
+            TorusEnds.Set(ref settings, startAngle, totalAngle);
             AssertConvexAndPlanar(Of(settings));
         }
 

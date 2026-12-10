@@ -47,7 +47,7 @@ namespace Chisel.Editors
         // in pixels, y going down: the middle of the view from above, and of the tube
         const float kMiddleX = 104, kMiddleY = 84, kOuter = 62, kTube = 24;
         const float kTubeX = 252, kTubeY = 66, kTubeWidth = 60, kTubeHeight = 48, kOriginY = 136;
-        const float kStartAngle = 40, kTotalAngle = 270;
+        const float kStartAngle = 40, kTotalAngle = 270, kEndAngle = kStartAngle + kTotalAngle;
         const int   kHorizontalSegments = 9, kVerticalSegments = 8;
 
         public static void Draw()
@@ -99,14 +99,14 @@ namespace Chisel.Editors
                 Handles.DrawAAPolyLine(2, a, b, c, d, a);
             }
 
-            // from where angles are counted to where it starts, and from there to where it ends
+            // from where the way round is counted to where it starts, and to where it ends
             Handles.color = line;
             Handles.DrawDottedLine(At(picture, 0, kOuter - kTube), At(picture, 0, kOuter + 8), 2);
             Handles.DrawDottedLine(At(picture, kStartAngle, kOuter), At(picture, kStartAngle, kOuter + 8), 2);
             Arc(picture, 0, kStartAngle, kOuter + 5, measure);
-            Arc(picture, kStartAngle, kStartAngle + kTotalAngle, 31, measure);
-            ChiselDiagramGUI.Text(picture, new Vector2(2, 34), "Start Angle", measure, right: true);
-            ChiselDiagramGUI.Text(picture, new Vector2(kMiddleX, kMiddleY), "Total Angle", measure, centered: true);
+            Arc(picture, 0, kEndAngle, 31, measure);
+            ChiselDiagramGUI.Text(picture, new Vector2(2, 34), "Start", measure, right: true);
+            ChiselDiagramGUI.Text(picture, new Vector2(kMiddleX, kMiddleY), "End", measure, centered: true);
             ChiselDiagramGUI.Text(picture, new Vector2(kMiddleX, 10), "Horizontal Segments", measure, centered: true);
 
             var below = kMiddleY + kOuter + 8;
