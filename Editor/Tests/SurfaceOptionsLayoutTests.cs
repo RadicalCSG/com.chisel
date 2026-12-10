@@ -21,6 +21,18 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // The same in the inspector: a surface's material block makes room for its flags at the width its field has
+        [Test]
+        public void TheSurfaceFlagsInTheInspector_FitTheirRoom_AtEveryWidth()
+        {
+            for (float width = 100; width <= 700; width += 10)
+            {
+                var position = new Rect(0, 0, width, ChiselMaterialPropertyDrawer.HeightFor(width));
+                var flags = ChiselUVToolCommon.FlagsRect(position);
+                Assert.That(SurfaceDestinationFlagsPropertyDrawer.UsedHeight(flags), Is.LessThanOrEqualTo(flags.height + 0.01f), $"at {width} wide");
+            }
+        }
+
         // A view mode left on doesn't colour the scene where its overlay (with the controls to turn it off) isn't shown
         [Test]
         public void HotspotDiagnostics_AreOnlyDrawnWhereTheirOverlayIs()
