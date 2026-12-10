@@ -84,7 +84,9 @@ namespace Chisel.Editors
         /// all the others</summary>
         internal static List<ChiselSurfaceBrowserModel.Item> Applicable(string search, bool decals)
         {
-            var found = Model.Filter(search, ChiselSurfaceBrowserModel.QuickAccess.All);
+            var model = Model;
+            model.mode = decals ? ChiselSurfaceBrowserModel.Mode.Decals : ChiselSurfaceBrowserModel.Mode.Materials;
+            var found = model.Filter(search, ChiselSurfaceBrowserModel.QuickAccess.All);
             found.RemoveAll(item => !IsApplicable(item, decals));
             return found;
         }

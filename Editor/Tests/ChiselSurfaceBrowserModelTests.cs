@@ -128,15 +128,23 @@ namespace Chisel.Editors.Tests
             Assert.That(model.CountWith(model.traits[1]), Is.EqualTo(2), "Concrete_Panels and Wall");
         }
 
+        // Not set up is a material's list: a decal always has its settings
         [Test]
-        public void QuickAccess_DecalsAndNotSetUp()
+        public void QuickAccess_NotSetUp_IsAMaterialsList()
         {
             var model = Model("Assets/Models");
             model.isDecal = item => item.name == "Trim_Industrial";
-            model.isSetUp = item => item.name != "Wall";
+            model.isSetUp = item => item.name != "Wall" && item.name != "Trim_Industrial";
             model.LearnAll();
-            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.Decals)), Is.EqualTo(new[] { "Trim_Industrial" }));
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.NotSetUp)), Is.EqualTo(new[] { "Wall" }));
+            Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.NotSetUp), Is.EqualTo(1));
+
+            model.mode = ChiselSurfaceBrowserModel.Mode.Decals;
+            Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.NotSetUp), Is.Zero);
+            Assert.That(ChiselSurfaceBrowserModel.AppliesTo(ChiselSurfaceBrowserModel.QuickAccess.NotSetUp, ChiselSurfaceBrowserModel.Mode.Decals), Is.False);
+            foreach (var quick in new[] { ChiselSurfaceBrowserModel.QuickAccess.All, ChiselSurfaceBrowserModel.QuickAccess.Favorites, ChiselSurfaceBrowserModel.QuickAccess.RecentlyUsed,
+                                          ChiselSurfaceBrowserModel.QuickAccess.InThisScene, ChiselSurfaceBrowserModel.QuickAccess.UnusedInThisScene })
+                Assert.That(ChiselSurfaceBrowserModel.AppliesTo(quick, ChiselSurfaceBrowserModel.Mode.Decals), Is.True, quick.ToString());
         }
 
         [Test]
@@ -254,35 +262,58 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselSurfaceBrowserWindow.ClampDetailsWidth(400, 500), Is.EqualTo(ChiselSurfaceBrowserWindow.kMinDetailsWidth), "a narrow window still keeps its smallest");
         }
 
-        // Materials and material presets are listed one or the other: each mode leaves the other's items out of the grid,
-        // counts, folders and labels. Presets are found like materials, by search, label, folder and favorite, and a
-        // material's traits don't filter them out
+        // Materials, decals and material presets are listed one kind at a time: each mode leaves the others' items out of
+        // the grid, counts, folders and labels. Decals and presets are found like materials, by search, label, folder and
+        // favorite, and a material's traits don't filter them out
         [Test]
-        public void MaterialsAndPresets_AreListedOneOrTheOther()
+        public void MaterialsDecalsAndPresets_AreListedOneKindAtATime()
         {
             var model = Model("Assets/Models");
             var items = new List<ChiselSurfaceBrowserModel.Item>(model.Items)
             {
                 new() { guid = "Wooden", path = "Assets/Presets/Wooden Stairs.asset", name = "Wooden Stairs", labels = new[] { "Wood" }, preset = true },
-                new() { guid = "Stone",  path = "Assets/Presets/Stone Stairs.asset",  name = "Stone Stairs",  labels = new[] { "Metal" }, preset = true }
+                new() { guid = "Stone",  path = "Assets/Presets/Stone Stairs.asset",  name = "Stone Stairs",  labels = new[] { "Metal" }, preset = true },
+                new() { guid = "Crack",  path = "Assets/Decals/Crack.mat",            name = "Crack",         labels = new[] { "Damage" } }
             };
             model.SetItems(items);
+            model.isDecal = item => item.name == "Crack" || item.name == "Trim_Industrial";
             var metal = new ChiselSurfaceBrowserModel.Trait { name = "Metal", has = item => System.Array.Exists(item.labels, l => l.ToLower() == "metal") };
             model.traits.Add(metal);
             model.traits.Add(ChiselSurfaceBrowserModel.PlainTrait(new[] { metal }));
             model.SetFilter("Plain", ChiselSurfaceBrowserModel.TraitFilter.Without);
-            model.isFavorite = item => item.name == "Wooden Stairs" || item.name == "Metal_Floor";
+            model.isFavorite = item => item.name == "Wooden Stairs" || item.name == "Metal_Floor" || item.name == "Trim_Industrial";
             model.LearnAll();
 
-            // materials: no presets anywhere
-            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Has.None.EndsWith("Stairs"));
-            Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.All), Is.EqualTo(4));
+            // materials: no presets or decals anywhere
+            Assert.That(model.mode, Is.EqualTo(ChiselSurfaceBrowserModel.Mode.Materials), "the first mode");
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Metal_Floor" }), "the plain ones filtered out");
+            model.SetFilter("Plain", ChiselSurfaceBrowserModel.TraitFilter.Any);
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Concrete_Panels", "Metal_Floor", "Wall" }));
+            model.SetFilter("Plain", ChiselSurfaceBrowserModel.TraitFilter.Without);
+            Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.All), Is.EqualTo(3));
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.Favorites)), Is.EqualTo(new[] { "Metal_Floor" }));
-            Assert.That(model.BuildFolders(includeHidden: false)[0].children.ConvertAll(folder => folder.name), Does.Not.Contain("Presets"));
-            Assert.That(model.Labels().ConvertAll(pair => pair.Key), Does.Not.Contain("Wood"));
+            Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.Favorites), Is.EqualTo(1));
+            var assets = model.BuildFolders(includeHidden: false)[0];
+            Assert.That(assets.children.ConvertAll(folder => folder.name), Is.EqualTo(new[] { "Materials" }));
+            Assert.That(assets.children[0].children.ConvertAll(folder => folder.name), Is.EqualTo(new[] { "Environment" }), "no decals' folder");
+            Assert.That(model.Labels().ConvertAll(pair => pair.Key), Has.None.EqualTo("Wood").And.None.EqualTo("Damage").And.None.EqualTo("Trim"));
+            Assert.That(model.CountWith(metal), Is.EqualTo(1), "Metal_Floor; the metal decal isn't counted");
 
-            // presets: no materials anywhere
-            model.presets = true;
+            // decals: no materials or presets anywhere
+            model.mode = ChiselSurfaceBrowserModel.Mode.Decals;
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Crack", "Trim_Industrial" }), "traits don't filter them");
+            Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.All), Is.EqualTo(2));
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.Favorites)), Is.EqualTo(new[] { "Trim_Industrial" }));
+            Assert.That(Names(model.Filter("l:damage", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Crack" }));
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All, new[] { "Assets/Decals" })), Is.EqualTo(new[] { "Crack" }), "by folder");
+            assets = model.BuildFolders(includeHidden: false)[0];
+            Assert.That(assets.children.ConvertAll(folder => folder.name), Is.EqualTo(new[] { "Decals", "Materials" }));
+            Assert.That(assets.children[1].children.ConvertAll(folder => folder.name), Is.EqualTo(new[] { "Trims" }));
+            Assert.That(model.Labels().ConvertAll(pair => pair.Key), Is.EquivalentTo(new[] { "Damage", "Metal", "Trim" }));
+            Assert.That(model.CountWith(metal), Is.Zero, "the filters are a material's");
+
+            // presets: no materials or decals anywhere
+            model.mode = ChiselSurfaceBrowserModel.Mode.Presets;
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Stone Stairs", "Wooden Stairs" }), "traits don't filter them");
             Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.All), Is.EqualTo(2));
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.Favorites)), Is.EqualTo(new[] { "Wooden Stairs" }));
@@ -293,7 +324,57 @@ namespace Chisel.Editors.Tests
             Assert.That(model.BuildFolders(includeHidden: false)[0].children.ConvertAll(folder => folder.name), Is.EqualTo(new[] { "Presets" }));
             Assert.That(model.Labels().ConvertAll(pair => pair.Key), Is.EquivalentTo(new[] { "Metal", "Wood" }));
             Assert.That(model.CountWith(model.traits[1]), Is.Zero, "no materials to count");
-            Assert.That(ChiselSurfaceBrowserModel.AppliesToPresets(ChiselSurfaceBrowserModel.QuickAccess.Decals), Is.False);
+            Assert.That(ChiselSurfaceBrowserModel.AppliesTo(ChiselSurfaceBrowserModel.QuickAccess.InThisScene, ChiselSurfaceBrowserModel.Mode.Presets), Is.False);
+            Assert.That(ChiselSurfaceBrowserModel.AppliesTo(ChiselSurfaceBrowserModel.QuickAccess.Favorites, ChiselSurfaceBrowserModel.Mode.Presets), Is.True);
+        }
+
+        // A filter is for materials or for decals: it filters and counts only its own kind, and Plain is none of the
+        // materials' filters
+        [Test]
+        public void Filters_AreForMaterialsOrForDecals()
+        {
+            var model = Model("Assets/Models");
+            model.isDecal = item => item.name == "Trim_Industrial" || item.name == "Metal_Floor";
+            var metal = new ChiselSurfaceBrowserModel.Trait { name = "Metal", has = item => System.Array.Exists(item.labels, l => l.ToLower() == "metal") };
+            var trim  = new ChiselSurfaceBrowserModel.Trait { name = "Trim decal", has = item => item.name.StartsWith("Trim"), mode = ChiselSurfaceBrowserModel.Mode.Decals };
+            model.traits.Add(metal);
+            model.traits.Add(trim);
+            model.traits.Add(ChiselSurfaceBrowserModel.PlainTrait(new[] { metal }));
+            model.LearnAll();
+
+            // materials: Concrete_Panels and Wall, neither metal
+            Assert.That(model.CountWith(metal), Is.Zero);
+            Assert.That(model.CountWith(trim), Is.Zero, "a decals' filter counts no materials");
+            Assert.That(model.CountWith(model.traits[2]), Is.EqualTo(2), "both plain");
+            model.SetFilter("Trim decal", ChiselSurfaceBrowserModel.TraitFilter.Without);
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Concrete_Panels", "Wall" }), "nor filters them");
+
+            // decals: Metal_Floor and Trim_Industrial, both labeled metal
+            model.mode = ChiselSurfaceBrowserModel.Mode.Decals;
+            Assert.That(model.CountWith(trim), Is.EqualTo(1));
+            Assert.That(model.CountWith(metal), Is.Zero, "a materials' filter counts no decals");
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Metal_Floor" }), "the trim decal filtered out");
+            model.SetFilter("Trim decal", ChiselSurfaceBrowserModel.TraitFilter.Any);
+            model.SetFilter("Metal", ChiselSurfaceBrowserModel.TraitFilter.Without);
+            model.SetFilter("Plain", ChiselSurfaceBrowserModel.TraitFilter.Without);
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Metal_Floor", "Trim_Industrial" }), "the materials' filters don't filter decals");
+        }
+
+        // A material not learned yet can't be known to be a decal: it waits among the materials until it is, and isn't
+        // among the decals before
+        [Test]
+        public void ADecalNotLearnedYet_IsNotListedAmongTheDecals()
+        {
+            var model = new ChiselSurfaceBrowserModel { isHidden = _ => false, isDecal = item => item.name == "Crack" };
+            model.SetItems(new[] { Item("Assets/Decals/Crack.mat"), Item("Assets/Walls/Brick.mat") });
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Brick", "Crack" }));
+            model.mode = ChiselSurfaceBrowserModel.Mode.Decals;
+            Assert.That(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All), Is.Empty);
+
+            model.LearnAll();
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Crack" }));
+            model.mode = ChiselSurfaceBrowserModel.Mode.Materials;
+            Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Brick" }));
         }
 
         // Many materials, each asked about once: a quarter metal, every seventh a decal, every third not set up
@@ -313,11 +394,15 @@ namespace Chisel.Editors.Tests
             return model;
         }
 
+        // the materials, the decals, the materials not set up, metal and plain
         static int[] Counts(ChiselSurfaceBrowserModel model)
         {
+            model.mode = ChiselSurfaceBrowserModel.Mode.Decals;
+            var decals = model.Count(ChiselSurfaceBrowserModel.QuickAccess.All);
+            model.mode = ChiselSurfaceBrowserModel.Mode.Materials;
             return new[]
             {
-                model.Count(ChiselSurfaceBrowserModel.QuickAccess.All), model.Count(ChiselSurfaceBrowserModel.QuickAccess.Decals),
+                model.Count(ChiselSurfaceBrowserModel.QuickAccess.All), decals,
                 model.Count(ChiselSurfaceBrowserModel.QuickAccess.NotSetUp), model.CountWith(model.traits[0]), model.CountWith(model.traits[1])
             };
         }
@@ -332,8 +417,9 @@ namespace Chisel.Editors.Tests
             asked[0] = 0;
             var counts = Counts(model);
             Assert.That(asked[0], Is.Zero, "asked about materials to count them");
-            // 630 shown: 0..699 without the multiples of 10
-            Assert.That(counts, Is.EqualTo(new[] { 630, 90, 210, 140, 490 }));
+            // 630 shown: 0..699 without the multiples of 10; of those 90 decals (multiples of 7), 540 materials. Of the
+            // materials, multiples of 3 aren't set up, multiples of 4 are metal (inclusion-exclusion over 10 and 7)
+            Assert.That(counts, Is.EqualTo(new[] { 540, 90, 234 - 24 - 34 + 4, 175 - 35 - 25 + 5, 540 - (175 - 35 - 25 + 5) }));
         }
 
         // Learning takes a batch at a time; with all batches done the counts are those of learning everything at once
@@ -383,7 +469,8 @@ namespace Chisel.Editors.Tests
             var model = ManyMaterials(700, asked);
             model.LearnAll();
             var all = model.Count(ChiselSurfaceBrowserModel.QuickAccess.All);
-            model.AddOrUpdate(new ChiselSurfaceBrowserModel.Item { guid = "1001", path = "Assets/Shown/1001.mat", name = "m1001" });
+            // a material, not a decal (not a multiple of 7)
+            model.AddOrUpdate(new ChiselSurfaceBrowserModel.Item { guid = "1003", path = "Assets/Shown/1003.mat", name = "m1003" });
             model.Remove("1");
             model.AddOrUpdate(new ChiselSurfaceBrowserModel.Item { guid = "2", path = "Assets/Hidden/2.mat", name = "m2" });
             while (model.Learning)

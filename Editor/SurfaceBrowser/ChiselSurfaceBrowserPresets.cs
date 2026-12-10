@@ -14,19 +14,24 @@ namespace Chisel.Editors
             return item != null && item.preset ? AssetDatabase.LoadAssetAtPath<ChiselGeneratorMaterialPreset>(item.path) : null;
         }
 
-        // the browser lists presets, else materials; the two don't mix
-        [SerializeField] bool presetMode;
+        // the browser lists materials, decals or presets; they don't mix
+        [SerializeField] ChiselSurfaceBrowserModel.Mode mode;
 
-        internal bool PresetMode => presetMode;
+        internal ChiselSurfaceBrowserModel.Mode Mode => mode;
+        bool PresetMode => mode == ChiselSurfaceBrowserModel.Mode.Presets;
 
-        /// <summary>Lists presets or materials. In the presets' mode the selected generators' preset is selected</summary>
-        internal void SetPresetMode(bool presets)
+        /// <summary>Whether the selected generators' parts are shown beside the grid: they take materials and presets,
+        /// not decals</summary>
+        internal bool ShowsParts => mode != ChiselSurfaceBrowserModel.Mode.Decals;
+
+        /// <summary>Lists materials, decals or presets. In the presets' mode the selected generators' preset is selected</summary>
+        internal void SetMode(ChiselSurfaceBrowserModel.Mode newMode)
         {
-            if (presetMode == presets && model.presets == presets)
+            if (mode == newMode && model.mode == newMode)
                 return;
-            presetMode = presets;
-            model.presets = presets;
-            if (!ChiselSurfaceBrowserModel.AppliesToPresets((ChiselSurfaceBrowserModel.QuickAccess)quick))
+            mode = newMode;
+            model.mode = newMode;
+            if (!ChiselSurfaceBrowserModel.AppliesTo((ChiselSurfaceBrowserModel.QuickAccess)quick, newMode))
                 quick = (int)ChiselSurfaceBrowserModel.QuickAccess.All;
             folders.Clear();
             label = null;
@@ -34,7 +39,7 @@ namespace Chisel.Editors
             folderTree = model.BuildFolders(includeHidden: false);
             labels = model.Labels();
             Filter();
-            if (presets)
+            if (PresetMode)
                 SelectPresetOf(SelectedGenerators());
             Repaint();
         }
@@ -47,7 +52,7 @@ namespace Chisel.Editors
         void NewPreset(ChiselGeneratorComponent generator)
         {
             // a folder picked among the materials isn't one picked for presets
-            var folder = ChiselGeneratorMaterialPresets.FolderFor(presetMode ? folders : null);
+            var folder = ChiselGeneratorMaterialPresets.FolderFor(PresetMode ? folders : null);
             var preset = ChiselGeneratorMaterialPresets.CreateIn(generator, folder);
             if (preset == null)
             {
@@ -55,7 +60,7 @@ namespace Chisel.Editors
                 return;
             }
             var guid = ChiselSurfaceBrowserPrefs.ItemOf(preset);
-            SetPresetMode(true);
+            SetMode(ChiselSurfaceBrowserModel.Mode.Presets);
             search = string.Empty;
             Select(guid);
             renameAfterRefresh = guid;
@@ -81,7 +86,7 @@ namespace Chisel.Editors
         /// </summary>
         internal void SelectPresetOf(IReadOnlyList<ChiselGeneratorComponent> generators)
         {
-            if (!presetMode || generators == null || generators.Count == 0)
+            if (!PresetMode || generators == null || generators.Count == 0)
                 return;
             var presets = new List<ChiselGeneratorMaterialPreset>();
             var guids   = new List<string>();

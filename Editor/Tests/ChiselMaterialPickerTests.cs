@@ -158,7 +158,7 @@ namespace Chisel.Editors.Tests
                 ["a"] = "Assets/Walls/Brick.mat", ["b"] = "Assets/Hidden/Secret.mat", ["c"] = "Assets/Walls/Brick.png",
                 ["d"] = "Assets/Decals/Crack.mat", ["e"] = "Assets/Walls/Stone.mat",
             };
-            var recent = ChiselMaterialPicker.RecentPaths(new[] { "e", "a", "b", "c", "d", "a:3", "a", "gone" },
+            var recent = ChiselMaterialPicker.MaterialPaths(new[] { "e", "a", "b", "c", "d", "a:3", "a", "gone" },
                                                           guid => paths.TryGetValue(guid, out var path) ? path : string.Empty,
                                                           path => path.StartsWith("Assets/Hidden"),
                                                           path => !path.StartsWith("Assets/Decals"));
@@ -176,6 +176,21 @@ namespace Chisel.Editors.Tests
 
             Assert.That(Picker(brick, decals: false).RecentlyUsed, Is.EqualTo(new[] { kFolder + "/Brick.mat", kFolder + "/Stone.mat" }));
             Assert.That(Picker(crack, decals: true).RecentlyUsed, Is.EqualTo(new[] { kFolder + "/Crack.mat" }));
+        }
+
+        // The favorites of a surface's field are the surface materials made favorites, of a decal's the decal materials,
+        // in the order they were made favorites; a decal image of a sheet isn't a material
+        [Test]
+        public void TheFavoritesRow_HasOnlyWhatTheFieldTakes()
+        {
+            var crack = Decal();
+            ChiselSurfaceBrowserPrefs.SetFavorite(ChiselSurfaceBrowserPrefs.ItemOf(stone), true);
+            ChiselSurfaceBrowserPrefs.SetFavorite(ChiselSurfaceBrowserPrefs.ItemOf(crack), true);
+            ChiselSurfaceBrowserPrefs.SetFavorite(ChiselSurfaceBrowserPrefs.ItemOf(crack, 2), true);
+            ChiselSurfaceBrowserPrefs.SetFavorite(ChiselSurfaceBrowserPrefs.ItemOf(brick), true);
+
+            Assert.That(Picker(brick, decals: false).FavoriteMaterials, Is.EqualTo(new[] { kFolder + "/Stone.mat", kFolder + "/Brick.mat" }));
+            Assert.That(Picker(crack, decals: true).FavoriteMaterials, Is.EqualTo(new[] { kFolder + "/Crack.mat" }));
         }
 
         // A surface's field lists every material but the decal ones, a decal's only the decal ones, by name; a search

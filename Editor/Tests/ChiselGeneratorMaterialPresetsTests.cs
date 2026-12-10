@@ -275,12 +275,12 @@ namespace Chisel.Editors.Tests
             var window = EditorWindow.CreateWindow<ChiselSurfaceBrowserWindow>();
             try
             {
-                window.SetPresetMode(false);
+                window.SetMode(ChiselSurfaceBrowserModel.Mode.Materials);
                 window.ShowQuickAccess(ChiselSurfaceBrowserModel.QuickAccess.All);
                 window.SendEvent(new Event { type = EventType.Layout });
                 Assume.That(window.Shown.Count, Is.GreaterThan(0));
                 var material = window.Shown[0].guid;
-                window.SetPresetMode(true);
+                window.SetMode(ChiselSurfaceBrowserModel.Mode.Presets);
                 window.Select(ChiselSurfaceBrowserPrefs.ItemOf(woodPreset));
 
                 window.SelectPresetOf(new[] { stairs });
@@ -291,7 +291,7 @@ namespace Chisel.Editors.Tests
                 Assert.That(window.SelectedGuid, Is.EqualTo(ChiselSurfaceBrowserPrefs.ItemOf(stonePreset)), "after none was selected");
 
                 // listing materials: the selection is left alone
-                window.SetPresetMode(false);
+                window.SetMode(ChiselSurfaceBrowserModel.Mode.Materials);
                 window.Select(material);
                 window.SelectPresetOf(new[] { stairs });
                 Assert.That(window.SelectedGuid, Is.EqualTo(material));

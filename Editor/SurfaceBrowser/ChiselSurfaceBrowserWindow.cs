@@ -77,8 +77,25 @@ namespace Chisel.Editors
         /// <summary>Opens the browser with a material selected</summary>
         public static void Open(Material material)
         {
-            var window = Open();
-            window.Select(ChiselSurfaceBrowserPrefs.ItemOf(material));
+            Open().ShowMaterial(material);
+        }
+
+        /// <summary>Selects a material where it's listed: a decal among the decals, any other among the materials</summary>
+        internal void ShowMaterial(Material material)
+        {
+            if (material == null)
+                return;
+            SetMode(ChiselSurfaceBrowserDecals.IsDecal(material) ? ChiselSurfaceBrowserModel.Mode.Decals : ChiselSurfaceBrowserModel.Mode.Materials);
+            Select(ChiselSurfaceBrowserPrefs.ItemOf(material));
+        }
+
+        /// <summary>Learns every material waiting to be learned, and shows what that changes</summary>
+        internal void LearnNow()
+        {
+            Refresh();
+            while (model.Learning)
+                model.LearnSome(double.MaxValue);
+            Rebuild();
         }
 
         void OnEnable()
@@ -99,10 +116,10 @@ namespace Chisel.Editors
                 if (saved.Length > 1 && saved[0] == '-')
                     model.SetFilter(saved.Substring(1), ChiselSurfaceBrowserModel.TraitFilter.Without);
             }
-            model.presets = presetMode;
-            // a list kept from before the modes, or one that doesn't apply to presets
+            model.mode = mode;
+            // a list kept from before, or one that doesn't apply in this mode
             if (quick < 0 || quick > (int)ChiselSurfaceBrowserModel.QuickAccess.NotSetUp ||
-                (presetMode && !ChiselSurfaceBrowserModel.AppliesToPresets((ChiselSurfaceBrowserModel.QuickAccess)quick)))
+                !ChiselSurfaceBrowserModel.AppliesTo((ChiselSurfaceBrowserModel.QuickAccess)quick, mode))
                 quick = (int)ChiselSurfaceBrowserModel.QuickAccess.All;
             wantsMouseMove = true;     // moving the mouse cancels a rename that's waiting to start
             ChiselSurfaceBrowserAssetChanges.Changed += OnAssetsChanged;
@@ -224,8 +241,9 @@ namespace Chisel.Editors
         // what the filters can ask of a material, each also by its absence
         static ChiselSurfaceBrowserModel.Trait[] Traits()
         {
-            ChiselSurfaceBrowserModel.Trait Trait(string name, Func<Material, bool> has) =>
-                new() { name = name, has = item => has(Load(item)) };
+            ChiselSurfaceBrowserModel.Trait Trait(string name, Func<Material, bool> has,
+                                                  ChiselSurfaceBrowserModel.Mode mode = ChiselSurfaceBrowserModel.Mode.Materials) =>
+                new() { name = name, has = item => has(Load(item)), mode = mode };
             var traits = new List<ChiselSurfaceBrowserModel.Trait>
             {
                 Trait("Paintable",     material => PaintProfileOf(material) != null),
@@ -234,8 +252,8 @@ namespace Chisel.Editors
                 Trait("Blends layers", material => HasPaintMode(material, mode => mode.group > 0)),
                 Trait("Skybox",        material => material != null && material.shader != null && material.shader.name.StartsWith("Skybox/", StringComparison.OrdinalIgnoreCase)),
                 Trait("Hotspots",      material => HotspotLayoutOf(material) != null),
-                Trait("Box decal",     material => ChiselSurfaceBrowserDecals.IsDecal(material) && ChiselSurfaceBrowserDecals.ShapeOf(material) == ChiselDecalShape.Box),
-                Trait("Trim decal",    material => ChiselSurfaceBrowserDecals.IsDecal(material) && ChiselSurfaceBrowserDecals.ShapeOf(material) == ChiselDecalShape.Trim),
+                Trait("Box decal",     material => ChiselSurfaceBrowserDecals.ShapeOf(material) == ChiselDecalShape.Box,  ChiselSurfaceBrowserModel.Mode.Decals),
+                Trait("Trim decal",    material => ChiselSurfaceBrowserDecals.ShapeOf(material) == ChiselDecalShape.Trim, ChiselSurfaceBrowserModel.Mode.Decals),
             };
             traits.Add(ChiselSurfaceBrowserModel.PlainTrait(traits));
             return traits.ToArray();
@@ -257,14 +275,17 @@ namespace Chisel.Editors
         {
             GUILayout.Space(6);
             GUILayout.Label("FILTERS", EditorStyles.miniBoldLabel);
+            var tooltip = $"Show the {kKindNames[(int)mode]}s with this";
             foreach (var trait in model.traits)
             {
+                if (trait.mode != mode)
+                    continue;
                 var shown = model.FilterOf(trait.name) != ChiselSurfaceBrowserModel.TraitFilter.Without;
                 var rect = GUILayoutUtility.GetRect(new GUIContent(trait.name), EditorStyles.label, GUILayout.ExpandWidth(true));
                 var count = model.CountWith(trait);
                 var countRect = CountRect(rect, count);
                 var newShown = EditorGUI.ToggleLeft(new Rect(rect.x + 4, rect.y, WidthBefore(countRect, rect.x + 4), rect.height),
-                                                    new GUIContent(trait.name, "Show the materials with this"), shown);
+                                                    new GUIContent(trait.name, tooltip), shown);
                 CountGUI(countRect, count);
                 if (newShown == shown)
                     continue;
@@ -331,8 +352,7 @@ namespace Chisel.Editors
                 sceneVersion = scene;
                 prefsVersion = prefs;
                 model.QuickListsChanged();
-                var dependsOnThem = quick != (int)ChiselSurfaceBrowserModel.QuickAccess.All && quick != (int)ChiselSurfaceBrowserModel.QuickAccess.Decals &&
-                                    quick != (int)ChiselSurfaceBrowserModel.QuickAccess.NotSetUp;
+                var dependsOnThem = quick != (int)ChiselSurfaceBrowserModel.QuickAccess.All && quick != (int)ChiselSurfaceBrowserModel.QuickAccess.NotSetUp;
                 if (dependsOnThem || sort == (int)ChiselSurfaceBrowserModel.Sort.UseInScene)
                     Filter();
                 repaint = true;
@@ -518,11 +538,13 @@ namespace Chisel.Editors
             {
                 showSidebar = GUILayout.Toggle(showSidebar, new GUIContent("Sidebar", "Show quick access, filters, folders and labels"), EditorStyles.toolbarButton, GUILayout.ExpandWidth(false));
                 GUILayout.Space(4);
-                // materials or generator material presets: one or the other is listed
-                var materials = GUILayout.Toggle(!presetMode, new GUIContent("Materials", "List materials"), EditorStyles.toolbarButton, GUILayout.ExpandWidth(false));
-                var presets   = GUILayout.Toggle(presetMode,  new GUIContent("Presets", "List generator material presets"), EditorStyles.toolbarButton, GUILayout.ExpandWidth(false));
-                if (presets != presetMode && presets)                  SetPresetMode(true);
-                else if (materials != !presetMode && materials)        SetPresetMode(false);
+                // materials, decal materials or generator material presets: one kind is listed at a time
+                for (int i = 0; i < kModeContents.Length; i++)
+                {
+                    var listed = (ChiselSurfaceBrowserModel.Mode)i == mode;
+                    if (GUILayout.Toggle(listed, kModeContents[i], EditorStyles.toolbarButton, GUILayout.ExpandWidth(false)) && !listed)
+                        SetMode((ChiselSurfaceBrowserModel.Mode)i);
+                }
                 GUILayout.Space(4);
                 EditorGUI.BeginChangeCheck();
                 var searchRect = GUILayoutUtility.GetRect(120, 360, EditorGUIUtility.singleLineHeight, EditorGUIUtility.singleLineHeight, EditorStyles.toolbarSearchField,
@@ -546,11 +568,39 @@ namespace Chisel.Editors
         #endregion
 
         #region Sidebar
-        static readonly string[] kQuickNames = { "All materials", "Favorites", "Recently used", "In this scene", "Unused in this scene", "Decals", "Not set up" };
+        // by ChiselSurfaceBrowserModel.Mode
+        static readonly GUIContent[] kModeContents =
+        {
+            new("Materials", "List materials (not decal materials)"),
+            new("Decals",    "List decal materials"),
+            new("Presets",   "List generator material presets"),
+        };
+        static readonly string[] kAllNames  = { "All materials", "All decals", "All presets" };
+        static readonly string[] kKindNames = { "material", "decal", "preset" };
+
+        static readonly string[] kQuickNames = { "All", "Favorites", "Recently used", "In this scene", "Unused in this scene", "Not set up" };
 
         string QuickName(int list)
         {
-            return presetMode && list == (int)ChiselSurfaceBrowserModel.QuickAccess.All ? "All presets" : kQuickNames[list];
+            return list == (int)ChiselSurfaceBrowserModel.QuickAccess.All ? kAllNames[(int)mode] : kQuickNames[list];
+        }
+
+        /// <summary>The names of the filters the sidebar shows in this mode</summary>
+        internal List<string> FiltersShown => model.traits.FindAll(trait => trait.mode == mode).ConvertAll(trait => trait.name);
+
+        /// <summary>The quick access lists the sidebar shows in this mode</summary>
+        internal List<ChiselSurfaceBrowserModel.QuickAccess> QuickAccessShown
+        {
+            get
+            {
+                var lists = new List<ChiselSurfaceBrowserModel.QuickAccess>();
+                for (int i = 0; i < kQuickNames.Length; i++)
+                {
+                    if (ChiselSurfaceBrowserModel.AppliesTo((ChiselSurfaceBrowserModel.QuickAccess)i, mode))
+                        lists.Add((ChiselSurfaceBrowserModel.QuickAccess)i);
+                }
+                return lists;
+            }
         }
 
         // a sidebar row's count, at its end: as wide as its number, so the name before it gets the rest of the row
@@ -588,6 +638,9 @@ namespace Chisel.Editors
             return Event.current.type == EventType.MouseDown && Event.current.button == 0 && rect.Contains(Event.current.mousePosition);
         }
 
+        // the parts shown among the decals: none, never added to
+        static readonly List<Part> kNoParts = new();
+
         internal const float kMinPartsHeight = 90;
         internal const float kMinFiltersHeight = 80;
         [SerializeField] float partsHeight = 220;
@@ -606,7 +659,7 @@ namespace Chisel.Editors
         void SidebarGUI(Rect rect)
         {
             var generators = SelectedGenerators();
-            var parts = PartsOf(generators);
+            var parts = ShowsParts ? PartsOf(generators) : kNoParts;
             if (parts.Count == 0)
             {
                 NoPartsGUI();
@@ -638,7 +691,7 @@ namespace Chisel.Editors
             GUILayout.Label("QUICK ACCESS", EditorStyles.miniBoldLabel);
             for (int i = 0; i < kQuickNames.Length; i++)
             {
-                if (presetMode && !ChiselSurfaceBrowserModel.AppliesToPresets((ChiselSurfaceBrowserModel.QuickAccess)i))
+                if (!ChiselSurfaceBrowserModel.AppliesTo((ChiselSurfaceBrowserModel.QuickAccess)i, mode))
                     continue;
                 if (Row(QuickName(i), model.Count((ChiselSurfaceBrowserModel.QuickAccess)i), quick == i && folders.Count == 0 && string.IsNullOrEmpty(label)))
                 {
@@ -648,8 +701,8 @@ namespace Chisel.Editors
                 }
             }
 
-            // the filters are a material's
-            if (!presetMode)
+            // the filters are a material's or a decal's
+            if (mode != ChiselSurfaceBrowserModel.Mode.Presets)
                 TraitsGUI();
 
             GUILayout.Space(6);
@@ -775,7 +828,7 @@ namespace Chisel.Editors
         string HeaderText()
         {
             var what = folders.Count == 1 ? folders[0] : folders.Count > 1 ? $"{folders.Count} folders" : (!string.IsNullOrEmpty(label) ? "Label: " + label : QuickName(quick));
-            var kind = presetMode ? "preset" : "material";
+            var kind = kKindNames[(int)mode];
             return $"{what}  -  {shown.Count} {kind}{(shown.Count == 1 ? "" : "s")}";
         }
 
@@ -1547,7 +1600,7 @@ namespace Chisel.Editors
         internal void Deselect()
         {
             Select(null);
-            if (!presetMode)
+            if (mode == ChiselSurfaceBrowserModel.Mode.Materials)
                 ChiselSurfaceBrowserPrefs.ActiveMaterial = null;
         }
 
