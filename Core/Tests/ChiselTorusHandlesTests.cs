@@ -387,6 +387,50 @@ namespace Chisel.Core.Tests
             Assert.That(Vector3.Angle(Rounded(knob), Rounded(end)), Is.LessThan(0.1f), message);
         }
 
+        // Along its straight sides, the outlines of its outside and of its hole go on from the curved pieces' ends, at the
+        // middle of its height as they are; a side that isn't straight has none
+        // outerZ and innerZ: the radii along z of its outside and of its hole
+        [TestCase(false, 2.0f, 1.0f)]
+        [TestCase(true,  1.5f, 1.0f)]
+        public void ItsStraightSides_HaveTheOutlinesOfItsCurvedPieces(bool elliptical, float outerZ, float innerZ)
+        {
+            var definition = Torus();
+            definition.settings.straightLengthX = 2;
+            definition.settings.straightLengthZ = 1;
+            if (elliptical)
+            {
+                definition.settings.isElliptical   = true;
+                definition.settings.outerDiameterZ = 3;
+                definition.settings.tubeWidthZ     = 0.5f;
+            }
+            var handles = new FakeChiselHandles();
+            definition.OnEdit(handles);
+
+            const float y = 2;
+            // its outside and its hole: along x at its front and back, along z at its sides
+            var expected = new (Vector3 from, Vector3 to)[]
+            {
+                (new(-1, y,  outerZ + 0.5f), new(1, y,  outerZ + 0.5f)), (new(-1, y, -outerZ - 0.5f), new(1, y, -outerZ - 0.5f)),
+                (new(-1, y,  innerZ + 0.5f), new(1, y,  innerZ + 0.5f)), (new(-1, y, -innerZ - 0.5f), new(1, y, -innerZ - 0.5f)),
+                (new( 3, y, -0.5f),          new( 3, y, 0.5f)),          (new(-3, y, -0.5f),          new(-3, y, 0.5f)),
+                (new( 2, y, -0.5f),          new( 2, y, 0.5f)),          (new(-2, y, -0.5f),          new(-2, y, 0.5f)),
+            };
+            foreach (var (from, to) in expected)
+            {
+                var drawn = handles.lines.Exists(line => (Near(line.from, from) && Near(line.to, to)) || (Near(line.from, to) && Near(line.to, from)));
+                Assert.That(drawn, Is.True, $"from {from} to {to}");
+            }
+
+            // without straight sides along z, none along z
+            definition.settings.straightLengthZ = 0;
+            handles = new FakeChiselHandles();
+            definition.OnEdit(handles);
+            Assert.That(handles.lines.Exists(line => Near(line.from, line.to)), Is.False, "nothing of no length");
+            Assert.That(handles.lines.Exists(line => Near(line.from, new Vector3(3, y, 0)) || Near(line.to, new Vector3(3, y, 0))), Is.False, "none at the side along z");
+        }
+
+        static bool Near(Vector3 a, Vector3 b) => (a - b).sqrMagnitude < kEpsilon * kEpsilon;
+
         // a quarter from 90 degrees: from +z to +x
         [Test]
         public void ItsStartAngle_IsInDegrees()
