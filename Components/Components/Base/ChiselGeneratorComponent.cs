@@ -542,6 +542,10 @@ namespace Chisel.Components
         /// <summary>Whether this generator's surfaces can be displaced (see <see cref="GetDisplacementOutline"/>)</summary>
         public virtual bool SupportsDisplacement => false;
 
+        /// <summary>Whether its materials are saved as and set by material presets: only when it has the same parts
+        /// whatever its settings, so a preset's parts fit every generator of its kind</summary>
+        public virtual bool HasMaterialPresets => true;
+
         /// <summary>
         /// The planes of the generator's own brush, in its space and pointing out of it, and the surface each is of. The
         /// generator's brush mesh is made later, by jobs, so this is what its displacement is built from.

@@ -523,24 +523,8 @@ namespace Chisel.Editors
             var others = showDetails ? detailsWidth : 0;
             sidebarWidth = ClampSidebarWidth(sidebarWidth, body.width, others);
             var splitter = new Rect(body.x + sidebarWidth - kSplitterWidth / 2, body.y, kSplitterWidth, body.height);
-            EditorGUIUtility.AddCursorRect(splitter, MouseCursor.ResizeHorizontal);
-            var evt = Event.current;
-            switch (evt.type)
-            {
-                case EventType.MouseDown when evt.button == 0 && splitter.Contains(evt.mousePosition):
-                    draggingSidebar = true;
-                    evt.Use();
-                    break;
-                case EventType.MouseDrag when draggingSidebar:
-                    sidebarWidth = ClampSidebarWidth(evt.mousePosition.x - body.x, body.width, others);
-                    Repaint();
-                    evt.Use();
-                    break;
-                case EventType.MouseUp when draggingSidebar:
-                    draggingSidebar = false;
-                    evt.Use();
-                    break;
-            }
+            if (DragHandleGUI(splitter, MouseCursor.ResizeHorizontal, ref draggingSidebar))
+                sidebarWidth = ClampSidebarWidth(Event.current.mousePosition.x - body.x, body.width, others);
         }
 
         // dragging the edge between the grid and the details panel resizes the panel
@@ -548,24 +532,39 @@ namespace Chisel.Editors
         {
             detailsWidth = ClampDetailsWidth(detailsWidth, body.width, sidebarShown);
             var splitter = new Rect(body.xMax - detailsWidth - kSplitterWidth / 2, body.y, kSplitterWidth, body.height);
-            EditorGUIUtility.AddCursorRect(splitter, MouseCursor.ResizeHorizontal);
+            if (DragHandleGUI(splitter, MouseCursor.ResizeHorizontal, ref draggingSplitter))
+                detailsWidth = ClampDetailsWidth(body.xMax - Event.current.mousePosition.x, body.width, sidebarShown);
+        }
+
+        /// <summary>A handle dragged with the mouse: true on each move while it is dragged, the mouse where it is now</summary>
+        bool DragHandleGUI(Rect handle, MouseCursor cursor, ref bool dragging)
+        {
+            EditorGUIUtility.AddCursorRect(handle, cursor);
             var evt = Event.current;
             switch (evt.type)
             {
-                case EventType.MouseDown when evt.button == 0 && splitter.Contains(evt.mousePosition):
-                    draggingSplitter = true;
+                case EventType.MouseDown when evt.button == 0 && handle.Contains(evt.mousePosition):
+                    dragging = true;
                     evt.Use();
                     break;
-                case EventType.MouseDrag when draggingSplitter:
-                    detailsWidth = ClampDetailsWidth(body.xMax - evt.mousePosition.x, body.width, sidebarShown);
+                case EventType.MouseDrag when dragging:
+                    // the event keeps where the mouse is once used
+                    evt.Use();
                     Repaint();
-                    evt.Use();
-                    break;
-                case EventType.MouseUp when draggingSplitter:
-                    draggingSplitter = false;
+                    return true;
+                case EventType.MouseUp when dragging:
+                    dragging = false;
                     evt.Use();
                     break;
             }
+            return false;
+        }
+
+        // a grip across the middle of a handle between panes above each other
+        static void GripGUI(Rect handle)
+        {
+            if (Event.current.type == EventType.Repaint)
+                EditorGUI.DrawRect(new Rect(handle.center.x - 12, handle.center.y - 1, 24, 2), ChiselEditorColors.Grip);
         }
 
         #region Toolbar
@@ -646,12 +645,52 @@ namespace Chisel.Editors
             return Event.current.type == EventType.MouseDown && Event.current.button == 0 && rect.Contains(Event.current.mousePosition);
         }
 
+        internal const float kMinPartsHeight = 90;
+        internal const float kMinFiltersHeight = 80;
+        [SerializeField] float partsHeight = 220;
+        bool draggingParts;
+
+        /// <summary>How tall the parts' section of the sidebar is: as tall as asked, leaving the rest of the sidebar its
+        /// smallest, and no taller than all of its rows</summary>
+        internal static float PartsSectionHeight(float wanted, float content, float sidebar)
+        {
+            var height = Mathf.Max(kMinPartsHeight, Mathf.Min(wanted, sidebar - kSplitterWidth - kMinFiltersHeight));
+            return Mathf.Min(height, content);
+        }
+
+        // the sidebar: the selected generators' parts above, sized by dragging the handle under them, the filters below;
+        // each scrolls on its own
         void SidebarGUI(Rect rect)
+        {
+            var generators = SelectedGenerators();
+            var parts = PartsOf(generators);
+            if (parts.Count == 0)
+            {
+                NoPartsGUI();
+                FiltersGUI(rect);
+                return;
+            }
+            var content = PartsContentHeight(parts.Count, ChiselGeneratorMaterialPresets.HavePresets(generators));
+            var height  = PartsSectionHeight(partsHeight, content, rect.height);
+            var handle  = new Rect(rect.x, rect.y + height, rect.width, kSplitterWidth);
+            if (DragHandleGUI(handle, MouseCursor.ResizeVertical, ref draggingParts))
+            {
+                partsHeight = Mathf.Max(kMinPartsHeight, Event.current.mousePosition.y - rect.y);
+                height = PartsSectionHeight(partsHeight, content, rect.height);
+                handle.y = rect.y + height;
+            }
+            PartsGUI(new Rect(rect.x, rect.y, rect.width, height), generators, parts);
+            if (Event.current.type == EventType.Repaint)
+                EditorGUI.DrawRect(new Rect(handle.x, handle.center.y, handle.width, 1), ChiselEditorColors.Separator);
+            GripGUI(handle);
+            FiltersGUI(new Rect(rect.x, handle.yMax, rect.width, rect.yMax - handle.yMax));
+        }
+
+        // what the grid shows: quick access, the material filters, folders and labels
+        void FiltersGUI(Rect rect)
         {
             GUILayout.BeginArea(rect);
             sidebarScroll = EditorGUILayout.BeginScrollView(sidebarScroll);
-
-            PartsGUI();
 
             GUILayout.Label("QUICK ACCESS", EditorStyles.miniBoldLabel);
             for (int i = 0; i < kQuickNames.Length; i++)
@@ -1359,26 +1398,9 @@ namespace Chisel.Editors
         void PreviewResizeGUI()
         {
             var handle = GUILayoutUtility.GetRect(0, 6, GUILayout.ExpandWidth(true));
-            EditorGUIUtility.AddCursorRect(handle, MouseCursor.ResizeVertical);
-            var evt = Event.current;
-            if (evt.type == EventType.Repaint)
-                EditorGUI.DrawRect(new Rect(handle.center.x - 12, handle.center.y - 1, 24, 2), ChiselEditorColors.Grip);
-            switch (evt.type)
-            {
-                case EventType.MouseDown when evt.button == 0 && handle.Contains(evt.mousePosition):
-                    draggingPreview = true;
-                    evt.Use();
-                    break;
-                case EventType.MouseDrag when draggingPreview:
-                    previewHeight = ClampPreviewHeight(previewHeight + evt.delta.y);
-                    Repaint();
-                    evt.Use();
-                    break;
-                case EventType.MouseUp when draggingPreview:
-                    draggingPreview = false;
-                    evt.Use();
-                    break;
-            }
+            GripGUI(handle);
+            if (DragHandleGUI(handle, MouseCursor.ResizeVertical, ref draggingPreview))
+                previewHeight = ClampPreviewHeight(previewHeight + Event.current.delta.y);
         }
 
         static readonly GUIContent kSearchTooltip = new(string.Empty, "Find by name; type l: and a label to find the materials with it");

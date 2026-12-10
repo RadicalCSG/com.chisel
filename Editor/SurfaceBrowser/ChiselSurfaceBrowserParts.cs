@@ -289,21 +289,23 @@ namespace Chisel.Editors
             ChiselSceneMaterialUsage.SetDirty();
         }
 
-        void PartsGUI()
+        // no generator selected any more: no part either
+        void NoPartsGUI()
         {
-            var generators = SelectedGenerators();
-            var parts = PartsOf(generators);
-            if (parts.Count == 0)
-            {
-                // no generator selected any more: no part either
-                if (selectedPart >= 0)
-                    DeselectPart();
-                partsFocused = false;
-                return;
-            }
-            GUILayout.Space(6);
+            if (selectedPart >= 0)
+                DeselectPart();
+            partsFocused = false;
+        }
+
+        // the parts of the selected generators, in a section of the sidebar of their own: the title and the row above
+        // the parts stay, the parts scroll between them and the preset button
+        void PartsGUI(Rect rect, List<ChiselGeneratorComponent> generators, List<Part> parts)
+        {
+            GUILayout.BeginArea(rect);
+            GUILayout.Space(kPartsTopSpace);
             var title = generators.Count == 1 ? generators[0].name : $"{generators.Count} generators";
-            GUILayout.Label(new GUIContent("PARTS OF " + title.ToUpperInvariant(), "Drop a material on a part to put it there"), EditorStyles.miniBoldLabel);
+            GUI.Label(GUILayoutUtility.GetRect(0, kPartsTitleHeight, GUILayout.ExpandWidth(true)),
+                      new GUIContent("PARTS OF " + title.ToUpperInvariant(), "Drop a material on a part to put it there"), EditorStyles.miniBoldLabel);
             var evt = Event.current;
             var selection = ChiselSurfaceSelectionManager.Selection;
 
@@ -325,7 +327,12 @@ namespace Chisel.Editors
             }
 
             // the parts the surfaces selected in the scene are of, lighter than the one clicked
+            var presetButton = ChiselGeneratorMaterialPresets.HavePresets(generators);
+            var view = Mathf.Max(0, rect.height - PartsContentHeight(0, presetButton));
             var inScene = PartsOfSurfaces(generators, selection);
+            partsScroll = EditorGUILayout.BeginScrollView(partsScroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar, GUIStyle.none, GUILayout.Height(view));
+            // rows scrolled out of view take no clicks or drops
+            rowsVisible = new Rect(float.MinValue / 2, partsScroll.y, float.MaxValue, view);
             foreach (var part in parts)
             {
                 switch (RowGUI(part.name, part.material, part.mixed, part.index == selectedPart, inScene.Contains(part.index), kPartIndent))
@@ -341,10 +348,12 @@ namespace Chisel.Editors
                         break;
                 }
             }
-            GUILayout.Space(2);
-            PresetButtonsGUI(generators);
+            rowsVisible = kAllVisible;
+            EditorGUILayout.EndScrollView();
+            if (presetButton)
+                PresetButtonGUI(generators);
 
-            // up and down go through the rows while the list has the keys
+            // up and down go through the rows while the list has the keys, the one selected scrolled into view
             if (partsFocused && evt.type == EventType.KeyDown && !EditorGUIUtility.editingTextField &&
                 (evt.keyCode == KeyCode.UpArrow || evt.keyCode == KeyCode.DownArrow))
             {
@@ -352,8 +361,39 @@ namespace Chisel.Editors
                 var next = Mathf.Clamp(at + (evt.keyCode == KeyCode.DownArrow ? 1 : -1), -1, parts.Count - 1);
                 if (next < 0) SelectTopRow(generators, topMaterial);
                 else          SelectPart(generators, parts[next]);
+                partsScroll.y = ScrolledTo(partsScroll.y, Mathf.Max(0, next), view);
                 evt.Use();
             }
+            GUILayout.EndArea();
+        }
+
+        internal const float kPartRowHeight     = 20;
+        const float kPartsTopSpace              = 6;
+        const float kPartsTitleHeight           = 18;
+        const float kPresetButtonHeight         = 20;
+        const float kPresetButtonSpace          = 4;
+
+        Vector2 partsScroll;
+        static readonly Rect kAllVisible = new Rect(float.MinValue / 2, float.MinValue / 2, float.MaxValue, float.MaxValue);
+        Rect    rowsVisible = kAllVisible;
+
+        /// <summary>How tall the parts' section is with all its rows shown: its title, the row above the parts, the
+        /// parts, and the preset button when there is one</summary>
+        internal static float PartsContentHeight(int parts, bool presetButton)
+        {
+            return kPartsTopSpace + kPartsTitleHeight + (1 + parts) * kPartRowHeight +
+                   (presetButton ? kPresetButtonSpace * 2 + kPresetButtonHeight : 0);
+        }
+
+        /// <summary>Where the list scrolls to so that a row is in view: as it is when the row is, else just far enough</summary>
+        internal static float ScrolledTo(float scroll, int row, float view)
+        {
+            var top = row * kPartRowHeight;
+            if (top < scroll)
+                return top;
+            if (top + kPartRowHeight > scroll + view)
+                return top + kPartRowHeight - view;
+            return scroll;
         }
 
         const float kPartIndent = 12;
@@ -373,8 +413,8 @@ namespace Chisel.Editors
         RowEvent RowGUI(string name, Material material, bool mixed, bool selected, bool inScene, float indent)
         {
             var evt = Event.current;
-            var rect = GUILayoutUtility.GetRect(new GUIContent(name), EditorStyles.label, GUILayout.ExpandWidth(true), GUILayout.Height(20));
-            var hovering = rect.Contains(evt.mousePosition);
+            var rect = GUILayoutUtility.GetRect(0, kPartRowHeight, GUILayout.ExpandWidth(true));
+            var hovering = rect.Contains(evt.mousePosition) && rowsVisible.Contains(evt.mousePosition);
             var dragged = hovering && DragAndDrop.objectReferences.Length == 1 && DragAndDrop.objectReferences[0] is Material;
             if (evt.type == EventType.Repaint)
             {
@@ -442,22 +482,19 @@ namespace Chisel.Editors
         }
 
         // the parts as they are saved as a new preset; a preset is put on them by picking it in the presets' mode
-        void PresetButtonsGUI(List<ChiselGeneratorComponent> generators)
+        void PresetButtonGUI(List<ChiselGeneratorComponent> generators)
         {
-            using (new EditorGUILayout.HorizontalScope())
+            var rect = GUILayoutUtility.GetRect(0, kPresetButtonHeight + kPresetButtonSpace * 2, GUILayout.ExpandWidth(true));
+            rect = new Rect(rect.x + 4, rect.y + kPresetButtonSpace, rect.width - 8, kPresetButtonHeight);
+            using (new EditorGUI.DisabledScope(generators.Count != 1))
             {
-                GUILayout.Space(4);
-                using (new EditorGUI.DisabledScope(generators.Count != 1))
+                var tooltip = generators.Count == 1 ? "Save the materials of its parts as a new preset"
+                                                    : "Select one generator to save its materials as a preset";
+                if (GUI.Button(rect, new GUIContent("Save as Preset", tooltip), EditorStyles.miniButton))
                 {
-                    var tooltip = generators.Count == 1 ? "Save the materials of its parts as a new preset"
-                                                        : "Select one generator to save its materials as a preset";
-                    if (GUILayout.Button(new GUIContent("Save as Preset", tooltip), EditorStyles.miniButton))
-                    {
-                        NewPreset(generators[0]);
-                        GUIUtility.ExitGUI();
-                    }
+                    NewPreset(generators[0]);
+                    GUIUtility.ExitGUI();
                 }
-                GUILayout.Space(4);
             }
         }
 

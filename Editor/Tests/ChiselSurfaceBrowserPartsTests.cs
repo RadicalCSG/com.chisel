@@ -236,6 +236,36 @@ namespace Chisel.Editors.Tests
             Assert.That(material.width, Is.Zero);
         }
 
+        // The parts' section is as tall as it is sized, leaving the filters below it their smallest, and no taller than
+        // all of its rows
+        [Test]
+        public void ThePartsSection_IsAsTallAsItIsSized()
+        {
+            const float sidebar = 600;
+            var row     = ChiselSurfaceBrowserWindow.kPartRowHeight;
+            var few     = ChiselSurfaceBrowserWindow.PartsContentHeight(4, true);
+            var many    = ChiselSurfaceBrowserWindow.PartsContentHeight(50, true);
+            Assert.That(many - few, Is.EqualTo(46 * row), "a row each");
+            Assert.That(ChiselSurfaceBrowserWindow.PartsContentHeight(4, false), Is.LessThan(few), "without the preset button");
+
+            Assert.That(ChiselSurfaceBrowserWindow.PartsSectionHeight(400, few, sidebar), Is.EqualTo(few), "all of a short list");
+            Assert.That(ChiselSurfaceBrowserWindow.PartsSectionHeight(250, many, sidebar), Is.EqualTo(250), "as sized");
+            Assert.That(ChiselSurfaceBrowserWindow.PartsSectionHeight(10, many, sidebar), Is.EqualTo(ChiselSurfaceBrowserWindow.kMinPartsHeight), "its smallest");
+            var tallest = ChiselSurfaceBrowserWindow.PartsSectionHeight(5000, many, sidebar);
+            Assert.That(sidebar - tallest, Is.GreaterThanOrEqualTo(ChiselSurfaceBrowserWindow.kMinFiltersHeight), "the filters keep their smallest");
+        }
+
+        // A part selected with the arrow keys is scrolled into view, and a part in view stays where it is
+        [Test]
+        public void APartSelected_IsScrolledIntoView()
+        {
+            var row = ChiselSurfaceBrowserWindow.kPartRowHeight;
+            var view = 10 * row;
+            Assert.That(ChiselSurfaceBrowserWindow.ScrolledTo(0, 20, view), Is.EqualTo(20 * row - view + row), "below the view: at its bottom");
+            Assert.That(ChiselSurfaceBrowserWindow.ScrolledTo(15 * row, 3, view), Is.EqualTo(3 * row), "above the view: at its top");
+            Assert.That(ChiselSurfaceBrowserWindow.ScrolledTo(5 * row, 8, view), Is.EqualTo(5 * row), "in view: left as it is");
+        }
+
         // All puts a material on every side of every generator, in one undo step
         [Test]
         public void All_PutsTheMaterialOnEverySide_AndCanBeUndone()

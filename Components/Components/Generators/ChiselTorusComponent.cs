@@ -10,6 +10,9 @@ namespace Chisel.Components
         public const string kNodeTypeName = Core.ChiselTorusDefinition.kNodeTypeName;
         public override string ChiselNodeTypeName { get { return kNodeTypeName; } }
 
+        // its number of parts depends on its settings
+        public override bool HasMaterialPresets => false;
+
         // its segments show all around the tube, its flat top and bottom too
         public override bool OutlinesBrushEdges => true;
 
