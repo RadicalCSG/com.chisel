@@ -103,11 +103,13 @@ namespace Chisel.Core
     public struct SurfaceDetails
     {
         public const string kSmoothingGroupName = nameof(smoothingGroup);
+        public const string kSmoothingGroupTooltip = "Faces of the same brush or shape that share a group are smoothed together. In no group, a face is flat, unless the model's smoothing angle smooths it.";
 		public const string kDetailFlagsName    = nameof(detailFlags);
 		public const string kUV0Name            = nameof(UV0);
 
 		/// <value>The current normal smoothing group, 0 means that the surface doesn't do any smoothing</value>
 		/// <remarks><note>This is only used when normals are set to be generated using the <see cref="Chisel.Core.VertexChannelFlags"/>.</note></remarks>
+		[UnityEngine.Tooltip(kSmoothingGroupTooltip)]
 		public SmoothingGroup       smoothingGroup;
 
         /// <value>Surface specific flags</value>
