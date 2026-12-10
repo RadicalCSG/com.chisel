@@ -14,7 +14,7 @@ namespace Chisel.Editors
     public static class HotspotTransformGUI
     {
         const float kSpacing = 2;
-        const float kQuarterWidth = 34;
+        const float kTurnWidth = 30;
 
         static readonly GUIContent kTranslationContents = new("Translation", "How far a repeating tile's repeats move along the texture's right and up, in repeats");
         static readonly GUIContent kScaleContents       = new("Scale", "How many of the tile's pixels a unit of the surface takes, as the tile's pixels per unit times this: 2 draws the texture half as large. A negative X mirrors it left to right, a negative Y top to bottom");
@@ -23,8 +23,6 @@ namespace Chisel.Editors
         static readonly GUIContent kPreviousContents    = new("<", "The previous variation: another of the tiles that fit this surface equally well, or another of the material's variants");
         static readonly GUIContent kNextContents        = new(">", "The next variation: another of the tiles that fit this surface equally well, or another of the material's variants");
         const float kStepWidth = 22;
-        internal static readonly GUIContent kLeftContents  = new("-90", "A quarter turn clockwise");
-        internal static readonly GUIContent kRightContents = new("+90", "A quarter turn counter-clockwise");
 
         public static ChiselHotspotLayout LayoutOf(Material material)
         {
@@ -36,18 +34,65 @@ namespace Chisel.Editors
 
         public static float Height => 4 * EditorGUIUtility.singleLineHeight + 3 * kSpacing;
 
-        // A rotation field with quarter turns beside it; the angle kept within 0 to 360 when a button turned it
+        // the steps beside the rotation field, counter-clockwise first; positive turns counter-clockwise seen from in front
+        internal static readonly float[] kTurns = { 15, 45, 90, -90, -45, -15 };
+        internal static readonly GUIContent[] kTurnContents =
+        {
+            new("+15", "Turn 15 degrees counter-clockwise"),
+            new("+45", "Turn 45 degrees counter-clockwise"),
+            new("+90", "A quarter turn counter-clockwise"),
+            new("-90", "A quarter turn clockwise"),
+            new("-45", "Turn 45 degrees clockwise"),
+            new("-15", "Turn 15 degrees clockwise"),
+        };
+        internal const float kMinRotationFieldWidth = 40;
+
+        // the steps shown as the row narrows: all of them, then without the 45 degree ones, then only the 15 degree ones,
+        // then none
+        static readonly int[][] kTurnsByRoom = { new[] { 0, 1, 2, 3, 4, 5 }, new[] { 0, 2, 3, 5 }, new[] { 0, 5 }, new int[0] };
+
+        // The most steps that fit at their width beside the field
+        internal static int[] TurnsShown(Rect position)
+        {
+            foreach (var turns in kTurnsByRoom)
+            {
+                if (position.width >= kMinRotationFieldWidth + turns.Length * kTurnWidth)
+                    return turns;
+            }
+            return kTurnsByRoom[^1];
+        }
+
+        // the angle a step leaves, kept within 0 to 360
+        internal static float Turned(float rotation, float turn) => Mathf.Repeat(rotation + turn, 360);
+
+        internal static Rect RotationFieldRect(Rect position)
+        {
+            var count = TurnsShown(position).Length;
+            return new Rect(position.x, position.y, position.width - count * kTurnWidth, position.height);
+        }
+
+        // where the slot'th button shown is
+        internal static Rect TurnButtonRect(Rect position, int slot)
+        {
+            var count = TurnsShown(position).Length;
+            return new Rect(position.xMax - (count - slot) * kTurnWidth, position.y, kTurnWidth, position.height);
+        }
+
+        // A rotation field with as many steps beside it as there's room for
         internal static float RotationField(Rect position, float rotation)
         {
-            var field = new Rect(position.x, position.y, position.width - 2 * kQuarterWidth, position.height);
-            rotation = EditorGUI.FloatField(field, GUIContent.none, rotation);
-            var turn = 0;
-            if (GUI.Button(new Rect(field.xMax, position.y, kQuarterWidth, position.height), kLeftContents, EditorStyles.miniButtonLeft))   turn = -90;
-            if (GUI.Button(new Rect(field.xMax + kQuarterWidth, position.y, kQuarterWidth, position.height), kRightContents, EditorStyles.miniButtonRight)) turn = 90;
-            if (turn != 0)
+            rotation = EditorGUI.FloatField(RotationFieldRect(position), GUIContent.none, rotation);
+            var shown = TurnsShown(position);
+            var last = shown.Length - 1;
+            for (int slot = 0; slot <= last; slot++)
             {
-                GUI.changed = true;
-                rotation = Mathf.Repeat(rotation + turn, 360);
+                var style = slot == 0 ? EditorStyles.miniButtonLeft : slot == last ? EditorStyles.miniButtonRight : EditorStyles.miniButtonMid;
+                var turn = shown[slot];
+                if (GUI.Button(TurnButtonRect(position, slot), kTurnContents[turn], style))
+                {
+                    GUI.changed = true;
+                    rotation = Turned(rotation, kTurns[turn]);
+                }
             }
             return rotation;
         }
