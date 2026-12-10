@@ -70,14 +70,15 @@ namespace Chisel.Editors.Tests
         [Test]
         public void RecentlyUsed_KeepsTheLatestFirst_AndNoMoreThanItsLimit()
         {
-            for (int i = 0; i < ChiselSurfaceBrowserPrefs.kMaxRecent + 5; i++)
-                ChiselSurfaceBrowserPrefs.MarkUsed("item" + i);
-            ChiselSurfaceBrowserPrefs.MarkUsed("item3");
+            var items = TestPreferences.Items(ChiselSurfaceBrowserPrefs.kMaxRecent + 5);
+            foreach (var item in items)
+                ChiselSurfaceBrowserPrefs.MarkUsed(item);
+            ChiselSurfaceBrowserPrefs.MarkUsed(items[3]);
 
             var recent = ChiselSurfaceBrowserPrefs.Recent;
             Assert.That(recent.Count, Is.EqualTo(ChiselSurfaceBrowserPrefs.kMaxRecent));
-            Assert.That(recent[0], Is.EqualTo("item3"), "used again: first, once");
-            Assert.That(recent[1], Is.EqualTo("item" + (ChiselSurfaceBrowserPrefs.kMaxRecent + 4)));
+            Assert.That(recent[0], Is.EqualTo(items[3]), "used again: first, once");
+            Assert.That(recent[1], Is.EqualTo(items[^1]));
             Assert.That(new HashSet<string>(recent).Count, Is.EqualTo(recent.Count));
         }
 
@@ -292,13 +293,16 @@ namespace Chisel.Editors.Tests
         [Test]
         public void Favorites_AreAddedAndRemoved()
         {
-            ChiselSurfaceBrowserPrefs.SetFavorite("a", true);
-            ChiselSurfaceBrowserPrefs.SetFavorite("b:3", true);
-            ChiselSurfaceBrowserPrefs.SetFavorite("a", true);
-            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { "a", "b:3" }));
-            ChiselSurfaceBrowserPrefs.SetFavorite("a", false);
-            Assert.That(ChiselSurfaceBrowserPrefs.IsFavorite("a"), Is.False);
-            Assert.That(ChiselSurfaceBrowserPrefs.IsFavorite("b:3"), Is.True);
+            var items = TestPreferences.Items(2);
+            var a = items[0];
+            var b = items[1] + ":3";
+            ChiselSurfaceBrowserPrefs.SetFavorite(a, true);
+            ChiselSurfaceBrowserPrefs.SetFavorite(b, true);
+            ChiselSurfaceBrowserPrefs.SetFavorite(a, true);
+            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { a, b }));
+            ChiselSurfaceBrowserPrefs.SetFavorite(a, false);
+            Assert.That(ChiselSurfaceBrowserPrefs.IsFavorite(a), Is.False);
+            Assert.That(ChiselSurfaceBrowserPrefs.IsFavorite(b), Is.True);
         }
     }
 }

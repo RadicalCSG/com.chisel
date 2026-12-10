@@ -10,7 +10,7 @@ using UnityEngine;
 namespace Chisel.Editors.Tests
 {
     // Chisel's material field and its picker: what is picked reaches the field it was picked for, the eyedropper takes a
-    // surface's material, and the picker lists the recently used, the current folder's and the found materials
+    // surface's material, and the picker lists the recently used and every material the field takes
     [TestFixture]
     public class ChiselMaterialPickerTests
     {
@@ -42,7 +42,21 @@ namespace Chisel.Editors.Tests
                 if (go) Object.DestroyImmediate(go);
             objects.Clear();
             AssetDatabase.DeleteAsset(kFolder);
+            ChiselMaterialCatalog.Reset();
             preferences?.Dispose();
+        }
+
+        // A surface's field takes any material but a decal one, a decal's field only decal ones: dragged on, or
+        // eyedropped
+        [Test]
+        public void AField_TakesOnlyTheMaterialsItsFor()
+        {
+            var crack = Decal();
+            Assert.That(ChiselMaterialField.Takes(brick, decals: false), Is.True);
+            Assert.That(ChiselMaterialField.Takes(crack, decals: false), Is.False);
+            Assert.That(ChiselMaterialField.Takes(crack, decals: true), Is.True);
+            Assert.That(ChiselMaterialField.Takes(brick, decals: true), Is.False);
+            Assert.That(ChiselMaterialField.Takes(null, decals: true), Is.False);
         }
 
         // a renderer's first material slot, as a material property
@@ -114,45 +128,144 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselMaterialPicker.EyedropperContent().image, Is.Not.Null);
         }
 
-        // The recently used are materials, not decal images of a sheet, nor in hidden folders, each once
+        // a decal material of the test's
+        Material Decal()
+        {
+            var decal = new Material(ChiselProjectSettings.DefaultWallMaterial);
+            AssetDatabase.CreateAsset(decal, kFolder + "/Crack.mat");
+            var metadata = decal.AddMetadataOfType<ChiselSurfaceMetadata>();
+            var defaults = ChiselDecalDefaults.Default;
+            defaults.isDecal = true;
+            metadata.decalDefaults = defaults;
+            return decal;
+        }
+
+        static ChiselMaterialPicker Picker(Material current, bool decals)
+        {
+            // what the project holds now, all learned, as an open picker has it once it has learned them
+            ChiselMaterialCatalog.Reset();
+            ChiselMaterialCatalog.LearnAll();
+            return new ChiselMaterialPicker(current, decals, _ => { });
+        }
+
+        // The recently used are materials the field takes, not decal images of a sheet, nor in hidden folders, each
+        // once, the latest first
         [Test]
         public void TheRecentRow_LeavesOutHiddenAndOtherItems()
         {
             var paths = new Dictionary<string, string>
             {
                 ["a"] = "Assets/Walls/Brick.mat", ["b"] = "Assets/Hidden/Secret.mat", ["c"] = "Assets/Walls/Brick.png",
+                ["d"] = "Assets/Decals/Crack.mat", ["e"] = "Assets/Walls/Stone.mat",
             };
-            var recent = ChiselMaterialPicker.RecentPaths(new[] { "a", "b", "c", "a:3", "a", "gone" },
+            var recent = ChiselMaterialPicker.RecentPaths(new[] { "e", "a", "b", "c", "d", "a:3", "a", "gone" },
                                                           guid => paths.TryGetValue(guid, out var path) ? path : string.Empty,
-                                                          path => path.StartsWith("Assets/Hidden"));
-            Assert.That(recent, Is.EqualTo(new[] { "Assets/Walls/Brick.mat" }));
+                                                          path => path.StartsWith("Assets/Hidden"),
+                                                          path => !path.StartsWith("Assets/Decals"));
+            Assert.That(recent, Is.EqualTo(new[] { "Assets/Walls/Stone.mat", "Assets/Walls/Brick.mat" }));
         }
 
-        // The list is the current material's folder, or what the search finds anywhere, ignoring case
+        // The recently used of a surface's field are the surface materials used, of a decal's the decal materials
         [Test]
-        public void TheList_IsTheCurrentFolder_OrWhatIsFound()
+        public void TheRecentRow_HasOnlyWhatTheFieldTakes()
         {
-            var all = new[] { "Assets/Walls/Brick.mat", "Assets/Walls/Stone.mat", "Assets/Floors/Brick Floor.mat", "Assets/Walls/Old/Plaster.mat" };
-            Assert.That(ChiselMaterialPicker.FolderOf("Assets/Walls/Brick.mat"), Is.EqualTo("Assets/Walls"));
-            Assert.That(ChiselMaterialPicker.InFolder(all, "Assets/Walls"), Is.EqualTo(new[] { "Assets/Walls/Brick.mat", "Assets/Walls/Stone.mat" }), "not its subfolders");
-            Assert.That(ChiselMaterialPicker.Found(all, "brick", 10), Is.EqualTo(new[] { "Assets/Walls/Brick.mat", "Assets/Floors/Brick Floor.mat" }));
-            Assert.That(ChiselMaterialPicker.Found(all, "brick", 1).Count, Is.EqualTo(1), "at most as many as asked");
+            var crack = Decal();
+            ChiselSurfaceBrowserPrefs.MarkUsed(ChiselSurfaceBrowserPrefs.ItemOf(stone));
+            ChiselSurfaceBrowserPrefs.MarkUsed(ChiselSurfaceBrowserPrefs.ItemOf(crack));
+            ChiselSurfaceBrowserPrefs.MarkUsed(ChiselSurfaceBrowserPrefs.ItemOf(brick));
 
-            var picker = new ChiselMaterialPicker(brick, _ => { });
-            Assert.That(picker.Listed, Is.EqualTo(new[] { kFolder + "/Brick.mat", kFolder + "/Stone.mat" }));
-            Assert.That(picker.ListTitle, Is.EqualTo(kFolder.ToUpperInvariant()));
-            picker.Search = "stONE";
-            Assert.That(picker.Listed, Does.Contain(kFolder + "/Stone.mat"));
-            Assert.That(picker.Listed, Does.Not.Contain(kFolder + "/Brick.mat"));
+            Assert.That(Picker(brick, decals: false).RecentlyUsed, Is.EqualTo(new[] { kFolder + "/Brick.mat", kFolder + "/Stone.mat" }));
+            Assert.That(Picker(crack, decals: true).RecentlyUsed, Is.EqualTo(new[] { kFolder + "/Crack.mat" }));
+        }
+
+        // A surface's field lists every material but the decal ones, a decal's only the decal ones, by name; a search
+        // keeps those whose name has it, ignoring case
+        [Test]
+        public void TheGrid_ListsEveryMaterialTheFieldTakes()
+        {
+            Decal();
+            var surfaces = Picker(brick, decals: false);
+            Assert.That(surfaces.Listed, Does.Contain(kFolder + "/Brick.mat"));
+            Assert.That(surfaces.Listed, Does.Contain(kFolder + "/Stone.mat"));
+            Assert.That(surfaces.Listed, Does.Contain(AssetDatabase.GetAssetPath(ChiselProjectSettings.DefaultWallMaterial)), "not only the current material's folder");
+            Assert.That(surfaces.Listed, Does.Not.Contain(kFolder + "/Crack.mat"));
+            Assert.That(surfaces.Listed.IndexOf(kFolder + "/Brick.mat"), Is.LessThan(surfaces.Listed.IndexOf(kFolder + "/Stone.mat")), "by name");
+
+            var decals = Picker(null, decals: true);
+            Assert.That(decals.Listed, Does.Contain(kFolder + "/Crack.mat"));
+            Assert.That(decals.Listed, Does.Not.Contain(kFolder + "/Brick.mat"));
+
+            surfaces.Search = "stONE";
+            Assert.That(surfaces.Listed, Does.Contain(kFolder + "/Stone.mat"));
+            Assert.That(surfaces.Listed, Does.Not.Contain(kFolder + "/Brick.mat"));
+        }
+
+        // A material used (also as a decal image of its), made a favorite and active, then deleted: it's no longer
+        // remembered, nothing shows it, nothing logs; what's still there is kept
+        [Test]
+        public void ADeletedMaterial_IsForgottenQuietly()
+        {
+            var item  = ChiselSurfaceBrowserPrefs.ItemOf(stone);
+            var image = ChiselSurfaceBrowserPrefs.ItemOf(stone, 3);
+            var kept  = ChiselSurfaceBrowserPrefs.ItemOf(brick);
+            ChiselSurfaceBrowserPrefs.MarkUsed(kept);
+            ChiselSurfaceBrowserPrefs.MarkUsed(image);
+            ChiselSurfaceBrowserPrefs.MarkUsed(item);
+            ChiselSurfaceBrowserPrefs.SetFavorite(item, true);
+            ChiselSurfaceBrowserPrefs.SetFavorite(image, true);
+            ChiselSurfaceBrowserPrefs.SetFavorite(kept, true);
+            ChiselSurfaceBrowserPrefs.ActiveMaterial = stone;
+            Picker(brick, decals: false);
+            AssetDatabase.DeleteAsset(kFolder + "/Stone.mat");
+
+            Assert.That(ChiselSurfaceBrowserPrefs.Recent, Is.EqualTo(new[] { kept }));
+            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { kept }));
+            Assert.That(ChiselSurfaceBrowserPrefs.IsFavorite(item), Is.False);
+            Assert.That(ChiselSurfaceBrowserPrefs.ActiveMaterial, Is.Null);
+            Assert.That(System.IO.File.ReadAllText(TestPreferences.kStoragePath), Does.Not.Contain(item), "nor in the file");
+
+            var picker = Picker(brick, decals: false);
+            Assert.That(picker.RecentlyUsed, Is.EqualTo(new[] { kFolder + "/Brick.mat" }));
+            Assert.That(picker.Listed, Does.Not.Contain(kFolder + "/Stone.mat"));
+            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
+        }
+
+        // The active material deleted is forgotten; another stays active
+        [Test]
+        public void TheActiveMaterial_IsKept_WhenAnotherIsDeleted()
+        {
+            ChiselSurfaceBrowserPrefs.ActiveMaterial = brick;
+            AssetDatabase.DeleteAsset(kFolder + "/Stone.mat");
+            Assert.That(ChiselSurfaceBrowserPrefs.ActiveMaterial, Is.EqualTo(brick));
+        }
+
+        // The arrows move through the grid: left and right by one, up and down by a row, never out of it
+        [Test]
+        public void TheArrows_MoveThroughTheGrid()
+        {
+            // 10 materials, 4 to a row
+            Assert.That(ChiselMaterialPicker.Step(5, KeyCode.RightArrow, 4, 10), Is.EqualTo(6));
+            Assert.That(ChiselMaterialPicker.Step(5, KeyCode.LeftArrow, 4, 10), Is.EqualTo(4));
+            Assert.That(ChiselMaterialPicker.Step(5, KeyCode.DownArrow, 4, 10), Is.EqualTo(9));
+            Assert.That(ChiselMaterialPicker.Step(5, KeyCode.UpArrow, 4, 10), Is.EqualTo(1));
+            Assert.That(ChiselMaterialPicker.Step(7, KeyCode.DownArrow, 4, 10), Is.EqualTo(7), "no material below");
+            Assert.That(ChiselMaterialPicker.Step(0, KeyCode.LeftArrow, 4, 10), Is.EqualTo(0));
+            Assert.That(ChiselMaterialPicker.Step(9, KeyCode.RightArrow, 4, 10), Is.EqualTo(9));
+            Assert.That(ChiselMaterialPicker.Step(-1, KeyCode.DownArrow, 4, 10), Is.EqualTo(0), "none highlighted yet: the first");
+            Assert.That(ChiselMaterialPicker.Step(0, KeyCode.DownArrow, 4, 0), Is.EqualTo(-1), "nothing listed");
         }
 
         // Materials in hidden folders aren't listed
         [Test]
         public void HiddenFolders_AreLeftOut()
         {
-            var paths = ChiselMaterialPicker.MaterialPaths(path => path.StartsWith(kFolder));
-            Assert.That(paths, Does.Not.Contain(kFolder + "/Brick.mat"));
-            Assert.That(ChiselMaterialPicker.MaterialPaths(_ => false), Does.Contain(kFolder + "/Brick.mat"));
+            Assume.That(ChiselProjectSettings.HideFolder(kFolder), Is.True);
+            try
+            {
+                Assert.That(Picker(brick, decals: false).Listed, Does.Not.Contain(kFolder + "/Brick.mat"));
+            }
+            finally { ChiselProjectSettings.UnhideFolder(kFolder); }
+            Assert.That(Picker(brick, decals: false).Listed, Does.Contain(kFolder + "/Brick.mat"));
         }
     }
 }

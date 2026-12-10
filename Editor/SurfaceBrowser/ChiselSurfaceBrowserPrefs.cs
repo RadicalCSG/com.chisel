@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
 namespace Chisel.Editors
 {
     // What the surface tools remember for this user in this project: favorite and recently used materials and decal
-    // images, and the active material. An item is an asset's GUID, and for a decal image of a sheet its tile ("guid:tile")
+    // images, and the active material. An item is an asset's GUID, and for a decal image of a sheet its tile ("guid:tile").
+    // Kept in the project's UserSettings folder, which is the user's own and not put in source control
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -14,48 +16,119 @@ namespace Chisel.Editors
     {
         public const int kMaxRecent = 20;
 
-        const string kFavoritesKey = "Chisel.SurfaceBrowser.Favorites";
-        const string kRecentKey    = "Chisel.SurfaceBrowser.Recent";
-        const string kActiveKey    = "Chisel.SurfaceBrowser.ActiveMaterial";
+        internal const string kStoragePath = "UserSettings/Chisel/SurfaceBrowser.json";
 
-        static readonly string[] kNames = { kFavoritesKey, kRecentKey, kActiveKey };
+        /// <summary>Where they're kept while a test runs, null otherwise</summary>
+        internal static string TestStoragePath { get; set; }
+
+        internal static string StoragePath => TestStoragePath ?? kStoragePath;
+
+        [Serializable]
+        sealed class Stored
+        {
+            public List<string> favorites = new();
+            public List<string> recent    = new();
+            public string       activeMaterial = string.Empty;
+        }
+
+        static Stored s_Stored;
+        static string s_StoredPath;
+        static readonly HashSet<string> s_FavoriteSet = new();
+
+        /// <summary>Changes when the favorites or the recently used change</summary>
+        public static int Version { get; private set; }
 
         // per project, as preferences are shared by every project on the machine. Not string.GetHashCode, which
         // differs between runs of the editor on CoreCLR
         internal static string ProjectName(string dataPath) { return Hash128.Compute(dataPath).ToString(); }
 
-        static string s_ProjectName;
+        #region Kept in the editor's preferences before
+        const string kFavoritesKey = "Chisel.SurfaceBrowser.Favorites";
+        const string kRecentKey    = "Chisel.SurfaceBrowser.Recent";
+        const string kActiveKey    = "Chisel.SurfaceBrowser.ActiveMaterial";
 
-        static string Key(string name)
+        static string PreferenceKey(string name) => ChiselUserPrefs.Key(name + "." + ProjectName(Application.dataPath));
+        // before that, with string.GetHashCode: the same in every run only on Mono
+        static string OldPreferenceKey(string name) => ChiselUserPrefs.Key(name + "." + Application.dataPath.GetHashCode().ToString("x8"));
+
+        /// <summary>The editor preferences they were kept in: favorites, recent, active, then the same under the older
+        /// keys</summary>
+        internal static string[] PreferenceKeys => new[]
         {
-            if (s_ProjectName == null)
-            {
-                s_ProjectName = ProjectName(Application.dataPath);
-                MoveOldKeys();
-            }
-            return ChiselUserPrefs.Key(name + "." + s_ProjectName);
-        }
+            PreferenceKey(kFavoritesKey),    PreferenceKey(kRecentKey),    PreferenceKey(kActiveKey),
+            OldPreferenceKey(kFavoritesKey), OldPreferenceKey(kRecentKey), OldPreferenceKey(kActiveKey)
+        };
 
-        // where they were kept before, with string.GetHashCode: the same in every run only on Mono
-        static string OldKey(string name) { return ChiselUserPrefs.Key(name + "." + Application.dataPath.GetHashCode().ToString("x8")); }
-
-        /// <summary>Moves what is stored under the old keys to the new ones, unless something is stored there already</summary>
-        internal static void MoveOldKeys()
+        // what the editor preferences held, the newer keys first; the keys are removed
+        static Stored TakeFromPreferences()
         {
-            foreach (var name in kNames)
+            var keys = PreferenceKeys;
+            Stored found = null;
+            for (int i = 0; i < keys.Length; i++)
             {
-                var oldKey = OldKey(name);
-                if (!EditorPrefs.HasKey(oldKey))
+                if (!EditorPrefs.HasKey(keys[i]))
                     continue;
-                var key = Key(name);
-                if (!EditorPrefs.HasKey(key))
+                var value = EditorPrefs.GetString(keys[i]);
+                EditorPrefs.DeleteKey(keys[i]);
+                found ??= new Stored();
+                switch (i % 3)
                 {
-                    EditorPrefs.SetString(key, EditorPrefs.GetString(oldKey));
-                    Version++;
+                    case 0: if (found.favorites.Count == 0) found.favorites = Split(value); break;
+                    case 1: if (found.recent.Count == 0)    found.recent    = Split(value); break;
+                    case 2: if (string.IsNullOrEmpty(found.activeMaterial)) found.activeMaterial = value; break;
                 }
-                EditorPrefs.DeleteKey(oldKey);
+            }
+            return found;
+        }
+
+        static List<string> Split(string value) => new(value.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+        #endregion
+
+        static Stored Current
+        {
+            get
+            {
+                if (s_Stored == null || s_StoredPath != StoragePath)
+                    Read();
+                return s_Stored;
             }
         }
+
+        static void Read()
+        {
+            s_StoredPath = StoragePath;
+            s_Stored = null;
+            if (File.Exists(s_StoredPath))
+            {
+                try { s_Stored = JsonUtility.FromJson<Stored>(File.ReadAllText(s_StoredPath)); }
+                catch (ArgumentException) { s_Stored = null; }
+                catch (IOException) { s_Stored = null; }
+            }
+            // the file wins over what the preferences still hold; those are taken out either way
+            var fromPreferences = TakeFromPreferences();
+            if (s_Stored == null && fromPreferences != null)
+            {
+                s_Stored = fromPreferences;
+                Write();
+            }
+            s_Stored ??= new Stored();
+            s_Stored.favorites ??= new List<string>();
+            s_Stored.recent    ??= new List<string>();
+            s_Stored.activeMaterial ??= string.Empty;
+            s_FavoriteSet.Clear();
+            s_FavoriteSet.UnionWith(s_Stored.favorites);
+            Version++;
+        }
+
+        static void Write()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(s_StoredPath));
+            File.WriteAllText(s_StoredPath, JsonUtility.ToJson(s_Stored, true));
+            Version++;
+        }
+
+        /// <summary>Reads the file again, as when the editor starts</summary>
+        internal static void ReadAgain() { s_Stored = null; }
 
         public static string ItemOf(UnityEngine.Object asset, int tile = 0)
         {
@@ -64,60 +137,99 @@ namespace Chisel.Editors
             return tile != 0 ? guid + ":" + tile : guid;
         }
 
-        // what was read of each list, as stored: read again only when what is stored differs
-        static readonly Dictionary<string, (string stored, List<string> items, HashSet<string> set)> s_Read = new();
+        #region Items of deleted assets
+        // An item's asset is looked up when the item is read: an item whose asset is gone is forgotten then. Not while the
+        // asset database is still importing, when assets that are there may not be known yet
+        static bool CanForget => !EditorApplication.isUpdating;
 
-        /// <summary>Changes when the favorites or the recently used change</summary>
-        public static int Version { get; private set; }
-
-        static (List<string> items, HashSet<string> set) ReadCached(string name)
+        internal static bool Exists(string item)
         {
-            var stored = EditorPrefs.GetString(Key(name), string.Empty);
-            if (s_Read.TryGetValue(name, out var read) && read.stored == stored)
-                return (read.items, read.set);
-            var items = new List<string>(stored.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
-            s_Read[name] = (stored, items, new HashSet<string>(items));
-            Version++;
-            return (items, s_Read[name].set);
+            var colon = item.IndexOf(':');
+            var path = AssetDatabase.GUIDToAssetPath(colon < 0 ? item : item.Substring(0, colon));
+            return !string.IsNullOrEmpty(path) && AssetDatabase.GetMainAssetTypeAtPath(path) != null;
         }
 
-        static List<string> Read(string name) { return new List<string>(ReadCached(name).items); }
-
-        static void Write(string name, List<string> items)
+        // removes the items whose asset is gone; whether any was
+        static bool ForgetDeleted(List<string> items)
         {
-            EditorPrefs.SetString(Key(name), string.Join(";", items));
-            Version++;
+            if (!CanForget)
+                return false;
+            var removed = items.RemoveAll(item => !Exists(item));
+            return removed > 0;
         }
 
-        public static IReadOnlyList<string> Favorites => ReadCached(kFavoritesKey).items;
+        static void ForgetDeleted()
+        {
+            var stored = Current;
+            var changed = ForgetDeleted(stored.recent);
+            if (ForgetDeleted(stored.favorites))
+            {
+                s_FavoriteSet.Clear();
+                s_FavoriteSet.UnionWith(stored.favorites);
+                changed = true;
+            }
+            if (changed)
+                Write();
+        }
+        #endregion
 
-        public static bool IsFavorite(string item) { return !string.IsNullOrEmpty(item) && ReadCached(kFavoritesKey).set.Contains(item); }
+        public static IReadOnlyList<string> Favorites
+        {
+            get
+            {
+                ForgetDeleted();
+                return Current.favorites;
+            }
+        }
+
+        public static bool IsFavorite(string item)
+        {
+            if (string.IsNullOrEmpty(item))
+                return false;
+            _ = Current;    // read, with the set of favorites
+            if (!s_FavoriteSet.Contains(item))
+                return false;
+            if (!CanForget || Exists(item))
+                return true;
+            ForgetDeleted();
+            return false;
+        }
 
         public static void SetFavorite(string item, bool favorite)
         {
             if (string.IsNullOrEmpty(item))
                 return;
-            var items = Read(kFavoritesKey);
-            if (items.Contains(item) == favorite)
+            var stored = Current;
+            if (stored.favorites.Contains(item) == favorite)
                 return;
-            if (favorite) items.Add(item); else items.Remove(item);
-            Write(kFavoritesKey, items);
+            if (favorite) { stored.favorites.Add(item); s_FavoriteSet.Add(item); }
+            else          { stored.favorites.Remove(item); s_FavoriteSet.Remove(item); }
+            Write();
         }
 
         /// <summary>The most recently used first</summary>
-        public static IReadOnlyList<string> Recent => ReadCached(kRecentKey).items;
+        public static IReadOnlyList<string> Recent
+        {
+            get
+            {
+                ForgetDeleted();
+                return Current.recent;
+            }
+        }
 
         /// <summary>Puts an item first in the recently used, keeping at most <see cref="kMaxRecent"/></summary>
         public static void MarkUsed(string item)
         {
             if (string.IsNullOrEmpty(item))
                 return;
-            var items = Read(kRecentKey);
-            items.Remove(item);
-            items.Insert(0, item);
-            if (items.Count > kMaxRecent)
-                items.RemoveRange(kMaxRecent, items.Count - kMaxRecent);
-            Write(kRecentKey, items);
+            var recent = Current.recent;
+            if (recent.Count > 0 && recent[0] == item)
+                return;
+            recent.Remove(item);
+            recent.Insert(0, item);
+            if (recent.Count > kMaxRecent)
+                recent.RemoveRange(kMaxRecent, recent.Count - kMaxRecent);
+            Write();
         }
 
         /// <summary>The material last picked in the Surface Browser, which new brushes get; none once deselected</summary>
@@ -125,15 +237,25 @@ namespace Chisel.Editors
         {
             get
             {
-                var guid = EditorPrefs.GetString(Key(kActiveKey), string.Empty);
-                return string.IsNullOrEmpty(guid) ? null : AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                var guid = Current.activeMaterial;
+                if (string.IsNullOrEmpty(guid))
+                    return null;
+                var material = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                if (material == null && CanForget && !Exists(guid))
+                {
+                    Current.activeMaterial = string.Empty;
+                    Write();
+                }
+                return material;
             }
-            set { EditorPrefs.SetString(Key(kActiveKey), ItemOf(value) ?? string.Empty); }
+            set
+            {
+                var guid = ItemOf(value) ?? string.Empty;
+                if (Current.activeMaterial == guid)
+                    return;
+                Current.activeMaterial = guid;
+                Write();
+            }
         }
-
-        // where they're kept, so a test can remove what it stored
-        internal static string[] StorageKeys => new[] { Key(kFavoritesKey), Key(kRecentKey), Key(kActiveKey), OldKey(kFavoritesKey), OldKey(kRecentKey), OldKey(kActiveKey) };
-
-        internal static string[] OldKeys => new[] { OldKey(kFavoritesKey), OldKey(kRecentKey), OldKey(kActiveKey) };
     }
 }

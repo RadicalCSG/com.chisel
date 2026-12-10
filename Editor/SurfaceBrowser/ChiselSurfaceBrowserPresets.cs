@@ -14,17 +14,6 @@ namespace Chisel.Editors
             return item != null && item.preset ? AssetDatabase.LoadAssetAtPath<ChiselGeneratorMaterialPreset>(item.path) : null;
         }
 
-        static void AddPresetItems(List<ChiselSurfaceBrowserModel.Item> items)
-        {
-            // listed without loading them; their labels are learned with the rest
-            foreach (var guid in AssetDatabase.FindAssets("t:" + nameof(ChiselGeneratorMaterialPreset), new[] { "Assets", "Packages" }))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                if (AssetDatabase.GetMainAssetTypeAtPath(path) == typeof(ChiselGeneratorMaterialPreset))
-                    items.Add(ItemAt(path, guid, preset: true));
-            }
-        }
-
         // the browser lists presets, else materials; the two don't mix
         [SerializeField] bool presetMode;
 
@@ -145,18 +134,7 @@ namespace Chisel.Editors
 
         void MaterialThumbGUI(Rect rect, Material material)
         {
-            if (material == null)
-                return;
-            if (ChiselSurfaceBrowserDecals.IsDecal(material))
-            {
-                DrawImage(rect, material, 0);
-                return;
-            }
-            var texture = PreviewOf(material, IsSheet(material));
-            if (texture != null)
-                GUI.DrawTexture(rect, texture, ScaleMode.ScaleToFit);
-            else
-                Repaint();  // previews load in the background
+            DrawThumbnail(rect, material);
         }
 
         void PresetCardGUI(Rect rect, ChiselSurfaceBrowserModel.Item item)
