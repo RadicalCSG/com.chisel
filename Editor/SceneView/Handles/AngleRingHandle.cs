@@ -40,7 +40,9 @@ namespace Chisel.Editors
         const float kHotArrowWidth  = 5.5f;
         const float kSweepWidth     = 4.5f;
         const float kOutlineWidth   = 2.5f;
-        readonly static Color kOutlineColor = new(0, 0, 0, 0.7f);
+        internal readonly static Color kOutlineColor = new(0, 0, 0, 0.7f);
+        // the edge of the ring's dashes, lighter than the other lines'
+        internal readonly static Color kDashOutlineColor = new(0, 0, 0, 0.5f);
 
         // the drag is kept turning past a full turn: each mouse move adds the shortest way from where it was
         static float s_StartPosition;
@@ -346,10 +348,12 @@ namespace Chisel.Editors
         }
 
         // a line with a dark edge around it
-        static void DrawOutlined(float width, int count, Vector3[] points)
+        static void DrawOutlined(float width, int count, Vector3[] points) { DrawOutlined(width, count, points, kOutlineColor); }
+
+        static void DrawOutlined(float width, int count, Vector3[] points, Color outline)
         {
             var color = Handles.color;
-            Handles.color = kOutlineColor;
+            Handles.color = outline;
             SceneHandles.DrawAAPolyLine(width + kOutlineWidth, count, points);
             Handles.color = color;
             SceneHandles.DrawAAPolyLine(width, count, points);
@@ -372,7 +376,7 @@ namespace Chisel.Editors
                     {
                         s_LinePoints[0] = Vector3.Lerp(from, points[i], done / length);
                         s_LinePoints[1] = Vector3.Lerp(from, points[i], (done + part) / length);
-                        DrawOutlined(kRingWidth, 2, s_LinePoints);
+                        DrawOutlined(kRingWidth, 2, s_LinePoints, kDashOutlineColor);
                     }
                     done += part;
                     left -= part;

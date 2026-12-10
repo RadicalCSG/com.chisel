@@ -389,6 +389,7 @@ namespace Chisel.Core
             var focus = AngleHandles(handles, normal, center, size);
             SideHandles(handles, size, center);
             focus |= settings.isElliptical ? EllipseHandles(handles, size, center) : CircleHandles(handles, size, center);
+            StraightEdges(handles, center);
 
             // between the top and bottom points, as the stairs have it
             handles.DrawLine(topPoint, bottomPoint, lineMode: LineMode.NoZTest, thickness: 1.0f, dashSize: 2.0f);
@@ -697,6 +698,40 @@ namespace Chisel.Core
         }
 
         static Vector3 ToVector(float2 flat) => new(flat.x, 0, flat.y);
+
+        // Along its straight sides, the outlines of its outside and of its hole between the ends of its curved pieces,
+        // drawn as those are: at the middle of its height, in front of and behind what is in the way. Not where it has no
+        // straight sides, nor along a hole with no width across them
+        void StraightEdges(IChiselHandles handles, Vector3 center)
+        {
+            var half      = Straight * 0.5f;
+            var outer     = settings.OuterDiameters * 0.5f;
+            var inner     = math.max(0, settings.OuterDiameters - settings.TubeWidths * 2) * 0.5f;
+            var baseColor = handles.color;
+            for (int ring = 0; ring < 2; ring++)
+            {
+                var radius = ring == 0 ? outer : inner;
+                // along x, at its front and back; along z, at its sides
+                var across = half + radius;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    if (half.x > 0 && across.y > 0)
+                        Edge(handles, baseColor, center + new Vector3(-half.x, 0, side * across.y), center + new Vector3(half.x, 0, side * across.y));
+                    if (half.y > 0 && across.x > 0)
+                        Edge(handles, baseColor, center + new Vector3(side * across.x, 0, -half.y), center + new Vector3(side * across.x, 0, half.y));
+                }
+            }
+            handles.color = baseColor;
+        }
+
+        // as a curved piece's outline is drawn
+        static void Edge(IChiselHandles handles, Color baseColor, Vector3 from, Vector3 to)
+        {
+            handles.color = handles.GetStateColor(baseColor, false, false);
+            handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: 1.0f);
+            handles.color = handles.GetStateColor(baseColor, false, true);
+            handles.DrawLine(from, to, lineMode: LineMode.NoZTest, thickness: 1.0f);
+        }
 
         // The points at the ends of the hole's diameters, facing the middle of the torus, moved out by its straight sides.
         // Round, both diameters are the same one

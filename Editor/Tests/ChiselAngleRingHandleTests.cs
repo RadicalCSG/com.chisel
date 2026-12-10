@@ -218,5 +218,13 @@ namespace Chisel.Editors.Tests
             Assert.That(AngleRingHandle.Snap(kOutline, position, snapping: true, snapStep: 15), Is.EqualTo(snapped).Within(kEpsilon));
             Assert.That(AngleRingHandle.Snap(kOutline, position, snapping: false, snapStep: 15), Is.EqualTo(position));
         }
+
+        // The dark edge around the ring's dashes is half transparent; its arrows and knob keep theirs
+        [Test]
+        public void TheDashesEdge_IsHalfTransparent()
+        {
+            Assert.That(AngleRingHandle.kDashOutlineColor.a, Is.EqualTo(0.5f));
+            Assert.That(AngleRingHandle.kOutlineColor.a, Is.EqualTo(0.7f));
+        }
     }
 }
