@@ -8,23 +8,21 @@ namespace Chisel.Editors
     [CustomPropertyDrawer(typeof(SmoothingGroup))]
     public sealed class SmoothingGroupPropertyDrawer : PropertyDrawer
     {
-        readonly static GUIContent[] kBits = new[]
-        {
-            new GUIContent( "1"), new GUIContent( "2"), new GUIContent( "3"), new GUIContent( "4"),
-            new GUIContent( "5"), new GUIContent( "6"), new GUIContent( "7"), new GUIContent( "8"),
-            
-            new GUIContent( "9"), new GUIContent("10"), new GUIContent("11"), new GUIContent("12"),
-            new GUIContent("13"), new GUIContent("14"), new GUIContent("15"), new GUIContent("16"),
-            
-            new GUIContent("17"), new GUIContent("18"), new GUIContent("19"), new GUIContent("20"),
-            new GUIContent("21"), new GUIContent("22"), new GUIContent("23"), new GUIContent("24"),
-            
-            new GUIContent("25"), new GUIContent("26"), new GUIContent("27"), new GUIContent("28"),
-            new GUIContent("29"), new GUIContent("30"), new GUIContent("31"), new GUIContent("32"),
-        };
-
         const int kBitsWide = 8;
         const int kBitsHigh = 4;
+
+        // each group's toggle: its number, and what it does
+        readonly static GUIContent[] kBits = CreateBits();
+        static GUIContent[] CreateBits()
+        {
+            var bits = new GUIContent[kBitsWide * kBitsHigh];
+            for (int i = 0; i < bits.Length; i++)
+                bits[i] = new GUIContent((i + 1).ToString(), $"In smoothing group {i + 1}: smoothed together with the faces of the same brush or shape in it");
+            return bits;
+        }
+        internal static GUIContent BitContent(int i) => kBits[i];
+
+        readonly static GUIContent s_TooltipContent = new(string.Empty);
         const float kSpacing = 2.0f;
 
         public static float GetDefaultHeight(string propertyPath, bool hasLabel)
@@ -53,6 +51,14 @@ namespace Chisel.Editors
                 var foldOutPosition = position;
                 foldOutPosition.height = EditorGUI.GetPropertyHeight(SerializedPropertyType.Generic, GUIContent.none);
                 visible = EditorGUI.Foldout(foldOutPosition, visible, label);
+                // a foldout doesn't show its label's tooltip; a label without text over it does
+                if (!string.IsNullOrEmpty(label.tooltip))
+                {
+                    s_TooltipContent.tooltip = label.tooltip;
+                    var labelPosition = foldOutPosition;
+                    labelPosition.width = EditorGUIUtility.labelWidth;
+                    GUI.Label(labelPosition, s_TooltipContent);
+                }
                 if (EditorGUI.EndChangeCheck())
                     SessionState.SetBool(property.propertyPath, visible);
                 position.yMin += foldOutPosition.height;

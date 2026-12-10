@@ -15,7 +15,7 @@ namespace Chisel.Editors
         const float kSpacing = 2;
         public readonly static GUIContent	kUV0Contents            = new("UV");
         public readonly static GUIContent	kSurfaceFlagsContents   = new("Surface Flags");
-        public readonly static GUIContent	kSmoothingGroupContents = new("Smoothing Groups");
+        public readonly static GUIContent	kSmoothingGroupContents = new("Smoothing Groups", SurfaceDetails.kSmoothingGroupTooltip);
         public readonly static GUIContent	kPaintSpacingContents   = new("Paint Spacing", "How far apart the points this surface is painted at are, in metres: the surface is cut at them. Changing it resamples the paint it has.");
 
         // Whether the material's shader takes paint (has a paint profile)
