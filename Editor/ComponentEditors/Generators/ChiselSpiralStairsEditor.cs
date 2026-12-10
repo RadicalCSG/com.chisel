@@ -17,6 +17,20 @@ namespace Chisel.Editors
         protected override bool ShowsContents => false;
 
         static readonly GUIContent kBottomOffsetContent = new("Bottom Offset", "How far above the object's position the bottom of the stairs is");
+        static readonly GUIContent kColumnSmoothingContent    = new("Column Smoothing",     "How the round faces of the column meet; its top and bottom stay flat");
+        static readonly GUIContent kUndersideSmoothingContent = new("Underside Smoothing",  "How the pieces of the sloped underside meet");
+        static readonly GUIContent kGuardRailSmoothingContent = new("Guard Rail Smoothing", "How the round faces of the guard rails meet; their ends stay flat");
+
+        // whether all that are selected have a part
+        bool SettingsAll(System.Func<ChiselSpiralStairsComponent, bool> has)
+        {
+            foreach (var target in targets)
+            {
+                if (target is ChiselSpiralStairsComponent stairs && !has(stairs))
+                    return false;
+            }
+            return true;
+        }
 
         // each picture with the settings it shows under it, then the rest
         protected override void OnInspector()
@@ -38,7 +52,8 @@ namespace Chisel.Editors
                 SettingsField(nameof(ChiselSpiralStairs.innerSegments));
                 SettingsField(nameof(ChiselSpiralStairs.centerType));
                 SettingsField(nameof(ChiselSpiralStairs.columnThickness));
-                SettingsField(nameof(ChiselSpiralStairs.columnSmoothingGroup));
+                SmoothingField(kColumnSmoothingContent, stairs => stairs.ColumnSmoothing, (stairs, value) => stairs.ColumnSmoothing = value,
+                               visible: SettingsAll(stairs => stairs.definition.settings.HaveColumn));
                 EditorGUILayout.Space();
 
                 // the steps' own sizes, seen from the side; the riser's thickness only counts for thin risers
@@ -53,7 +68,8 @@ namespace Chisel.Editors
                 SettingsField(nameof(ChiselSpiralStairs.riserType));
                 SettingsField(nameof(ChiselSpiralStairs.riserDepth));
                 SettingsField(nameof(ChiselSpiralStairs.smoothSubdivisions));
-                SettingsField(nameof(ChiselSpiralStairs.bottomSmoothingGroup));
+                SmoothingField(kUndersideSmoothingContent, stairs => stairs.UndersideSmoothing, (stairs, value) => stairs.UndersideSmoothing = value,
+                               visible: SettingsAll(stairs => stairs.definition.settings.riserType == StairsRiserType.Smooth));
                 EditorGUILayout.Space();
 
                 // the side walls, seen from the side, with whether there are any under it
@@ -65,7 +81,8 @@ namespace Chisel.Editors
                 SettingsField(nameof(ChiselSpiralStairs.sideHeight));
                 SettingsField(nameof(ChiselSpiralStairs.sideDepth));
                 SettingsField(nameof(ChiselSpiralStairs.sideFrontOffset));
-                SettingsField(nameof(ChiselSpiralStairs.sideSmoothingGroup));
+                SmoothingField(kGuardRailSmoothingContent, stairs => stairs.GuardRailSmoothing, (stairs, value) => stairs.GuardRailSmoothing = value,
+                               visible: SettingsAll(stairs => stairs.definition.settings.HaveOuterSide || stairs.definition.settings.HaveInnerSide));
                 EditorGUILayout.Space();
             });
         }

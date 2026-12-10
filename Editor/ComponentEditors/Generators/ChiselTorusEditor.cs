@@ -11,10 +11,30 @@ namespace Chisel.Editors
         [MenuItem(kGameObjectMenuNodePath + ChiselTorusComponent.kNodeTypeName, false, kGameObjectMenuNodePriority)]
         static void CreateAsGameObject(MenuCommand menuCommand) { CreateAsGameObjectMenuCommand(menuCommand, ChiselTorusComponent.kNodeTypeName); }
 
+        static readonly GUIContent kRoundTheRingContent = new("Round The Ring", "How the faces of the tube meet going round the ring, from piece to piece");
+        static readonly GUIContent kRoundTheTubeContent = new("Round The Tube", "How the faces of the tube meet going round the tube, from side to side");
+        static readonly GUIContent kSmoothingContent    = new("Smoothing",      "How the faces of the tube meet");
+
         // the picture, with the settings it shows under it
         protected override void OnInspector()
         {
             OnGroupedInspector(ChiselTorusDiagram.Draw);
+        }
+
+        // the smoothing of its tube, by its material layout
+        protected override void OnAfterSettingsGUI()
+        {
+            bool ring = true, tube = true;
+            foreach (var target in targets)
+            {
+                if (target is not ChiselTorusComponent torus)
+                    continue;
+                ring &= torus.definition.settings.HasRoundTheRingSmoothing;
+                tube &= torus.definition.settings.HasRoundTheTubeSmoothing;
+            }
+            SmoothingField(kRoundTheRingContent, torus => torus.RoundTheRingSmoothing, (torus, value) => torus.RoundTheRingSmoothing = value, visible: ring);
+            SmoothingField(kRoundTheTubeContent, torus => torus.RoundTheTubeSmoothing, (torus, value) => torus.RoundTheTubeSmoothing = value, visible: tube);
+            SmoothingField(kSmoothingContent,    torus => torus.Smoothing,             (torus, value) => torus.Smoothing = value,             visible: !ring && !tube);
         }
     }
 

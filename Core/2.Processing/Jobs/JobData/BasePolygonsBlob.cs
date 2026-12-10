@@ -36,8 +36,12 @@ namespace Chisel.Core
         public float4   localPlane;
         // The brush's surface this polygon shows (its index in the generator's surface array)
         public int      descriptionIndex;
-        // The surfaces in the same group (not 0) of the same brush, or generator, share their normals where they meet
+        // Its smoothing groups, as bits: the surfaces of the same brush, or generator, that share a bit with it are smoothed
+        // with it where they meet
         public uint     smoothingGroup;
+        // Not 0 for the columns of a displaced surface (SurfaceDetailFlags.SmoothedAsColumns): those with the same key are
+        // smoothed together, whatever their smoothing groups
+        public uint     smoothingKey;
         // Hotspot mapping: the layout (ChiselHotspotStore, 0 for none), the pinned tile and the seed
         public int      hotspotLayout;
         public int      hotspotPinned, hotspotPinnedSheet;

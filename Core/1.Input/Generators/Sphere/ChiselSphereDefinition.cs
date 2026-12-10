@@ -17,8 +17,7 @@ namespace Chisel.Core
             rotation		    = 0.0f,
             horizontalSegments  = 12,
             verticalSegments    = 12,
-            generateFromCenter  = false,
-            smoothingGroup      = 1
+            generateFromCenter  = false
         };
 		public static ref readonly ChiselSphere DefaultSettings => ref kDefaultSettings;
 
@@ -28,8 +27,6 @@ namespace Chisel.Core
         public float    rotation;
         public int	    horizontalSegments;
         public int	    verticalSegments;
-        // the smoothing group of all its faces (0 for none)
-        public uint     smoothingGroup;
 
 
         #region Generate
@@ -42,7 +39,6 @@ namespace Chisel.Core
                                                  generateFromCenter,
                                                  horizontalSegments,
                                                  verticalSegments,
-                                                 smoothingGroup,
                                                  in surfaceDefinitionBlob,
                                                  out var newBrushMesh,
                                                  allocator))// Indirect
@@ -62,8 +58,36 @@ namespace Chisel.Core
         [BurstDiscard]
         public readonly bool IsSurfaceUsed(int index) { return true; }
 
+        // new, it starts smoothed
         [BurstDiscard]
-        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition) { }
+        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition)
+        {
+            var surfaces = surfaceDefinition.surfaces;
+            for (int i = 0; i < surfaces.Length; i++)
+            {
+                if (!surfaces[i].HasMaterial)
+                    surfaces[i].surfaceDetails.smoothingGroup = kSmoothingGroup;
+            }
+        }
+
+        internal const uint kSmoothingGroup = 1;
+
+        static SurfaceGrid Half(int surface) => new() { first = surface, countA = 1, countB = 1, bit = kSmoothingGroup };
+
+        // where its faces meet, of both halves
+        [BurstDiscard]
+        public readonly Smoothing Round(ChiselSurface[] surfaces)
+        {
+            return SurfaceSmoothing.Combine(SurfaceSmoothing.AlongA(surfaces, Half(0)), SurfaceSmoothing.AlongA(surfaces, Half(1)));
+        }
+
+        [BurstDiscard]
+        public readonly void SetRound(ChiselSurface[] surfaces, Smoothing value)
+        {
+            var smoothed = SurfaceSmoothing.IsSmoothed(value);
+            SurfaceSmoothing.Write(surfaces, Half(0), smoothed, smoothed);
+            SurfaceSmoothing.Write(surfaces, Half(1), smoothed, smoothed);
+        }
         #endregion
 
         #region Validation

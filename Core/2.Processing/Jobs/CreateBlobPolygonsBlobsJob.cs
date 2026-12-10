@@ -113,6 +113,7 @@ namespace Chisel.Core
                     localPlane            = p < localPlanes.Length ? localPlanes[p] : default,
                     descriptionIndex      = polygon.descriptionIndex,
                     smoothingGroup        = polygon.surface.details.smoothingGroup,
+                    smoothingKey          = (polygon.surface.details.detailFlags & SurfaceDetailFlags.SmoothedAsColumns) != 0 ? (uint)polygon.descriptionIndex + 1 : 0,
                     hotspotLayout         = polygon.surface.hotspotLayout,
                     hotspotPinned         = polygon.surface.details.hotspot.pinnedTile,
                     hotspotPinnedSheet    = polygon.surface.details.hotspot.pinnedSheet,

@@ -158,7 +158,7 @@ namespace Chisel.Core.Tests
             // face of the part has the surface of the whole's it is
             var wholeSettings = Elliptical(Torus(0, 360, 8), depth);
             var partSettings  = Elliptical(Torus(45, 270, 8), depth);
-            wholeSettings.sideMaterials = partSettings.sideMaterials = TorusSideMaterials.RoundTheTube;
+            wholeSettings.materialLayout = partSettings.materialLayout = TorusMaterialLayout.PerTubeSide;
             var whole = Faces(wholeSettings);
             var part  = Faces(partSettings);
             var found = 0;

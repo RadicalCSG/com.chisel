@@ -66,12 +66,14 @@ namespace Chisel.Components.Tests
             return go.AddComponent<T>();
         }
 
-        // In its own smoothing group by default, as a new cylinder is; group 0 leaves the smoothing to the model's angle
-        static ChiselCylinderComponent Cylinder(ChiselModelComponent model, int sides = 16, uint smoothingGroup = 1)
+        // Smoothed by its surfaces' smoothing groups, as a new cylinder is; unsmoothed leaves the smoothing to the model's
+        // angle
+        static ChiselCylinderComponent Cylinder(ChiselModelComponent model, int sides = 16, Smoothing? smoothing = null)
         {
             var cylinder = Add<ChiselCylinderComponent>(model, "cylinder");
             cylinder.Sides = sides;
-            cylinder.SmoothingGroup = smoothingGroup;
+            if (smoothing.HasValue)
+                cylinder.Smoothing = smoothing.Value;
             cylinder.Diameter = 2;
             cylinder.Height = 2;
             Update();
@@ -146,7 +148,7 @@ namespace Chisel.Components.Tests
         public void ASmoothedCylinder_HasNoSeamsBetweenItsSides_AndHardEdgesAtItsCaps()
         {
             var model = Model(30);
-            Cylinder(model, smoothingGroup: 0);
+            Cylinder(model, smoothing: Smoothing.Unsmoothed);
             var vertices = Vertices(model);
             Assert.That(SeamsOnTheSides(vertices), Is.Zero, "the sides meet with different normals");
             foreach (var vertex in vertices)
@@ -165,7 +167,7 @@ namespace Chisel.Components.Tests
         public void TheSmoothingAngle_KeepsSharperEdgesHard()
         {
             var model = Model(20);
-            Cylinder(model, smoothingGroup: 0);
+            Cylinder(model, smoothing: Smoothing.Unsmoothed);
             Assert.That(SeamsOnTheSides(Vertices(model)), Is.GreaterThan(0), "22.5 degrees is sharper than 20, so the sides keep their edges");
         }
 
@@ -173,7 +175,7 @@ namespace Chisel.Components.Tests
         public void TheSmoothingAngle_SmoothsSofterEdges()
         {
             var model = Model(25);
-            Cylinder(model, smoothingGroup: 0);
+            Cylinder(model, smoothing: Smoothing.Unsmoothed);
             Assert.That(SeamsOnTheSides(Vertices(model)), Is.Zero, "22.5 degrees is softer than 25, so the sides are smoothed");
         }
 
@@ -199,33 +201,137 @@ namespace Chisel.Components.Tests
             Assert.That(Seams(vertices, out var first), Is.Zero, $"seams, the first {first}");
         }
 
-        static T Shape<T>(ChiselModelComponent model, uint smoothingGroup) where T : ChiselNodeComponent
+        // as it is new, or smoothed or not
+        static T Shape<T>(ChiselModelComponent model, Smoothing? smoothing = null) where T : ChiselNodeComponent
         {
             var shape = Add<T>(model, typeof(T).Name);
-            switch (shape)
-            {
-                case ChiselSphereComponent sphere:   sphere.SmoothingGroup = smoothingGroup; break;
-                case ChiselCapsuleComponent capsule: capsule.SmoothingGroup = smoothingGroup; break;
-                case ChiselTorusComponent torus:     torus.SmoothingGroup = smoothingGroup; break;
-            }
             Update();
+            if (smoothing.HasValue)
+            {
+                switch (shape)
+                {
+                    case ChiselSphereComponent sphere:   sphere.Smoothing = smoothing.Value; break;
+                    case ChiselCapsuleComponent capsule: capsule.Smoothing = smoothing.Value; break;
+                    case ChiselTorusComponent torus:     torus.Smoothing = smoothing.Value; break;
+                }
+                Update();
+            }
             return shape;
         }
 
-        // A sphere, capsule and torus are in a smoothing group of their own, as a cylinder is: smooth without the model's
-        // smoothing, the torus across all of its brushes
-        [Test] public void ASphere_IsSmoothedByItsSmoothingGroup()  { var model = Model(); Shape<ChiselSphereComponent>(model, 1);  AssertNoSeams(Vertices(model)); }
-        [Test] public void ACapsule_IsSmoothedByItsSmoothingGroup() { var model = Model(); Shape<ChiselCapsuleComponent>(model, 1); AssertNoSeams(Vertices(model)); }
-        [Test] public void ATorus_IsSmoothedByItsSmoothingGroup()   { var model = Model(); Shape<ChiselTorusComponent>(model, 1);   AssertNoSeams(Vertices(model)); }
+        // A new sphere, capsule and torus start smoothed by their surfaces' smoothing groups, as a cylinder does: smooth
+        // without the model's smoothing, the torus across all of its brushes
+        [Test] public void ASphere_StartsSmoothed()  { var model = Model(); Shape<ChiselSphereComponent>(model);  AssertNoSeams(Vertices(model)); }
+        [Test] public void ACapsule_StartsSmoothed() { var model = Model(); Shape<ChiselCapsuleComponent>(model); AssertNoSeams(Vertices(model)); }
+        [Test] public void ATorus_StartsSmoothed()   { var model = Model(); Shape<ChiselTorusComponent>(model);   AssertNoSeams(Vertices(model)); }
+
+        // A torus with a surface for each face, smoothed one way and not the other, has seams only the other way: where its
+        // pieces meet round the ring the normals differ along the ring, where its sides meet round the tube across it
+        [TestCase(true,  8)]
+        [TestCase(true,  7)]
+        [TestCase(false, 8)]
+        [TestCase(false, 7)]
+        public void ATorusSmoothedOneWay_HasSeamsOnlyTheOtherWay(bool roundTheTube, int pieces)
+        {
+            var model = Model();
+            var torus = Shape<ChiselTorusComponent>(model);
+            Assert.That(torus.definition.settings.InnerDiameter, Is.Zero, "it has no hole, so its pieces meet on its axis");
+            torus.HorizontalSegments = pieces;
+            torus.MaterialLayout     = TorusMaterialLayout.PerFace;
+            Update();
+            Assert.That(torus.Smoothing, Is.EqualTo(Smoothing.Smoothed), "its new surfaces start smoothed");
+            AssertNoSeams(Vertices(model));
+
+            torus.RoundTheRingSmoothing = roundTheTube ? Smoothing.Unsmoothed : Smoothing.Smoothed;
+            torus.RoundTheTubeSmoothing = roundTheTube ? Smoothing.Smoothed   : Smoothing.Unsmoothed;
+            Update();
+            Assert.That(torus.RoundTheRingSmoothing, Is.EqualTo(roundTheTube ? Smoothing.Unsmoothed : Smoothing.Smoothed));
+            Assert.That(torus.RoundTheTubeSmoothing, Is.EqualTo(roundTheTube ? Smoothing.Smoothed   : Smoothing.Unsmoothed));
+            Assert.That(torus.Smoothing,             Is.EqualTo(Smoothing.Mixed));
+
+            var vertices = Vertices(model);
+            var seams    = 0;
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                for (int j = i + 1; j < vertices.Count; j++)
+                {
+                    if (!Same(vertices[i].position, vertices[j].position) || Same(vertices[i].normal, vertices[j].normal))
+                        continue;
+                    seams++;
+                    // on its axis, where the pieces meet when it has no hole, round the ring has no direction
+                    if (math.length(vertices[i].position.xz) < kEpsilon)
+                        continue;
+                    var aroundTheRing = math.normalize(math.cross(new float3(0, 1, 0), vertices[i].position));
+                    var along         = math.abs(math.dot(math.normalize(vertices[i].normal - vertices[j].normal), aroundTheRing));
+                    if (roundTheTube) Assert.That(along, Is.EqualTo(1).Within(1e-3f), $"a seam across the ring at {vertices[i].position}");
+                    else              Assert.That(along, Is.EqualTo(0).Within(1e-3f), $"a seam across the tube at {vertices[i].position}");
+                }
+            }
+            Assert.That(seams, Is.GreaterThan(0), "the faces aren't smoothed the other way");
+
+            // without a hole, all its pieces meet on its axis: unsmoothed round the ring, each piece is smoothed there with
+            // itself only, so at each place on the axis each has a normal of its own
+            if (roundTheTube)
+            {
+                var onTheAxis = vertices.FindAll(vertex => math.length(vertex.position.xz) < kEpsilon);
+                Assert.That(onTheAxis, Is.Not.Empty, "its pieces meet on its axis");
+                foreach (var place in onTheAxis)
+                {
+                    var normals = new List<float3>();
+                    foreach (var vertex in onTheAxis)
+                    {
+                        if (Same(vertex.position, place.position) && !normals.Exists(normal => Same(normal, vertex.normal)))
+                            normals.Add(vertex.normal);
+                    }
+                    Assert.That(normals.Count, Is.EqualTo(pieces), $"a normal for each piece at {place.position}");
+                }
+            }
+        }
+
+        // A hand-set smoothing group makes a direction mixed; setting it again smooths all of it
+        [Test]
+        public void ATorusWithASmoothingGroupSetByHand_IsMixed_UntilSetAgain()
+        {
+            var model = Model();
+            var torus = Shape<ChiselTorusComponent>(model);
+            Assert.That(torus.RoundTheRingSmoothing, Is.EqualTo(Smoothing.Smoothed));
+            torus.SurfaceDefinition.surfaces[3].surfaceDetails.smoothingGroup = 1 << 7;
+            Assert.That(torus.RoundTheRingSmoothing, Is.EqualTo(Smoothing.Mixed));
+            torus.RoundTheRingSmoothing = Smoothing.Smoothed;
+            Assert.That(torus.RoundTheRingSmoothing, Is.EqualTo(Smoothing.Smoothed));
+            Assert.Throws<System.ArgumentException>(() => torus.RoundTheRingSmoothing = Smoothing.Mixed);
+        }
+
+        // The spiral stairs' round parts start smoothed, each by a smoothing group of its own; unsmoothed, a part's
+        // surface has none
+        [Test]
+        public void ASpiralStairsRoundParts_StartSmoothed_EachByItsOwnSmoothingGroup()
+        {
+            var model  = Model();
+            var stairs = Shape<ChiselSpiralStairsComponent>(model);
+            Assert.That(stairs.UndersideSmoothing, Is.EqualTo(Smoothing.Smoothed));
+            Assert.That(stairs.ColumnSmoothing,    Is.EqualTo(Smoothing.Smoothed));
+            Assert.That(stairs.GuardRailSmoothing, Is.EqualTo(Smoothing.Smoothed));
+            var surfaces  = stairs.SurfaceDefinition.surfaces;
+            var underside = (uint)surfaces[(int)StairsSurface.Underside].surfaceDetails.smoothingGroup;
+            var column    = (uint)surfaces[(int)StairsSurface.Column].surfaceDetails.smoothingGroup;
+            var wall      = (uint)surfaces[(int)StairsSurface.Wall].surfaceDetails.smoothingGroup;
+            Assert.That(underside & column, Is.Zero); Assert.That(underside & wall, Is.Zero); Assert.That(column & wall, Is.Zero);
+
+            stairs.ColumnSmoothing = Smoothing.Unsmoothed;
+            Assert.That(stairs.ColumnSmoothing, Is.EqualTo(Smoothing.Unsmoothed));
+            Assert.That((uint)surfaces[(int)StairsSurface.Column].surfaceDetails.smoothingGroup, Is.Zero);
+            Assert.That(stairs.UndersideSmoothing, Is.EqualTo(Smoothing.Smoothed), "the other parts keep theirs");
+        }
 
         [Test]
         public void TheShapesWithoutASmoothingGroup_KeepTheirEdges()
         {
-            var sphere = Model(); Shape<ChiselSphereComponent>(sphere, 0);
+            var sphere = Model(); Shape<ChiselSphereComponent>(sphere, Smoothing.Unsmoothed);
             Assert.That(Seams(Vertices(sphere), out _), Is.GreaterThan(0), "the sphere");
-            var capsule = Model(); Shape<ChiselCapsuleComponent>(capsule, 0);
+            var capsule = Model(); Shape<ChiselCapsuleComponent>(capsule, Smoothing.Unsmoothed);
             Assert.That(Seams(Vertices(capsule), out _), Is.GreaterThan(0), "the capsule");
-            var torus = Model(); Shape<ChiselTorusComponent>(torus, 0);
+            var torus = Model(); Shape<ChiselTorusComponent>(torus, Smoothing.Unsmoothed);
             Assert.That(Seams(Vertices(torus), out _), Is.GreaterThan(0), "the torus");
         }
 
@@ -234,7 +340,7 @@ namespace Chisel.Components.Tests
         public void ACapsulesFlatEnds_StayHard()
         {
             var model = Model();
-            var capsule = Shape<ChiselCapsuleComponent>(model, 1);
+            var capsule = Shape<ChiselCapsuleComponent>(model);
             capsule.TopSegments = 0;
             capsule.BottomSegments = 0;
             Update();
@@ -250,7 +356,7 @@ namespace Chisel.Components.Tests
         public void ASmoothedSphere_HasNoSeams()
         {
             var model = Model(60);
-            Shape<ChiselSphereComponent>(model, 0);
+            Shape<ChiselSphereComponent>(model, Smoothing.Unsmoothed);
             var vertices = Vertices(model);
             AssertNoSeams(vertices);
             var centre = float3.zero;
@@ -266,7 +372,7 @@ namespace Chisel.Components.Tests
         public void ASmoothedCapsule_HasNoSeams()
         {
             var model = Model(60);
-            Shape<ChiselCapsuleComponent>(model, 0);
+            Shape<ChiselCapsuleComponent>(model, Smoothing.Unsmoothed);
             AssertNoSeams(Vertices(model));
         }
 
@@ -274,7 +380,7 @@ namespace Chisel.Components.Tests
         public void ASmoothedTorus_HasNoSeams()
         {
             var model = Model(60);
-            Shape<ChiselTorusComponent>(model, 0);
+            Shape<ChiselTorusComponent>(model, Smoothing.Unsmoothed);
             AssertNoSeams(Vertices(model));
         }
 
@@ -283,7 +389,7 @@ namespace Chisel.Components.Tests
         public void TheTangents_FollowTheSmoothedNormals()
         {
             var model = Model(30);
-            Cylinder(model, smoothingGroup: 0);
+            Cylinder(model, smoothing: Smoothing.Unsmoothed);
             foreach (var vertex in Vertices(model))
                 Assert.That(math.dot(vertex.tangent.xyz, vertex.normal), Is.EqualTo(0).Within(1e-3f), $"the tangent at {vertex.position}: {vertex.tangent} for {vertex.normal}");
         }
@@ -294,7 +400,7 @@ namespace Chisel.Components.Tests
         {
             var model = Model();
             var cylinder = Cylinder(model);
-            Assert.That(cylinder.SmoothingGroup, Is.Not.Zero);
+            Assert.That(cylinder.Smoothing, Is.EqualTo(Smoothing.Smoothed));
             var vertices = Vertices(model);
             Assert.That(SeamsOnTheSides(vertices), Is.Zero, "the sides of one smoothing group meet with different normals");
             // the caps aren't in the group
@@ -310,7 +416,7 @@ namespace Chisel.Components.Tests
         public void ACylinderWithoutASmoothingGroup_KeepsItsEdges()
         {
             var model = Model();
-            Cylinder(model, smoothingGroup: 0);
+            Cylinder(model, smoothing: Smoothing.Unsmoothed);
             Assert.That(SeamsOnTheSides(Vertices(model)), Is.GreaterThan(0));
         }
 
@@ -336,6 +442,32 @@ namespace Chisel.Components.Tests
             foreach (var vertex in alone)
                 Assert.That(together.Exists(other => Same(other.position, vertex.position) && Same(other.normal, vertex.normal)), Is.True,
                             $"the first cylinder's side at {vertex.position} no longer has its normal {vertex.normal}");
+        }
+
+        // Smoothing groups are bits, as in 3ds Max: at a corner, a face is smoothed with the faces it shares a bit with, and
+        // not with the faces those share a bit with in turn. A box's top (bit 1), right (bits 1 and 2) and front and back
+        // (bit 2): at the corner where top, right and front or back meet, the top leans to the right, the right to both,
+        // and the third to the right
+        [Test]
+        public void SmoothingGroups_AreBits_AFaceIsSmoothedWithTheFacesItSharesABitWith()
+        {
+            var model = Model();
+            var box = Box(model, new float3(-1), new float3(1));
+            var surfaces = box.SurfaceDefinition.surfaces;
+            surfaces[(int)BrushMeshFactory.BoxSides.Top].surfaceDetails.smoothingGroup   = 1;
+            surfaces[(int)BrushMeshFactory.BoxSides.Right].surfaceDetails.smoothingGroup = 1 | 2;
+            surfaces[(int)BrushMeshFactory.BoxSides.Back].surfaceDetails.smoothingGroup  = 2;
+            surfaces[(int)BrushMeshFactory.BoxSides.Front].surfaceDetails.smoothingGroup = 2;
+            box.OnValidate();
+            Update();
+
+            var corner = Vertices(model).FindAll(vertex => Same(vertex.position, new float3(1)));
+            var x = new float3(1, 0, 0); var y = new float3(0, 1, 0); var z = new float3(0, 0, 1);
+            var expected = new[] { math.normalize(y + x), math.normalize(x + y + z), math.normalize(z + x) };
+            Assert.That(corner.Count, Is.EqualTo(3), "a vertex for each face at the corner");
+            foreach (var normal in expected)
+                Assert.That(corner.Exists(vertex => Same(vertex.normal, normal)), Is.True,
+                            $"{normal} at the corner, which has {string.Join(", ", corner.ConvertAll(vertex => vertex.normal.ToString()))}");
         }
 
         // Only surfaces that meet a vertex smooth it, not every surface whose plane happens to go through it

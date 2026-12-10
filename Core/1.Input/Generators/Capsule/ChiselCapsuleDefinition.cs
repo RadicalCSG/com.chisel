@@ -26,8 +26,7 @@ namespace Chisel.Core
             
             sides				= 8,
             topSegments			= 4,
-            bottomSegments		= 4,
-            smoothingGroup      = 1
+            bottomSegments		= 4
         };
 		public static ChiselCapsule DefaultSettings { get { return kDefaultSettings; } }
 
@@ -50,8 +49,6 @@ namespace Chisel.Core
         public int      sides;
         public int      topSegments;
         public int      bottomSegments;
-        // the smoothing group of its rounded faces and sides, not its flat caps (0 for none)
-        public uint     smoothingGroup;
 
 
         #region Properties
@@ -77,10 +74,10 @@ namespace Chisel.Core
 
         const float kHeightEpsilon = 0.001f;
 
-        public bool	        HaveRoundedTop		{ get { return topSegments > 0 && topHeight > kHeightEpsilon; } }
-        public bool	        HaveRoundedBottom	{ get { return bottomSegments > 0 && bottomHeight > kHeightEpsilon; } }
-        public bool	        HaveCylinder		{ get { return CylinderHeight > kHeightEpsilon; } }
-        public float        CylinderHeight		{ get { return math.abs(height - (bottomHeight + topHeight)); } }
+        public readonly bool  HaveRoundedTop		{ get { return topSegments > 0 && topHeight > kHeightEpsilon; } }
+        public readonly bool  HaveRoundedBottom	{ get { return bottomSegments > 0 && bottomHeight > kHeightEpsilon; } }
+        public readonly bool  HaveCylinder		{ get { return CylinderHeight > kHeightEpsilon; } }
+        public readonly float CylinderHeight		{ get { return math.abs(height - (bottomHeight + topHeight)); } }
 
 
         internal int		BottomRingCount		{ get { return HaveRoundedBottom ? bottomSegments : 1; } }
@@ -134,8 +131,45 @@ namespace Chisel.Core
         [BurstDiscard]
         public bool IsSurfaceUsed(int index) { return index < 2 || HaveCylinder; }
 
+        // new, it starts smoothed: its flat caps never are
         [BurstDiscard]
-        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition) { }
+        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition)
+        {
+            var surfaces = surfaceDefinition.surfaces;
+            for (int i = 0; i < surfaces.Length; i++)
+            {
+                if (!surfaces[i].HasMaterial)
+                    surfaces[i].surfaceDetails.smoothingGroup = kSmoothingGroup;
+            }
+        }
+
+        internal const uint kSmoothingGroup = 1;
+
+        static SurfaceGrid One(int surface) => new() { first = surface, countA = 1, countB = 1, bit = kSmoothingGroup };
+
+        // where its round faces meet: those of its rounded top and bottom, and its sides round it (along B)
+        [BurstDiscard]
+        public readonly Smoothing Round(ChiselSurface[] surfaces)
+        {
+            Smoothing? round = null;
+            if (HaveRoundedBottom) round = SurfaceSmoothing.AlongA(surfaces, One(0));
+            if (HaveRoundedTop)    round = Both(round, SurfaceSmoothing.AlongA(surfaces, One(1)));
+            if (HaveCylinder)      round = Both(round, SurfaceSmoothing.AlongB(surfaces, SideSurfaces));
+            return round ?? Smoothing.Unsmoothed;
+        }
+
+        static Smoothing Both(Smoothing? a, Smoothing b) { return a.HasValue ? SurfaceSmoothing.Combine(a.Value, b) : b; }
+
+        [BurstDiscard]
+        public readonly void SetRound(ChiselSurface[] surfaces, Smoothing value)
+        {
+            var smoothed = SurfaceSmoothing.IsSmoothed(value);
+            if (HaveRoundedBottom) SurfaceSmoothing.Write(surfaces, One(0), smoothed, smoothed);
+            if (HaveRoundedTop)    SurfaceSmoothing.Write(surfaces, One(1), smoothed, smoothed);
+            if (HaveCylinder)      SurfaceSmoothing.Write(surfaces, SideSurfaces, alongA: false, smoothed);
+        }
+
+        readonly SurfaceGrid SideSurfaces => new() { first = 2, countA = 1, countB = sides, closedB = true, bit = kSmoothingGroup };
         #endregion
 
         #region Validation

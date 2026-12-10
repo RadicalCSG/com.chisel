@@ -134,6 +134,17 @@ namespace Chisel.Components
         // How many surfaces the generator has once validated
         private protected virtual int SurfacesNeeded() => definition.RequiredSurfaceCount;
 
+        // The surfaces its smoothing is read from: it is stored in their smoothing groups only
+        private protected ChiselSurface[] SmoothingSurfaces => surfaceArray?.surfaces;
+
+        // Writes its smoothing into its surfaces, sized for its settings as they are now, and builds it again
+        private protected void SetSmoothing(System.Action<ChiselSurface[]> write)
+        {
+            OnValidateDefinition();
+            write(surfaceArray.surfaces);
+            OnValidateState();
+        }
+
         protected bool OnValidateDefinition(bool logErrors = false)
 		{
             bool success = true;
@@ -447,13 +458,10 @@ namespace Chisel.Components
             return true;
         }
 
-        // What a displaced surface without a smoothing group of its own is smoothed in, one for every surface
-        const uint kDisplacedSmoothingGroup = 0x80000000u;
-
         /// <summary>
-        /// The surfaces the columns of a displaced surface are made with: their tops are smoothed together, in the
-        /// surface's smoothing group or else one of their own. The generator's own face is not: smoothed only at its
-        /// corners, it would spread a corner's bend over all of it.
+        /// The surfaces the columns of a displaced surface are made with: their tops are smoothed together, by the
+        /// surface's smoothing groups or else as one (SurfaceDetailFlags.SmoothedAsColumns). The generator's own face is
+        /// not: smoothed only at its corners, it would spread a corner's bend over all of it.
         /// </summary>
         public ChiselSurfaceArray BrushSurfaces
         {
@@ -471,7 +479,7 @@ namespace Chisel.Components
                         continue;
                     var surface = copy.surfaces[index];
                     var details = surface.surfaceDetails;
-                    details.smoothingGroup = kDisplacedSmoothingGroup | (uint)(index + 1);
+                    details.detailFlags |= SurfaceDetailFlags.SmoothedAsColumns;
                     copy.surfaces[index] = new ChiselSurface { chiselMaterial = surface.chiselMaterial, surfaceDetails = details, paintSpacing = surface.paintSpacing };
                 }
                 return copy;
@@ -990,6 +998,7 @@ namespace Chisel.Components
                     continue;
                 var details = surface.surfaceDetails;
                 details.smoothingGroup = 0;
+                details.detailFlags   &= ~SurfaceDetailFlags.SmoothedAsColumns;
                 all[count + s]     = new ChiselSurface { chiselMaterial = surface.chiselMaterial, surfaceDetails = details, paintSpacing = surface.paintSpacing };
                 all[2 * count + s] = new ChiselSurface { chiselMaterial = surface.chiselMaterial, surfaceDetails = details, paintSpacing = surface.paintSpacing, excluded = true };
             }

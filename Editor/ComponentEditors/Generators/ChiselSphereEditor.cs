@@ -1,6 +1,7 @@
 ﻿using Chisel.Core;
 using Chisel.Components;
 using UnityEditor;
+using UnityEngine;
 
 namespace Chisel.Editors
 {
@@ -9,5 +10,12 @@ namespace Chisel.Editors
     {
         [MenuItem(kGameObjectMenuNodePath + ChiselSphereComponent.kNodeTypeName, false, kGameObjectMenuNodePriority)]
         static void CreateAsGameObject(MenuCommand menuCommand) { CreateAsGameObjectMenuCommand(menuCommand, ChiselSphereComponent.kNodeTypeName); }
+
+        static readonly GUIContent kSmoothingContent = new("Smoothing", "How its faces meet");
+
+        protected override void OnAfterSettingsGUI()
+        {
+            SmoothingField(kSmoothingContent, sphere => sphere.Smoothing, (sphere, value) => sphere.Smoothing = value);
+        }
     }
 }

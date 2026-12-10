@@ -1043,6 +1043,7 @@ namespace Chisel.Core
                     to.decalHidesBorder      = from.decalHidesBorder;
                     to.paintSurface          = from.paintSurface;
                     to.smoothingGroup        = from.smoothingGroup;
+                    to.smoothingKey        = from.smoothingKey;
                     to.destinationFlags      = from.destinationFlags;
                     to.destinationParameters = from.destinationParameters;
                     to.outputFlags           = from.outputFlags;

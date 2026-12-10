@@ -92,7 +92,10 @@ namespace Chisel.Core
             var innerSides		= definition.innerSegments;
             var outerSides		= definition.outerSegments;
             var riserDepth		= definition.riserDepth;
-            var undersideSmoothingGroup = definition.bottomSmoothingGroup;
+            // the round parts are smoothed by the smoothing groups of the surfaces they are named after
+            ref var stairsSurfaces      = ref surfaceDefinitionBlob.Value.surfaces;
+            var undersideSmoothingGroup = stairsSurfaces[(int)StairsSurface.Underside].details.smoothingGroup;
+            var columnSmoothingGroup    = stairsSurfaces[(int)StairsSurface.Column].details.smoothingGroup;
 
             using (var outerCylinderSurfaceDefinitionBlob = BrushMeshManager.BuildInternalSurfaceArrayBlob(outerSides + 2, Allocator.Temp))
             using (var innerCylinderSurfaceDefinitionBlob = BrushMeshManager.BuildInternalSurfaceArrayBlob(innerSides + 2, Allocator.Temp))
@@ -493,14 +496,14 @@ namespace Chisel.Core
                                                  in innerCylinderSurfaceDefinitionBlob,
                                                  out var columnBlob, allocator))// Indirect
                         return false;
-                    brushMeshes[index++] = MapRoundFaces(SmoothRoundFaces(Classified(columnBlob, StairsPart.Column, origin, anglePerStep, in surfaceDefinitionBlob), definition.columnSmoothingGroup, origin), innerDiameter * 0.5f, innerSides);
+                    brushMeshes[index++] = MapRoundFaces(SmoothRoundFaces(Classified(columnBlob, StairsPart.Column, origin, anglePerStep, in surfaceDefinitionBlob), columnSmoothingGroup, origin), innerDiameter * 0.5f, innerSides);
                     if (definition.HaveColumnHole)
                     {
                         if (!GenerateCylinderSubMesh(definition.ColumnHoleDiameter, ground, origin.y + height, 0, innerSides, fitToBounds: fitToBounds,
                                                      in innerCylinderSurfaceDefinitionBlob,
                                                      out var holeBlob, allocator))// Indirect
                             return false;
-                        brushMeshes[index++] = MapRoundFaces(SmoothRoundFaces(Classified(holeBlob, StairsPart.Column, origin, anglePerStep, in surfaceDefinitionBlob), definition.columnSmoothingGroup, origin), definition.ColumnHoleDiameter * 0.5f, innerSides);
+                        brushMeshes[index++] = MapRoundFaces(SmoothRoundFaces(Classified(holeBlob, StairsPart.Column, origin, anglePerStep, in surfaceDefinitionBlob), columnSmoothingGroup, origin), definition.ColumnHoleDiameter * 0.5f, innerSides);
                     }
                 }
 
@@ -542,6 +545,8 @@ namespace Chisel.Core
                                  float startAngle, float anglePerStep,
                                  in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, Allocator allocator)
         {
+            // its round faces are smoothed by the guard rail surface's smoothing groups
+            var wallSmoothingGroup = surfaceDefinitionBlob.Value.surfaces[(int)StairsSurface.Wall].details.smoothingGroup;
             var stepHeight  = definition.stepHeight;
             var above       = (sideType == StairsSideType.Up   || sideType == StairsSideType.DownAndUp) ? definition.sideHeight : 0;
             // steps that are solid down to the floor have walls that go down to the floor too
@@ -580,7 +585,7 @@ namespace Chisel.Core
                     var top1    = line1 + above;
                     var top0    = top1;
 
-                    var smoothing = definition.sideSmoothingGroup;
+                    var smoothing = wallSmoothingGroup;
                     var endsFrom  = origin;
                     innerLength = -math.distance(in0, in1);
                     outerLength = -math.distance(out0, out1);
@@ -590,7 +595,7 @@ namespace Chisel.Core
                     // where it meets the first piece both brushes have the one plane
                     var piece = WithPlane(Classified(SidePiece(in0, out0, in1, out1, top0, top1, bottom, bottom, in surfaceDefinitionBlob, allocator), StairsPart.Wall, origin, anglePerStep, in surfaceDefinitionBlob),
                                           RadialPlane(origin, a0));
-                    piece = WallFace(WallFace(piece, smoothing, in0, in1, innerLength), smoothing, out0, out1, outerLength);
+                    piece = WallFace(WallFace(Unsmoothed(piece, StairsSurface.Wall), smoothing, in0, in1, innerLength), smoothing, out0, out1, outerLength);
                     brushMeshes[index++] = TopFromCorners(AlignedUpright(piece, endsFrom, aroundOrigin: true, 0), in0, inUV0, out0, outUV0, in1, inUV1, out1, outUV1);
                     innerLength = 0;
                     outerLength = 0;
@@ -610,7 +615,7 @@ namespace Chisel.Core
                     var in1  = Around(origin, ChiselSpiralStairs.RadiusOnSide(a1, middle, innerApothem, segments), a1);
                     var out1 = Around(origin, ChiselSpiralStairs.RadiusOnSide(a1, middle, outerApothem, segments), a1);
 
-                    var smoothing = definition.sideSmoothingGroup;
+                    var smoothing = wallSmoothingGroup;
                     // its ends, pointing out from the middle, have their texture from the middle out and from the bottom of the
                     // step beside them up, as that step's front and back
                     var stepBeside = math.clamp((int)math.floor(((a0 + a1) * 0.5f - startAngle) / anglePerStep), 0, definition.StepCount - 1);
@@ -627,7 +632,7 @@ namespace Chisel.Core
                     var bottom1 = math.max(floor, line1 - pieceBelow);
                     var piece   = WithPlanes(Classified(SidePiece(in0, out0, in1, out1, line0 + above, line1 + above, bottom0, bottom1, in surfaceDefinitionBlob, allocator), StairsPart.Wall, origin, anglePerStep, in surfaceDefinitionBlob),
                                              RadialPlane(origin, a0), RadialPlane(origin, a1), innerSide, outerSide);
-                    piece = WallFace(WallFace(piece, smoothing, in0, in1, innerLength), smoothing, out0, out1, outerLength);
+                    piece = WallFace(WallFace(Unsmoothed(piece, StairsSurface.Wall), smoothing, in0, in1, innerLength), smoothing, out0, out1, outerLength);
                     brushMeshes[index++] = TopFromCorners(AlignedUpright(piece, endsFrom, aroundOrigin: true, 0), in0, inUV0, out0, outUV0, in1, inUV1, out1, outUV1);
                     innerLength += math.distance(in0, in1);
                     outerLength += math.distance(out0, out1);
@@ -961,28 +966,40 @@ namespace Chisel.Core
             return WithPlane(WithPlane(WithPlane(WithPlane(brushMesh, a), b), c), d);
         }
 
-        // The round faces of a column or a wall, the upright ones facing towards or away from the center, share a smoothing
-        // group so the light runs over them as over one curved surface; their tops, bottoms and ends stay sharp
+        // The round faces of a column, the upright ones facing towards or away from the center, get the smoothing groups so
+        // the light runs over them as over one curved surface; its top and bottom stay sharp
         static BlobAssetReference<BrushMeshBlob> SmoothRoundFaces(BlobAssetReference<BrushMeshBlob> brushMesh, uint smoothingGroup, float3 center)
         {
-            if (smoothingGroup == 0 || !brushMesh.IsCreated)
+            if (!brushMesh.IsCreated)
                 return brushMesh;
             ref var mesh = ref brushMesh.Value;
             for (int p = 0; p < mesh.polygons.Length && p < mesh.localPlanes.Length; p++)
             {
-                var normal = mesh.localPlanes[p].xyz;
-                if (math.abs(normal.y) > 0.1f)
-                    continue;
                 ref var polygon = ref mesh.polygons[p];
+                var normal = mesh.localPlanes[p].xyz;
                 var middle = float3.zero;
                 for (int e = 0; e < polygon.edgeCount; e++)
                     middle += mesh.localVertices[mesh.halfEdges[polygon.firstEdge + e].vertexIndex];
                 middle /= math.max(1, polygon.edgeCount);
                 var outwards = new float2(middle.x - center.x, middle.z - center.z);
-                if (math.lengthsq(outwards) < 1e-8f)
-                    continue;
-                if (math.abs(math.dot(math.normalize(outwards), math.normalize(normal.xz))) > 0.7f)
-                    polygon.surface.details.smoothingGroup = smoothingGroup;
+                var round    = math.abs(normal.y) <= 0.1f && math.lengthsq(outwards) >= 1e-8f &&
+                               math.abs(math.dot(math.normalize(outwards), math.normalize(normal.xz))) > 0.7f;
+                polygon.surface.details.smoothingGroup = round ? smoothingGroup : 0;
+            }
+            return brushMesh;
+        }
+
+        // The faces with a surface are not smoothed, until a step gives some of them its smoothing groups: a wall's ends
+        // stay sharp, as its round faces are smoothed
+        static BlobAssetReference<BrushMeshBlob> Unsmoothed(BlobAssetReference<BrushMeshBlob> brushMesh, StairsSurface surface)
+        {
+            if (!brushMesh.IsCreated)
+                return brushMesh;
+            ref var mesh = ref brushMesh.Value;
+            for (int p = 0; p < mesh.polygons.Length; p++)
+            {
+                if (mesh.polygons[p].descriptionIndex == (int)surface)
+                    mesh.polygons[p].surface.details.smoothingGroup = 0;
             }
             return brushMesh;
         }

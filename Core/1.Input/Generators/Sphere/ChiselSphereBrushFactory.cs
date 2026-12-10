@@ -8,7 +8,6 @@ namespace Chisel.Core
     public sealed partial class BrushMeshFactory
     {
         public static bool GenerateSphere(float3 diameterXYZ, float offsetY, float rotation, bool generateFromCenter, int horzSegments, int vertSegments,
-                                          uint smoothingGroup,
                                           in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                           out BlobAssetReference<BrushMeshBlob> brushMesh,
                                           Allocator allocator = Allocator.Persistent)// Indirect
@@ -32,8 +31,6 @@ namespace Chisel.Core
 			for (int i = 0; i < polygons.Length; i++)
 			{
 				SetSurface(ref polygons[i], PolygonCenter(in polygons[i], in halfEdges, in localVertices).y > middleY ? 1 : 0, ref surfaceDefinition);
-				if (smoothingGroup != 0)
-					polygons[i].surface.details.smoothingGroup = smoothingGroup;
 			}
 
 			if (!Validate(in localVertices, in halfEdges, in polygons, logErrors: true))

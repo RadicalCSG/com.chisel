@@ -9,7 +9,7 @@ namespace Chisel.Core
     // are as smoothing at its brush polygon's corners made them, in between interpolated, so however a surface is cut its
     // shading stays; but where the CSG cut two surfaces differently, a corner of one can lie on the other between its
     // corners, and their normals there differ. Each takes the average of the different normals there of every vertex it
-    // is smoothed with: of the same smoothing group and entity (a generator's brushes), or within the model's smoothing
+    // is smoothed with: of the same smoothing groups and entity (a generator's brushes), or within the model's smoothing
     // angle of it. A vertex with nothing else at its position keeps its normal.
     // A surface's back (SurfaceOutputFlags.DoubleSided) faces away from its front, so it is never smoothed with it.
     internal static class OutputSmoothNormals
@@ -24,6 +24,7 @@ namespace Chisel.Core
             public float3 surfaceNormal;
             public ulong  entity;
             public uint   group;
+            public uint   key;
             public int    brush;
             public int    surface;
         }
@@ -32,10 +33,19 @@ namespace Chisel.Core
 
         static bool Drawn(ref ChiselSurfaceRenderBuffer surface) => (surface.destinationFlags & SurfaceDestinationFlags.Renderable) != 0;
 
+        // Whether a corner is smoothed exactly as a surface is, by the same smoothing groups and key: those have one normal
+        // where they meet. Surfaces that only share some of their bits are smoothed with different faces (as in 3ds Max), so
+        // their normals there can rightly differ
+        static bool SameSmoothing(in Corner corner, ref ChiselSurfaceRenderBuffer surface)
+        {
+            return (surface.smoothingGroup != 0 || surface.smoothingKey != 0) &&
+                   corner.group == surface.smoothingGroup && corner.key == surface.smoothingKey;
+        }
+
         // Whether a surface's normals are made here
         static bool Smoothed(ref ChiselSurfaceRenderBuffer surface, bool byAngle)
         {
-            return Drawn(ref surface) && surface.indices.Length >= 3 && (surface.smoothingGroup != 0 || byAngle);
+            return Drawn(ref surface) && surface.indices.Length >= 3 && (surface.smoothingGroup != 0 || surface.smoothingKey != 0 || byAngle);
         }
 
         // The surface's normal as it is drawn (zero when it has no area)
@@ -93,7 +103,7 @@ namespace Chisel.Core
                 for (int s = 0; s < surfaces.Length; s++)
                 {
                     ref var surface = ref surfaces[s];
-                    if (!Drawn(ref surface) || surface.indices.Length < 3 || (!byAngle && surface.smoothingGroup == 0))
+                    if (!Smoothed(ref surface, byAngle))
                         continue;
                     var surfaceNormal = SurfaceNormal(ref surface);
                     if (math.all(surfaceNormal == 0))
@@ -104,7 +114,7 @@ namespace Chisel.Core
                         corners.Add(KeyOf(vertices[v].position), new Corner
                         {
                             position = vertices[v].position, normal = vertices[v].normal, surfaceNormal = surfaceNormal,
-                            entity = root.entityID, group = surface.smoothingGroup, brush = b, surface = s
+                            entity = root.entityID, group = surface.smoothingGroup, key = surface.smoothingKey, brush = b, surface = s
                         });
                     }
                 }
@@ -152,7 +162,7 @@ namespace Chisel.Core
                                 if (math.distancesq(corner.position, vertex.position) > kWeldDistance * kWeldDistance)
                                     continue;
                                 var with = (corner.brush == b && corner.surface == s) ||
-                                           (surface.smoothingGroup != 0 && corner.group == surface.smoothingGroup && corner.entity == root.entityID) ||
+                                           (SameSmoothing(corner, ref surface) && corner.entity == root.entityID) ||
                                            math.dot(corner.surfaceNormal, surfaceNormal) >= angleCos;
                                 if (!with)
                                     continue;
@@ -223,6 +233,7 @@ namespace Chisel.Core
                     to.decalHidesBorder      = from.decalHidesBorder;
                     to.paintSurface          = from.paintSurface;
                     to.smoothingGroup        = from.smoothingGroup;
+                    to.smoothingKey        = from.smoothingKey;
                     to.destinationFlags      = from.destinationFlags;
                     to.destinationParameters = from.destinationParameters;
                     to.outputFlags           = from.outputFlags;

@@ -47,10 +47,11 @@ namespace Chisel.Components
             set { if (value == definition.settings.verticalSegments) return; definition.settings.verticalSegments = value; OnValidateState(); }
         }
 
-        public uint SmoothingGroup
+        // Whether its faces are smoothed where they meet (Mixed when their surfaces' smoothing groups are set by hand)
+        public Smoothing Smoothing
         {
-            get { return definition.settings.smoothingGroup; }
-            set { if (value == definition.settings.smoothingGroup) return; definition.settings.smoothingGroup = value; OnValidateState(); }
+            get { return definition.settings.Round(SmoothingSurfaces); }
+            set { SetSmoothing(surfaces => definition.settings.SetRound(surfaces, value)); }
         }
 
         public bool GenerateFromCenter

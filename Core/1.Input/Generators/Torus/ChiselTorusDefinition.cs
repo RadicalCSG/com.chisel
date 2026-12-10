@@ -8,13 +8,17 @@ using Unity.Entities;
 
 namespace Chisel.Core
 {
-    // what the sides of a torus, its surfaces after where it starts and ends, are for
-    public enum TorusSideMaterials : byte
+    // how a torus's tube, after where it starts and ends, is split into surfaces
+    public enum TorusMaterialLayout : byte
     {
-        [InspectorName("Round The Ring"), Tooltip("A side for each piece round the ring")]
-        RoundTheRing,
-        [InspectorName("Round The Tube"), Tooltip("A side for each side round the tube, all the way round the ring")]
-        RoundTheTube
+        [InspectorName("One Material"), Tooltip("One surface for all of the tube")]
+        OneMaterial,
+        [InspectorName("Per Piece"), Tooltip("A surface for each piece round the ring")]
+        PerPiece,
+        [InspectorName("Per Tube Side"), Tooltip("A surface for each side round the tube, all the way round the ring")]
+        PerTubeSide,
+        [InspectorName("Per Face"), Tooltip("A surface for each face: each side round the tube of each piece round the ring")]
+        PerFace
     }
 
     [Serializable]
@@ -31,8 +35,8 @@ namespace Chisel.Core
             totalAngle          = 360.0f,
             horizontalSegments  = 8,
             verticalSegments    = 8,
-            fitCircle           = true,
-            smoothingGroup      = 1
+            materialLayout      = TorusMaterialLayout.PerPiece,
+            fitCircle           = true
         };
 		public static ref readonly ChiselTorus DefaultSettings => ref kDefaultSettings;
 
@@ -88,11 +92,8 @@ namespace Chisel.Core
         public float    startStraight;
         [Tooltip("Ending where a straight side is, where on it it ends, from the side's start (0) to its end (1); going all the way round, ending before where it starts leaves a gap"), Range(0, 1)]
         public float    endStraight;
-        [Tooltip("What its sides are: one for each piece round the ring, or one for each side round the tube")]
-        public TorusSideMaterials sideMaterials;
-        // the smoothing group of its tube, all its brushes' (0 for none)
-        [Tooltip("The smoothing group of the tube's sides, which shades them as one round surface; 0 for flat sides")]
-        public uint     smoothingGroup;
+        [Tooltip("How its tube is split into surfaces, after where it starts and ends: one for all of it, one for each piece round the ring, one for each side round the tube, or one for each face")]
+        public TorusMaterialLayout materialLayout;
 
 
         #region Properties
@@ -150,18 +151,36 @@ namespace Chisel.Core
         internal const int kCapSurfaces = 2;
 
         // how many surfaces its tube has, after where it starts and ends
-        internal readonly int SideSurfaceCount
+        internal readonly int SideSurfaceCount => SideSurfaceCountOf(BrushMeshFactory.TorusRing.CountPieces(in this));
+
+        internal readonly int SideSurfaceCountOf(int pieces)
         {
-            get
+            switch (materialLayout)
             {
-                return sideMaterials == TorusSideMaterials.RoundTheTube ? verticalSegments : BrushMeshFactory.TorusRing.CountPieces(in this);
+                case TorusMaterialLayout.PerPiece:    return pieces;
+                case TorusMaterialLayout.PerTubeSide: return verticalSegments;
+                case TorusMaterialLayout.PerFace:     return pieces * verticalSegments;
+                default:                              return 1;
+            }
+        }
+
+        // the surface of a face of the tube: of a piece round the ring, a side round the tube
+        internal readonly int SideSurface(int piece, int tubeSide)
+        {
+            switch (materialLayout)
+            {
+                case TorusMaterialLayout.PerPiece:    return kCapSurfaces + piece;
+                case TorusMaterialLayout.PerTubeSide: return kCapSurfaces + tubeSide;
+                case TorusMaterialLayout.PerFace:     return kCapSurfaces + piece * verticalSegments + tubeSide;
+                default:                              return kCapSurfaces;
             }
         }
 
         [BurstDiscard]
         public int RequiredSurfaceCount { get { return kCapSurfaces + SideSurfaceCount; } }
 
-        // where it starts and ends going round, then its sides
+        // where it starts and ends going round, then its tube's, counted from 1: all of it, its pieces round the ring, its
+        // sides round the tube, or each side of each piece
         [BurstDiscard]
         public readonly string GetSurfaceName(int index)
         {
@@ -170,15 +189,95 @@ namespace Chisel.Core
             var side = index - kCapSurfaces;
             if (side < 0 || side >= SideSurfaceCount)
                 return null;
-            return ChiselSurfaceNames.Side(side + 1);
+            switch (materialLayout)
+            {
+                case TorusMaterialLayout.PerPiece:    return "Piece " + (side + 1);
+                case TorusMaterialLayout.PerTubeSide: return ChiselSurfaceNames.Side(side + 1);
+                case TorusMaterialLayout.PerFace:     return $"Piece {side / verticalSegments + 1}, Side {side % verticalSegments + 1}";
+                default:                              return "Tube";
+            }
         }
 
         // closed, it has no start or end
         [BurstDiscard]
         public readonly bool IsSurfaceUsed(int index) { return index >= 2 || !BrushMeshFactory.TorusRing.IsClosed(in this); }
 
+        // new, its tube starts smoothed
         [BurstDiscard]
-        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition) { }
+        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition)
+        {
+            var surfaces = surfaceDefinition.surfaces;
+            for (int i = kCapSurfaces; i < surfaces.Length; i++)
+            {
+                if (!surfaces[i].HasMaterial)
+                    surfaces[i].surfaceDetails.smoothingGroup = kSmoothingGroup;
+            }
+        }
+
+        internal const uint kSmoothingGroup = 1;
+
+        // without a hole (its tube reaching its middle, one way or both) its pieces meet there, not only the ones next to
+        // each other
+        internal readonly bool PiecesMeetInTheMiddle => math.cmin(OuterDiameters - TubeWidths * 2) <= CSGConstants.kFatPlaneWidthEpsilon;
+
+        // its tube's surfaces, by its material layout: along A the pieces round the ring, along B the sides round the tube
+        [BurstDiscard]
+        public readonly SurfaceGrid TubeSurfaces
+        {
+            get
+            {
+                var pieces   = BrushMeshFactory.TorusRing.CountPieces(in this);
+                var perPiece = materialLayout == TorusMaterialLayout.PerPiece    || materialLayout == TorusMaterialLayout.PerFace;
+                var perSide  = materialLayout == TorusMaterialLayout.PerTubeSide || materialLayout == TorusMaterialLayout.PerFace;
+                return new SurfaceGrid
+                {
+                    first   = kCapSurfaces,
+                    countA  = perPiece ? pieces : 1,
+                    countB  = perSide ? verticalSegments : 1,
+                    closedA = BrushMeshFactory.TorusRing.IsClosed(in this),
+                    closedB = true,
+                    meetA   = PiecesMeetInTheMiddle,
+                    bit     = kSmoothingGroup
+                };
+            }
+        }
+
+        // whether a direction has a helper: round the ring with a surface for each piece, round the tube with one for each
+        // side; with one surface for all of it, one for both
+        [BurstDiscard] public readonly bool HasRoundTheRingSmoothing => materialLayout == TorusMaterialLayout.PerPiece    || materialLayout == TorusMaterialLayout.PerFace;
+        [BurstDiscard] public readonly bool HasRoundTheTubeSmoothing => materialLayout == TorusMaterialLayout.PerTubeSide || materialLayout == TorusMaterialLayout.PerFace;
+
+        // where the faces of the tube meet round the ring
+        [BurstDiscard]
+        public readonly Smoothing RoundTheRing(ChiselSurface[] surfaces) { return SurfaceSmoothing.AlongA(surfaces, TubeSurfaces); }
+
+        // where the faces of the tube meet round the tube
+        [BurstDiscard]
+        public readonly Smoothing RoundTheTube(ChiselSurface[] surfaces) { return SurfaceSmoothing.AlongB(surfaces, TubeSurfaces); }
+
+        // all of the tube, both ways
+        [BurstDiscard]
+        public readonly Smoothing Tube(ChiselSurface[] surfaces) { return SurfaceSmoothing.Combine(RoundTheRing(surfaces), RoundTheTube(surfaces)); }
+
+        // one way set, the other kept (when it is mixed, it becomes unsmoothed)
+        [BurstDiscard]
+        public readonly void SetRoundTheRing(ChiselSurface[] surfaces, Smoothing value)
+        {
+            SurfaceSmoothing.Write(surfaces, TubeSurfaces, SurfaceSmoothing.IsSmoothed(value), RoundTheTube(surfaces) == Smoothing.Smoothed);
+        }
+
+        [BurstDiscard]
+        public readonly void SetRoundTheTube(ChiselSurface[] surfaces, Smoothing value)
+        {
+            SurfaceSmoothing.Write(surfaces, TubeSurfaces, RoundTheRing(surfaces) == Smoothing.Smoothed, SurfaceSmoothing.IsSmoothed(value));
+        }
+
+        [BurstDiscard]
+        public readonly void SetTube(ChiselSurface[] surfaces, Smoothing value)
+        {
+            var smoothed = SurfaceSmoothing.IsSmoothed(value);
+            SurfaceSmoothing.Write(surfaces, TubeSurfaces, smoothed, smoothed);
+        }
         #endregion
 
         #region Validation

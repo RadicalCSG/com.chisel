@@ -23,9 +23,10 @@ namespace Chisel.Core
         public bool                         decalHidesBorder;
         // a painted surface's index, which its paint is found by with its brush's entity (ChiselPaintLookup); -1 without
         public int                          paintSurface;
-        // Its smoothing group (0 for none): its normals are smoothed with the surfaces of the same group and entity around it,
-        // from the triangles that are drawn (OutputSmoothNormals)
+        // Its smoothing groups, as bits (0 for none): its normals are smoothed with the surfaces of the same entity around it
+        // that share a bit with it, or have its smoothing key, from the triangles that are drawn (OutputSmoothNormals)
         public uint                         smoothingGroup;
+        public uint                         smoothingKey;
 		public SurfaceDestinationFlags      destinationFlags;
 		public SurfaceDestinationParameters destinationParameters;
 		// How many lightmap texels the surface gets (SurfaceOutputFlags.NoLightmap, SingleLightmapTexel)
@@ -208,6 +209,7 @@ namespace Chisel.Core
 				this.decalHidesBorder = false;
 				this.paintSurface = -1;
 				this.smoothingGroup = 0;
+				this.smoothingKey = 0;
 				this.destinationFlags = destinationFlags;
 				this.destinationParameters = destinationParameters;
 				this.outputFlags = outputFlags;
@@ -237,6 +239,7 @@ namespace Chisel.Core
 			this.decalHidesBorder = false;
 			this.paintSurface = -1;
 			this.smoothingGroup = 0;
+			this.smoothingKey = 0;
 
 			this.destinationFlags = destinationFlags;
 			this.destinationParameters = destinationParameters;
