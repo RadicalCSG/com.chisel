@@ -20,6 +20,49 @@ namespace Chisel.Editors.Tests
             return ChiselUVMath.DragPoint(kFloor, from.GetPoint(enter), from, to, Vector3.forward);
         }
 
+        // u along x and v along z, turned about y
+        [TestCase(  0, 3, 2)]
+        [TestCase( 90, -2, 3)]
+        [TestCase(180, -3, -2)]
+        [TestCase( 45, 0.70711f, 3.53553f)]
+        public void AMovement_IsSplitAlongTheTextureAxes(float degrees, float expectU, float expectV)
+        {
+            var turn = Quaternion.Euler(0, degrees, 0);
+            var u    = turn * Vector3.right;
+            var v    = turn * Vector3.forward;
+
+            // the texture's size doesn't matter
+            Assert.That(ChiselUVMath.SplitMovement(new Vector3(3, 0, 2), Vector3.up, u * 5, v * 0.01f, out var alongU, out var alongV), Is.True);
+
+            Assert.That(Vector3.Distance(alongU, u * expectU), Is.LessThan(1e-3f), $"u {alongU}");
+            Assert.That(Vector3.Distance(alongV, v * expectV), Is.LessThan(1e-3f), $"v {alongV}");
+        }
+
+        // on a skewed or mirrored texture, also one whose axes lean away from the surface
+        [TestCase(1, 0, 0,  0.5f, 0, 1)]
+        [TestCase(-1, 0, 0, 0, 0, 1)]
+        [TestCase(1, 4, 0,  0, -3, 1)]
+        public void AMovementsParts_EachChangeOneTextureCoordinate_AndMakeItTogether(float ux, float uy, float uz, float vx, float vy, float vz)
+        {
+            var u = new Vector3(ux, uy, uz);
+            var v = new Vector3(vx, vy, vz);
+            var movement = new Vector3(3, 0, 2);
+
+            Assert.That(ChiselUVMath.SplitMovement(movement, Vector3.up, u, v, out var alongU, out var alongV), Is.True);
+
+            Assert.That(Vector3.Distance(alongU + alongV, movement), Is.LessThan(1e-4f));
+            Assert.That(Vector3.Dot(alongU, v), Is.EqualTo(0).Within(1e-4f), "along u, v stays the same");
+            Assert.That(Vector3.Dot(alongV, u), Is.EqualTo(0).Within(1e-4f), "along v, u stays the same");
+        }
+
+        [Test]
+        public void AMovement_IsntSplit_WhenTheTextureHasNoSizeOneWay()
+        {
+            Assert.That(ChiselUVMath.SplitMovement(Vector3.one, Vector3.up, Vector3.right, Vector3.right, out _, out _), Is.False);
+            Assert.That(ChiselUVMath.SplitMovement(Vector3.one, Vector3.up, Vector3.right, Vector3.up, out _, out _), Is.False);
+            Assert.That(ChiselUVMath.SplitMovement(Vector3.one, Vector3.up, Vector3.zero, Vector3.right, out _, out _), Is.False);
+        }
+
         [Test]
         public void ADragOverASurface_FollowsTheMouse()
         {

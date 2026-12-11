@@ -1596,11 +1596,43 @@ namespace Chisel.Editors
             RenderIntersectionPoint(ChiselUVToolCommon.s_WorldIntersection);
         }
 
-        // How far the texture has been dragged
+        // How far the texture has been dragged along its u and along its v, each measured on the side of its line the
+        // other isn't on
         internal static void RenderMovement()
         {
-            if (s_WorldDragDeltaVector.sqrMagnitude > kDistanceEpsilon * kDistanceEpsilon)
-                Measurements.DrawLength(s_WorldStartPosition, s_WorldStartPosition + s_WorldDragDeltaVector);
+            if (!TryGetMovement(s_StartSurfaceReference, s_WorldDragPlane.normal, s_WorldDragDeltaVector, out var alongU, out var alongV))
+                return;
+            var corner = s_WorldStartPosition + alongU;
+            var showU  = alongU.sqrMagnitude > kDistanceEpsilon * kDistanceEpsilon;
+            var showV  = alongV.sqrMagnitude > kDistanceEpsilon * kDistanceEpsilon;
+            if (showU)
+                Measurements.DrawLength(s_WorldStartPosition, corner, alongU.magnitude, "U", showV ? -alongV : default);
+            if (showV)
+                Measurements.DrawLength(corner, corner + alongV, alongV.magnitude, "V", showU ? alongU : default);
+        }
+
+        // A movement over a surface along its texture's u and v, in the world (ChiselUVMath.SplitMovement); false when the
+        // texture can't be moved
+        internal static bool TryGetMovement(SurfaceReference surface, Vector3 worldNormal, Vector3 movement, out Vector3 alongU, out Vector3 alongV)
+        {
+            alongU = alongV = default;
+            if (surface == null || !surface.node)
+                return false;
+            Vector3 u, v;
+            if (IsHotspotMapped(surface))
+            {
+                if (!HotspotRepeatsOf(surface, out var worldToModel, out var right, out var up, out _, out _))
+                    return false;
+                var modelToWorldNormal = worldToModel.transpose;
+                u = modelToWorldNormal.MultiplyVector(right);
+                v = modelToWorldNormal.MultiplyVector(up);
+            } else
+            {
+                var worldToUV = surface.UV0.ToMatrix4x4() * surface.WorldToPlaneSpaceRotation;
+                u = worldToUV.GetRow(0);
+                v = worldToUV.GetRow(1);
+            }
+            return ChiselUVMath.SplitMovement(movement, worldNormal, u, v, out alongU, out alongV);
         }
 
         // What a drag amounts to so far, beside the mouse
