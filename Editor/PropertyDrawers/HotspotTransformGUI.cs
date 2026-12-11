@@ -17,7 +17,7 @@ namespace Chisel.Editors
         const float kTurnWidth = 30;
 
         static readonly GUIContent kTranslationContents = new("Translation", "How far a repeating tile's repeats move along the texture's right and up, in repeats");
-        static readonly GUIContent kScaleContents       = new("Scale", "How many of the tile's pixels a unit of the surface takes, as the tile's pixels per unit times this: 2 draws the texture half as large. A negative X mirrors it left to right, a negative Y top to bottom");
+        static readonly GUIContent kScaleContents       = new("Scale", "How many of the tile's pixels a unit of the surface takes, as the tile's pixels per unit times this: 2 draws the texture half as large. A negative U mirrors it left to right, a negative V top to bottom");
         static readonly GUIContent kRotationContents    = new("Rotation", "Degrees the texture turns around the surface's normal, counter-clockwise seen from in front");
         static readonly GUIContent kTileContents        = new("Hotspot Tile", "The tile of the material's hotspot layout this surface keeps; Automatic lets matching choose");
         static readonly GUIContent kPreviousContents    = new("<", "The previous variation: another of the tiles that fit this surface equally well, or another of the material's variants");
@@ -132,7 +132,7 @@ namespace Chisel.Editors
                 EditorGUI.indentLevel = 0;
                 EditorGUI.showMixedValue = offsetX.hasMultipleDifferentValues || offsetY.hasMultipleDifferentValues;
                 EditorGUI.BeginChangeCheck();
-                var offset = EditorGUI.Vector2Field(field, GUIContent.none, new Vector2(offsetX.floatValue, offsetY.floatValue));
+                var offset = UVMatrixPropertyDrawer.UVField(field, new Vector2(offsetX.floatValue, offsetY.floatValue));
                 if (EditorGUI.EndChangeCheck())
                 {
                     offsetX.floatValue = offset.x;
@@ -147,7 +147,7 @@ namespace Chisel.Editors
                 var scale = new Vector2(mirror.boolValue ? -size : size, mirrorY.boolValue ? -size : size);
                 EditorGUI.showMixedValue = density.hasMultipleDifferentValues || mirror.hasMultipleDifferentValues || mirrorY.hasMultipleDifferentValues;
                 EditorGUI.BeginChangeCheck();
-                var newScale = EditorGUI.Vector2Field(field, GUIContent.none, scale);
+                var newScale = UVMatrixPropertyDrawer.UVField(field, scale);
                 if (EditorGUI.EndChangeCheck())
                 {
                     var magnitude = Mathf.Abs(newScale.x) != size ? Mathf.Abs(newScale.x) : Mathf.Abs(newScale.y);

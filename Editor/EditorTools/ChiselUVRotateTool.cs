@@ -87,26 +87,24 @@ namespace Chisel.Editors
         #region Surface Rotate Tool
         internal static void RotateSurfacesInWorldSpace(Vector3 center, Vector3 normal, float rotateAngle)
         {
-            // Get the rotation on that plane, around 'worldStartPosition'
-            var worldspaceRotation = MathExtensions.RotateAroundAxis(center, normal, rotateAngle);
-
             if (!ChiselLockGUI.TryRecord(ChiselUVToolCommon.s_SelectedNodes, "Rotate UV coordinates"))
                 return;
             for (int i = 0; i < ChiselUVToolCommon.s_SelectedSurfaceReferences.Length; i++)
+                RotateSurfaceInWorldSpace(i, center, normal, rotateAngle);
+        }
+
+        // Of one of the selected surfaces
+        internal static void RotateSurfaceInWorldSpace(int index, Vector3 center, Vector3 normal, float rotateAngle)
+        {
+            var surface = ChiselUVToolCommon.s_SelectedSurfaceReferences[index];
+            // a hotspot mapped surface's texture turns by its rotation (the uv rotation is the other way round)
+            if (ChiselUVToolCommon.IsHotspotMapped(surface))
             {
-                // a hotspot mapped surface's texture turns by its rotation (the uv rotation is the other way round)
-                if (ChiselUVToolCommon.IsHotspotMapped(ChiselUVToolCommon.s_SelectedSurfaceReferences[i]))
-                {
-                    ChiselUVToolCommon.RotateHotspot(ChiselUVToolCommon.s_SelectedSurfaceReferences[i], i, normal, -rotateAngle);
-                    continue;
-                }
-                var rotationInPlaneSpace = ChiselUVToolCommon.s_SelectedSurfaceReferences[i].WorldSpaceToPlaneSpace(worldspaceRotation);
-
-                var rotateToPlane = Quaternion.FromToRotation(rotationInPlaneSpace.GetColumn(2), Vector3.forward);
-                var fixedRotation = Matrix4x4.TRS(Vector3.zero, rotateToPlane, Vector3.one) * rotationInPlaneSpace;
-
-                ChiselUVToolCommon.s_SelectedSurfaceReferences[i].PlaneSpaceTransformUV(fixedRotation, ChiselUVToolCommon.s_SelectedUVMatrices[i]);
+                ChiselUVToolCommon.RotateHotspot(surface, index, normal, -rotateAngle);
+                return;
             }
+            var rotation = ChiselUVMath.RotationInPlane(surface.WorldToPlaneSpaceRotation, center, normal, rotateAngle);
+            surface.PlaneSpaceTransformUV(rotation, ChiselUVToolCommon.s_SelectedUVMatrices[index]);
         }
 
         private static bool SurfaceRotateTool(SelectionType selectionType, Rect dragArea)
@@ -144,6 +142,8 @@ namespace Chisel.Editors
                     }
                     if (ChiselUVToolCommon.IsToolEnabled(id))
                     {
+                        if (s_HaveRotateStartAngle)
+                            ChiselUVToolCommon.RenderValue(Units.ToRoundedAngleString(s_RotateAngle));
                         if (s_HaveRotateStartAngle &&
                             ChiselUVToolCommon.s_PointHasSnapped)
                         {

@@ -582,6 +582,44 @@ namespace Chisel.Editors
                 ChiselHotspotGroupEdit.Spread(edited, undoableObjects.Length > 1 ? "Modified materials" : "Modified material");
                 SurfaceDetailsPropertyDrawer.Respace(edited, undoableObjects.Length > 1 ? "Modified materials" : "Modified material");
             }
+
+            // after the edits above are stored, which would put back what it changes
+            using (new EditorGUI.DisabledScope(!selectedReferences.Exists(surface => !IsHotspotMapped(surface))))
+            {
+                var position = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
+                var prevLabelWidth = EditorGUIUtility.labelWidth;
+                EditorGUIUtility.labelWidth = 85;
+                position = EditorGUI.PrefixLabel(position, kFitContents);
+                EditorGUIUtility.labelWidth = prevLabelWidth;
+                var width = position.width / 3;
+                if (GUI.Button(new Rect(position.x,             position.y, width, position.height), kFitUContents,  EditorStyles.miniButtonLeft))
+                    FitSelectedSurfaces(TextureFitAxes.U);
+                if (GUI.Button(new Rect(position.x + width,     position.y, width, position.height), kFitVContents,  EditorStyles.miniButtonMid))
+                    FitSelectedSurfaces(TextureFitAxes.V);
+                if (GUI.Button(new Rect(position.x + width * 2, position.y, width, position.height), kFitUVContents, EditorStyles.miniButtonRight))
+                    FitSelectedSurfaces(TextureFitAxes.UV);
+            }
+        }
+
+        static readonly GUIContent kFitContents   = new("Fit", "Fit the texture to what is visible of each selected surface");
+        static readonly GUIContent kFitUContents  = new("U",   "Scale the texture's U to fit it once across; nothing changes the other way");
+        static readonly GUIContent kFitVContents  = new("V",   "Scale the texture's V to fit it once up and down; nothing changes the other way");
+        static readonly GUIContent kFitUVContents = new("UV",  "Rotate and scale the texture to fit it once both ways, over the smallest rectangle around the surface");
+
+        // Surfaces that share a mapping are fitted together; a hotspot mapped surface already fits
+        internal static void FitSelectedSurfaces(TextureFitAxes axes)
+        {
+            ChangeSelectedSurfaces(() =>
+            {
+                if (!ChiselLockGUI.TryRecord(s_SelectedNodes, "Fit UV coordinates"))
+                    return;
+                foreach (var sharing in s_SelectedSurfaceReferences.Where(surface => !IsHotspotMapped(surface))
+                                                                   .GroupBy(surface => (surface.node, surface.descriptionIndex)))
+                {
+                    if (ChiselTextureFit.TryFit(sharing, axes, out var fitted))
+                        sharing.First().UV0 = fitted;
+                }
+            });
         }
 
         static readonly GUIContent kHotspotConnectionContents = new("Connection", "How the two selected surfaces are mapped where they touch: as one surface (Connected), apart (Disconnected), or as touching coplanar surfaces are by themselves (Automatic)");
@@ -1425,21 +1463,8 @@ namespace Chisel.Editors
             // Find the intersecting surfaces
             s_StartSurfaceReference           = s_HoverSurfaceReference;
 
-            s_SelectedSurfaceReferences	    = ChiselSurfaceSelectionManager.Selection.ToArray();
+            RememberSelectedSurfaces();
 
-            // We need all the nodes for all the surfaces we're moving, so that we can record them for an undo
-            s_SelectedNodes                   = ChiselSurfaceSelectionManager.SelectedNodes.ToArray();
-
-            // We copy all the original surface uvMatrices, so we always apply rotations and transformations relatively to the original
-            // This makes it easier to recover from edge cases and makes it more accurate, floating point wise.
-            s_SelectedUVMatrices	 = new UVMatrix[s_SelectedSurfaceReferences.Length];
-            s_SelectedHotspots   = new HotspotSurface[s_SelectedSurfaceReferences.Length];
-            for (int i = 0; i < s_SelectedSurfaceReferences.Length; i++)
-            {
-                s_SelectedUVMatrices[i] = s_SelectedSurfaceReferences[i].UV0;
-                s_SelectedHotspots[i]   = s_SelectedSurfaceReferences[i].SurfaceDetails.hotspot;
-            }
-            
             // Find the intersection point/plane in model space
             s_WorldStartPosition	 = s_HoverIntersection.Value.worldPlaneIntersection;
             s_WorldProjectionPlane = s_HoverIntersection.Value.worldPlane;
@@ -1454,15 +1479,52 @@ namespace Chisel.Editors
             return true;
         }
 
+        // What the selected surfaces are like before a tool changes them
+        static void RememberSelectedSurfaces()
+        {
+            s_SelectedSurfaceReferences	    = ChiselSurfaceSelectionManager.Selection.ToArray();
+
+            // We need all the nodes for all the surfaces we're moving, so that we can record them for an undo
+            s_SelectedNodes                   = ChiselSurfaceSelectionManager.SelectedNodes.ToArray();
+
+            // We copy all the original surface uvMatrices, so we always apply rotations and transformations relatively to the original
+            // This makes it easier to recover from edge cases and makes it more accurate, floating point wise.
+            s_SelectedUVMatrices	 = new UVMatrix[s_SelectedSurfaceReferences.Length];
+            s_SelectedHotspots   = new HotspotSurface[s_SelectedSurfaceReferences.Length];
+            for (int i = 0; i < s_SelectedSurfaceReferences.Length; i++)
+            {
+                s_SelectedUVMatrices[i] = s_SelectedSurfaceReferences[i].UV0;
+                s_SelectedHotspots[i]   = s_SelectedSurfaceReferences[i].SurfaceDetails.hotspot;
+            }
+        }
+
+        // Changes the selected surfaces at once, rather than by dragging
+        internal static bool ChangeSelectedSurfaces(Action change)
+        {
+            if (ToolIsDragging || !ChiselSurfaceSelectionManager.HaveSelection)
+                return false;
+            RememberSelectedSurfaces();
+            try
+            {
+                change();
+            }
+            finally
+            {
+                ResetSelection();
+            }
+            if (s_Instance)
+                s_Instance.UpdateAllSurfaces();
+            SceneView.RepaintAll();
+            return true;
+        }
+
         private static Vector3 GetCurrentWorldClick(Vector2 mousePosition)
         {
-            if (GetCurrentWorldClick(s_WorldDragPlane, mousePosition, out Vector3 currentWorldIntersection))
-            {
-                snapState.SnapCause = SnapSettings.None;
-                currentWorldIntersection = SnapIntersection(currentWorldIntersection, s_StartSurfaceReference, out s_PointHasSnapped, ref snapState);
-                return currentWorldIntersection;
-            }
-            return s_WorldStartPosition;
+            var startRay = HandleUtility.GUIPointToWorldRay(HandleUtility.WorldToGUIPoint(s_WorldStartPosition));
+            var mouseRay = HandleUtility.GUIPointToWorldRay(mousePosition);
+            var currentWorldIntersection = ChiselUVMath.DragPoint(s_WorldDragPlane, s_WorldStartPosition, startRay, mouseRay, Camera.current.transform.forward);
+            snapState.SnapCause = SnapSettings.None;
+            return SnapIntersection(currentWorldIntersection, s_StartSurfaceReference, out s_PointHasSnapped, ref snapState);
         }
 
         private static bool GetCurrentWorldClick(Plane plane, Vector2 mousePosition, out Vector3 currentWorldIntersection)
@@ -1605,6 +1667,24 @@ namespace Chisel.Editors
         internal static void RenderIntersectionPoint()
         {
             RenderIntersectionPoint(ChiselUVToolCommon.s_WorldIntersection);
+        }
+
+        // How far the texture has been dragged
+        internal static void RenderMovement()
+        {
+            if (s_WorldDragDeltaVector.sqrMagnitude > kDistanceEpsilon * kDistanceEpsilon)
+                Measurements.DrawLength(s_WorldStartPosition, s_WorldStartPosition + s_WorldDragDeltaVector);
+        }
+
+        // What a drag amounts to so far, beside the mouse
+        internal static void RenderValue(string text)
+        {
+            if (s_WorldDragDeltaVector.sqrMagnitude <= kDistanceEpsilon * kDistanceEpsilon)
+                return;
+            var prevColor = SceneHandles.Color;
+            SceneHandles.Color = SceneHandles.StateColor(SceneHandles.MeasureColor);
+            Measurements.DrawLabel(s_WorldStartPosition + s_WorldDragDeltaVector, s_WorldDragDeltaVector, 5, text);
+            SceneHandles.Color = prevColor;
         }
 
         static void RenderIntersectionPoint(Vector3 position)

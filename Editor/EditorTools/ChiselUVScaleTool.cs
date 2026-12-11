@@ -84,6 +84,12 @@ namespace Chisel.Editors
         #region Surface Scale Tool
         internal static void ScaleSurfacesInWorldSpace(Vector3 center, Vector3 normal, float scale)
         {
+            ScaleSurfacesInWorldSpace(center, normal, scale, scale);
+        }
+
+        // hotspotScale: as ChiselUVToolCommon.ScaleHotspot has it
+        internal static void ScaleSurfacesInWorldSpace(Vector3 center, Vector3 normal, float scale, float hotspotScale)
+        {
             if (float.IsNaN(scale) ||
                 float.IsInfinity(scale) ||
                 scale == 0.0f)
@@ -99,7 +105,7 @@ namespace Chisel.Editors
                 // a hotspot mapped surface's texture scales by its density
                 if (ChiselUVToolCommon.IsHotspotMapped(ChiselUVToolCommon.s_SelectedSurfaceReferences[i]))
                 {
-                    ChiselUVToolCommon.ScaleHotspot(ChiselUVToolCommon.s_SelectedSurfaceReferences[i], i, scale);
+                    ChiselUVToolCommon.ScaleHotspot(ChiselUVToolCommon.s_SelectedSurfaceReferences[i], i, hotspotScale);
                     continue;
                 }
                 var rotationInPlaneSpace = ChiselUVToolCommon.s_SelectedSurfaceReferences[i].WorldSpaceToPlaneSpace(worldspaceRotation);
@@ -136,6 +142,9 @@ namespace Chisel.Editors
                     }
                     if (ChiselUVToolCommon.IsToolEnabled(id))
                     {
+                        // how large the texture is compared to what it was
+                        if (s_HaveScaleStartLength)
+                            ChiselUVToolCommon.RenderValue(Units.ToScaleString(ChiselUVToolCommon.s_WorldDragDeltaVector.sqrMagnitude / s_CompareDistance));
                         if (s_HaveScaleStartLength &&
                             ChiselUVToolCommon.s_PointHasSnapped)
                         {

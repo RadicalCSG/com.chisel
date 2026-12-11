@@ -164,6 +164,94 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselVertexHandleShortcuts.IsInUse(inSceneView, editToolActive, brushSelected), Is.EqualTo(expected));
         }
 
+        [TestCase(KeyCode.LeftArrow)]
+        [TestCase(KeyCode.RightArrow)]
+        [TestCase(KeyCode.UpArrow)]
+        [TestCase(KeyCode.DownArrow)]
+        [TestCase(KeyCode.F)]
+        public void OutsideTheUVTools_TheirKeysArentChisels(KeyCode key)
+        {
+            ToolManager.SetActiveContext<GameObjectToolContext>();
+            Tools.current = Tool.Move;
+
+            foreach (var id in Resolve(key, AnySceneView()))
+                Assert.That(id, Does.Not.StartWith("Chisel/"));
+        }
+
+        // the shortcuts a key press runs while these contexts are active, with the tags that are on
+        static List<string> ResolveIn(KeyCode key, params Type[] contexts)
+        {
+            var assembly       = typeof(ShortcutManager).Assembly;
+            var controller     = assembly.GetType("UnityEditor.ShortcutManagement.ShortcutIntegration").GetProperty("instance", kFlags).GetValue(null);
+            var directory      = Find(controller, "Directory");
+            var contextManager = Find(controller, "ContextManager");
+            Assume.That(directory,      Is.Not.Null, "Unity's shortcut directory");
+            Assume.That(contextManager, Is.Not.Null, "Unity's shortcut context manager");
+
+            var tags            = ((List<string>)contextManager.GetType().GetMethod("GetActiveTags", kFlags).Invoke(contextManager, null)).ToArray();
+            var combinationType = assembly.GetType("UnityEditor.ShortcutManagement.KeyCombination");
+            var entryType       = assembly.GetType("UnityEditor.ShortcutManagement.ShortcutEntry");
+            var combinations    = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(combinationType));
+            combinations.Add(Activator.CreateInstance(combinationType, key, ShortcutModifiers.None));
+            var entries = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(entryType));
+            var find    = directory.GetType().GetMethod("FindShortcutEntries", kFlags, null,
+                new[] { combinations.GetType(), typeof(Type[]), typeof(string[]), entries.GetType() }, null);
+            find.Invoke(directory, new object[] { combinations, contexts, tags, entries });
+
+            var ids = new List<string>();
+            foreach (var entry in entries)
+                ids.Add(entryType.GetProperty("identifier", kFlags).GetValue(entry).ToString());
+            return ids;
+        }
+
+        // of the Scene view with the mouse in it, where Unity's keys to fly are
+        static Type ViewportContext => typeof(SceneView).Assembly.GetType("UnityEditor.SceneViewMotion+SceneViewViewport");
+
+        [TestCase(KeyCode.LeftArrow,  ChiselUVShortcuts.kLeftId)]
+        [TestCase(KeyCode.RightArrow, ChiselUVShortcuts.kRightId)]
+        [TestCase(KeyCode.UpArrow,    ChiselUVShortcuts.kUpId)]
+        [TestCase(KeyCode.DownArrow,  ChiselUVShortcuts.kDownId)]
+        public void InTheUVTools_TheArrowKeysDontConflictWithUnitysFlyKeys(KeyCode key, string id)
+        {
+            Assume.That(ResolveIn(key, ViewportContext), Has.Count.EqualTo(1), "Unity flies with it");
+
+            Assert.That(ResolveIn(key, ViewportContext, typeof(ChiselUVShortcuts.TransformContext)), Is.EqualTo(new[] { id }));
+        }
+
+        [TestCase(KeyCode.LeftArrow)]
+        [TestCase(KeyCode.RightArrow)]
+        [TestCase(KeyCode.UpArrow)]
+        [TestCase(KeyCode.DownArrow)]
+        public void OutsideTheUVTools_TheArrowKeysFly(KeyCode key)
+        {
+            var ids = ResolveIn(key, ViewportContext);
+            Assert.That(ids, Has.Count.EqualTo(1));
+            Assert.That(ids[0], Does.StartWith("3D Viewport/Fly Mode"));
+        }
+
+        [Test]
+        public void InTheUVTools_TheFrameKeyFramesTheSurfaces()
+        {
+            Assert.That(ResolveIn(KeyCode.F, ViewportContext, typeof(ChiselUVShortcuts.FrameContext)), Is.EqualTo(new[] { ChiselUVShortcuts.kFrameId }));
+        }
+
+        [Test]
+        public void OutsideTheUVTools_TheFrameKeyIsUnitys()
+        {
+            foreach (var id in ResolveIn(KeyCode.F, ViewportContext))
+                Assert.That(id, Does.Not.StartWith("Chisel/"));
+        }
+
+        //        scene view, UV tool, surfaces -> in use
+        [TestCase(true,  true,  true,  true)]
+        [TestCase(false, true,  true,  false)]
+        [TestCase(true,  false, true,  false)]
+        [TestCase(true,  true,  false, false)]
+        public void TheUVKeys_AreInUseWhileSurfacesAreSelectedInAUVTool(bool inSceneView, bool toolActive, bool surfacesSelected, bool expected)
+        {
+            Assert.That(ChiselUVShortcuts.IsInUse(inSceneView, toolActive, surfacesSelected), Is.EqualTo(expected));
+        }
+
         [TestCase(true,  true,  true)]
         [TestCase(false, true,  false)]
         [TestCase(true,  false, false)]

@@ -190,6 +190,11 @@ namespace Chisel.Editors
         }
 
 
+        public static string		ToScaleString		(float value)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "{0:0.##}{1}", value * 100, kPercentageUnitSymbol);
+        }
+
         public static string		ToAngleString		(float value)
         {
             return string.Format(CultureInfo.InvariantCulture, "{0,4}{1}", value, kDegreeUnitSymbol);//(value % 360));
