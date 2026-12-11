@@ -219,6 +219,42 @@ namespace Chisel.Editors.Tests
             Assert.That(AngleRingHandle.Snap(kOutline, position, snapping: false, snapStep: 15), Is.EqualTo(position));
         }
 
+        // Grabbed beside the knob, on either side of it, a drag turns it as far as the mouse does: past every quarter turn,
+        // either way, past a full turn, and snapped to the rotate step
+        [Test]
+        public void ADrag_TurnsAsFarAsTheMouse([Values(0, 90, 180, 270, 45)] int start, [Values(-10, 0, 10)] int grabbedBeside, [Values(-1, 1)] int way, [Values] bool ellipse)
+        {
+            var outline  = new RingOutline(ellipse ? new float2(2, 3) : new float2(2, 2), float2.zero);
+            var from     = outline.Position(start, 0);
+            float MousePosition(float angle) => outline.Position(angle - 360 * math.floor(angle / 360), 0);
+            var previous = MousePosition(start + grabbedBeside);
+            var turned   = 0.0f;
+            for (int degrees = 1; degrees <= 400; degrees++)
+            {
+                var mouse = MousePosition(start + grabbedBeside + way * degrees);
+                turned   = AngleRingHandle.AddTurn(in outline, turned, previous, mouse);
+                previous = mouse;
+                var angle = RingOutline.Angle(AngleRingHandle.Dragged(in outline, from, turned));
+                Assert.That(angle, Is.EqualTo(start + way * degrees).Within(0.01f), $"{degrees} degrees dragged");
+            }
+        }
+
+        // an outline without straight sides is snapped all the way round, at a quarter turn too
+        [Test]
+        public void Snapping_WithoutStraightSides_RoundsAtAQuarterTurnToo()
+        {
+            var outline = new RingOutline(new float2(2, 2), float2.zero);
+            Assert.That(RingOutline.Angle(AngleRingHandle.Snap(in outline, outline.Position(90, 0), snapping: true, snapStep: 7)), Is.EqualTo(91).Within(1e-3f));
+        }
+
+        // along a straight side a drag goes as far as the mouse does too
+        [Test]
+        public void ADrag_GoesAlongAStraightSide()
+        {
+            var turned = AngleRingHandle.AddTurn(kOutline, 0, 2.2f, 2.5f);
+            Assert.That(AngleRingHandle.Dragged(kOutline, 2.3f, turned), Is.EqualTo(2.6f).Within(1e-4f));
+        }
+
         // The dark edge around the ring's dashes is half transparent; its arrows and knob keep theirs
         [Test]
         public void TheDashesEdge_IsHalfTransparent()

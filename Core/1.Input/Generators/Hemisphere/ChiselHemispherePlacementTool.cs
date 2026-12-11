@@ -48,7 +48,7 @@ namespace Chisel.Core
                 return;
             if (shape == SphereShape.CubeSphere)
             {
-                BrushMeshFactory.GetCubeSphereLines(in cube, new float3(bounds.center.x, bounds.min.y, bounds.center.z), (float3)bounds.size * new float3(0.5f, 1, 0.5f), 0, previewLines);
+                BrushMeshFactory.GetCubeSphereLines(in cube, new float3(bounds.center.x, bounds.min.y, bounds.center.z), (float3)bounds.size * new float3(0.5f, 1, 0.5f), previewLines);
                 CubeSphereOutline.DrawDotted(renderer, previewLines);
                 renderer.RenderBaseOutline(bounds);
                 renderer.RenderBoxMeasurements(bounds);

@@ -296,8 +296,8 @@ namespace Chisel.Core
 			};
 		}
 
-		// The quarters put round center at the ellipse's size and turn (in degrees); outward as an end's (zero for none)
-		public static void PlaceEllipseQuarters(IChiselEllipsoidHandle[] quarters, Vector3 center, Vector3 normal, Vector3 outward, float diameterX, float diameterZ, float rotation)
+		// The quarters put round center at the ellipse's size; outward as an end's (zero for none)
+		public static void PlaceEllipseQuarters(IChiselEllipsoidHandle[] quarters, Vector3 center, Vector3 normal, Vector3 outward, float diameterX, float diameterZ)
 		{
 			foreach (var quarter in quarters)
 			{
@@ -306,7 +306,6 @@ namespace Chisel.Core
 				quarter.Outward   = outward;
 				quarter.DiameterX = diameterX;
 				quarter.DiameterZ = diameterZ;
-				quarter.Rotation  = rotation;
 			}
 		}
 

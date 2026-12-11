@@ -112,6 +112,19 @@ namespace Chisel.Editors
             return turned + Mathf.DeltaAngle(previousMouseAngle, mouseAngle);
         }
 
+        // the same of positions on an outline, in pieces of it
+        public static float AddTurn(in RingOutline outline, float turned, float previousMousePosition, float mousePosition)
+        {
+            var moved = outline.Pieces(mousePosition) - outline.Pieces(previousMousePosition);
+            return turned + moved - outline.PieceCount * Mathf.Round(moved / outline.PieceCount);
+        }
+
+        // the position a drag that started at a position is at, having turned this far
+        public static float Dragged(in RingOutline outline, float startPosition, float turned)
+        {
+            return outline.AtPieces(outline.Pieces(startPosition) + turned);
+        }
+
         // the angle a drag ends on, snapped when rotation snapping is on
         public static float Snap(float angle, bool snapping, float snapStep)
         {
@@ -125,7 +138,7 @@ namespace Chisel.Editors
         public static float Snap(in RingOutline outline, float position, bool snapping, float snapStep)
         {
             var k = Mathf.Floor(position * 0.5f);
-            if (!snapping || snapStep <= 0 || position - 2 * k <= 1)
+            if (!snapping || snapStep <= 0 || (position - 2 * k <= 1 && outline.SideLength((int)k) > 0))
                 return position;
             // snapped to where the quarter starts it is at the end of the straight side before it, otherwise at the start
             // of the one after it
@@ -198,9 +211,9 @@ namespace Chisel.Editors
                         break;
                     if (TryGetMousePosition(center, axis, zeroDirection, in ringOutline, evt.mousePosition, out var mousePosition))
                     {
-                        s_Turned           += RingOutline.Turned(s_PrevMousePosition, mousePosition);
+                        s_Turned            = AddTurn(in outline, s_Turned, s_PrevMousePosition, mousePosition);
                         s_PrevMousePosition = mousePosition;
-                        var newPosition = Snap(in outline, s_StartPosition + s_Turned, Snapping.RotateSnappingActive, Snapping.RotateSnappingStep);
+                        var newPosition = Snap(in outline, Dragged(in outline, s_StartPosition, s_Turned), Snapping.RotateSnappingActive, Snapping.RotateSnappingStep);
                         if (newPosition != position)
                         {
                             position = newPosition;

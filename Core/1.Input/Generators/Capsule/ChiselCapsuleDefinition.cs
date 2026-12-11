@@ -22,7 +22,6 @@ namespace Chisel.Core
             offsetY             = 0,
             diameterX			= kDefaultDiameter,
             diameterZ			= kDefaultDiameter,
-            rotation			= 0.0f,
             
             sides				= 8,
             topSegments			= 4,
@@ -44,7 +43,6 @@ namespace Chisel.Core
         public float    diameterX;
         [ConditionalName("Diameter Z"), ConditionalHide(nameof(isElliptical)), DistanceValue]
         public float    diameterZ;
-        public float    rotation;
 
         public int      sides;
         public int      topSegments;

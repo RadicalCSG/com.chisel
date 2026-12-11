@@ -88,13 +88,26 @@ namespace Chisel.Core
         // quarters and its straight sides alike, whatever their lengths
         public float PartOf(float position)
         {
-            var place = Place(position);
-            var k     = math.floor(place * 0.5f);
-            var rest  = place - 2 * k;
+            return Pieces(Place(position)) / PieceCount;
+        }
+
+        // How many of its pieces (see PieceCount) a position is past position 0, less than none before it. Unlike a
+        // position it goes straight on past a straight side without length, so it is what a drag round it adds up
+        public float Pieces(float position)
+        {
+            var k     = math.floor(position * 0.5f);
+            var rest  = position - 2 * k;
             // of the sides before the one at k, ceil(k / 2) are along y and floor(k / 2) along x
             var sides = (straight.y > 0 ? math.ceil(k * 0.5f) : 0) + (straight.x > 0 ? math.floor(k * 0.5f) : 0);
             var side  = SideLength((int)k) > 0 ? math.min(rest, 1) : 0;
-            return (k + sides + side + math.max(0, rest - 1)) / PieceCount;
+            return k + sides + side + math.max(0, rest - 1);
+        }
+
+        // The position this many of its pieces past position 0 (see Pieces)
+        public float AtPieces(float pieces)
+        {
+            var turns = math.floor(pieces / PieceCount);
+            return kTurn * turns + AtPart(pieces / PieceCount - turns);
         }
 
         // The position a part of the way round is at (see PartOf); a whole turn more or less is the same place

@@ -183,8 +183,8 @@ namespace Chisel.Core.Tests
             var settings = Hemisphere(new float3(2), segments);
             var sphere   = Sphere(new float3(2), segments);
             var lines = new List<Vector3>();
-            if (dome) BrushMeshFactory.GetCubeSphereLines(settings.Cube, 0, settings.CubeRadius, 0, lines);
-            else      BrushMeshFactory.GetCubeSphereLines(sphere.Cube, sphere.CubeCentre, sphere.CubeRadius, 0, lines);
+            if (dome) BrushMeshFactory.GetCubeSphereLines(settings.Cube, 0, settings.CubeRadius, lines);
+            else      BrushMeshFactory.GetCubeSphereLines(sphere.Cube, sphere.CubeCentre, sphere.CubeRadius, lines);
             var faces = dome ? OfBrush(settings) : OfBrush(sphere);
             var edges = new List<(float3, float3)>();
             foreach (var face in faces)

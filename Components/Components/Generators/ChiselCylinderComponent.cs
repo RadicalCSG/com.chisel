@@ -81,12 +81,6 @@ namespace Chisel.Components
             set { if (value == definition.settings.BottomDiameterZ) return; definition.settings.BottomDiameterZ = value; OnValidateState(); }
         }
 
-        public float Rotation
-        {
-            get { return definition.settings.rotation; }
-            set { if (value == definition.settings.rotation) return; definition.settings.rotation = value; OnValidateState(); }
-        }
-        
         public bool IsElliptical
         {
             get { return definition.settings.IsElliptical; }

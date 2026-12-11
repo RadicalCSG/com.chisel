@@ -68,7 +68,7 @@ namespace Chisel.Core
         // height is used: moving the stairs sideways is what their transform is for
         [Tooltip("How far above the object's position the bottom of the stairs is; dragging the bottom handle changes it")]
         [DistanceValue] public float3   origin;
-        [Tooltip("How high the stairs are, from the floor to the top step")]
+        [Tooltip("How high the stairs are, from the floor to the top step; at least a step")]
         [DistanceValue] public float	height;
         [Tooltip("How wide the stairs are, across the outside of the steps")]
         [DistanceValue] public float    outerDiameter;
@@ -134,7 +134,7 @@ namespace Chisel.Core
         {
             get
             {
-                return math.max(1, (int)math.floor((math.abs(height) + kSmudgeValue) / stepHeight));
+                return math.max(1, (int)math.floor((height + kSmudgeValue) / stepHeight));
             }
         }
         
@@ -159,14 +159,22 @@ namespace Chisel.Core
         // the subdivisions a smooth underside is built with, whether validated yet or not (see Validate)
         internal int SmoothSubdivisions => smoothSubdivisions == 0 ? kDefaultSmoothSubdivisions
                                                                    : math.clamp(smoothSubdivisions, kMinSmoothSubdivisions, kMaxSmoothSubdivisions);
+        // A step is a wedge around the middle with a straight outside, which the round outside trims: turning too far that
+        // would leave the wedge inside it, and past half a turn it wouldn't be a wedge. A step that turns further than this,
+        // in degrees, is several wedges next to each other
+        const float kMaxWedgeAngle = 60;
+        internal int WedgesPerStep => math.max(1, (int)math.ceil(math.abs(AnglePerStep) / kMaxWedgeAngle - kSmudgeValue));
+
+        // a board at the front of a step is one piece, however far the step turns
         internal int SubMeshPerRiser => (riserType == StairsRiserType.None) ? 0 :
-                                               (riserType == StairsRiserType.Smooth) ? (2 * SmoothSubdivisions)
-                                                                            : 1;
+                                        (riserType == StairsRiserType.ThinRiser) ? 1 :
+                                        (riserType == StairsRiserType.Smooth) ? (2 * SmoothSubdivisions * WedgesPerStep)
+                                                                              : WedgesPerStep;
         internal int RiserSubMeshCount => (StepCount * SubMeshPerRiser) + ((riserType == StairsRiserType.None) ? 0 : CylinderSubMeshCount);
 
         // raised above the object's position, the part under the first step is its own, with its own surface; solid down
         // to the floor, every step goes down there and there is no part of it to tell apart
-        internal bool HaveBase => riserType != StairsRiserType.None && riserType != StairsRiserType.FillDown && math.min(origin.y, origin.y + height) > 0.001f;
+        internal bool HaveBase => riserType != StairsRiserType.None && riserType != StairsRiserType.FillDown && origin.y > 0.001f;
 
         // the base is in one piece for each straight side of the outer cylinder under the first step, so it has that
         // cylinder's shape without being trimmed by it, which would give its outside the cylinder's surface
@@ -191,7 +199,7 @@ namespace Chisel.Core
                 return BaseHasOpenMiddle ? count * 2 : count;
             }
         }
-        internal int TreadSubMeshCount => (HaveTread ? StepCount + CylinderSubMeshCount : 0);
+        internal int TreadSubMeshCount => (HaveTread ? StepCount * WedgesPerStep + CylinderSubMeshCount : 0);
         internal int StairsSubMeshCount => (TreadSubMeshCount + RiserSubMeshCount);
 
         // a hollow column is a column with a smaller one cut out of it, when there is room for one
@@ -230,7 +238,7 @@ namespace Chisel.Core
         internal float SideBelowSteps(StairsSideType side)
         {
             if (riserType == StairsRiserType.FillDown)
-                return math.abs(height) + stepHeight;
+                return height + stepHeight;
             return (side == StairsSideType.Down || side == StairsSideType.DownAndUp) ? stepHeight + sideDepth : 0;
         }
 
@@ -327,8 +335,8 @@ namespace Chisel.Core
             }
             if (HaveTread)
             {
-                if (at < StepCount) return (int)Part.Tread;
-                at -= StepCount;
+                if (at < StepCount * WedgesPerStep) return (int)Part.Tread;
+                at -= StepCount * WedgesPerStep;
                 if (at < CylinderSubMeshCount) return (int)Part.Trim;
                 at -= CylinderSubMeshCount;
             }
@@ -487,7 +495,7 @@ namespace Chisel.Core
             innerDiameter   = math.max(kMinInnerDiameter, innerDiameter);
             outerDiameter   = math.max(innerDiameter + kMinStairsDepth, outerDiameter);
             outerDiameter   = math.max(kMinOuterDiameter, outerDiameter);
-            height          = math.max(stepHeight, math.abs(height)) * (height < 0 ? -1 : 1);
+            height          = math.max(stepHeight, height);
             treadHeight     = math.max(0, treadHeight);
             nosingDepth     = math.max(0, nosingDepth);
             nosingWidth     = math.max(0, nosingWidth);
@@ -547,8 +555,8 @@ namespace Chisel.Core
         // rail, or the inner cylinder, to the outer cylinder
         void StepMeasurements(IChiselHandles handles, float angleInDegrees, bool atTheTop)
         {
-            var low     = settings.origin.y + math.min(0, settings.height);
-            var y       = atTheTop ? low + math.abs(settings.height) : low;
+            var low     = settings.origin.y;
+            var y       = atTheTop ? low + settings.height : low;
             var angle   = math.radians(angleInDegrees);
             var outward = new Vector3(math.sin(angle), 0, math.cos(angle));
             var center  = new Vector3(settings.origin.x, y, settings.origin.z);
@@ -568,7 +576,8 @@ namespace Chisel.Core
         }
 
         // A cylinder's outline: the sides facing the camera drawn clearly over a dark edge, the ones facing away fainter,
-        // and every line dashed where something in front of it hides it, so its shape reads
+        // and every line dashed where something in front of it hides it, so its shape reads. Its ends are dashed all round,
+        // inside the whole circles that are dragged
         // returns the corners on its horizon, the last one found second
         static int2 DrawCylinder(IChiselHandles handles, Vector3[] vertices, int sides, Vector3 center, bool inward, Color color, Color outlineColor, bool uprights = true)
         {
@@ -590,12 +599,12 @@ namespace Chisel.Core
             }
 
             // dashed through everything first, then whole where nothing is in front, which covers the dashes there
-            void Line(Vector3 from, Vector3 to, Color lineColor, float thickness)
+            void Line(Vector3 from, Vector3 to, Color lineColor, float thickness, float dashSize = 0)
             {
                 handles.color = hidden;
                 handles.DrawLine(from, to, lineMode: LineMode.NoZTest, thickness: 0.5f, dashSize: kHiddenDashSize);
                 handles.color = lineColor;
-                handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: thickness);
+                handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: thickness, dashSize: dashSize);
             }
 
             for (int i = 0, j = sides - 1; i < sides; j = i, i++)
@@ -626,12 +635,12 @@ namespace Chisel.Core
                     handles.DrawLine(t0, b0, lineMode: LineMode.ZTest, thickness: 0.5f);
                 }
                 if (drawUpright && uprightFacing) { handles.color = outlineColor; handles.DrawLine(t0, b0, lineMode: LineMode.ZTest, thickness: 1.0f); }
-                if (sideFacing)    { handles.color = outlineColor; handles.DrawLine(t0, t1, lineMode: LineMode.ZTest, thickness: 1.0f); handles.DrawLine(b0, b1, lineMode: LineMode.ZTest, thickness: 1.0f); }
+                if (sideFacing)    { handles.color = outlineColor; handles.DrawLine(t0, t1, lineMode: LineMode.ZTest, thickness: 1.0f, dashSize: kHiddenDashSize); handles.DrawLine(b0, b1, lineMode: LineMode.ZTest, thickness: 1.0f, dashSize: kHiddenDashSize); }
 
                 if (drawUpright)
                     Line(t0, b0, uprightFacing ? color : faint, 1.0f);
-                Line(t0, t1, sideFacing ? color : (topInside ? behind : faint), 1.0f);
-                Line(b0, b1, sideFacing ? color : (bottomInside ? behind : faint), 1.0f);
+                Line(t0, t1, sideFacing ? color : (topInside ? behind : faint), 1.0f, kHiddenDashSize);
+                Line(b0, b1, sideFacing ? color : (bottomInside ? behind : faint), 1.0f, kHiddenDashSize);
             }
             if (horizon.x < 0) horizon.x = horizon.y;
             return horizon;
@@ -660,7 +669,7 @@ namespace Chisel.Core
         // A guard rail's top and bottom, as it is built: from the line through the treads' fronts, its bottom never below the floor
         void DrawRailSpirals(IChiselHandles handles, Color color, StairsSideType side, float apothem, int sides)
         {
-            var low   = settings.origin.y + math.min(0, settings.height);
+            var low   = settings.origin.y;
             var line  = low + settings.stepHeight;
             var above = (side == StairsSideType.Up   || side == StairsSideType.DownAndUp) ? settings.sideHeight : 0;
             var below = settings.SideBelowSteps(side);
@@ -727,7 +736,7 @@ namespace Chisel.Core
         // The line up the outer cylinder through the bottom of each step's front, and the guard rails' tops and bottoms
         void DrawSpirals(IChiselHandles handles, Color color)
         {
-            var low         = settings.origin.y + math.min(0, settings.height);
+            var low         = settings.origin.y;
             var outerSides  = settings.outerSegments;
             var innerSides  = settings.innerSegments;
             var outer       = settings.outerDiameter * 0.5f * math.cos(math.PI / outerSides);
@@ -773,13 +782,6 @@ namespace Chisel.Core
         internal static string WindingButtonText(SpiralStairsWinding winding)
         {
             return winding == SpiralStairsWinding.Counterclockwise ? "\u21BB" : "\u21BA";
-        }
-
-        // where it is, seen from the middle: behind the lowest step, where the steps don't go
-        internal static Vector3 WindingButtonDirection(float startAngle, SpiralStairsWinding winding)
-        {
-            var behind = math.radians(startAngle + (winding == SpiralStairsWinding.Counterclockwise ? 45 : -45));
-            return new Vector3(math.sin(behind), 0, math.cos(behind));
         }
 
         public override void OnEdit(IChiselHandles handles)
@@ -949,10 +951,10 @@ namespace Chisel.Core
                 cylinderLow.height = math.min(0, originalOrigin.y);
 
                 cylinderTop.diameterZ = cylinderTop.diameterX = cylinderLow.diameterZ = cylinderLow.diameterX = originalInnerDiameter;
-                BrushMeshFactory.GetConicalFrustumVertices(cylinderLow, cylinderTop, 0, settings.innerSegments, ref s_InnerVertices);
+                BrushMeshFactory.GetConicalFrustumVertices(cylinderLow, cylinderTop, settings.innerSegments, ref s_InnerVertices);
 
                 cylinderTop.diameterZ = cylinderTop.diameterX = cylinderLow.diameterZ = cylinderLow.diameterX = originalOuterDiameter;
-                BrushMeshFactory.GetConicalFrustumVertices(cylinderLow, cylinderTop, 0, settings.outerSegments, ref s_OuterVertices);
+                BrushMeshFactory.GetConicalFrustumVertices(cylinderLow, cylinderTop, settings.outerSegments, ref s_OuterVertices);
                 
                 var originalColor	= handles.color;
                 var color			= handles.color;
@@ -962,7 +964,7 @@ namespace Chisel.Core
                 var horizon = DrawCylinder(handles, s_OuterVertices, settings.outerSegments, settings.origin, inward: false, color, outlineColor, uprights: false);
 
                 // the total height, base included, just outside a line on the horizon; can be typed in
-                if (originalHeight > 0 && (editing || (!angleDragged && !circleFocus && !baseEdgeFocus && !horizonFocus)))
+                if (editing || (!angleDragged && !circleFocus && !baseEdgeFocus && !horizonFocus))
                 {
                     var ground     = cylinderLow.height;
                     var totalTop   = originalOrigin.y + originalHeight;
@@ -977,11 +979,14 @@ namespace Chisel.Core
                 var innerHorizon = DrawCylinder(handles, s_InnerVertices, settings.innerSegments, settings.origin, inward: true,  color, outlineColor, uprights: settings.HaveColumn);
                 handles.color = originalColor;
 
-                // a button to wind the other way, an arrow turning that way, outside the stairs behind the lowest step
+                // a button to wind the other way, an arrow turning that way: outside the stairs, half way up, across from the
+                // height's side. The same place for either winding, so it stays under the mouse
                 if (!angleDragged)
                 {
-                    var behind = WindingButtonDirection(originalStartAngle, settings.winding);
-                    otherWinding = handles.DoLabelButton(lowCenter + behind * (originalOuterDiameter * 0.5f), behind, WindingButtonText(settings.winding), "Change Winding");
+                    var corner   = s_OuterVertices[horizon.x != horizon.y ? horizon.x : (horizon.y + settings.outerSegments / 2) % settings.outerSegments];
+                    var sideways = new Vector3(corner.x, 0, corner.z);
+                    var middle   = normal * ((cylinderLow.height + cylinderTop.height) * 0.5f);
+                    otherWinding = handles.DoLabelButton(sideways + middle, sideways.normalized, WindingButtonText(settings.winding), "Change Winding");
                 }
 
                 // the lines on each cylinder's horizon are dragged out or in to resize it; while one is, its radius

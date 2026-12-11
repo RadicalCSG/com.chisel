@@ -31,6 +31,8 @@ namespace Chisel.Core
         public virtual bool TheWayDrawn => false;
         /// <summary>The generator is built around its origin along y, not upwards from it: it is lifted by half its height</summary>
         public virtual bool CenteredOnY => false;
+        /// <summary>The generator only goes up from its origin: drawn down, its origin is at the bottom of what is drawn</summary>
+        public virtual bool UpwardsOnly => false;
         /// <summary>With Shift held while its height is drawn, its height is this part of its base's longest side: where
         /// it is round (a box is a cube at 1, a hemisphere round at 0.5)</summary>
         public virtual float HeightOfLongestSide => 1.0f;

@@ -18,7 +18,6 @@ namespace Chisel.Core
     {
         public float3     centre;
         public float3     radius;     // along y negative for a dome built downwards
-        public float      rotation;   // round y, in radians
         public bool       dome;       // only the half from its centre along y
         public DomeLayout layout;     // of a dome
         public bool       fit;        // the texture repeats a whole number of times, else it is in units
@@ -35,13 +34,10 @@ namespace Chisel.Core
         readonly float Meridian => (Equator + math.abs(radius.y)) * 0.5f;
         readonly bool  Down => dome && radius.y < 0;
 
-        // the direction of a position on the sphere, from its centre, as if it were round and not turned
+        // the direction of a position on the sphere, from its centre, as if it were round
         public readonly float3 Direction(float3 position)
         {
-            var offset = position - centre;
-            math.sincos(rotation, out var sin, out var cos);
-            offset = new float3(offset.x * cos - offset.z * sin, offset.y, offset.x * sin + offset.z * cos);
-            return offset / math.abs(radius);
+            return (position - centre) / math.abs(radius);
         }
 
         public static float Longitude(float3 direction) { return math.atan2(direction.z, direction.x); }

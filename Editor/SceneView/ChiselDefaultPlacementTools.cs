@@ -94,6 +94,16 @@ namespace Chisel.Editors
             bounds.center = middle - bottom;
         }
 
+        // A generator that only goes up: a box drawn down from the frame, with the frame moved to its bottom
+        public static void Upwards(ref Matrix4x4 transformation, ref Bounds bounds)
+        {
+            var size = bounds.size;
+            if (size.y >= 0)
+                return;
+            transformation = transformation * Matrix4x4.Translate(new Vector3(0, size.y, 0));
+            bounds = new Bounds(bounds.center - new Vector3(0, size.y, 0), new Vector3(size.x, -size.y, size.z));
+        }
+
         static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
     }
 
@@ -277,6 +287,8 @@ namespace Chisel.Editors
                 ChiselPlacementTurn.AlongLongSide(ref transformation, ref bounds);
             if (PlacementToolDefinition.TheWayDrawn)
                 ChiselPlacementTurn.TheWayDrawn(ref transformation, ref bounds, drawn);
+            if (PlacementToolDefinition.UpwardsOnly)
+                ChiselPlacementTurn.Upwards(ref transformation, ref bounds);
 
             switch (state)
             {

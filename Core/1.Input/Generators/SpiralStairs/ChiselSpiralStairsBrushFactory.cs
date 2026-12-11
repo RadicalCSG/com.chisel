@@ -32,16 +32,19 @@ namespace Chisel.Core
 
             var startAngle	    = math.radians(definition.startAngle);
             var anglePerStep    = math.radians(definition.AnglePerStep);
+            // a step that turns far is several wedges next to each other
+            var wedgesPerStep   = definition.WedgesPerStep;
+            var wedgeAngle      = anglePerStep / wedgesPerStep;
 
             var nosingWidth	    = definition.nosingWidth;
             var outerDiameter   = definition.outerDiameter;
 
             var p0 = new float2(math.sin(0                  ), math.cos(0                  ));
-            var p1 = new float2(math.sin(anglePerStep       ), math.cos(anglePerStep       ));
-            var pm = new float2(math.sin(anglePerStep * 0.5f), math.cos(anglePerStep * 0.5f));
+            var p1 = new float2(math.sin(wedgeAngle         ), math.cos(wedgeAngle         ));
+            var pm = new float2(math.sin(wedgeAngle * 0.5f  ), math.cos(wedgeAngle * 0.5f  ));
             var pn = (p0 + p1) * 0.5f;
 
-            // Widened past outerDiameter so the straight outer edge of a step reaches the circle; 1.25 makes the step fit
+            // Widened past outerDiameter so the straight outer edge of a wedge reaches the circle; 1.25 makes the step fit
             var stepOuterDiameter		= outerDiameter + ((math.length(pm) - math.length(pn)) * (outerDiameter * 1.25f));
             var stepOuterRadius			= stepOuterDiameter * 0.5f;
             var outerNosingWidth        = nosingWidth;
@@ -51,7 +54,7 @@ namespace Chisel.Core
             {
                 var railApothem = outerDiameter * 0.5f * math.cos(math.PI / definition.outerSegments);
                 var railMiddle  = railApothem - definition.sideWidth * 0.5f;
-                stepOuterRadius = math.min(railApothem - 0.001f, railMiddle / math.cos(math.abs(anglePerStep) * 0.5f));
+                stepOuterRadius = math.min(railApothem - 0.001f, railMiddle / math.cos(math.abs(wedgeAngle) * 0.5f));
                 outerNosingWidth = 0;
             }
             var stepInnerRadius			= 0.0f;
@@ -68,24 +71,18 @@ namespace Chisel.Core
             var height					= definition.height;
             var stepCount				= definition.StepCount;
 
-            if (height < 0)
-            {
-                origin.y += height;
-                height = -height;
-            }
             // raised above the object's position, the first step is solid down to it, as are the walls and the cylinders
             var ground = math.min(0, origin.y);
 
             var smoothSubDivisions		= definition.SmoothSubdivisions;
 
             var cylinderSubMeshCount	= haveInnerCyl ? 2 : 1;
-            var subMeshPerRiser			= (riserType == StairsRiserType.None  ) ? 0 : 
-                                          (riserType == StairsRiserType.Smooth) ? (2 * smoothSubDivisions)
-                                                                                : 1;
+            var subMeshPerRiser			= definition.SubMeshPerRiser;
+            var subMeshPerWedge			= 2 * smoothSubDivisions; // of a smooth riser
             // raised above the object's position, the first step stands on a base of its own down to the ground
             var haveBase                = definition.HaveBase;
             var riserSubMeshCount		= (stepCount * subMeshPerRiser) + ((riserType == StairsRiserType.None  ) ? 0 : cylinderSubMeshCount);
-            var treadSubMeshCount		= (haveTread ? stepCount + cylinderSubMeshCount : 0);
+            var treadSubMeshCount		= (haveTread ? (stepCount * wedgesPerStep) + cylinderSubMeshCount : 0);
             var subMeshCount			= (treadSubMeshCount + riserSubMeshCount);
 
             var treadStart		= !haveRiser ? 0 : riserSubMeshCount;
@@ -130,7 +127,9 @@ namespace Chisel.Core
                             o0 = new float2(origin.x + c0, origin.z + s0);
                             o1 = new float2(origin.x     , origin.z     );
 
-                            var riserVector = math.normalize(new float2((c0 - c1), (s0 - s1))) * riserDepth;
+                            // its thickness goes into the step, along the outside of the step's first wedge
+                            var wedgeEnd    = angle - anglePerStep + wedgeAngle;
+                            var riserVector = math.normalize(new float2(c0 - math.sin(wedgeEnd) * stepOuterRadius, s0 - math.cos(wedgeEnd) * stepOuterRadius)) * riserDepth;
 
                             var i0 = o0 - riserVector;
                             var i1 = o1 - riserVector;
@@ -159,26 +158,22 @@ namespace Chisel.Core
                         //var stepY = stepHeight;
                         var minY  = origin.y;
                         var maxY  = origin.y + stepHeight - treadHeight;
-                        var maxY2 = origin.y + (stepHeight * 2) - treadHeight;
                         float angle = startAngle;
                         var c1 = math.sin(angle);
                         var s1 = math.cos(angle);
-                        angle += anglePerStep;
-                        var c2 = math.sin(angle);
-                        var s2 = math.cos(angle);
 
-                        // one set of pieces per step; the cylinders after them have their own places
-                        for (int i = 0; i < stepCount * subMeshPerRiser; i += subMeshPerRiser)
+                        // one set of pieces per wedge; the cylinders after them have their own places
+                        for (int i = 0; i < stepCount * subMeshPerRiser; i += subMeshPerWedge)
                         {
+                            var wedge     = (i % subMeshPerRiser) / subMeshPerWedge;
+                            var firstStep = i < subMeshPerRiser;
                             var c0 = c1;
                             var s0 = s1;
-                            c1 = c2;
-                            s1 = s2;
-                            angle += anglePerStep;
-                            c2 = math.sin(angle);
-                            s2 = math.cos(angle);
-                            // this step runs from two steps back to one step back
-                            var middleAngle = angle - 1.5f * anglePerStep;
+                            var angle0 = angle;
+                            angle += wedgeAngle;
+                            c1 = math.sin(angle);
+                            s1 = math.cos(angle);
+                            var middleAngle = angle - 0.5f * wedgeAngle;
 
                             var c0o = c0 * stepOuterRadius;
                             var c1o = c1 * stepOuterRadius;
@@ -193,11 +188,16 @@ namespace Chisel.Core
 
                             int subMeshIndex = i;
                             // the first step from the ground, unless it has a base under it
-                            var stepMin = (i == 0 && !haveBase) ? ground : minY;
+                            var stepMin = (firstStep && !haveBase) ? ground : minY;
+                            // the underside slopes up over the whole step: the wedge's part of that
+                            var wedgeMin  = math.lerp(stepMin, maxY, wedge / (float)wedgesPerStep);
+                            var wedgeMax  = math.lerp(stepMin, maxY, (wedge + 1) / (float)wedgesPerStep);
+                            // only the last one ends without a thickness
+                            var lastWedge = wedge == wedgesPerStep - 1;
                             // on a base the first step is solid down to it: its underside sloping up from the base's top
                             // edge would touch the base along that edge only, leaving a sliver between them. Its pieces
                             // stand on the same triangles as the sloped ones
-                            var solid = i == 0 && haveBase;
+                            var solid = firstStep && haveBase;
                             for (int subDiv = 1; subDiv < smoothSubDivisions; subDiv++)
                             {
                                 float stepMidRadius;
@@ -212,8 +212,8 @@ namespace Chisel.Core
                                 // the innermost ring inside the wall around the middle, see stepInnerRadius
                                 if (subDiv == (smoothSubDivisions - 1) && stepInnerRadius > 0)
                                 {
-                                    stepMidRadius0 = InnerRadiusAt(angle - 2 * anglePerStep, stepInnerRadius, innerSides);
-                                    stepMidRadius1 = InnerRadiusAt(angle - anglePerStep, stepInnerRadius, innerSides);
+                                    stepMidRadius0 = InnerRadiusAt(angle0, stepInnerRadius, innerSides);
+                                    stepMidRadius1 = InnerRadiusAt(angle, stepInnerRadius, innerSides);
                                 }
 
                                 var c0i = c0 * stepMidRadius0;
@@ -233,10 +233,19 @@ namespace Chisel.Core
                                     continue;
                                 }
 
+                                if (!lastWedge)
+                                {
+                                    brushMeshes[subMeshIndex++] = SmoothUnderside(Classified(Wedge(i0, wedgeMin, o0, wedgeMin, o1, wedgeMax, maxY, in surfaceDefinitionBlob, allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
+                                    brushMeshes[subMeshIndex++] = SmoothUnderside(Classified(Wedge(i0, wedgeMin, o1, wedgeMax, i1, wedgeMax, maxY, in surfaceDefinitionBlob, allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
+                                    o0 = i0;
+                                    o1 = i1;
+                                    continue;
+                                }
+
                                 {
                                     brushMeshes[subMeshIndex] = SmoothUnderside(Classified(FacingOut(CreateSquarePyramidAssetPolygons(new float3(i0.x, maxY, i0.y), // 0
-                                                                                                 new float3(i0.x, stepMin, i0.y), // 1
-                                                                                                 new float3(o0.x, stepMin, o0.y), // 2  
+                                                                                                 new float3(i0.x, wedgeMin, i0.y), // 1
+                                                                                                 new float3(o0.x, wedgeMin, o0.y), // 2
                                                                                                  new float3(o0.x, maxY, o0.y), // 3
                                                                                                  new float3(o1.x, maxY, o1.y), // 4
                                                                                                  in surfaceDefinitionBlob,
@@ -245,7 +254,7 @@ namespace Chisel.Core
                                 }
 
                                 {
-                                    brushMeshes[subMeshIndex] = SmoothUnderside(Classified(FacingOut(CreateTriangularPyramidAssetPolygons(new float3(i0.x, stepMin, i0.y), // 1
+                                    brushMeshes[subMeshIndex] = SmoothUnderside(Classified(FacingOut(CreateTriangularPyramidAssetPolygons(new float3(i0.x, wedgeMin, i0.y), // 1
                                                                                                      new float3(i0.x, maxY, i0.y), // 0
                                                                                                      new float3(i1.x, maxY, i1.y), // 2
                                                                                                      new float3(o1.x, maxY, o1.y), // 3,
@@ -279,32 +288,53 @@ namespace Chisel.Core
                                                                                                  allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob);// Indirect
                                 subMeshIndex++;
                             } else
+                            if (!lastWedge)
+                            {
+                                // flat down to its lowest at the back, and what slopes down from there to the front, in
+                                // the place of the two pieces below
+                                brushMeshes[subMeshIndex++] = Classified(FlatBottomWedge(i0, maxY, i1, maxY, apex, maxY, wedgeMax, in surfaceDefinitionBlob, allocator), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob);// Indirect
+                                brushMeshes[subMeshIndex++] = SmoothUnderside(Classified(FacingOut(CreateSquarePyramidAssetPolygons(new float3(   i0.x, wedgeMax,    i0.y), // 0
+                                                                                                 new float3(   i0.x, wedgeMin,    i0.y), // 1
+                                                                                                 new float3( apex.x, wedgeMin,  apex.y), // 2
+                                                                                                 new float3( apex.x, wedgeMax,  apex.y), // 3
+                                                                                                 new float3(   i1.x, wedgeMax,    i1.y), // 4
+                                                                                                 in surfaceDefinitionBlob,
+                                                                                                 allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
+                            } else
                             {
                                 brushMeshes[subMeshIndex] = SmoothUnderside(Classified(FacingOut(CreateTriangularPyramidAssetPolygons(new float3(     i1.x, maxY,     i1.y), // 2
                                                                                                  new float3(     i0.x, maxY,     i0.y), // 0
-                                                                                                 new float3(     i0.x, stepMin,     i0.y), // 1
-                                                                                                 new float3(   apex.x, stepMin,   apex.y), // 3
+                                                                                                 new float3(     i0.x, wedgeMin,     i0.y), // 1
+                                                                                                 new float3(   apex.x, wedgeMin,   apex.y), // 3
                                                                                                  in surfaceDefinitionBlob,
                                                                                                  allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
 								subMeshIndex++;
                             }
 
+                            if (solid || lastWedge)
                             {
                                 brushMeshes[subMeshIndex] = SmoothUnderside(Classified(FacingOut(CreateTriangularPyramidAssetPolygons(new float3(     i0.x, maxY,     i0.y), // 0
                                                                                                  new float3(     i1.x, maxY,     i1.y), // 2
                                                                                                  new float3(   apex.x, maxY,   apex.y), // 1
-                                                                                                 new float3(   apex.x, stepMin,   apex.y), // 3
+                                                                                                 new float3(   apex.x, solid ? stepMin : wedgeMin,   apex.y), // 3
                                                                                                  in surfaceDefinitionBlob, 
                                                                                                  allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), undersideSmoothingGroup, origin, middleAngle, stepOuterRadius);// Indirect
 								subMeshIndex++;
                             }
 
-                            if (i == 0)
+                            if (wedge > 0)
+                            {
+                                for (int piece = i; piece < i + subMeshPerWedge; piece++)
+                                    brushMeshes[piece] = TopRunsOnFromFrontOf(brushMeshes[piece], origin, startAngle + (i / subMeshPerRiser) * anglePerStep, 0, anglePerStep, stepHeight - treadHeight, StairsSurface.RiserFront, in surfaceDefinitionBlob);
+                            }
+                            if (!lastWedge)
+                                continue;
+
+                            if (firstStep)
                                 minY -= treadHeight;
 
                             minY += stepHeight;
                             maxY += stepHeight;
-                            maxY2 += stepHeight;
                         }
                     } else
                     {
@@ -314,11 +344,15 @@ namespace Chisel.Core
                         float angle = startAngle;
                         var c1 = math.sin(angle) * stepOuterRadius;
                         var s1 = math.cos(angle) * stepOuterRadius;
-                        for (int i = 0; i < stepCount; i++)
+                        // the line along the step's front, also where its later wedges' texture starts
+                        float2 front0 = default, front1 = default;
+                        for (int i = 0; i < stepCount * wedgesPerStep; i++)
                         {
+                            var wedge     = i % wedgesPerStep;
+                            var firstStep = i < wedgesPerStep;
                             var c0 = c1;
                             var s0 = s1;
-                            angle += anglePerStep;
+                            angle += wedgeAngle;
                             c1 = math.sin(angle) * stepOuterRadius;
                             s1 = math.cos(angle) * stepOuterRadius;
 
@@ -326,13 +360,14 @@ namespace Chisel.Core
                             o1 = new float2(origin.x + c1, origin.z + s1);
 
                             // the first step without a base under it, and every step solid down to the floor, from the ground
-                            var bottom = ((i == 0 && !haveBase) || riserType == StairsRiserType.FillDown) ? ground : minY;
+                            var bottom = ((firstStep && !haveBase) || riserType == StairsRiserType.FillDown) ? ground : minY;
                             if (stepInnerRadius > 0)
                             {
-                                var scale0 = InnerRadiusAt(angle - anglePerStep, stepInnerRadius, innerSides) / stepOuterRadius;
+                                var scale0 = InnerRadiusAt(angle - wedgeAngle, stepInnerRadius, innerSides) / stepOuterRadius;
                                 var scale1 = InnerRadiusAt(angle, stepInnerRadius, innerSides) / stepOuterRadius;
                                 var i0 = new float2(origin.x + c0 * scale0, origin.z + s0 * scale0);
                                 var i1 = new float2(origin.x + c1 * scale1, origin.z + s1 * scale1);
+                                if (wedge == 0) { front0 = i0; front1 = o0; }
                                 brushMeshes[i] = AlignedToFront(Classified(FacingOut(CreateBox(new float3(i1.x, maxY, i1.y),
                                                                           new float3(i0.x, maxY, i0.y),
                                                                           new float3(o0.x, maxY, o0.y),
@@ -343,18 +378,26 @@ namespace Chisel.Core
                                                                           new float3(o0.x, bottom, o0.y),
                                                                           new float3(o1.x, bottom, o1.y),
                                                                           in surfaceDefinitionBlob,
-                                                                          allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), i0, o0);// Indirect
+                                                                          allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), front0, front1);// Indirect
                             } else
-                            brushMeshes[i] = AlignedToFront(Classified(FacingOut(CreateWedgeAssetPolygons(new float3( origin.x, bottom, origin.z), // 0
-                                                                      new float3(     o1.x, bottom,     o1.y), // 1
-                                                                      new float3(     o0.x, bottom,     o0.y), // 2
+                            {
+                                if (wedge == 0) { front0 = new float2(origin.x, origin.z); front1 = o0; }
+                                brushMeshes[i] = AlignedToFront(Classified(FacingOut(CreateWedgeAssetPolygons(new float3( origin.x, bottom, origin.z), // 0
+                                                                          new float3(     o1.x, bottom,     o1.y), // 1
+                                                                          new float3(     o0.x, bottom,     o0.y), // 2
 
-                                                                      new float3( origin.x, maxY, origin.z), // 3
-                                                                      new float3(     o1.x, maxY,     o1.y), // 4
-                                                                      new float3(     o0.x, maxY,     o0.y), // 5
-                                                                      in surfaceDefinitionBlob,
-                                                                      allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), new float2(origin.x, origin.z), o0);// Indirect
-							if (i == 0)
+                                                                          new float3( origin.x, maxY, origin.z), // 3
+                                                                          new float3(     o1.x, maxY,     o1.y), // 4
+                                                                          new float3(     o0.x, maxY,     o0.y), // 5
+                                                                          in surfaceDefinitionBlob,
+                                                                          allocator)), StairsPart.Step, origin, anglePerStep, in surfaceDefinitionBlob), front0, front1);// Indirect
+                            }
+                            if (wedge > 0)
+                                brushMeshes[i] = TopRunsOnFromFrontOf(brushMeshes[i], origin, startAngle + (i / wedgesPerStep) * anglePerStep, 0, anglePerStep, stepHeight - treadHeight, StairsSurface.RiserFront, in surfaceDefinitionBlob);
+                            if (wedge < wedgesPerStep - 1)
+                                continue;
+
+                            if (firstStep)
                                 minY -= treadHeight;
 
                             if (riserType != StairsRiserType.FillDown)
@@ -367,7 +410,7 @@ namespace Chisel.Core
                         var subMeshIndex = treadStart - cylinderSubMeshCount;
 
 
-                        if (!GenerateCylinderSubMesh(definition.StepsOuterDiameter, ground, origin.y + height, 0, outerSides, fitToBounds: fitToBounds,
+                        if (!GenerateCylinderSubMesh(definition.StepsOuterDiameter, ground, origin.y + height, outerSides, fitToBounds: fitToBounds,
                                                      in outerCylinderSurfaceDefinitionBlob,
                                                      out var brushMeshBlob,
                                                      allocator))// Indirect
@@ -391,7 +434,7 @@ namespace Chisel.Core
 
 
 
-                        if (!GenerateCylinderSubMesh(innerDiameter, ground, origin.y + height, 0, innerSides, fitToBounds: fitToBounds,
+                        if (!GenerateCylinderSubMesh(innerDiameter, ground, origin.y + height, innerSides, fitToBounds: fitToBounds,
                                                      in innerCylinderSurfaceDefinitionBlob,
                                                      out var brushMeshBlob,
                                                      allocator))// Indirect
@@ -411,26 +454,37 @@ namespace Chisel.Core
                     var c1 = math.sin(angle);
                     var s1 = math.cos(angle);
                     var startIndex = treadStart;
-                    for (int n = 0, i = startIndex; n < stepCount; n++, i++)
+                    // the line along the step's front, also where its later wedges' texture starts
+                    float2 front0 = default, front1 = default;
+                    for (int n = 0, i = startIndex; n < stepCount * wedgesPerStep; n++, i++)
                     {
+                        var wedge = n % wedgesPerStep;
                         var c0 = c1;
                         var s0 = s1;
-                        angle += anglePerStep;
+                        angle += wedgeAngle;
                         c1 = math.sin(angle);
                         s1 = math.cos(angle);
 
-                        var inner0 = InnerRadiusAt(angle - anglePerStep, stepInnerRadius, innerSides);
+                        var inner0 = InnerRadiusAt(angle - wedgeAngle, stepInnerRadius, innerSides);
                         var inner1 = InnerRadiusAt(angle, stepInnerRadius, innerSides);
                         i0 = new float2(origin.x + (c0 * inner0), origin.z + (s0 * inner0));
                         i1 = new float2(origin.x + (c1 * inner1), origin.z + (s1 * inner1));
                         o0 = new float2(origin.x + (c0 * (stepOuterRadius + outerNosingWidth)), origin.z + (s0 * (stepOuterRadius + outerNosingWidth)));
                         o1 = new float2(origin.x + (c1 * (stepOuterRadius + outerNosingWidth)), origin.z + (s1 * (stepOuterRadius + outerNosingWidth)));
 
-                        var noseSizeDeep = math.normalize(new float2((c0 - c1), (s0 - s1))) * nosingDepth;
-                        i0 += noseSizeDeep;
-                        o0 += noseSizeDeep;
+                        // only the step's front sticks out
+                        if (wedge == 0)
+                        {
+                            var noseSizeDeep = math.normalize(new float2((c0 - c1), (s0 - s1))) * nosingDepth;
+                            i0 += noseSizeDeep;
+                            o0 += noseSizeDeep;
+                            front0 = i0;
+                            front1 = o0;
+                        }
 
-                        brushMeshes[i] = AlignedToFront(Classified(FacingOut(CreateBox(new float3(i1.x, maxY, i1.y), // 1
+                        // a later wedge that starts at the middle has no inside
+                        var treadMesh = (wedge > 0 && inner0 == 0) ? FlatBottomWedge(i0, maxY, o0, maxY, o1, maxY, minY, in surfaceDefinitionBlob, allocator)// Indirect
+                                      : FacingOut(CreateBox(new float3(i1.x, maxY, i1.y), // 1
                                                    new float3(i0.x, maxY, i0.y), // 0
                                                    new float3(o0.x, maxY, o0.y), // 3
                                                    new float3(o1.x, maxY, o1.y), // 2
@@ -440,7 +494,12 @@ namespace Chisel.Core
                                                    new float3(o0.x, minY, o0.y), // 7
                                                    new float3(o1.x, minY, o1.y), // 6
                                                    in surfaceDefinitionBlob,
-                                                   allocator)), StairsPart.Tread, origin, anglePerStep, in surfaceDefinitionBlob), i0, o0);// Indirect
+                                                   allocator));// Indirect
+                        brushMeshes[i] = AlignedToFront(Classified(treadMesh, StairsPart.Tread, origin, anglePerStep, in surfaceDefinitionBlob), front0, front1);// Indirect
+                        if (wedge > 0)
+                            brushMeshes[i] = TopRunsOnFromFrontOf(brushMeshes[i], origin, startAngle + (n / wedgesPerStep) * anglePerStep, front0, anglePerStep, stepHeight, StairsSurface.StepNose, in surfaceDefinitionBlob);
+                        if (wedge < wedgesPerStep - 1)
+                            continue;
 
 						minY += stepHeight;
                         maxY += stepHeight;
@@ -454,14 +513,14 @@ namespace Chisel.Core
                 {
                     var subMeshIndex = subMeshCount - cylinderSubMeshCount;
                     // the treads stop at a guard rail on the outside, rather than poking through it
-                    if (!GenerateCylinderSubMesh(definition.HaveOuterSide ? definition.StepsOuterDiameter : outerDiameter + nosingWidth, ground, origin.y + height, 0, outerSides, fitToBounds: fitToBounds,
+                    if (!GenerateCylinderSubMesh(definition.HaveOuterSide ? definition.StepsOuterDiameter : outerDiameter + nosingWidth, ground, origin.y + height, outerSides, fitToBounds: fitToBounds,
                                                  in outerCylinderSurfaceDefinitionBlob,
                                                  out var brushMeshBlob, allocator))// Indirect
 						return false;
                     // the last tread's top is on the cylinder's top, which shows instead: it starts at that tread's nose
                     var lastAngle = startAngle + (stepCount - 1) * anglePerStep;
                     var lastDir   = new float2(math.sin(lastAngle), math.cos(lastAngle));
-                    var nextDir   = new float2(math.sin(lastAngle + anglePerStep), math.cos(lastAngle + anglePerStep));
+                    var nextDir   = new float2(math.sin(lastAngle + wedgeAngle), math.cos(lastAngle + wedgeAngle));
                     var nose      = math.normalizesafe(lastDir - nextDir) * nosingDepth;
                     var center    = new float2(origin.x, origin.z);
                     if (definition.HaveOuterSide)
@@ -476,7 +535,7 @@ namespace Chisel.Core
                 if (haveTread && haveInnerCyl)
                 {
                     var subMeshIndex = subMeshCount - 1;
-                    if (!GenerateCylinderSubMesh(innerDiameter - nosingWidth, ground, origin.y + height, 0, innerSides, fitToBounds: fitToBounds,
+                    if (!GenerateCylinderSubMesh(innerDiameter - nosingWidth, ground, origin.y + height, innerSides, fitToBounds: fitToBounds,
                                                  in innerCylinderSurfaceDefinitionBlob,
                                                  out var brushMeshBlob, allocator))// Indirect
 						return false;
@@ -486,20 +545,25 @@ namespace Chisel.Core
 
                 // the steps' fronts and backs start their texture at the bottom of each step, and at the middle across
                 for (int i = 0; i < subMeshCount && i < brushMeshes.Length; i++)
-                    brushMeshes[i] = AlignedUpright(brushMeshes[i], origin, aroundOrigin: true, stepHeight, topRunsOnFromFront: anglePerStep < 0 ? -1 : 1);
+                {
+                    // the top of a step's later wedges runs on from the step's front already, not from their own
+                    var laterWedge = i < stepCount * subMeshPerRiser                                    ? i % subMeshPerRiser >= (riserType == StairsRiserType.Smooth ? subMeshPerWedge : 1) :
+                                     i >= treadStart && i < treadStart + stepCount * wedgesPerStep && haveTread && (i - treadStart) % wedgesPerStep > 0;
+                    brushMeshes[i] = AlignedUpright(brushMeshes[i], origin, aroundOrigin: true, stepHeight, topRunsOnFromFront: laterWedge ? 0 : anglePerStep < 0 ? -1 : 1);
+                }
 
                 // the column and the sides come after the steps, so the cylinders that trim the steps leave them whole
                 var index = subMeshCount;
                 if (definition.HaveColumn)
                 {
-                    if (!GenerateCylinderSubMesh(innerDiameter, ground, origin.y + height, 0, innerSides, fitToBounds: fitToBounds,
+                    if (!GenerateCylinderSubMesh(innerDiameter, ground, origin.y + height, innerSides, fitToBounds: fitToBounds,
                                                  in innerCylinderSurfaceDefinitionBlob,
                                                  out var columnBlob, allocator))// Indirect
                         return false;
                     brushMeshes[index++] = MapRoundFaces(SmoothRoundFaces(Classified(columnBlob, StairsPart.Column, origin, anglePerStep, in surfaceDefinitionBlob), columnSmoothingGroup, origin), innerDiameter * 0.5f, innerSides);
                     if (definition.HaveColumnHole)
                     {
-                        if (!GenerateCylinderSubMesh(definition.ColumnHoleDiameter, ground, origin.y + height, 0, innerSides, fitToBounds: fitToBounds,
+                        if (!GenerateCylinderSubMesh(definition.ColumnHoleDiameter, ground, origin.y + height, innerSides, fitToBounds: fitToBounds,
                                                      in innerCylinderSurfaceDefinitionBlob,
                                                      out var holeBlob, allocator))// Indirect
                             return false;
@@ -691,6 +755,19 @@ namespace Chisel.Core
         static float2 Around(float3 origin, float radius, float angle)
         {
             return new float2(origin.x + math.sin(angle) * radius, origin.z + math.cos(angle) * radius);
+        }
+
+        // A wedge on a triangle, from each corner's own bottom up to one flat top
+        static BlobAssetReference<BrushMeshBlob> Wedge(float2 p0, float bottom0, float2 p1, float bottom1, float2 p2, float bottom2, float top,
+                                                       in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, Allocator allocator)
+        {
+            return FacingOut(CreateWedgeAssetPolygons(new float3(p0.x, bottom0, p0.y),
+                                                      new float3(p1.x, bottom1, p1.y),
+                                                      new float3(p2.x, bottom2, p2.y),
+                                                      new float3(p0.x, top, p0.y),
+                                                      new float3(p1.x, top, p1.y),
+                                                      new float3(p2.x, top, p2.y),
+                                                      in surfaceDefinitionBlob, allocator));// Indirect
         }
 
         // A wedge standing on a triangle, from one flat bottom up to each corner's own top
@@ -1315,6 +1392,16 @@ namespace Chisel.Core
             var goingUp = new float2(lastDir.y, -lastDir.x) * (anglePerStep < 0 ? -1 : 1);
             ref var uv0 = ref surfaceDefinitionBlob.Value.surfaces[(int)StairsSurface.RiserFront].details.UV0;
             return TopRunsOn(brushMesh, new float3(-goingUp.x, 0, -goingUp.y), origin, new float3(onFront.x, 0, onFront.y), stepHeight, uv0.U, uv0.V);
+        }
+
+        // A wedge of a step behind its first one has no front of its own: its top runs on from the step's front, at an angle of
+        // the stairs, with the uv settings of that front's surface
+        static BlobAssetReference<BrushMeshBlob> TopRunsOnFromFrontOf(BlobAssetReference<BrushMeshBlob> brushMesh, float3 origin, float frontAngle, float2 onFront, float anglePerStep, float rise, StairsSurface front,
+                                                                      in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob)
+        {
+            var goingUp = new float2(math.cos(frontAngle), -math.sin(frontAngle)) * (anglePerStep < 0 ? -1 : 1);
+            ref var uv0 = ref surfaceDefinitionBlob.Value.surfaces[(int)front].details.UV0;
+            return TopRunsOn(brushMesh, new float3(-goingUp.x, 0, -goingUp.y), origin, new float3(onFront.x, 0, onFront.y), rise, uv0.U, uv0.V);
         }
 
         // A flat top going on from the top edge of a front: the same way across, into the step from there, with the front's uv settings
