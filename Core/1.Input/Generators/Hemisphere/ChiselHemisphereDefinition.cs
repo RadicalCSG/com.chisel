@@ -14,26 +14,58 @@ namespace Chisel.Core
 		{
             diameterXYZ		    = new float3(1.0f, 0.5f, 1.0f),
             rotation			= 0.0f,
+            shape               = SphereShape.UVSphere,
+            cubeSegments        = 4,
             horizontalSegments	= 8,
-            verticalSegments	= 8
+            verticalSegments	= 8,
+            textureLayout       = DomeLayout.Around,
+            fitTexture          = true,
+            repeatsAcross       = 1,
+            repeatsUp           = 1
         };
 		public static ref readonly ChiselHemisphere DefaultSettings => ref kDefaultSettings;
 
 
 		[DistanceValue] public float3   diameterXYZ;
         public float                    rotation;
+        [Tooltip("What it is made of: rings that come together at a pole, or a cube's sides rounded into it, each a surface of its own")]
+        public SphereShape              shape;
+        [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
         public int                      horizontalSegments;
+        [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
         public int                      verticalSegments;
+        [ConditionalHide(nameof(shape), SphereShape.UVSphere), Tooltip("How many squares each side of the cube is wide, an even number")]
+        public int                      cubeSegments;
+        [ConditionalHide(nameof(shape), SphereShape.CubeSphere), Tooltip("How the texture lies on its rounded top")]
+        public DomeLayout               textureLayout;
+        [Tooltip("Whether the texture repeats a whole number of times, whatever its size, so it has no seam; otherwise it keeps its own size")]
+        public bool                     fitTexture;
+        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats round it, or across it from above; across the top of a cube sphere, and twice as often across its sides")]
+        public int                      repeatsAcross;
+        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats from its base to its top, or up it from above, or up each side of a cube sphere")]
+        public int                      repeatsUp;
 
+
+        internal readonly CubeSphere Cube => new(cubeSegments, dome: true);
+        internal readonly float3 CubeRadius => diameterXYZ * new float3(0.5f, 1, 0.5f);
 
         #region Generate
         public readonly BlobAssetReference<BrushMeshBlob> GenerateMesh(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, 
                                                                        Allocator allocator = Allocator.Persistent)// Indirect
 		{
+            if (shape == SphereShape.CubeSphere)
+            {
+                BrushMeshFactory.GenerateCubeSphere(Cube, 0, CubeRadius, math.radians(rotation), fitTexture, new int2(repeatsAcross, repeatsUp),
+                                                    ref surfaceDefinitionBlob.Value, out var cubeMesh, allocator);// Indirect
+                return cubeMesh;
+            }
             if (!BrushMeshFactory.GenerateHemisphere(diameterXYZ,
                                                      rotation,
                                                      horizontalSegments,
                                                      verticalSegments,
+                                                     textureLayout,
+                                                     fitTexture,
+                                                     new int2(repeatsAcross, repeatsUp),
                                                      in surfaceDefinitionBlob,
                                                      out var newBrushMesh,
                                                      allocator))// Indirect
@@ -43,16 +75,27 @@ namespace Chisel.Core
         #endregion
 
         #region Surfaces
-        public int RequiredSurfaceCount { get { return 2; } }
+        public int RequiredSurfaceCount { get { return SurfaceCount; } }
 
-        // its flat base and its rounded top
+        readonly int SurfaceCount => shape == SphereShape.CubeSphere ? CubeSphere.kSides : 2;
+
+        // its flat base and its rounded top, or of a cube sphere, the top's middle, then its sides
         [BurstDiscard]
-        public readonly string GetSurfaceName(int index) { return index == 0 ? ChiselSurfaceNames.Bottom : index == 1 ? ChiselSurfaceNames.Top : null; }
+        public readonly string GetSurfaceName(int index) { return shape == SphereShape.CubeSphere ? CubeSphere.NameOf(index) : index == 0 ? ChiselSurfaceNames.Bottom : index == 1 ? ChiselSurfaceNames.Top : null; }
 
         [BurstDiscard]
         public readonly bool IsSurfaceUsed(int index) { return true; }
 
-        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition) { }
+        // its flat base never is smoothed
+        [BurstDiscard]
+        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition) { SphereSmoothing.Start(ref surfaceDefinition, 1); }
+
+        // where its faces meet, of all of its surfaces but its base
+        [BurstDiscard]
+        public readonly Smoothing Round(ChiselSurface[] surfaces) { return SphereSmoothing.Read(surfaces, 1, SurfaceCount, shape); }
+
+        [BurstDiscard]
+        public readonly void SetRound(ChiselSurface[] surfaces, Smoothing value) { SphereSmoothing.Write(surfaces, 1, SurfaceCount, value); }
         #endregion
 
         #region Validation
@@ -66,6 +109,9 @@ namespace Chisel.Core
 
             horizontalSegments	= math.max(horizontalSegments, 3);
             verticalSegments	= math.max(verticalSegments, 1);
+            cubeSegments        = CubeSphere.ValidSegments(cubeSegments, dome: true);
+            repeatsAcross       = math.max(repeatsAcross, 1);
+            repeatsUp           = math.max(repeatsUp, 1);
             return true;
         }
 
@@ -149,12 +195,18 @@ namespace Chisel.Core
         
 
         static Vector3[] vertices = null;
+        readonly static System.Collections.Generic.List<Vector3> cubeLines = new();
 
         public override void OnEdit(IChiselHandles handles)
         {
             var baseColor		= handles.color;
             var normal			= Vector3.up;
 
+            if (settings.shape == SphereShape.CubeSphere)
+            {
+                BrushMeshFactory.GetCubeSphereLines(settings.Cube, 0, settings.CubeRadius, math.radians(settings.rotation), cubeLines);
+                CubeSphereOutline.Draw(handles, cubeLines, baseColor);
+            } else
             if (BrushMeshFactory.GenerateHemisphereVertices(ref settings, ref vertices))
             {
                 handles.color = handles.GetStateColor(baseColor, false, false);

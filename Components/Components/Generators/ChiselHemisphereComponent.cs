@@ -47,6 +47,49 @@ namespace Chisel.Components
             get { return definition.settings.verticalSegments; }
             set { if (value == definition.settings.verticalSegments) return; definition.settings.verticalSegments = value; OnValidateState(); }
         }
+
+        public SphereShape Shape
+        {
+            get { return definition.settings.shape; }
+            set { if (value == definition.settings.shape) return; definition.settings.shape = value; OnValidateState(); }
+        }
+
+        public int CubeSegments
+        {
+            get { return definition.settings.cubeSegments; }
+            set { if (value == definition.settings.cubeSegments) return; definition.settings.cubeSegments = value; OnValidateState(); }
+        }
+
+        // Whether its rounded faces are smoothed where they meet (Mixed when their surfaces' smoothing groups are set by hand)
+        public Smoothing Smoothing
+        {
+            get { return definition.settings.Round(SmoothingSurfaces); }
+            set { SetSmoothing(surfaces => definition.settings.SetRound(surfaces, value)); }
+        }
+
+        public DomeLayout TextureLayout
+        {
+            get { return definition.settings.textureLayout; }
+            set { if (value == definition.settings.textureLayout) return; definition.settings.textureLayout = value; OnValidateState(); }
+        }
+
+        public bool FitTexture
+        {
+            get { return definition.settings.fitTexture; }
+            set { if (value == definition.settings.fitTexture) return; definition.settings.fitTexture = value; OnValidateState(); }
+        }
+
+        public int RepeatsAcross
+        {
+            get { return definition.settings.repeatsAcross; }
+            set { if (value == definition.settings.repeatsAcross) return; definition.settings.repeatsAcross = value; OnValidateState(); }
+        }
+
+        public int RepeatsUp
+        {
+            get { return definition.settings.repeatsUp; }
+            set { if (value == definition.settings.repeatsUp) return; definition.settings.repeatsUp = value; OnValidateState(); }
+        }
         #endregion
     }
 }

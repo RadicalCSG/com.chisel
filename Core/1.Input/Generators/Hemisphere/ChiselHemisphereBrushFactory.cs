@@ -7,7 +7,7 @@ namespace Chisel.Core
 {
     public sealed partial class BrushMeshFactory
     {
-        public static bool GenerateHemisphere(float3 diameterXYZ, float rotation, int horzSegments, int vertSegments, 
+        public static bool GenerateHemisphere(float3 diameterXYZ, float rotation, int horzSegments, int vertSegments, DomeLayout textureLayout, bool fitTexture, int2 textureRepeats,
                                               in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                               out BlobAssetReference<BrushMeshBlob> brushMesh,
                                               Allocator allocator = Allocator.Persistent)// Indirect
@@ -88,6 +88,8 @@ namespace Chisel.Core
 			// the flat base first, then the rounded top
 			for (int p = 0; p < polygons.Length; p++)
 				SetSurface(ref polygons[p], p == 0 ? 0 : 1, ref surfaceDefinitionBlob.Value);
+			// never smoothed with the faces round it, whatever smoothing groups its surface has
+			polygons[0].surface.details.smoothingGroup = 0;
 
 			if (!Validate(in localVertices, in halfEdges, in polygons, logErrors: true))
 				return false;
@@ -96,6 +98,19 @@ namespace Chisel.Core
 			root.localPlaneCount = polygons.Length;
 			var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
 			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
+			var halfEdgeUVs = builder.Allocate(ref root.halfEdgeUVs, halfEdges.Length);
+			var map = new SphereMap
+			{
+				radius   = radius,
+				rotation = math.radians(rotation),
+				dome     = true,
+				layout   = textureLayout,
+				fit      = fitTexture,
+				repeats  = textureRepeats
+			};
+			MapFlatFace(ref polygons[0], in halfEdges, in localVertices, localPlanes[0], halfEdgeUVs);
+			for (int p = 1; p < polygons.Length; p++)
+				MapSphereFace(ref polygons[p], in halfEdges, in localVertices, localPlanes[p], halfEdgeUVs, in map);
 			UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
 			root.localBounds = CalculateBounds(in localVertices);
 			brushMesh = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose

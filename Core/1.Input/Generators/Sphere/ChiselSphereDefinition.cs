@@ -15,9 +15,14 @@ namespace Chisel.Core
             diameterXYZ		    = new float3(1),
             offsetY             = 0,
             rotation		    = 0.0f,
+            shape               = SphereShape.UVSphere,
+            cubeSegments        = 4,
             horizontalSegments  = 12,
             verticalSegments    = 12,
-            generateFromCenter  = false
+            generateFromCenter  = false,
+            fitTexture          = true,
+            repeatsAcross       = 1,
+            repeatsUp           = 1
         };
 		public static ref readonly ChiselSphere DefaultSettings => ref kDefaultSettings;
 
@@ -25,20 +30,44 @@ namespace Chisel.Core
         public float    offsetY;
         public bool     generateFromCenter;
         public float    rotation;
+        [Tooltip("What it is made of: rings that come together at a pole, or a cube's sides rounded into it, each a surface of its own")]
+        public SphereShape shape;
+        [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
         public int	    horizontalSegments;
+        [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
         public int	    verticalSegments;
+        [ConditionalHide(nameof(shape), SphereShape.UVSphere), Tooltip("How many squares each side of the cube is wide")]
+        public int      cubeSegments;
+        [Tooltip("Whether the texture repeats a whole number of times, whatever its size, so it has no seam; otherwise it keeps its own size")]
+        public bool     fitTexture;
+        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats round it, or across each side of a cube sphere")]
+        public int      repeatsAcross;
+        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats from its bottom to its top, or up each side of a cube sphere")]
+        public int      repeatsUp;
 
+
+        internal readonly CubeSphere Cube => new(cubeSegments, dome: false);
+        internal readonly float3 CubeRadius => math.abs(diameterXYZ) * 0.5f;
+        internal readonly float3 CubeCentre => new(0, offsetY + (generateFromCenter ? 0 : diameterXYZ.y * 0.5f), 0);
 
         #region Generate
         public readonly BlobAssetReference<BrushMeshBlob> GenerateMesh(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, 
                                                                        Allocator allocator = Allocator.Persistent)// Indirect
 		{
+            if (shape == SphereShape.CubeSphere)
+            {
+                BrushMeshFactory.GenerateCubeSphere(Cube, CubeCentre, CubeRadius, 0, fitTexture, new int2(repeatsAcross, repeatsUp),
+                                                    ref surfaceDefinitionBlob.Value, out var cubeMesh, allocator);// Indirect
+                return cubeMesh;
+            }
             if (!BrushMeshFactory.GenerateSphere(diameterXYZ,
                                                  offsetY,
                                                  rotation,
                                                  generateFromCenter,
                                                  horizontalSegments,
                                                  verticalSegments,
+                                                 fitTexture,
+                                                 new int2(repeatsAcross, repeatsUp),
                                                  in surfaceDefinitionBlob,
                                                  out var newBrushMesh,
                                                  allocator))// Indirect
@@ -49,45 +78,26 @@ namespace Chisel.Core
 
         #region Surfaces
         [BurstDiscard]
-        public int RequiredSurfaceCount { get { return 2; } }
+        public int RequiredSurfaceCount { get { return SurfaceCount; } }
 
-        // its bottom half and its top half
+        readonly int SurfaceCount => shape == SphereShape.CubeSphere ? CubeSphere.kSides : 2;
+
+        // its bottom half and its top half, or a cube sphere's sides
         [BurstDiscard]
-        public readonly string GetSurfaceName(int index) { return index == 0 ? ChiselSurfaceNames.Bottom : index == 1 ? ChiselSurfaceNames.Top : null; }
+        public readonly string GetSurfaceName(int index) { return shape == SphereShape.CubeSphere ? CubeSphere.NameOf(index) : index == 0 ? ChiselSurfaceNames.Bottom : index == 1 ? ChiselSurfaceNames.Top : null; }
 
         [BurstDiscard]
         public readonly bool IsSurfaceUsed(int index) { return true; }
 
-        // new, it starts smoothed
         [BurstDiscard]
-        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition)
-        {
-            var surfaces = surfaceDefinition.surfaces;
-            for (int i = 0; i < surfaces.Length; i++)
-            {
-                if (!surfaces[i].HasMaterial)
-                    surfaces[i].surfaceDetails.smoothingGroup = kSmoothingGroup;
-            }
-        }
+        public void UpdateSurfaces(ref ChiselSurfaceArray surfaceDefinition) { SphereSmoothing.Start(ref surfaceDefinition, 0); }
 
-        internal const uint kSmoothingGroup = 1;
-
-        static SurfaceGrid Half(int surface) => new() { first = surface, countA = 1, countB = 1, bit = kSmoothingGroup };
-
-        // where its faces meet, of both halves
+        // where its faces meet, of all of its surfaces
         [BurstDiscard]
-        public readonly Smoothing Round(ChiselSurface[] surfaces)
-        {
-            return SurfaceSmoothing.Combine(SurfaceSmoothing.AlongA(surfaces, Half(0)), SurfaceSmoothing.AlongA(surfaces, Half(1)));
-        }
+        public readonly Smoothing Round(ChiselSurface[] surfaces) { return SphereSmoothing.Read(surfaces, 0, SurfaceCount, shape); }
 
         [BurstDiscard]
-        public readonly void SetRound(ChiselSurface[] surfaces, Smoothing value)
-        {
-            var smoothed = SurfaceSmoothing.IsSmoothed(value);
-            SurfaceSmoothing.Write(surfaces, Half(0), smoothed, smoothed);
-            SurfaceSmoothing.Write(surfaces, Half(1), smoothed, smoothed);
-        }
+        public readonly void SetRound(ChiselSurface[] surfaces, Smoothing value) { SphereSmoothing.Write(surfaces, 0, SurfaceCount, value); }
         #endregion
 
         #region Validation
@@ -101,6 +111,9 @@ namespace Chisel.Core
 
             horizontalSegments  = math.max(horizontalSegments, 3);
             verticalSegments	= math.max(verticalSegments, 2);
+            cubeSegments        = CubeSphere.ValidSegments(cubeSegments, dome: false);
+            repeatsAcross       = math.max(repeatsAcross, 1);
+            repeatsUp           = math.max(repeatsUp, 1);
             return true;
         }
 
@@ -178,12 +191,18 @@ namespace Chisel.Core
         }
 
         static Vector3[] vertices = null;
+        readonly static System.Collections.Generic.List<Vector3> cubeLines = new();
 
         public override void OnEdit(IChiselHandles handles)
         {
             var baseColor		= handles.color;
             var normal			= Vector3.up;
 
+            if (settings.shape == SphereShape.CubeSphere)
+            {
+                BrushMeshFactory.GetCubeSphereLines(settings.Cube, settings.CubeCentre, settings.CubeRadius, 0, cubeLines);
+                CubeSphereOutline.Draw(handles, cubeLines, baseColor);
+            } else
             if (BrushMeshFactory.GenerateSphereVertices(this, ref vertices))
             {
                 handles.color = handles.GetStateColor(baseColor, false, false);

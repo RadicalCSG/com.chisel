@@ -19,6 +19,7 @@ namespace Chisel.Core.Tests
             public float4   plane;
             public UVMatrix uv;        // in the plane's space
             public float2[] cornerUVs; // null when the generator gave its corners none
+            public float2   textureScale;
         }
 
         // Every surface drawn and collided with, so a face that isn't output can be told apart
@@ -56,32 +57,7 @@ namespace Chisel.Core.Tests
                 foreach (var node in nodes)
                 {
                     Assert.That(node.brushMesh.IsCreated, Is.True, "every brush is made");
-                    ref var mesh = ref node.brushMesh.Value;
-                    var faces = new List<Face>();
-                    for (int p = 0; p < mesh.polygons.Length; p++)
-                    {
-                        ref var polygon = ref mesh.polygons[p];
-                        var corners = new float3[polygon.edgeCount];
-                        for (int e = 0; e < polygon.edgeCount; e++)
-                            corners[e] = mesh.localVertices[mesh.halfEdges[polygon.firstEdge + e].vertexIndex];
-                        float2[] cornerUVs = null;
-                        if (mesh.halfEdgeUVs.Length > 0)
-                        {
-                            cornerUVs = new float2[polygon.edgeCount];
-                            for (int e = 0; e < polygon.edgeCount; e++)
-                                cornerUVs[e] = mesh.halfEdgeUVs[polygon.firstEdge + e];
-                        }
-                        faces.Add(new Face
-                        {
-                            corners = corners,
-                            surface = polygon.descriptionIndex,
-                            shown   = polygon.surface.destinationFlags != SurfaceDestinationFlags.None,
-                            plane   = mesh.localPlanes[p],
-                            uv      = polygon.surface.details.UV0,
-                            cornerUVs = cornerUVs
-                        });
-                    }
-                    brushes.Add(faces);
+                    brushes.Add(FacesOf(node.brushMesh));
                     node.brushMesh.Dispose();
                 }
                 return brushes;
@@ -92,6 +68,56 @@ namespace Chisel.Core.Tests
                 surfaces.Dispose();
                 settings.Dispose();
             }
+        }
+
+        // The faces of the brush a brush generator makes, validated first
+        public static List<Face> OfBrush<T>(T settings, SurfaceDetails? details = null, float textureScale = 1) where T : unmanaged, IBrushGenerator
+        {
+            Assert.That(settings.Validate(), Is.True);
+            var surfaces = Surfaces(settings.RequiredSurfaceCount, details ?? SurfaceDetails.Default);
+            try
+            {
+                for (int i = 0; i < surfaces.Value.surfaces.Length; i++)
+                    surfaces.Value.surfaces[i].textureScale = textureScale;
+                using var brushMesh = settings.GenerateMesh(surfaces, Allocator.Temp);
+                Assert.That(brushMesh.IsCreated, Is.True, "the brush is made");
+                return FacesOf(brushMesh);
+            }
+            finally
+            {
+                surfaces.Dispose();
+            }
+        }
+
+        static List<Face> FacesOf(BlobAssetReference<BrushMeshBlob> brushMesh)
+        {
+            ref var mesh = ref brushMesh.Value;
+            var faces = new List<Face>();
+            for (int p = 0; p < mesh.polygons.Length; p++)
+            {
+                ref var polygon = ref mesh.polygons[p];
+                var corners = new float3[polygon.edgeCount];
+                for (int e = 0; e < polygon.edgeCount; e++)
+                    corners[e] = mesh.localVertices[mesh.halfEdges[polygon.firstEdge + e].vertexIndex];
+                float2[] cornerUVs = null;
+                if (mesh.halfEdgeUVs.Length > 0)
+                {
+                    cornerUVs = new float2[polygon.edgeCount];
+                    for (int e = 0; e < polygon.edgeCount; e++)
+                        cornerUVs[e] = mesh.halfEdgeUVs[polygon.firstEdge + e];
+                }
+                faces.Add(new Face
+                {
+                    corners = corners,
+                    surface = polygon.descriptionIndex,
+                    shown   = polygon.surface.destinationFlags != SurfaceDestinationFlags.None,
+                    plane   = mesh.localPlanes[p],
+                    uv      = polygon.surface.details.UV0,
+                    cornerUVs = cornerUVs,
+                    textureScale = polygon.surface.textureScale
+                });
+            }
+            return faces;
         }
 
         public static void AssertConvexAndPlanar(List<List<Face>> brushes)

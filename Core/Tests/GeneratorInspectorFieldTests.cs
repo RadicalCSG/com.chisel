@@ -12,6 +12,7 @@ namespace Chisel.Core.Tests
         [TestCase(typeof(ChiselCylinder))]
         [TestCase(typeof(ChiselCapsule))]
         [TestCase(typeof(ChiselSphere))]
+        [TestCase(typeof(ChiselHemisphere))]
         [TestCase(typeof(ChiselTorus))]
         [TestCase(typeof(ChiselSpiralStairs))]
         public void Smoothing_IsNotASetting(Type generator)

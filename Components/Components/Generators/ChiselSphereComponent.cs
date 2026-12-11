@@ -59,6 +59,36 @@ namespace Chisel.Components
             get { return definition.settings.generateFromCenter; }
             set { if (definition.settings.generateFromCenter == value) return; definition.settings.generateFromCenter = value; OnValidateState(); }
         }
+
+        public SphereShape Shape
+        {
+            get { return definition.settings.shape; }
+            set { if (value == definition.settings.shape) return; definition.settings.shape = value; OnValidateState(); }
+        }
+
+        public int CubeSegments
+        {
+            get { return definition.settings.cubeSegments; }
+            set { if (value == definition.settings.cubeSegments) return; definition.settings.cubeSegments = value; OnValidateState(); }
+        }
+
+        public bool FitTexture
+        {
+            get { return definition.settings.fitTexture; }
+            set { if (value == definition.settings.fitTexture) return; definition.settings.fitTexture = value; OnValidateState(); }
+        }
+
+        public int RepeatsAcross
+        {
+            get { return definition.settings.repeatsAcross; }
+            set { if (value == definition.settings.repeatsAcross) return; definition.settings.repeatsAcross = value; OnValidateState(); }
+        }
+
+        public int RepeatsUp
+        {
+            get { return definition.settings.repeatsUp; }
+            set { if (value == definition.settings.repeatsUp) return; definition.settings.repeatsUp = value; OnValidateState(); }
+        }
         #endregion 
     }
 }
