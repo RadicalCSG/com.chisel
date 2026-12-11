@@ -1547,10 +1547,6 @@ namespace Chisel.Editors
             var deltaVector = tangent  * Vector3.Dot(tangent,  worldSpaceMovement) +
                               binormal * Vector3.Dot(binormal, worldSpaceMovement);
 
-            if (Snapping.AxisLockX) deltaVector.x = 0;
-            if (Snapping.AxisLockY) deltaVector.y = 0;
-            if (Snapping.AxisLockZ) deltaVector.z = 0;
-
             s_WorldDragDeltaVector = deltaVector;
         }
         #endregion        

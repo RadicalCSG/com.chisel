@@ -5,11 +5,7 @@ namespace Chisel.Editors
 {
     public static class SnappingUtility
     {
-        readonly static Vector3 kUnitXVector3 = new(1, 0, 0);
-        readonly static Vector3 kUnitYVector3 = new(0, 1, 0);
-        readonly static Vector3 kUnitZVector3 = new(0, 0, 1);
         const float	kMinimumSnapDistance = 0.00001f;
-
 
         public static float WorldPointToDistance(Vector3 currentPosition, Vector3 direction)
         {
@@ -158,29 +154,6 @@ namespace Chisel.Editors
             value.y = Quantize(value.y);
             value.z = Quantize(value.z);
             return value;
-        }
-
-        
-        public static Vector3 PerformAxisLocking(Vector3 startPosition, Vector3 currentPosition)
-        {
-            var locking		= Snapping.AxisLocking;
-            var deltaAxisX	= Vector3.Dot(kUnitXVector3, locking[0] ? startPosition : currentPosition);
-            var deltaAxisY	= Vector3.Dot(kUnitYVector3, locking[1] ? startPosition : currentPosition);
-            var deltaAxisZ	= Vector3.Dot(kUnitZVector3, locking[2] ? startPosition : currentPosition);
-            
-            return ((kUnitXVector3 * deltaAxisX) + (kUnitYVector3 * deltaAxisY) + (kUnitZVector3 * deltaAxisZ));
-        }
-
-        
-        public static Vector3 PerformAxisLocking(Vector3 startPosition, Vector3 currentPosition, Axis axis)
-        {
-            var locking		= Snapping.AxisLocking;
-            
-            var deltaAxisX	= Vector3.Dot(kUnitXVector3, ((axis == Axis.X) && locking[0]) ? startPosition : currentPosition);
-            var deltaAxisY	= Vector3.Dot(kUnitYVector3, ((axis == Axis.Y) && locking[1]) ? startPosition : currentPosition);
-            var deltaAxisZ	= Vector3.Dot(kUnitZVector3, ((axis == Axis.Z) && locking[2]) ? startPosition : currentPosition);
-            
-            return ((kUnitXVector3 * deltaAxisX) + (kUnitYVector3 * deltaAxisY) + (kUnitZVector3 * deltaAxisZ));
         }
     }
 }

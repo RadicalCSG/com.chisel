@@ -94,7 +94,7 @@ namespace Chisel.Editors
                         s_Snapping1D.Initialize(evt.mousePosition,
                                                 s_StartPosition, 
                                                 ((Vector3)transformation.GetColumn((int)axis)).normalized,
-                                                snappingSteps, axis);
+                                                snappingSteps);
                     }
 
                     // If another control is hot, don't do anything

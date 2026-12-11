@@ -12,10 +12,6 @@ namespace Chisel.Editors
 #endif
     public static class ChiselEditorSettings
     {
-        public static bool				AxisLockX		{ get { return Snapping.AxisLockX; } set { Snapping.AxisLockX = value; } }
-        public static bool				AxisLockY		{ get { return Snapping.AxisLockY; } set { Snapping.AxisLockY = value; } }
-        public static bool				AxisLockZ		{ get { return Snapping.AxisLockZ; } set { Snapping.AxisLockZ = value; } }
-
         internal static bool IsInToolBox(string toolName, bool defaultValue)
         {
             if (!s_InToolBoxSettings.TryGetValue(toolName, out bool found))
@@ -70,10 +66,6 @@ namespace Chisel.Editors
 
         public static void Load()
         {
-            AxisLockX		= EditorPrefs.GetBool ("LockAxisX",			false);
-            AxisLockY		= EditorPrefs.GetBool ("LockAxisY",			false);
-            AxisLockZ		= EditorPrefs.GetBool ("LockAxisZ",			false);
-
             BoundsSnapping	= EditorPrefs.GetBool ("BoundsSnapping",	true);
             PivotSnapping	= EditorPrefs.GetBool ("PivotSnapping",		false);
             ShowAllAxi		= !EditorPrefs.GetBool("UniformGrid",		true);
@@ -113,10 +105,6 @@ namespace Chisel.Editors
 
         public static void Save()
         {
-            EditorPrefs.SetBool("LockAxisX",		AxisLockX);
-            EditorPrefs.SetBool("LockAxisY",		AxisLockY);
-            EditorPrefs.SetBool("LockAxisZ",		AxisLockZ);
-
             EditorPrefs.SetBool("BoundsSnapping",	BoundsSnapping);
             EditorPrefs.SetBool("PivotSnapping",	PivotSnapping);
             EditorPrefs.SetBool("UniformGrid",		!ShowAllAxi);

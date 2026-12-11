@@ -12,7 +12,6 @@ namespace Chisel.Editors
         Disabled        = 1,
         Hot             = 4,
         Focused         = 8,
-        Locked          = 16,
         Active          = 32,
         Selected = Active | Focused
     }
@@ -155,36 +154,15 @@ namespace Chisel.Editors
             if (handleIDs.yzPlaneId == focusControl) handleIDs.yzPlaneState |= ControlState.Focused;
             if (handleIDs.centerId  == focusControl) handleIDs.centerState  |= ControlState.Focused;
             
-            var xAxisLocked	    = Snapping.AxisLocking[0];
-            var yAxisLocked     = Snapping.AxisLocking[1];
-            var zAxisLocked     = Snapping.AxisLocking[2];
-            var xzPlaneLocked   = xAxisLocked && zAxisLocked;
-            var xyPlaneLocked   = xAxisLocked && yAxisLocked;
-            var yzPlaneLocked   = yAxisLocked && zAxisLocked;
-            if (xAxisLocked  ) handleIDs.xAxisState   |= ControlState.Locked;
-            if (yAxisLocked  ) handleIDs.yAxisState   |= ControlState.Locked;
-            if (zAxisLocked  ) handleIDs.zAxisState   |= ControlState.Locked;
-            if (xzPlaneLocked) handleIDs.xzPlaneState |= ControlState.Locked;
-            if (xyPlaneLocked) handleIDs.xyPlaneState |= ControlState.Locked;
-            if (yzPlaneLocked) handleIDs.yzPlaneState |= ControlState.Locked;
-
-            var activeAxes      = Snapping.ActiveAxes;
-            if (activeAxes == Axes.X ) handleIDs.xAxisState   |= ControlState.Active;
-            if (activeAxes == Axes.Y ) handleIDs.yAxisState   |= ControlState.Active;
-            if (activeAxes == Axes.Z ) handleIDs.zAxisState   |= ControlState.Active;
-            if (activeAxes == Axes.XZ) handleIDs.xzPlaneState |= ControlState.Active;
-            if (activeAxes == Axes.XY) handleIDs.xyPlaneState |= ControlState.Active;
-            if (activeAxes == Axes.YZ) handleIDs.yzPlaneState |= ControlState.Active;
-            
             var isStatic		= (!Tools.hidden && EditorApplication.isPlaying && GameObjectExtensions.ContainsStatic(Selection.gameObjects));
             var isDisabled	    = SceneHandles.Disabled;
 
-            var xAxisDisabled	= isStatic || isDisabled || xAxisLocked   || (isAnyHot && !xAxisIndirectlyHot);
-            var yAxisDisabled	= isStatic || isDisabled || yAxisLocked   || (isAnyHot && !yAxisIndirectlyHot);
-            var zAxisDisabled	= isStatic || isDisabled || zAxisLocked   || (isAnyHot && !zAxisIndirectlyHot);
-            var xzPlaneDisabled	= isStatic || isDisabled || xzPlaneLocked || (isAnyHot && !xzPlaneIsHot);
-            var xyPlaneDisabled	= isStatic || isDisabled || xyPlaneLocked || (isAnyHot && !xyPlaneIsHot);
-            var yzPlaneDisabled	= isStatic || isDisabled || yzPlaneLocked || (isAnyHot && !yzPlaneIsHot);
+            var xAxisDisabled	= isStatic || isDisabled || (isAnyHot && !xAxisIndirectlyHot);
+            var yAxisDisabled	= isStatic || isDisabled || (isAnyHot && !yAxisIndirectlyHot);
+            var zAxisDisabled	= isStatic || isDisabled || (isAnyHot && !zAxisIndirectlyHot);
+            var xzPlaneDisabled	= isStatic || isDisabled || (isAnyHot && !xzPlaneIsHot);
+            var xyPlaneDisabled	= isStatic || isDisabled || (isAnyHot && !xyPlaneIsHot);
+            var yzPlaneDisabled	= isStatic || isDisabled || (isAnyHot && !yzPlaneIsHot);
             var centerDisabled	= isStatic || isDisabled || (isAnyHot && !centerIsHot);
             if (xAxisDisabled  ) handleIDs.xAxisState   |= ControlState.Disabled;
             if (yAxisDisabled  ) handleIDs.yAxisState   |= ControlState.Disabled;
@@ -202,9 +180,7 @@ namespace Chisel.Editors
             return PositionHandle(ref handleIDs, points, position, rotation, enabledAxes);
         }
 
-        // lockAxesOnClick: clicking an arrow or square locks the other axes for all handles (Snapping.ActiveAxes); without
-        // it a click on a square is only reported, in handleIDs.clickedPlane
-        public static Vector3[] PositionHandle(ref PositionHandleIDs handleIDs, Vector3[] points, Vector3 position, Quaternion rotation, Axes enabledAxes = Axes.XYZ, bool lockAxesOnClick = true)
+        public static Vector3[] PositionHandle(ref PositionHandleIDs handleIDs, Vector3[] points, Vector3 position, Quaternion rotation, Axes enabledAxes = Axes.XYZ)
         {
             TrackPlaneClick(ref handleIDs, Event.current);
 
@@ -271,8 +247,6 @@ namespace Chisel.Editors
                         GUIUtility.hotControl = 0;
                         GUIUtility.keyboardControl = 0;
                         evt.Use();
-                        if (lockAxesOnClick)
-                            Snapping.ActiveAxes = Axes.XYZ;
                         EditorGUIUtility.SetWantsMouseJumping(0);
                         SceneView.RepaintAll();
                         handleIDs.originalPosition = position;
@@ -283,13 +257,6 @@ namespace Chisel.Editors
 
             //,.,.., look at 2018.1 how the position handle works w/ colors
             
-            var xAxisLocked	    = (handleIDs.xAxisState   & ControlState.Locked) == ControlState.Locked;
-            var yAxisLocked     = (handleIDs.yAxisState   & ControlState.Locked) == ControlState.Locked;
-            var zAxisLocked     = (handleIDs.zAxisState   & ControlState.Locked) == ControlState.Locked;
-            var xzPlaneLocked   = (handleIDs.xzPlaneState & ControlState.Locked) == ControlState.Locked;
-            var xyPlaneLocked   = (handleIDs.xyPlaneState & ControlState.Locked) == ControlState.Locked;
-            var yzPlaneLocked   = (handleIDs.yzPlaneState & ControlState.Locked) == ControlState.Locked;
-
             var xAxisDisabled   = ((enabledAxes & Axes.X ) != Axes.X ) || (handleIDs.xAxisState   & ControlState.Disabled) == ControlState.Disabled;
             var yAxisDisabled   = ((enabledAxes & Axes.Y ) != Axes.Y ) || (handleIDs.yAxisState   & ControlState.Disabled) == ControlState.Disabled;
             var zAxisDisabled   = ((enabledAxes & Axes.Z ) != Axes.Z ) || (handleIDs.zAxisState   & ControlState.Disabled) == ControlState.Disabled;
@@ -314,47 +281,29 @@ namespace Chisel.Editors
 
             var prevDisabled = SceneHandles.Disabled;
 
-            if (!xAxisLocked)
-            {
-                SceneHandles.Disabled = xAxisDisabled;
-                SceneHandles.Color = xAxisColor;
-                points = Slider1DHandle(xAxisId, Axis.X, points, position, rotation * Vector3.right, Snapping.MoveSnappingSteps.x, handleSize, ArrowHandleCap, selectLockingAxisOnClick: lockAxesOnClick);
-            }
+            SceneHandles.Disabled = xAxisDisabled;
+            SceneHandles.Color = xAxisColor;
+            points = Slider1DHandle(xAxisId, Axis.X, points, position, rotation * Vector3.right, Snapping.MoveSnappingSteps.x, handleSize, ArrowHandleCap);
 
-            if (!yAxisLocked)
-            {
-                SceneHandles.Disabled = yAxisDisabled;
-                SceneHandles.Color = yAxisColor;
-                points = Slider1DHandle(yAxisId, Axis.Y, points, position, rotation * Vector3.up, Snapping.MoveSnappingSteps.y, handleSize, ArrowHandleCap, selectLockingAxisOnClick: lockAxesOnClick);
-            }
+            SceneHandles.Disabled = yAxisDisabled;
+            SceneHandles.Color = yAxisColor;
+            points = Slider1DHandle(yAxisId, Axis.Y, points, position, rotation * Vector3.up, Snapping.MoveSnappingSteps.y, handleSize, ArrowHandleCap);
 
-            if (!zAxisLocked)
-            {
-                SceneHandles.Disabled = zAxisDisabled;
-                SceneHandles.Color = zAxisColor;
-                points = Slider1DHandle(zAxisId, Axis.Z, points, position, rotation * Vector3.forward, Snapping.MoveSnappingSteps.z, handleSize, ArrowHandleCap, selectLockingAxisOnClick: lockAxesOnClick);
-            }
+            SceneHandles.Disabled = zAxisDisabled;
+            SceneHandles.Color = zAxisColor;
+            points = Slider1DHandle(zAxisId, Axis.Z, points, position, rotation * Vector3.forward, Snapping.MoveSnappingSteps.z, handleSize, ArrowHandleCap);
 
-            if (!xzPlaneLocked)
-            {
-                SceneHandles.Disabled = xzPlaneDisabled;
-                SceneHandles.Color = xzPlaneColor;
-                points = PlanarHandle(xzPlaneId, PlaneAxes.XZ, points, position, rotation, handleSize * 0.3f, selectLockingAxisOnClick: lockAxesOnClick);
-            }
+            SceneHandles.Disabled = xzPlaneDisabled;
+            SceneHandles.Color = xzPlaneColor;
+            points = PlanarHandle(xzPlaneId, PlaneAxes.XZ, points, position, rotation, handleSize * 0.3f);
 
-            if (!xyPlaneLocked)
-            {
-                SceneHandles.Disabled = xyPlaneDisabled;
-                SceneHandles.Color = xyPlaneColor;
-                points = PlanarHandle(xyPlaneId, PlaneAxes.XY, points, position, rotation, handleSize * 0.3f, selectLockingAxisOnClick: lockAxesOnClick);
-            }
+            SceneHandles.Disabled = xyPlaneDisabled;
+            SceneHandles.Color = xyPlaneColor;
+            points = PlanarHandle(xyPlaneId, PlaneAxes.XY, points, position, rotation, handleSize * 0.3f);
 
-            if (!yzPlaneLocked)
-            {
-                SceneHandles.Disabled = yzPlaneDisabled;
-                SceneHandles.Color = yzPlaneColor;
-                points = PlanarHandle(yzPlaneId, PlaneAxes.YZ, points, position, rotation, handleSize * 0.3f, selectLockingAxisOnClick: lockAxesOnClick);
-            }
+            SceneHandles.Disabled = yzPlaneDisabled;
+            SceneHandles.Color = yzPlaneColor;
+            points = PlanarHandle(yzPlaneId, PlaneAxes.YZ, points, position, rotation, handleSize * 0.3f);
 
 
             if ((handleIDs.centerState & ControlState.Disabled) != ControlState.Disabled)
@@ -394,12 +343,12 @@ namespace Chisel.Editors
             return PositionHandle(s_PositionHandleArray, position, rotation, enabledAxes)[0];
         }
 
-        public static Vector3 PositionHandle(ref PositionHandleIDs handleIDs, Vector3 position, Axes enabledAxes = Axes.XYZ, bool lockAxesOnClick = true)
+        public static Vector3 PositionHandle(ref PositionHandleIDs handleIDs, Vector3 position, Axes enabledAxes = Axes.XYZ)
         {
             var activeGrid = Grid.ActiveGrid;
             var rotation = Quaternion.LookRotation(activeGrid.Forward, activeGrid.Up);
             s_PositionHandleArray[0] = position;
-            return PositionHandle(ref handleIDs, s_PositionHandleArray, position, rotation, enabledAxes, lockAxesOnClick)[0];
+            return PositionHandle(ref handleIDs, s_PositionHandleArray, position, rotation, enabledAxes)[0];
         }
 
         public static Vector3 PositionHandle(ref PositionHandleIDs handleIDs, Vector3 position, Quaternion rotation, Axes enabledAxes = Axes.XYZ)
@@ -413,9 +362,9 @@ namespace Chisel.Editors
             return PositionHandle(position, enabledAxes) - position;
         }
 
-        public static Vector3 PositionHandleOffset(ref PositionHandleIDs handleIDs, Vector3 position, Axes enabledAxes = Axes.XYZ, bool lockAxesOnClick = true)
+        public static Vector3 PositionHandleOffset(ref PositionHandleIDs handleIDs, Vector3 position, Axes enabledAxes = Axes.XYZ)
         {
-            return PositionHandle(ref handleIDs, position, enabledAxes, lockAxesOnClick) - position;
+            return PositionHandle(ref handleIDs, position, enabledAxes) - position;
         }
     }
 }

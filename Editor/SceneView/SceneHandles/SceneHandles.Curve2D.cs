@@ -612,7 +612,7 @@ namespace Chisel.Editors
                 var originalColor       = SceneHandles.Color;
 
                 var isStatic            = (!Tools.hidden && EditorApplication.isPlaying && GameObjectExtensions.ContainsStatic(Selection.gameObjects));
-                SceneHandles.Disabled = isStatic || originalDisabled || (Snapping.AxisLocking[0] && Snapping.AxisLocking[1]);
+                SceneHandles.Disabled = isStatic || originalDisabled;
                 
                 var hotControl			= GUIUtility.hotControl;
                 var haveFocus           = ((hotControl == 0) && (id == UnityEditor.HandleUtility.nearestControl)) || (id == hotControl);

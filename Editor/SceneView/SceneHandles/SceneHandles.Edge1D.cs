@@ -8,13 +8,13 @@ namespace Chisel.Editors
     {
 		internal readonly static int kEdge1DHash = "Edge1DHash".GetHashCode();
 
-        public static Vector3[] Edge1DHandle(Axis axis, Vector3[] points, Vector3 from, Vector3 to, Vector3 direction, float snappingStep, float handleSize, CapFunction capFunction, bool selectLockingAxisOnClick = false) 
+        public static Vector3[] Edge1DHandle(Axis axis, Vector3[] points, Vector3 from, Vector3 to, Vector3 direction, float snappingStep, float handleSize, CapFunction capFunction)
         {
             var id = GUIUtility.GetControlID (kEdge1DHash, FocusType.Keyboard);
-            return Edge1DHandle(id, axis, points, from, to, direction, snappingStep, handleSize, capFunction, selectLockingAxisOnClick);
+            return Edge1DHandle(id, axis, points, from, to, direction, snappingStep, handleSize, capFunction);
         }
         
-        public static Vector3[] Edge1DHandle(int id, Axis axis, Vector3[] points, Vector3 from, Vector3 to, Vector3 direction, float snappingStep, float handleSize, CapFunction capFunction, bool selectLockingAxisOnClick = false) 
+        public static Vector3[] Edge1DHandle(int id, Axis axis, Vector3[] points, Vector3 from, Vector3 to, Vector3 direction, float snappingStep, float handleSize, CapFunction capFunction)
         {
             var evt = Event.current;
             switch (evt.GetTypeForControl(id))
@@ -34,11 +34,11 @@ namespace Chisel.Editors
             }
 
             var position = (from + to) * 0.5f;
-            var result = Slider1D.Do(id, axis, points, position, direction, snappingStep, handleSize, capFunction, selectLockingAxisOnClick);
+            var result = Slider1D.Do(id, axis, points, position, direction, snappingStep, handleSize, capFunction);
             return result;
         }
         
-        public static float Edge1DHandleOffset(Axis axis, Vector3 from, Vector3 to, float snappingStep, float handleSize, CapFunction capFunction) 
+        public static float Edge1DHandleOffset(Axis axis, Vector3 from, Vector3 to, float snappingStep, float handleSize, CapFunction capFunction)
         {
             var id			= GUIUtility.GetControlID (kEdge1DHash, FocusType.Keyboard);
             return Edge1DHandleOffset(id, axis, from, to, snappingStep, handleSize, capFunction);

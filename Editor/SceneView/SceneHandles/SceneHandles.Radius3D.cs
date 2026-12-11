@@ -90,7 +90,7 @@ namespace Chisel.Editors
             
             
 
-            var isDisabled		=  isStatic || prevDisabled || Snapping.AxisLocking[0];
+            var isDisabled		=  isStatic || prevDisabled;
             var color			= SceneHandles.StateColor(prevColor, isDisabled, false);
             var backfacedColor	= SceneHandles.MultiplyTransparency(color, SceneHandles.BackfaceAlphaMultiplier);
 
@@ -106,7 +106,7 @@ namespace Chisel.Editors
 
 
 
-            isDisabled		=  isStatic || prevDisabled || Snapping.AxisLocking[1];
+            isDisabled		=  isStatic || prevDisabled;
             color			= SceneHandles.StateColor(prevColor, isDisabled, false);
             backfacedColor	= SceneHandles.MultiplyTransparency(color, SceneHandles.BackfaceAlphaMultiplier);
 
@@ -122,7 +122,7 @@ namespace Chisel.Editors
             
 
             
-            isDisabled		=  isStatic || prevDisabled || Snapping.AxisLocking[2];
+            isDisabled		=  isStatic || prevDisabled;
             color			= SceneHandles.StateColor(prevColor, isDisabled, false);
             backfacedColor	= SceneHandles.MultiplyTransparency(color, SceneHandles.BackfaceAlphaMultiplier);
 
@@ -144,7 +144,7 @@ namespace Chisel.Editors
             
             if (radius > 0)
             {
-                isDisabled		= isStatic || prevDisabled || (Snapping.AxisLocking[0] && Snapping.AxisLocking[1]);
+                isDisabled		= isStatic || prevDisabled;
                 color			= SceneHandles.StateColor(prevColor, isDisabled, false);
                 backfacedColor	= SceneHandles.MultiplyTransparency(color, SceneHandles.BackfaceAlphaMultiplier);
                 var discOrientations = new Vector3[]

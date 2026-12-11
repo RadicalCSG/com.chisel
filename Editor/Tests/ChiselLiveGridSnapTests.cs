@@ -67,7 +67,7 @@ namespace Chisel.Editors.Tests
         public void SnappingWhileDragging_UsesTheStepOfTheMoment()
         {
             var snapping = new Snapping1D();
-            snapping.Initialize(Vector2.zero, Vector3.zero, Vector3.right, Snapping.MoveSnappingSteps.x, Axis.X);
+            snapping.Initialize(Vector2.zero, Vector3.zero, Vector3.right, Snapping.MoveSnappingSteps.x);
             snapping.CalculateExtents(Matrix4x4.identity, new[] { Vector3.zero });
 
             Snapping.MoveSnappingSteps = new Vector3(1, 1, 1);
@@ -86,7 +86,7 @@ namespace Chisel.Editors.Tests
         public void AStepGivenToTheHandle_DoesNotFollowTheGridSize()
         {
             var snapping = new Snapping1D();
-            snapping.Initialize(Vector2.zero, Vector3.zero, Vector3.right, 3, Axis.X);
+            snapping.Initialize(Vector2.zero, Vector3.zero, Vector3.right, 3);
             snapping.CalculateExtents(Matrix4x4.identity, new[] { Vector3.zero });
 
             Snapping.MoveSnappingSteps = new Vector3(2, 2, 2);

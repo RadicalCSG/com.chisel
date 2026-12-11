@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using UnityEditor;
 using UnityEngine;
 using Chisel.Core;
@@ -420,111 +419,6 @@ namespace Chisel.Editors
         #endregion
         
 
-        #region AxisLocking
-        private readonly static bool[] s_AxisLockingArray = new bool[3] {false, false, false};
-
-        [NotNull]
-        public static bool[]	AxisLocking
-        {
-            get
-            {
-                return s_AxisLockingArray;
-            }
-            set
-            {
-                if (value.Length != 3)
-                    return;
-                if (value[0] == s_AxisLockingArray[0] &&
-                    value[1] == s_AxisLockingArray[1] &&
-                    value[2] == s_AxisLockingArray[2])
-                    return;
-                Array.Copy(value, s_AxisLockingArray, 3);
-				SnappingSettingsModified?.Invoke();
-			}
-        }
-        #endregion
-        
-        #region ActiveAxes
-        public static Axes ActiveAxes
-        {
-            get
-            {
-                if (s_AxisLockingArray[0])			// -YZ
-                {
-                    if (s_AxisLockingArray[1])		// --Z
-                    {
-                        if (s_AxisLockingArray[2])	// ---
-                            return Axes.None;		
-                        return Axes.Z;				
-                    } else
-                    if (s_AxisLockingArray[2])		// -Y-
-                        return Axes.Y;
-                    return Axes.YZ;
-                } else
-                if (s_AxisLockingArray[1])			// X-Z
-                {
-                    if (s_AxisLockingArray[2])		// X--
-                        return Axes.X;
-                    return Axes.XZ;
-                } else
-                if (s_AxisLockingArray[2])			// XY-
-                {
-                    return Axes.XY;
-                }
-                return Axes.XYZ;
-            }
-            set
-            {
-                switch (value)
-                {
-                    case Axes.None:	{ s_AxisLockingArray[0] = true;  s_AxisLockingArray[1] = true;  s_AxisLockingArray[2] = true;  break; }
-                    case Axes.X:	{ s_AxisLockingArray[0] = false; s_AxisLockingArray[1] = true;  s_AxisLockingArray[2] = true;  break; }
-                    case Axes.Y:	{ s_AxisLockingArray[0] = true;  s_AxisLockingArray[1] = false; s_AxisLockingArray[2] = true;  break; }
-                    case Axes.Z:	{ s_AxisLockingArray[0] = true;  s_AxisLockingArray[1] = true;  s_AxisLockingArray[2] = false; break; }
-                    case Axes.XY:	{ s_AxisLockingArray[0] = false; s_AxisLockingArray[1] = false; s_AxisLockingArray[2] = true;  break; }
-                    case Axes.XZ:	{ s_AxisLockingArray[0] = false; s_AxisLockingArray[1] = true;  s_AxisLockingArray[2] = false; break; }
-                    case Axes.YZ:	{ s_AxisLockingArray[0] = true;  s_AxisLockingArray[1] = false; s_AxisLockingArray[2] = false; break; }
-                    default:
-                    case Axes.XYZ:	{ s_AxisLockingArray[0] = false; s_AxisLockingArray[1] = false; s_AxisLockingArray[2] = false; break; }
-                }
-                if (SnappingSettingsModified != null)
-                    SnappingSettingsModified();
-            }
-        }
-
-        internal static bool AreAxisLocked(Axes axes)
-        {
-            switch (axes)
-            {
-                default:
-                case Axes.None:	return false;
-                case Axes.X:	return s_AxisLockingArray[0];
-                case Axes.Y:	return s_AxisLockingArray[1];
-                case Axes.Z:	return s_AxisLockingArray[2];
-                case Axes.XY:	return s_AxisLockingArray[0] && s_AxisLockingArray[1];
-                case Axes.XZ:	return s_AxisLockingArray[0] && s_AxisLockingArray[2]; 
-                case Axes.YZ:	return s_AxisLockingArray[1] && s_AxisLockingArray[2]; 
-                case Axes.XYZ:	return s_AxisLockingArray[0] && s_AxisLockingArray[1] && s_AxisLockingArray[2];
-            }
-        }
-
-        internal static bool IsAxisLocked(Axis axis)
-        {
-            switch (axis)
-            {
-                default:
-                case Axis.None:	return false;
-                case Axis.X:	return s_AxisLockingArray[0];
-                case Axis.Y:	return s_AxisLockingArray[1];
-                case Axis.Z:	return s_AxisLockingArray[2];
-            }
-        }
-        
-        public static bool		AxisLockX { get { return s_AxisLockingArray[0]; } set { s_AxisLockingArray[0] = value; } }
-        public static bool		AxisLockY { get { return s_AxisLockingArray[1]; } set { s_AxisLockingArray[1] = value; } }
-        public static bool		AxisLockZ { get { return s_AxisLockingArray[2]; } set { s_AxisLockingArray[2] = value; } }
-        #endregion
-
         public static Vector3 SnapPoint(Vector3 position, Grid grid, Axes enabledAxes = Axes.XYZ)
         {
             return SnappingUtility.SnapPoint3D(position, grid.Spacing, grid.Right, grid.Up, grid.Forward, grid.Center, enabledAxes);
@@ -683,7 +577,6 @@ namespace Chisel.Editors
         private float			startOffset;            // Distance from slideOrigin to start world position along the line
         private Vector3			slideOffset;            // Delta from slideOrigin to start world position
         private Extents1D		slideExtents;           // Extents of points along line relative to slideOrigin
-        private Axis			slideAxis;              // Axis we're moving on (used for axis locking)
 
         private Vector3			slidePosition;          // Current unsnapped position on the line, relative to slideOrigin
         private Vector3			snappedPosition;        // Current snapped position on the line, relative to slideOrigin
@@ -716,7 +609,7 @@ namespace Chisel.Editors
         public float			SnappingStep			{ get { return snappingStep; } set { snappingStep = value; } }
 
 
-        public void Initialize(Vector2 currentMousePosition, Vector3 slideStart, Vector3 slideDirection, float snappingStep, Axis axis)
+        public void Initialize(Vector2 currentMousePosition, Vector3 slideStart, Vector3 slideDirection, float snappingStep)
         {
             this.slideDirection		= slideDirection.normalized;
             this.snappingStep		= snappingStep;
@@ -733,7 +626,6 @@ namespace Chisel.Editors
             this.startOffset		= SnappingUtility.WorldPointToDistance(slideStart - this.slidePosition, this.slideDirection);
 
             this.startMousePosition = currentMousePosition;
-            this.slideAxis			= axis;
             
             this.snapResult			= SnapResult1D.None;
             this.min = slideStart + SnappingUtility.DistanceToWorldPoint (slideExtents.min, this.slideDirection);
@@ -870,7 +762,6 @@ namespace Chisel.Editors
 
             var newSnappedPosition  = this.slidePosition;            
             newSnappedPosition	    = SnapExtents1D(newSnappedPosition);
-            newSnappedPosition		= SnappingUtility.PerformAxisLocking(this.slidePosition, newSnappedPosition, slideAxis);
 
             if ((this.snappedPosition - newSnappedPosition).sqrMagnitude == 0)
                 return false;
@@ -1052,9 +943,6 @@ namespace Chisel.Editors
             var newWorldPosition	= (snappingMode == SnappingMode.Never) ? worldSlidePosition :
                     this.worldSlideGrid.SnapExtents3D(this.gridSlideExtents, this.worldSlidePosition, this.worldSlideOrigin, this.worldSlideGrid, out this.snapResult, ignoreStartPoint: (snappingMode == SnappingMode.Always) || !snapToStart);
                         
-            // this doesn't make sense since we're locking axis in world space, but should be grid space, which we're already doing in SnapExtents3D?
-            //newWorldPosition = SnappingUtility.PerformAxisLocking(this.worldSlideOrigin, newWorldPosition);
-
             if ((snappingMode != SnappingMode.Always) && (this.worldSnappedPosition - newWorldPosition).sqrMagnitude == 0)
                 return false;
             
