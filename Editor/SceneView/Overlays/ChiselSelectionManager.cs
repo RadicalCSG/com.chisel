@@ -270,6 +270,48 @@ namespace Chisel.Editors
 			});
 		}
 
+		// The surface with this index in what ChiselRenderObjects.RenderPickingModels drew, seen from worldCameraOrigin at worldIntersectionPos
+		internal static bool TryGetPicked(List<SelectionOffset> selectionOffsets, int pickingIndex, Vector3 worldIntersectionPos, Vector3 worldCameraOrigin, out ChiselIntersection intersection)
+		{
+			intersection = ChiselIntersection.None;
+			if (!TryGetPickingData(selectionOffsets, pickingIndex, worldIntersectionPos, worldCameraOrigin, out var pickingData, out _))
+				return false;
+			intersection = Convert(pickingData);
+			return intersection.treeNode;
+		}
+
+		static bool TryGetPickingData(List<SelectionOffset> selectionOffsets, int pickingIndex, Vector3 worldPos, Vector3 cameraPos, out ExtraPickingData pickingData, out UnityEngine.Object obj)
+		{
+			pickingData = default;
+			obj = null;
+			for (int i = 0; i < selectionOffsets.Count; i++)
+			{
+				var selectionOffset  = selectionOffsets[i];
+				var descriptionIndex = pickingIndex - selectionOffset.offset;
+				if (descriptionIndex < 0 || descriptionIndex >= selectionOffset.Count)
+					continue;
+
+				pickingData = new ExtraPickingData
+				{
+					selectionDescription = selectionOffset.selectionIndexDescriptions[descriptionIndex],
+					worldIntersectionPos = worldPos,
+					worldCameraOrigin = cameraPos,
+					cameraDistance = (worldPos - cameraPos).magnitude,
+					renderObjects = selectionOffset.renderObjects,
+					descriptionIndex = descriptionIndex
+				};
+
+				// a trim decal's second half carries the decal's id with a bit set
+				obj = Resources.EntityIdToObject(UnityEngine.EntityId.FromULong(ChiselTrimDecals.DecalEntityID(pickingData.selectionDescription.entityID)));
+				if (obj is MonoBehaviour monoBehaviour)
+					pickingData.selectionGameObject = monoBehaviour.gameObject;
+				else
+					pickingData.selectionGameObject = obj as GameObject;
+				return true;
+			}
+			return false;
+		}
+
 		public static ChiselIntersection LastIntersection
         { 
             get
@@ -290,46 +332,18 @@ namespace Chisel.Editors
 		            delegate(int localPickingIndex, Vector3 worldPos, float depth)
 			        {
                         localPickingIndex += pickingOffset;
-						for (int i = 0; i < selectionOffsets.Count; i++)
-                        {
-                            var selectionOffset = selectionOffsets[i];
-                            if (localPickingIndex < selectionOffset.offset)
-                            {
-								Debug.Log("picking index not found");
-                                return null;
-                            }
-							if (localPickingIndex >= selectionOffset.offset + selectionOffset.Count)
-                                continue;
-
-                            var cameraPos = Camera.current.transform.position;
-							extraPickingData = new ExtraPickingData
-                            {
-                                selectionDescription = selectionOffset.selectionIndexDescriptions[localPickingIndex - selectionOffset.offset],
-                                worldIntersectionPos = worldPos,
-                                worldCameraOrigin = cameraPos,
-								cameraDistance = (worldPos - cameraPos).magnitude,
-								renderObjects = selectionOffset.renderObjects,
-								descriptionIndex = localPickingIndex - selectionOffset.offset
-							};
-
-							// a trim decal's second half carries the decal's id with a bit set
-							var obj = Resources.EntityIdToObject(UnityEngine.EntityId.FromULong(ChiselTrimDecals.DecalEntityID(extraPickingData.selectionDescription.entityID)));
-                            if (obj is MonoBehaviour monoBehaviour)
-								extraPickingData.selectionGameObject = monoBehaviour.gameObject;
-                            else
-							    extraPickingData.selectionGameObject = obj as GameObject;
-
-							if (record)
-                            {
-                                extraPickingDatas.Add(extraPickingData);
-							}
-
-							return extraPickingData.selectionGameObject != null
-								 ? extraPickingData.selectionGameObject
-								 : obj;
+						if (!TryGetPickingData(selectionOffsets, localPickingIndex, worldPos, Camera.current.transform.position, out extraPickingData, out var obj))
+						{
+							Debug.Log("picking index not found");
+							return null;
 						}
-						Debug.Log("picking index not found");
-						return null;
+
+						if (record)
+							extraPickingDatas.Add(extraPickingData);
+
+						return extraPickingData.selectionGameObject != null
+							 ? extraPickingData.selectionGameObject
+							 : obj;
 					});
 
 			return result;

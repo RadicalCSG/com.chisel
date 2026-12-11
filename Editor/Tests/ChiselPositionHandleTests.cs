@@ -10,7 +10,7 @@ namespace Chisel.Editors.Tests
     public sealed class ChiselPositionHandleTests
     {
         // Runs the action with the event as Event.current, while a Scene view is being drawn
-        static void RunInSceneView(Event sent, Action action)
+        internal static void RunInSceneView(Event sent, Action action)
         {
             var focused   = EditorWindow.focusedWindow;
             var sceneView = EditorWindow.CreateWindow<SceneView>();

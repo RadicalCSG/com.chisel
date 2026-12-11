@@ -160,7 +160,12 @@ namespace Chisel.Editors
         {
             s_LastSelectedTool = this;
             s_LastRememberedToolType = this.GetType();
-			Chisel.Editors.Snapping.SnapMask = ToolUsedSnappingModes;
+            UpdateSnapMask();
+        }
+
+        protected void UpdateSnapMask()
+        {
+            Chisel.Editors.Snapping.SnapMask = ToolUsedSnappingModes;
             SnapSettingChanged?.Invoke();
         }
 

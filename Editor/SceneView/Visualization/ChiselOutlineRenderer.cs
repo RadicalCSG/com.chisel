@@ -749,7 +749,7 @@ namespace Chisel.Editors
         {
             if (selected)
             {
-                var uvTool = ChiselUVMoveTool.IsActive() || ChiselUVRotateTool.IsActive() || ChiselUVScaleTool.IsActive() || ChiselUVConnectTool.IsActive();
+                var uvTool = ChiselUVTool.IsActive();
                 color     = locked ? ColorManager.LockedOutlineColor : uvTool ? ColorManager.SelectedOutlineColor : ColorManager.UnselectedOutlineColor;
                 thickness = uvTool ? 3.0f : 1.0f;
                 return true;

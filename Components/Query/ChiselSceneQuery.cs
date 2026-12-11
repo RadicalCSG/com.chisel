@@ -291,6 +291,32 @@ namespace Chisel.Components
                    HasTriangles(ref buffer.Value.surfaces, surface.surfaceIndex, brushMesh.Value.polygons.Length);
         }
 
+        /// <summary>Adds the vertices, in the world, of what was drawn of a face when its model was last built</summary>
+        public static void GetDrawnVertices(SurfaceReference surface, List<Vector3> vertices)
+        {
+            if (!ChiselHotspotRepeats.TryGetBuilt(surface, out var buffer))
+                return;
+            var brushMesh = surface.BrushMeshBlob;
+            if (!brushMesh.IsCreated)
+                return;
+            var modelToWorld = ChiselNodeHierarchyManager.FindModelTransformMatrixOfTransform(surface.node.transform);
+            ref var surfaces = ref buffer.Value.surfaces;
+            AddVertices(ref surfaces[surface.surfaceIndex], modelToWorld, vertices);
+            for (int s = brushMesh.Value.polygons.Length; s < surfaces.Length; s++)
+            {
+                if (surfaces[s].baseSurfaceIndex == surface.surfaceIndex)
+                    AddVertices(ref surfaces[s], modelToWorld, vertices);
+            }
+        }
+
+        static void AddVertices(ref ChiselSurfaceRenderBuffer surface, Matrix4x4 modelToWorld, List<Vector3> vertices)
+        {
+            if (surface.indices.Length == 0)
+                return;
+            for (int v = 0; v < surface.colliderVertices.Length; v++)
+                vertices.Add(modelToWorld.MultiplyPoint3x4(surface.colliderVertices[v]));
+        }
+
         static bool HasTriangles(ref BlobArray<ChiselSurfaceRenderBuffer> surfaces, int surfaceIndex, int surfaceCount)
         {
             if (surfaces[surfaceIndex].indices.Length > 0)

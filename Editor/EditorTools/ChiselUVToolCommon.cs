@@ -60,8 +60,6 @@ namespace Chisel.Editors
         }
         #endregion
 
-        readonly static int kSurfaceDragSelectionHash = "SurfaceDragSelection".GetHashCode();
-
         internal static bool InEditCameraMode	{ get { return (Tools.viewTool == ViewTool.Pan || Tools.viewTool == ViewTool.None); } }
         internal static bool ToolIsDragging		{ get; set; }
         internal static bool MouseIsDown	    { get; set; }
@@ -656,7 +654,23 @@ namespace Chisel.Editors
         #region Snapping
 
         internal static SnapSettings s_ToolSnapOverrides = SnapSettings.All;
-        internal static SnapSettings CurrentSnapSettings { get { return Snapping.SnapSettings & s_ToolSnapOverrides; } }
+        internal static SnapSettings CurrentSnapSettings => SnapSettingsWith(Snapping.SnappingToggled, Snapping.SnapSettings, SnapsAngles) & s_ToolSnapOverrides;
+
+        static bool SnapsAngles => ChiselUVTool.Mode == ChiselUVMode.Rotate && Snapping.RotateSnappingEnabled;
+
+        // Toggled (Snapping.SnappingToggled), everything that snaps stops snapping; when nothing does, everything snaps
+        internal static SnapSettings SnapSettingsWith(bool toggled, SnapSettings settings, bool snapsAngles)
+        {
+            settings &= SnapSettings.AllUV;
+            if (!toggled)
+                return settings;
+            return settings != SnapSettings.None || snapsAngles ? SnapSettings.None : SnapSettings.AllUV;
+        }
+
+        internal static bool SnapsAnglesWith(bool toggled, SnapSettings settings, bool snapsAngles)
+        {
+            return toggled ? SnapSettingsWith(true, settings, snapsAngles) != SnapSettings.None : snapsAngles;
+        }
 
         internal static bool s_PointHasSnapped     = false;
         internal static bool s_ForceVertexSnapping = false;
@@ -1078,7 +1092,7 @@ namespace Chisel.Editors
 
         internal static float SnapAngle(float rotatedAngle)
         {
-            if (!Snapping.RotateSnappingEnabled)
+            if (!SnapsAnglesWith(Snapping.SnappingToggled, Snapping.SnapSettings, Snapping.RotateSnappingEnabled))
                 return rotatedAngle;
             return ((int)(rotatedAngle / Snapping.RotateSnappingStep)) * Snapping.RotateSnappingStep;
         }
@@ -1141,12 +1155,25 @@ namespace Chisel.Editors
         //[Shortcut(kToolShotcutName, ChiselKeyboardDefaults.FreeBuilderModeKey, ChiselKeyboardDefaults.FreeBuilderModeModifiers, displayName = kToolShotcutName)]
         //public static void StartGeneratorMode() { ChiselGeneratorManager.GeneratorType = typeof(ChiselExtrudedShapeGeneratorMode); }
 
-        const float kMaxControlDistance = 3.0f;
-        internal static bool SurfaceToolBase(int id, SelectionType selectionType, Rect dragArea)
+        internal const float kMaxControlDistance = 3.0f;
+
+        // Escape, while nothing is being dragged
+        internal static void DeselectOnCancel(Event evt)
         {
-            // we only do tools when we do not use a modifier (shift, control etc.)
-            if (selectionType != SelectionType.Replace)
-                return false;
+            if (!ChiselSurfaceSelectionManager.HaveSelection)
+                return;
+            var release = evt.type == EventType.KeyUp;
+            evt.Use();
+            if (!release)
+                return;
+            ChiselSurfaceSelectionManager.DeselectAll();
+            GUIUtility.ExitGUI(); // avoids a nullreference exception in sceneview
+        }
+
+        // anySurface: a drag can start on any surface, rather than only on a selected one
+        internal static bool SurfaceToolBase(int id, Rect dragArea, bool anySurface = false)
+        {
+            var canDrag = anySurface ? s_HoverSurfaces.Count > 0 : ChiselSurfaceSelectionManager.IsAnySelected(s_HoverSurfaces);
 
             var evt = Event.current;
             switch (evt.GetTypeForControl(id))
@@ -1166,14 +1193,9 @@ namespace Chisel.Editors
                         {
                             evt.Use();
                             break;
-                        } else
-                        {
-                            if (ChiselSurfaceSelectionManager.HaveSelection)
-                            {
-                                evt.Use();
-                                break;
-                            }
                         }
+                        DeselectOnCancel(evt);
+                        break;
                     }
                     if (!EditorGUIUtility.editingTextField)
                     {
@@ -1196,16 +1218,9 @@ namespace Chisel.Editors
                             evt.Use();
                             GUIUtility.ExitGUI(); // avoids a nullreference exception in sceneview
                             break;
-                        } else
-                        {
-                            if (ChiselSurfaceSelectionManager.HaveSelection)
-                            {
-                                ChiselSurfaceSelectionManager.DeselectAll();
-                                evt.Use();
-                                GUIUtility.ExitGUI(); // avoids a nullreference exception in sceneview
-                                break;
-                            }
                         }
+                        DeselectOnCancel(evt);
+                        break;
                     }
                     if (s_ForceVertexSnapping && evt.keyCode == KeyCode.V)
                     {
@@ -1229,8 +1244,7 @@ namespace Chisel.Editors
                     if (!dragArea.Contains(evt.mousePosition))
                         return false;
 
-                    // We can only use a tool when we're hovering over a surfaces
-                    if (s_HoverSurfaces == null || s_HoverSurfaces.Count == 0)
+                    if (!canDrag)
                         return false;
 
                     if (!CanEnableTool(id))
@@ -1244,38 +1258,12 @@ namespace Chisel.Editors
                     EnableTool(id); 
                     break;
                 }
-                case EventType.MouseDrag:
-                {
-                    if (!IsToolEnabled(id))
-                        break;
-
-                    if (!ToolIsDragging)
-                    {
-                        // If we haven't dragged the tool yet, check if the surface underneath 
-                        // the mouse is selected or not, if it isn't: select it exclusively
-                        if (!ChiselSurfaceSelectionManager.IsAnySelected(s_HoverSurfaces))
-                            ClickSelection(dragArea, selectionType);
-                    }
-
-                    // In the tool specific code, calling StartToolDragging will set ToolIsDragging to true, 
-                    // which will allow us to tell the difference between clicking and dragging.
-
-                    break;
-                }
                 case EventType.MouseUp:
                 {
                     if (!IsToolEnabled(id))
                         break;
                     
                     MouseIsDown = false;
-
-                    // We want to be able to tell the difference between clicking and dragging, 
-                    // so we use ToolIsDragging here to determine if we clicked.
-                    if (!ToolIsDragging)
-                    {
-                        // If we clicked on the surface, instead of dragged it, just click select it
-                        ClickSelection(dragArea, selectionType);
-                    }
 
                     ToolIsDragging = false;
 
@@ -1285,7 +1273,8 @@ namespace Chisel.Editors
                 }
                 case EventType.Repaint:
                 {
-                    RenderIntersection();
+                    if (canDrag)
+                        RenderIntersection();
                     break;
                 }
             }
@@ -1557,15 +1546,9 @@ namespace Chisel.Editors
         
         
         #region Selection
-        static bool ClickSelection(Rect dragArea, SelectionType selectionType)
+        // The surfaces under the mouse, lit up as ChiselSurfaceSelectionManager.SetHovering has it; true when they changed
+        internal static bool UpdateSurfaceHover(Rect dragArea, SelectionType selectionType)
         {
-            return ChiselSurfaceSelectionManager.UpdateSelection(selectionType, s_HoverSurfaces);
-        }
-        
-        internal static bool SurfaceSelection(Rect dragArea, SelectionType selectionType)
-        {
-            var id = GUIUtility.GetControlID(kSurfaceDragSelectionHash, FocusType.Keyboard, dragArea);
-            
             bool repaint = false;
 
             var evt = Event.current;
@@ -1588,63 +1571,6 @@ namespace Chisel.Editors
             } else
                 ChiselOutlineRenderer.VisualizationMode = VisualizationMode.None;
 
-
-            switch (evt.GetTypeForControl(id))
-            {
-                case EventType.Layout:
-                {
-                    // we only do drag selection when we use a modifier (shift, control etc.)
-                    if (selectionType == SelectionType.Replace)
-                        break;
-
-                    if (s_HoverSurfaces != null && s_HoverSurfaces.Count > 0)
-                        HandleUtility.AddControl(id, 3.0f);
-                    break;
-                }
-                case EventType.MouseDown:
-                {
-                    if (GUIUtility.hotControl != 0)
-                        break;
-                    
-                    // we only do drag selection when we use a modifier (shift, control etc.)
-                    if (selectionType == SelectionType.Replace)
-                        break;
-                    
-                    if ((UnityEditor.HandleUtility.nearestControl != id || evt.button != 0) &&
-                        (GUIUtility.keyboardControl != id || evt.button != 2))
-                        break;
-                    
-                    GUIUtility.hotControl = GUIUtility.keyboardControl = id;
-                    evt.Use();
-                    break;
-                }
-                case EventType.MouseDrag:
-                {
-                    if (GUIUtility.hotControl != id)
-                        break;
-
-                    UpdateHoverSurfaces(evt.mousePosition, dragArea, selectionType, false);
-                    evt.Use();
-                    break;
-                }
-                case EventType.MouseUp:
-                {
-                    if (GUIUtility.hotControl != id || evt.button != 0)
-                        break;
-                    
-                    GUIUtility.hotControl = 0;
-                    GUIUtility.keyboardControl = 0;
-                    evt.Use();
-
-                    if (ChiselSurfaceSelectionManager.UpdateSelection(selectionType, s_HoverSurfaces))
-                        repaint = true;
-
-                    if (UpdateHoverSurfaces(evt.mousePosition, dragArea, selectionType, true))
-                        repaint = true;
-                    break;
-                }
-            }
-
             return repaint;
         }
 
@@ -1663,6 +1589,7 @@ namespace Chisel.Editors
         static SurfaceReference s_HoverSurfaceReference;
 
         readonly static HashSet<SurfaceReference> s_HoverSurfaces = new();
+        internal static HashSet<SurfaceReference> HoverSurfaces => s_HoverSurfaces;
 
         internal static void RenderIntersectionPoint()
         {

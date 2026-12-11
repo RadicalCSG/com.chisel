@@ -23,10 +23,7 @@ namespace Chisel.Editors
                 typeof(ChiselEditGeneratorTool),
                 typeof(ChiselMovePivotTool),
                 typeof(ChiselClipTool),
-                typeof(ChiselUVMoveTool),
-                typeof(ChiselUVRotateTool),
-                typeof(ChiselUVScaleTool),
-                typeof(ChiselUVConnectTool),
+                typeof(ChiselUVTool),
                 typeof(ChiselPaintTool),
                 typeof(ChiselSurfaceShapeTool),
                 typeof(ChiselExtrudeTool)

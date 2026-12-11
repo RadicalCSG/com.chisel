@@ -115,11 +115,7 @@ namespace Chisel.Editors
                 if (!chiselNode)
                     return false;
 
-                var brush = intersection.brushIntersection.brush;
-                var surfaceID = intersection.brushIntersection.surfaceIndex;
-
-                if (chiselNode && chiselNode.TopTreeNode.Valid)
-                    FindSurfaceReference(chiselNode, chiselNode.TopTreeNode, brush, surfaceID, out surfaceReference);
+                FindSurfaceReference(intersection, out surfaceReference);
 
                 if (selectAllSurfaces)
                     return GetAllSurfaces(chiselNode, foundSurfaces);
@@ -136,6 +132,16 @@ namespace Chisel.Editors
                 return false;
             }
         }
+
+		// The surface an intersection is on
+		internal static bool FindSurfaceReference(ChiselIntersection intersection, out SurfaceReference surfaceReference)
+		{
+			surfaceReference = null;
+			var chiselNode = intersection.treeNode;
+			if (chiselNode && chiselNode.TopTreeNode.Valid)
+				FindSurfaceReference(chiselNode, chiselNode.TopTreeNode, intersection.brushIntersection.brush, intersection.brushIntersection.surfaceIndex, out surfaceReference);
+			return surfaceReference != null;
+		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
         static bool FindSurfaceReference(ChiselNodeComponent chiselNode, CSGTreeNode node, CSGTreeBrush findBrush, int surfaceID, out SurfaceReference surfaceReference)
