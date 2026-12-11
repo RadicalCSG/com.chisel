@@ -281,6 +281,16 @@ namespace Chisel.Components
             return false;
         }
 
+        /// <summary>Whether anything of a face was drawn when its model was last built: not when it's inside other brushes</summary>
+        public static bool IsDrawn(SurfaceReference surface)
+        {
+            if (!ChiselHotspotRepeats.TryGetBuilt(surface, out var buffer))
+                return false;
+            var brushMesh = surface.BrushMeshBlob;
+            return brushMesh.IsCreated &&
+                   HasTriangles(ref buffer.Value.surfaces, surface.surfaceIndex, brushMesh.Value.polygons.Length);
+        }
+
         static bool HasTriangles(ref BlobArray<ChiselSurfaceRenderBuffer> surfaces, int surfaceIndex, int surfaceCount)
         {
             if (surfaces[surfaceIndex].indices.Length > 0)

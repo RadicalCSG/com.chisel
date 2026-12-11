@@ -179,6 +179,88 @@ namespace Chisel.Editors.Tests
             Assert.That(decal.Settings.size.y, Is.EqualTo(0.5f).Within(1e-5f));
         }
 
+        T InModel<T>() where T : ChiselGeneratorComponent
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            created.Add(model.gameObject);
+            var generator = new GameObject("Generator").AddComponent<T>();
+            generator.transform.SetParent(model.transform, false);
+            for (int i = 0; i < 3; i++)
+            {
+                ChiselNodeHierarchyManager.Update();
+                ChiselModelManager.Instance.UpdateModels();
+            }
+            return generator;
+        }
+
+        // the middle of a face that isn't cut, and which way it faces
+        static (Vector3 center, Vector3 normal) MiddleOf(SurfaceReference face)
+        {
+            var outline = new List<Vector3>();
+            Assert.That(ChiselSurfaceShapes.PolygonOutline(face.node, face.brush, face.surfaceIndex, outline, out var plane), Is.True);
+            var center = Vector3.zero;
+            foreach (var point in outline)
+                center += point;
+            return (center / outline.Count, plane.normal);
+        }
+
+        static void AssertIsAt(ChiselDecalComponent decal, (Vector3 center, Vector3 normal) middle)
+        {
+            Assert.That(Vector3.Distance(decal.transform.position, middle.center), Is.LessThan(1e-4f), "at its middle");
+            Assert.That(Vector3.Dot(decal.transform.forward, middle.normal), Is.EqualTo(1).Within(1e-4f), "facing it");
+        }
+
+        [Test]
+        public void PlacedOnASideOfABox_ADecalIsOnThatSide()
+        {
+            var box      = InModel<ChiselBoxComponent>();
+            var material = DecalMaterial(ChiselDecalDefaults.Default);
+            foreach (BrushMeshFactory.BoxSides side in System.Enum.GetValues(typeof(BrushMeshFactory.BoxSides)))
+            {
+                var faces  = ChiselSurfaceBrowserWindow.SurfacesOfPart(new[] { box }, (int)side);
+                var placed = ChiselSurfaceBrowserDecals.PlaceOn(faces, material, 0);
+                Assert.That(placed.Count, Is.EqualTo(1), $"{side}");
+                foreach (var face in faces)
+                    AssertIsAt(placed[0], MiddleOf(face));
+            }
+        }
+
+        // The treads of stairs are one surface, on a brush each; the risers' tops, under the treads, are that surface too
+        [Test]
+        public void PlacedOnASurfaceOfSeveralFaces_ADecalIsOnEachFaceThatIsSeen()
+        {
+            var stairs   = InModel<ChiselLinearStairsComponent>();
+            var faces    = ChiselSurfaceBrowserWindow.SurfacesOfPart(new[] { stairs }, (int)StairsSurface.TreadTop);
+            var material = DecalMaterial(ChiselDecalDefaults.Default);
+            var seen     = new List<SurfaceReference>();
+            foreach (var face in faces)
+            {
+                // a point just above what is seen isn't in any of the brushes
+                var (center, normal) = MiddleOf(face);
+                var inside = false;
+                foreach (var other in faces)
+                {
+                    var local = Unity.Mathematics.math.mul(other.brush.TreeToNodeSpaceMatrix, new Unity.Mathematics.float4(center + normal * 0.001f, 1));
+                    var within = true;
+                    ref var mesh = ref BrushMeshManager.GetBrushMeshBlob(other.brush.BrushMesh).Value;
+                    for (int p = 0; p < mesh.polygons.Length; p++)
+                        within &= Unity.Mathematics.math.dot(mesh.localPlanes[p], local) < 0;
+                    inside |= within;
+                }
+                if (!inside)
+                    seen.Add(face);
+            }
+            Assert.That(seen.Count, Is.GreaterThan(1).And.LessThan(faces.Count), "some are hidden");
+
+            var placed = ChiselSurfaceBrowserDecals.PlaceOn(faces, material, 0);
+            Assert.That(placed.Count, Is.EqualTo(seen.Count));
+            foreach (var face in seen)
+            {
+                var middle = MiddleOf(face);
+                AssertIsAt(placed.Find(decal => Vector3.Distance(decal.transform.position, middle.center) < 1e-4f) ?? placed[0], middle);
+            }
+        }
+
         // While dragging, the preview is a decal set up exactly like the one that would be placed; it is hidden, never
         // saved, not undoable, and gone once cleared
         [Test]

@@ -429,7 +429,7 @@ namespace Chisel.Editors
             decal.Shape = ChiselDecalShape.Trim;
         }
 
-        /// <summary>A box decal on each selected surface, undoably</summary>
+        /// <summary>A box decal on each of these faces that is seen, undoably</summary>
         public static List<ChiselDecalComponent> PlaceOn(IEnumerable<SurfaceReference> surfaces, Material material, int tile)
         {
             var placed  = new List<ChiselDecalComponent>();
@@ -438,7 +438,8 @@ namespace Chisel.Editors
             var group = Undo.GetCurrentGroup();
             foreach (var surface in new List<SurfaceReference>(surfaces))
             {
-                if (surface?.node == null || !ChiselSurfaceShapes.SurfaceOutline(surface.node, surface.surfaceIndex, outline, out var plane))
+                if (surface?.node == null || !ChiselSceneQuery.IsDrawn(surface) ||
+                    !ChiselSurfaceShapes.PolygonOutline(surface.node, surface.brush, surface.surfaceIndex, outline, out var plane))
                     continue;
                 var decal = CreateBox(surface.node.transform, material, tile, outline, plane.normal, "Place Decals");
                 if (decal == null)
