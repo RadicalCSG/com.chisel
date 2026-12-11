@@ -73,23 +73,27 @@ namespace Chisel.Editors
         #region Surface Move Tool
         internal static void TranslateSurfacesInWorldSpace(Vector3 translation)
         {
-            var movementInWorldSpace = Matrix4x4.TRS(-translation, Quaternion.identity, Vector3.one); 
             if (!ChiselLockGUI.TryRecord(ChiselUVToolCommon.s_SelectedNodes, "Moved UV coordinates"))
                 return;
             for (int i = 0; i < ChiselUVToolCommon.s_SelectedSurfaceReferences.Length; i++)
+                TranslateSurfaceInWorldSpace(i, translation);
+        }
+
+        // Of one of the selected surfaces
+        internal static void TranslateSurfaceInWorldSpace(int index, Vector3 translation)
+        {
+            var surface = ChiselUVToolCommon.s_SelectedSurfaceReferences[index];
+            // a hotspot mapped surface's texture moves by its offset, in repeats (snapped to the tile's texels)
+            if (ChiselUVToolCommon.IsHotspotMapped(surface))
             {
-                var surface = ChiselUVToolCommon.s_SelectedSurfaceReferences[i];
-                // a hotspot mapped surface's texture moves by its offset, in repeats (snapped to the tile's texels)
-                if (ChiselUVToolCommon.IsHotspotMapped(surface))
-                {
-                    ChiselUVToolCommon.MoveHotspot(surface, i, translation);
-                    continue;
-                }
-                // Translates the uv surfaces in a given direction. Since the z direction, relatively to the surface, 
-                // is basically removed in this calculation, it should behave well when we move multiple selected surfaces
-                // in any direction.
-                surface.WorldSpaceTransformUV(movementInWorldSpace, ChiselUVToolCommon.s_SelectedUVMatrices[i]);
+                ChiselUVToolCommon.MoveHotspot(surface, index, translation);
+                return;
             }
+            // Translates the uv surfaces in a given direction. Since the z direction, relatively to the surface, 
+            // is basically removed in this calculation, it should behave well when we move multiple selected surfaces
+            // in any direction.
+            var movementInWorldSpace = Matrix4x4.TRS(-translation, Quaternion.identity, Vector3.one); 
+            surface.WorldSpaceTransformUV(movementInWorldSpace, ChiselUVToolCommon.s_SelectedUVMatrices[index]);
         }
 
         private static bool SurfaceMoveTool(SelectionType selectionType, Rect dragArea)
@@ -108,6 +112,7 @@ namespace Chisel.Editors
 
                     ChiselUVToolCommon.RenderIntersectionPoint();
                     ChiselUVToolCommon.RenderSnapEvent();
+                    ChiselUVToolCommon.RenderMovement();
 
                     break;
                 }

@@ -43,6 +43,13 @@ namespace Chisel.Editors
         public const KeyCode RotateVerticesKey          = KeyCode.E;
         public const KeyCode ScaleVerticesKey           = KeyCode.R;
 
+        // on the selected surfaces, in the UV tools
+        public const KeyCode UVLeftKey                  = KeyCode.LeftArrow;
+        public const KeyCode UVRightKey                 = KeyCode.RightArrow;
+        public const KeyCode UVUpKey                    = KeyCode.UpArrow;
+        public const KeyCode UVDownKey                  = KeyCode.DownArrow;
+        public const KeyCode FrameSurfacesKey           = KeyCode.F;
+
 
         public const KeyCode            HalfGridSizeKey                 = KeyCode.LeftBracket;
         public const ShortcutModifiers  HalfGridSizeModifiers           = ShortcutModifiers.None;
