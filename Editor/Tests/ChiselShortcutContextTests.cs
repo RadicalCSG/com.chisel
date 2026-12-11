@@ -115,6 +115,7 @@ namespace Chisel.Editors.Tests
             Selection.activeGameObject = root;
         }
 
+        [TestCase(KeyCode.Q, "Tools/View")]
         [TestCase(KeyCode.W, "Tools/Move")]
         [TestCase(KeyCode.E, "Tools/Rotate")]
         [TestCase(KeyCode.R, "Tools/Scale")]
@@ -127,6 +128,7 @@ namespace Chisel.Editors.Tests
             Assert.That(Resolve(key, AnySceneView()), Is.EqualTo(new[] { unitys }));
         }
 
+        [TestCase(KeyCode.Q, "Tools/View")]
         [TestCase(KeyCode.W, "Tools/Move")]
         [TestCase(KeyCode.E, "Tools/Rotate")]
         [TestCase(KeyCode.R, "Tools/Scale")]
@@ -216,6 +218,15 @@ namespace Chisel.Editors.Tests
             Assume.That(ResolveIn(key, ViewportContext), Has.Count.EqualTo(1), "Unity flies with it");
 
             Assert.That(ResolveIn(key, ViewportContext, typeof(ChiselUVShortcuts.TransformContext)), Is.EqualTo(new[] { id }));
+        }
+
+        [TestCase(KeyCode.Q, ChiselUVShortcuts.kSelectId)]
+        [TestCase(KeyCode.W, ChiselUVShortcuts.kMoveId)]
+        [TestCase(KeyCode.E, ChiselUVShortcuts.kRotateId)]
+        [TestCase(KeyCode.R, ChiselUVShortcuts.kScaleId)]
+        public void InTheUVTool_UnitysToolKeysPickItsMode(KeyCode key, string id)
+        {
+            Assert.That(ResolveIn(key, ViewportContext, typeof(ChiselUVShortcuts.ModeContext)), Is.EqualTo(new[] { id }));
         }
 
         [TestCase(KeyCode.LeftArrow)]

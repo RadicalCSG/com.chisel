@@ -11,10 +11,7 @@ namespace Chisel.Editors
     {
         public static bool IsSurfaceTool(Type toolType)
         {
-            return toolType == typeof(ChiselUVMoveTool)    ||
-                   toolType == typeof(ChiselUVRotateTool)  ||
-                   toolType == typeof(ChiselUVScaleTool)   ||
-                   toolType == typeof(ChiselUVConnectTool) ||
+            return toolType == typeof(ChiselUVTool)        ||
                    toolType == typeof(ChiselExtrudeTool)   ||
                    toolType == typeof(ChiselPaintTool)     ||
                    toolType == typeof(ChiselSurfaceShapeTool);

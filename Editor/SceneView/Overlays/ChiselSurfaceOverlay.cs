@@ -25,6 +25,7 @@ namespace Chisel.Editors
         {
             EditorGUILayout.GetControlRect(false, 0, kMinWidthLayout);
             var sceneView = containerWindow as SceneView;
+            ChiselUVTool.ModeButtonsGUI();
             ChiselUVToolCommon.Instance.OnSceneSettingsGUI(sceneView);
         }
     }

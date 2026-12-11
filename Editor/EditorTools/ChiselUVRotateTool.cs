@@ -1,87 +1,29 @@
 using Chisel.Core;
 using UnityEngine;
 using UnityEditor;
-using UnityEditor.EditorTools;
-using UnityEditor.ShortcutManagement;
-#if !UNITY_2020_2_OR_NEWER
-using ToolManager = UnityEditor.EditorTools;
-#endif
 
 namespace Chisel.Editors
 {
-
-    //[EditorTool("Chisel " + kToolName + " Tool", typeof(ChiselNode))]
+    // The UV tool's Rotate mode
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
-    sealed class ChiselUVRotateTool : ChiselEditToolBase
+    static class ChiselUVRotateTool
     {
-        const string kToolName = "UV Rotate";
-		public override string ToolName => kToolName;
-
-
 		const float kMinRotateDiameter = 1.0f;
 
 		static Vector3 s_FromWorldVector = default;
 		static bool s_HaveRotateStartAngle = false;
 		static float s_RotateAngle = 0;
 
-
-		public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselUVRotateTool); }
-
-        #region Keyboard Shortcut
-        const string kEditModeShotcutName = kToolName + " Mode";
-        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShotcutName, ChiselKeyboardDefaults.SwitchToUVRotateMode, displayName = kEditModeShotcutName)]
-        public static void ActivateTool() { ToolManager.SetActiveTool<ChiselUVRotateTool>(); }
-        #endregion
-
-        #region Activate/Deactivate
-        public override void OnActivate()
-        {
-            base.OnActivate();
-            ChiselUVToolCommon.Instance.OnActivate();
-            ChiselOutlineRenderer.VisualizationMode = VisualizationMode.Surface;
-        }
-
-        public override void OnDeactivate()
-        {
-            base.OnDeactivate();
-            ChiselUVToolCommon.Instance.OnDeactivate();
-        }
-        #endregion
-
-        public override SnapSettings ToolUsedSnappingModes { get { return Chisel.Editors.SnapSettings.AllUV; } }
-
-        readonly static int kSurfaceEditModeHash		= "SurfaceRotateEditMode".GetHashCode();
         readonly static int kSurfaceRotateHash			= "SurfaceRotate".GetHashCode();
         
-        public override void OnSceneGUI(SceneView sceneView, Rect dragArea)
+        // True when the Scene view needs a repaint
+        internal static bool OnSceneGUI(Rect dragArea)
         {
-            var defaultID = GUIUtility.GetControlID(kSurfaceEditModeHash, FocusType.Passive, dragArea);
-            HandleUtility.AddDefaultControl(defaultID);
-
-            var selectionType	= ChiselRectSelectionManager.GetCurrentSelectionType();
-            var repaint			= ChiselUVToolCommon.SurfaceSelection(dragArea, selectionType);            
-            repaint = SurfaceRotateTool(selectionType, dragArea) || repaint; 
-            
-            // Set cursor depending on selection type and/or active tool
-            {
-                MouseCursor cursor; 
-                switch (selectionType)
-                {
-                    default: cursor = MouseCursor.RotateArrow; break;
-                    case SelectionType.Additive:    cursor = MouseCursor.ArrowPlus; break;
-                    case SelectionType.Subtractive: cursor = MouseCursor.ArrowMinus; break;
-                }
-                EditorGUIUtility.AddCursorRect(dragArea, cursor);
-            }
-            
-            // Repaint the scene-views if we need to
-            if (repaint &&
-                // avoid infinite loop
-                Event.current.type != EventType.Layout &&
-                Event.current.type != EventType.Repaint)
-                SceneView.RepaintAll();
+            // only the selected surfaces light up: they're what can be dragged
+            var repaint = ChiselUVToolCommon.UpdateSurfaceHover(dragArea, SelectionType.Subtractive);
+            return SurfaceRotateTool(dragArea) || repaint;
         }
 
         #region Surface Rotate Tool
@@ -107,10 +49,10 @@ namespace Chisel.Editors
             surface.PlaneSpaceTransformUV(rotation, ChiselUVToolCommon.s_SelectedUVMatrices[index]);
         }
 
-        private static bool SurfaceRotateTool(SelectionType selectionType, Rect dragArea)
+        private static bool SurfaceRotateTool(Rect dragArea)
         {
             var id = GUIUtility.GetControlID(kSurfaceRotateHash, FocusType.Keyboard, dragArea);
-            if (!ChiselUVToolCommon.SurfaceToolBase(id, selectionType, dragArea))
+            if (!ChiselUVToolCommon.SurfaceToolBase(id, dragArea))
                 return false;
             
             bool needRepaint = false;            

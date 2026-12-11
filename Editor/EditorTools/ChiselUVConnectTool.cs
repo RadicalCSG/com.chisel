@@ -3,75 +3,28 @@ using Chisel.Core;
 using Chisel.Components;
 using UnityEngine;
 using UnityEditor;
-using UnityEditor.ShortcutManagement;
-using UnityEditor.EditorTools;
-#if !UNITY_2020_2_OR_NEWER
-using ToolManager = UnityEditor.EditorTools;
-#endif
 
 namespace Chisel.Editors
 {
+    // The UV tool's Connect mode.
     // Dragging from a hotspot mapped surface onto another connects the two: the other takes the first one's material, and
     // loses its own links when it had another hotspot material. Dragging between two that are connected disconnects them.
     // Clicking an edge of a hotspot mapped surface (it lights up under the mouse) hides the border along it, or brings it back.
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
-    sealed class ChiselUVConnectTool : ChiselEditToolBase
+    static class ChiselUVConnectTool
     {
-        const string kToolName = "UV Connect";
-        public override string ToolName => kToolName;
-
-        public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselUVConnectTool); }
-
-        #region Keyboard Shortcut
-        const string kEditModeShotcutName = kToolName + " Mode";
-        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShotcutName, displayName = kEditModeShotcutName)]
-        public static void ActivateTool() { ToolManager.SetActiveTool<ChiselUVConnectTool>(); }
-        #endregion
-        public override SnapSettings ToolUsedSnappingModes { get { return SnapSettings.None; } }
-
-        public override void OnActivate()
-        {
-            base.OnActivate();
-            ChiselUVToolCommon.Instance.OnActivate();
-            ChiselOutlineRenderer.VisualizationMode = VisualizationMode.Surface;
-        }
-
-        public override void OnDeactivate()
-        {
-            base.OnDeactivate();
-            ChiselUVToolCommon.Instance.OnDeactivate();
-        }
-
-        readonly static int kSurfaceEditModeHash = "SurfaceConnectEditMode".GetHashCode();
         readonly static int kSurfaceConnectHash  = "SurfaceConnect".GetHashCode();
 
-        public override void OnSceneGUI(SceneView sceneView, Rect dragArea)
+        // True when the Scene view needs a repaint
+        internal static bool OnSceneGUI(Rect dragArea)
         {
-            var defaultID = GUIUtility.GetControlID(kSurfaceEditModeHash, FocusType.Keyboard, dragArea);
-            HandleUtility.AddDefaultControl(defaultID);
-
-            var selectionType = ChiselRectSelectionManager.GetCurrentSelectionType();
-            var repaint       = false;
+            var repaint = false;
             if (Event.current.type == EventType.MouseMove)
                 repaint = UpdateHoverEdge(Event.current.mousePosition);
-            repaint = ChiselUVToolCommon.SurfaceSelection(dragArea, selectionType) || repaint;
-            repaint = SurfaceConnectTool(selectionType, dragArea) || repaint;
-
-            MouseCursor cursor;
-            switch (selectionType)
-            {
-                default: cursor = MouseCursor.Link; break;
-                case SelectionType.Additive:    cursor = MouseCursor.ArrowPlus; break;
-                case SelectionType.Subtractive: cursor = MouseCursor.ArrowMinus; break;
-            }
-            EditorGUIUtility.AddCursorRect(dragArea, cursor);
-
-            if (repaint &&
-                Event.current.type != EventType.Layout &&
-                Event.current.type != EventType.Repaint)
-                SceneView.RepaintAll();
+            repaint = ChiselUVToolCommon.UpdateSurfaceHover(dragArea, SelectionType.Replace) || repaint;
+            return SurfaceConnectTool(dragArea) || repaint;
         }
 
         static bool             s_Connecting;
@@ -80,7 +33,7 @@ namespace Chisel.Editors
         static Vector3          s_End;
         static readonly List<SurfaceReference> s_FoundSurfaces = new();
 
-        static bool SurfaceConnectTool(SelectionType selectionType, Rect dragArea)
+        static bool SurfaceConnectTool(Rect dragArea)
         {
             var id = GUIUtility.GetControlID(kSurfaceConnectHash, FocusType.Keyboard, dragArea);
             switch (Event.current.GetTypeForControl(id))
@@ -97,7 +50,7 @@ namespace Chisel.Editors
                     break;
                 }
             }
-            if (!ChiselUVToolCommon.SurfaceToolBase(id, selectionType, dragArea))
+            if (!ChiselUVToolCommon.SurfaceToolBase(id, dragArea, anySurface: true))
                 return false;
 
             var needRepaint = false;

@@ -16,6 +16,7 @@ namespace Chisel.Editors.Tests
             {
                 var tools = context.GetAdditionalToolTypes().ToList();
                 Assert.That(tools, Does.Contain(typeof(ChiselPaintTool)));
+                Assert.That(tools, Does.Contain(typeof(ChiselUVTool)));
                 Assert.That(tools, Does.Contain(typeof(ChiselSurfaceShapeTool)));
             }
             finally

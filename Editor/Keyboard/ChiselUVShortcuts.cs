@@ -8,10 +8,10 @@ using K = Chisel.Editors.ChiselKeyboardDefaults;
 
 namespace Chisel.Editors
 {
-    // In the UV tools the arrow keys do to the selected surfaces what dragging does: move, rotate or scale their texture,
+    // In the UV tool the arrow keys do to the selected surfaces what dragging does: move, rotate or scale their texture,
     // by the snapping steps; and Unity's frame key frames those surfaces, rather than the whole objects they're of.
-    // Only while one is in use, in the Scene view with surfaces selected and not moving through it; everywhere else the
-    // keys are Unity's. Unity has the arrow keys to fly with in the Scene view too: of the shortcuts in use, those with
+    // Unity's View, Move, Rotate and Scale keys pick the tool's mode, with or without surfaces selected.
+    // Only while it is in use, in the Scene view and not moving through it; everywhere else the keys are Unity's. Unity has the arrow keys to fly with in the Scene view too: of the shortcuts in use, those with
     // a tag that's on go before the ones without
     [InitializeOnLoad]
 #if UNITY_6000_7_OR_NEWER
@@ -27,11 +27,17 @@ namespace Chisel.Editors
         internal const string kDownId  = kBase + "Move, Rotate or Scale Down";
         internal const string kFrameId = kBase + "Frame Selected Surfaces";
 
-        static bool IsTransformTool => ChiselUVMoveTool.IsActive() || ChiselUVRotateTool.IsActive() || ChiselUVScaleTool.IsActive();
-        static bool IsUVTool        => IsTransformTool || ChiselUVConnectTool.IsActive();
+        internal const string kSelectId  = kBase + "Select";
+        internal const string kMoveId    = kBase + "Move";
+        internal const string kRotateId  = kBase + "Rotate";
+        internal const string kScaleId   = kBase + "Scale";
+        internal const string kConnectId = kBase + "Connect";
+
+        static bool IsUVTool        => ChiselUVTool.IsActive();
+        static bool IsTransformTool => IsUVTool && ChiselUVTool.Mode is (ChiselUVMode.Move or ChiselUVMode.Rotate or ChiselUVMode.Scale);
 
         // neither looking around nor dragging
-        static bool IsEditing => ChiselUVToolCommon.InEditCameraMode && !ChiselUVToolCommon.ToolIsDragging;
+        static bool IsEditing => ChiselUVToolCommon.InEditCameraMode && !ChiselUVToolCommon.ToolIsDragging && !ChiselUVSelectTool.Dragging;
 
         internal sealed class TransformContext : IShortcutContext
         {
@@ -43,6 +49,12 @@ namespace Chisel.Editors
             public bool active => IsInUse(EditorWindow.focusedWindow is SceneView, IsUVTool && IsEditing, ChiselSurfaceSelectionManager.HaveSelection);
         }
 
+        internal sealed class ModeContext : IShortcutContext
+        {
+            public bool active => EditorWindow.focusedWindow is SceneView && IsUVTool && IsEditing;
+        }
+
+        static readonly ModeContext      s_ModeContext      = new();
         static readonly TransformContext s_TransformContext = new();
         static readonly FrameContext     s_FrameContext     = new();
 
@@ -53,11 +65,18 @@ namespace Chisel.Editors
         {
             EditorApplication.delayCall += () =>
             {
+                ShortcutManager.RegisterContext(s_ModeContext);
                 ShortcutManager.RegisterContext(s_TransformContext);
                 ShortcutManager.RegisterContext(s_FrameContext);
                 ShortcutManager.RegisterTag(kTag);
             };
         }
+
+        [Shortcut(kSelectId,  typeof(ModeContext), kTag, K.UVSelectModeKey)] static void SelectMode()  { ChiselUVTool.Mode = ChiselUVMode.Select; }
+        [Shortcut(kMoveId,    typeof(ModeContext), kTag, K.UVMoveModeKey)]   static void MoveMode()    { ChiselUVTool.Mode = ChiselUVMode.Move; }
+        [Shortcut(kRotateId,  typeof(ModeContext), kTag, K.UVRotateModeKey)] static void RotateMode()  { ChiselUVTool.Mode = ChiselUVMode.Rotate; }
+        [Shortcut(kScaleId,   typeof(ModeContext), kTag, K.UVScaleModeKey)]  static void ScaleMode()   { ChiselUVTool.Mode = ChiselUVMode.Scale; }
+        [Shortcut(kConnectId, typeof(ModeContext))]                          static void ConnectMode() { ChiselUVTool.Mode = ChiselUVMode.Connect; }
 
         [Shortcut(kLeftId,  typeof(TransformContext), kTag, K.UVLeftKey)]  static void Left()  { Press(new Vector2Int(-1,  0)); }
         [Shortcut(kRightId, typeof(TransformContext), kTag, K.UVRightKey)] static void Right() { Press(new Vector2Int( 1,  0)); }
@@ -77,9 +96,12 @@ namespace Chisel.Editors
             var sceneView = SceneView.lastActiveSceneView;
             if (!sceneView || !sceneView.camera)
                 return;
-            if (ChiselUVRotateTool.IsActive())     Rotate(key);
-            else if (ChiselUVScaleTool.IsActive()) Scale(key);
-            else                                   Move(key, sceneView.camera.transform, sceneView.camera.orthographic);
+            switch (ChiselUVTool.Mode)
+            {
+                case ChiselUVMode.Move:   Move(key, sceneView.camera.transform, sceneView.camera.orthographic); break;
+                case ChiselUVMode.Rotate: Rotate(key); break;
+                case ChiselUVMode.Scale:  Scale(key); break;
+            }
         }
 
         // The texture of every selected surface, over its surface to the key's direction on screen, a step of the grid

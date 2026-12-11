@@ -13,9 +13,7 @@ namespace Chisel.Editors
         public const KeyCode SwitchToCreateEditMode     = KeyCode.F1;
         //public const KeyCode SwitchToObjectEditMode   = KeyCode.F2;
         public const KeyCode SwitchToShapeEditMode      = KeyCode.F2;
-        public const KeyCode SwitchToUVMoveMode         = KeyCode.F3;
-        public const KeyCode SwitchToUVRotateMode       = KeyCode.F4;
-        public const KeyCode SwitchToUVScaleMode        = KeyCode.F5;
+        public const KeyCode SwitchToUVMode             = KeyCode.F3;
         public const KeyCode SwitchToPivotEditMode      = KeyCode.F6;
         public const KeyCode SwitchToClipEditMode       = KeyCode.F7;
         public const KeyCode SwitchToExtrudeEditMode    = KeyCode.F8;
@@ -43,7 +41,13 @@ namespace Chisel.Editors
         public const KeyCode RotateVerticesKey          = KeyCode.E;
         public const KeyCode ScaleVerticesKey           = KeyCode.R;
 
-        // on the selected surfaces, in the UV tools
+        // in the UV tool, its modes; Unity's View, Move, Rotate and Scale keys
+        public const KeyCode UVSelectModeKey            = KeyCode.Q;
+        public const KeyCode UVMoveModeKey              = KeyCode.W;
+        public const KeyCode UVRotateModeKey            = KeyCode.E;
+        public const KeyCode UVScaleModeKey             = KeyCode.R;
+
+        // on the selected surfaces, in the UV tool
         public const KeyCode UVLeftKey                  = KeyCode.LeftArrow;
         public const KeyCode UVRightKey                 = KeyCode.RightArrow;
         public const KeyCode UVUpKey                    = KeyCode.UpArrow;
