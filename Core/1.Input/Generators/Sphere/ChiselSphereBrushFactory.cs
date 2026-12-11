@@ -7,7 +7,7 @@ namespace Chisel.Core
 {
     public sealed partial class BrushMeshFactory
     {
-        public static bool GenerateSphere(float3 diameterXYZ, float offsetY, float rotation, bool generateFromCenter, int horzSegments, int vertSegments,
+        public static bool GenerateSphere(float3 diameterXYZ, float offsetY, float rotation, bool generateFromCenter, int horzSegments, int vertSegments, bool fitTexture, int2 textureRepeats,
                                           in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                           out BlobAssetReference<BrushMeshBlob> brushMesh,
                                           Allocator allocator = Allocator.Persistent)// Indirect
@@ -41,45 +41,21 @@ namespace Chisel.Core
 			var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
 			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
 			var halfEdgeUVs = builder.Allocate(ref root.halfEdgeUVs, halfEdges.Length);
-			MapSphere(polygons, in halfEdges, in localVertices, in localPlanes, halfEdgeUVs, (localVertices[0] + localVertices[1]) * 0.5f, 0.5f * math.abs(diameterXYZ));
+			var map = new SphereMap
+			{
+				centre  = (localVertices[0] + localVertices[1]) * 0.5f,
+				radius  = 0.5f * math.abs(diameterXYZ),
+				fit     = fitTexture,
+				repeats = textureRepeats
+			};
+			for (int p = 0; p < polygons.Length; p++)
+				MapSphereFace(ref polygons[p], in halfEdges, in localVertices, localPlanes[p], halfEdgeUVs, in map);
 			UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
 			root.localBounds = CalculateBounds(in localVertices);
 			brushMesh = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose
 			return true;
 		}
 
-		// Every face's uvs as a part of one map of the sphere, so the texture goes on from one face to the next: u round the
-		// sphere (its longitude, at the equator's scale) and v along it from pole to pole (its latitude's arc), in units,
-		// stretched towards the poles and cut where the longitude goes round.
-		static void MapSphere(BlobBuilderArray<BrushMeshBlob.Polygon> polygons, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
-							  in BlobBuilderArray<float3> localVertices, in BlobBuilderArray<float4> localPlanes, BlobBuilderArray<float2> halfEdgeUVs,
-							  float3 centre, float3 radius)
-		{
-			var equator  = (radius.x + radius.z) * 0.5f;
-			var meridian = (equator + radius.y) * 0.5f;
-			if (!(equator > 0) || !(radius.y > 0))
-				return;
-			for (int p = 0; p < polygons.Length; p++)
-			{
-				ref var polygon = ref polygons[p];
-				var faceOffset    = PolygonCenter(in polygon, in halfEdges, in localVertices) - centre;
-				var faceLongitude = math.atan2(faceOffset.z, faceOffset.x);
-				for (int e = polygon.firstEdge; e < polygon.firstEdge + polygon.edgeCount; e++)
-				{
-					var offset = localVertices[halfEdges[e].vertexIndex] - centre;
-					var ring   = math.length(offset.xz);
-					// a pole is on every longitude: the face's own
-					var longitude = ring > equator * 1e-4f ? math.atan2(offset.z, offset.x) : faceLongitude;
-					// on the same side of where the map is cut as the face
-					longitude = faceLongitude + math.atan2(math.sin(longitude - faceLongitude), math.cos(longitude - faceLongitude));
-					var latitude  = math.atan2(offset.y / radius.y, ring / equator);
-					// westwards, so the texture isn't mirrored seen from outside
-					halfEdgeUVs[e] = new float2(-longitude * equator, (latitude + math.PI * 0.5f) * meridian);
-				}
-				ApplyCornerMap(ref polygon, in halfEdges, in localVertices, localPlanes[p], halfEdgeUVs);
-			}
-		}
-        
         public static BrushMeshArrays CreateSphere(float3 diameterXYZ, float offsetY, bool generateFromCenter, int horzSegments, int vertSegments,
                                                    ref InternalChiselSurfaceArray surfaceDefinition,
                                                    in BlobBuilder builder,
