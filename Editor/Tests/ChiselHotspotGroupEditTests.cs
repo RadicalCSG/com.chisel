@@ -128,6 +128,42 @@ namespace Chisel.Editors.Tests
             Assert.That(apart.SurfaceDetails.hotspot.seed, Is.EqualTo(apartSeed), "the surface apart");
         }
 
+        // A generator's surface is spread over several faces, each in a group of its own: an edit to the surface, through
+        // any of them, goes to the groups of all of them
+        [Test]
+        public void AnEditToASurfaceOfSeveralFaces_GoesToTheGroupsOfAllOfThem()
+        {
+            var model  = Model();
+            var go     = new GameObject("stairs");
+            go.transform.SetParent(model.transform, false);
+            var stairs = go.AddComponent<ChiselLinearStairsComponent>();
+            Update();
+            stairs.SurfaceDefinition.surfaces[(int)StairsSurface.RiserFront].SetMaterial(material);
+            stairs.OnValidate();
+            // beside the lowest riser
+            Box(model, new float3(0.5f, -0.5f, 0.25f), new float3(1.5f, -0.32f, 0.5f));
+            var box    = model.GetComponentInChildren<ChiselBoxComponent>();
+            var risers = new List<SurfaceReference>(ChiselSurfaceBrowserWindow.SurfacesOfPart(new[] { stairs }, (int)StairsSurface.RiserFront));
+            Assert.That(risers.Count, Is.GreaterThan(1), "the risers are several faces");
+
+            var faces = new List<SurfaceReference>();
+            Assert.That(ChiselSurfaceSelectionManager.GetAllSurfaceReferences(box, faces), Is.True);
+            var front  = faces.Find(face => face.WorldPlane.HasValue && face.WorldPlane.Value.normal.z > 0.9f);
+            var lowest = risers.Find(face => face.WorldPlane.HasValue && face.WorldPlane.Value.distance < -0.49f);
+            Assert.That(front,  Is.Not.Null, "the box's face");
+            Assert.That(lowest, Is.Not.Null, "the riser beside it");
+            ChiselHotspotLinks.Connect(lowest, front);
+            Update();
+
+            var seed = 100u;
+            foreach (var riser in risers)
+            {
+                SetSeed(riser, ++seed);
+                ChiselHotspotGroupEdit.Spread(new[] { riser });
+                Assert.That(front.SurfaceDetails.hotspot.seed, Is.EqualTo(seed), $"edited through face {risers.IndexOf(riser)}");
+            }
+        }
+
         // A locked surface of the group (ChiselEditability) keeps its own settings, with or without an undo step
         [Test]
         public void ALockedSurfaceOfAGroup_KeepsItsSettings()

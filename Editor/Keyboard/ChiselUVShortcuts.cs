@@ -100,7 +100,25 @@ namespace Chisel.Editors
                     ChiselUVMoveTool.TranslateSurfaceInWorldSpace(i, ChiselUVMath.KeyTranslation(plane.Value.normal, view, camera.right, camera.up,
                                                                                                  Grid.DefaultGrid, Snapping.MoveSnappingSteps, key));
                 }
-            });
+            }, FacesCamera(camera, orthographic));
+        }
+
+        // How much a face faces the camera, of the faces of one surface
+        internal static System.Func<SurfaceReference, float> FacesCamera(Transform camera, bool orthographic)
+        {
+            return face =>
+            {
+                var plane = face.WorldPlane;
+                if (!plane.HasValue)
+                    return float.NegativeInfinity;
+                return orthographic ? -Vector3.Dot(plane.Value.normal, camera.forward) : plane.Value.GetDistanceToPoint(camera.position);
+            };
+        }
+
+        static System.Func<SurfaceReference, float> FacesSceneView()
+        {
+            var sceneView = SceneView.lastActiveSceneView;
+            return sceneView && sceneView.camera ? FacesCamera(sceneView.camera.transform, sceneView.camera.orthographic) : null;
         }
 
         // Counter-clockwise to the left and up, as seen from in front of each surface, around the middle of them all
@@ -119,7 +137,7 @@ namespace Chisel.Editors
                     if (plane.HasValue)
                         ChiselUVRotateTool.RotateSurfaceInWorldSpace(i, bounds.center, plane.Value.normal, angle);
                 }
-            });
+            }, FacesSceneView());
         }
 
         // Larger to the right and up, around the middle of the selected surfaces
@@ -133,7 +151,7 @@ namespace Chisel.Editors
             var snaps  = (ChiselUVToolCommon.CurrentSnapSettings & SnapSettings.UVGeometryGrid) != SnapSettings.None;
             var hotspotStep = snaps ? 4 : step * step;
             ChiselUVToolCommon.ChangeSelectedSurfaces(() =>
-                ChiselUVScaleTool.ScaleSurfacesInWorldSpace(bounds.center, Vector3.up, larger ? 1 / step : step, larger ? 1.0f / hotspotStep : hotspotStep));
+                ChiselUVScaleTool.ScaleSurfacesInWorldSpace(bounds.center, Vector3.up, larger ? 1 / step : step, larger ? 1.0f / hotspotStep : hotspotStep), FacesSceneView());
         }
 
         // What the selected surfaces take up in the world

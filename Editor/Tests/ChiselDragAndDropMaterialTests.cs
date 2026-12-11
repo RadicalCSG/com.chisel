@@ -67,6 +67,17 @@ namespace Chisel.Editors.Tests
             Assert.That(Targets(a, true, true,  a, b), Is.EquivalentTo(wholeObject));
         }
 
+        // a material is kept per surface of the generator, so inverted the other faces of the surface hovered are left
+        // out too: putting it on them would put it on the surface hovered
+        [Test]
+        public void Inverted_LeavesOutEveryFaceOfTheSurfaceHovered()
+        {
+            var otherFaceOfA = new SurfaceReference(a.node, a.descriptionIndex, default, 6);
+            var faces = new List<SurfaceReference>(wholeObject) { otherFaceOfA };
+            var targets = ChiselDragAndDropMaterial.Targets(faces, a, false, true, new HashSet<SurfaceReference>());
+            Assert.That(targets, Is.EquivalentTo(new[] { b, c, other }));
+        }
+
         [Test]
         public void OverNothing_Nothing()
         {

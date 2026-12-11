@@ -108,6 +108,8 @@ namespace Chisel.Editors
 
         void OnSelectionChanged()
         {
+            // the part hovered was one of the generators selected before
+            UnhoverPart();
             SelectPresetOf(SelectedGenerators());
             Repaint();
         }

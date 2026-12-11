@@ -121,7 +121,8 @@ namespace Chisel.Editors
             if (quick < 0 || quick > (int)ChiselSurfaceBrowserModel.QuickAccess.NotSetUp ||
                 !ChiselSurfaceBrowserModel.AppliesTo((ChiselSurfaceBrowserModel.QuickAccess)quick, mode))
                 quick = (int)ChiselSurfaceBrowserModel.QuickAccess.All;
-            wantsMouseMove = true;     // moving the mouse cancels a rename that's waiting to start
+            wantsMouseMove = true;              // moving the mouse cancels a rename that's waiting to start, and hovers parts
+            wantsMouseEnterLeaveWindow = true;  // the mouse gone, no part is hovered
             ChiselSurfaceBrowserAssetChanges.Changed += OnAssetsChanged;
             ObjectChangeEvents.changesPublished      += OnChangesPublished;
             Selection.selectionChanged               += OnSelectionChanged;
@@ -139,6 +140,7 @@ namespace Chisel.Editors
             if (previewEditor)  DestroyImmediate(previewEditor);
             DestroyDecalResources();
             ChiselOutlineRenderer.ShowSelectedSurfaces = false;
+            UnhoverPart();
         }
 
         // the selected material was changed here: it is learned again, and what depends on it made again once it is.
@@ -440,8 +442,11 @@ namespace Chisel.Editors
                 DropTextFocus();
             }
             Refresh();
+            var eventType = Event.current.type;     // as it came in: the controls use it up
+            partUnderMouse = -1;
+            generatorsUnderMouse = null;
             var full = new Rect(0, 0, position.width, position.height);
-            var toolbar = new Rect(0, 0, full.width, EditorGUIUtility.singleLineHeight + 6);
+            var toolbar = new Rect(0, 0, full.width, ToolbarHeight);
             var footer  = new Rect(0, full.height - kFooterHeight, full.width, kFooterHeight);
             var body    = new Rect(0, toolbar.yMax, full.width, footer.y - toolbar.yMax);
 
@@ -466,7 +471,10 @@ namespace Chisel.Editors
             if (showSidebar) EditorGUI.DrawRect(new Rect(sidebar.xMax, body.y, 1, body.height), ChiselEditorColors.Separator);
             if (showDetails) EditorGUI.DrawRect(new Rect(details.x - 1, body.y, 1, body.height), ChiselEditorColors.Separator);
             EditorGUI.DrawRect(new Rect(0, footer.y, full.width, 1), ChiselEditorColors.Separator);
+            HoverPartUnderMouse(eventType);
         }
+
+        internal static float ToolbarHeight => EditorGUIUtility.singleLineHeight + 6;
 
         internal const float kMinSidebarWidth = 140;
         [SerializeField] float sidebarWidth = kSidebarWidth;
@@ -1558,7 +1566,7 @@ namespace Chisel.Editors
         #endregion
 
         #region Footer and applying
-        static string SelectionText()
+        internal static string SelectionText()
         {
             var surfaces = ChiselSurfaceSelectionManager.Selection;
             if (surfaces.Count == 0)
@@ -1570,7 +1578,9 @@ namespace Chisel.Editors
                 if (surface.node) nodes.Add(surface.node);
                 materials.Add(surface.RenderMaterial);
             }
-            var text = $"{surfaces.Count} surface{(surfaces.Count == 1 ? "" : "s")} on {nodes.Count} brush{(nodes.Count == 1 ? "" : "es")}";
+            // a surface once, however many faces it is spread over
+            var count = ChiselSurfaceSelectionManager.SelectedSurfaces.Count;
+            var text = $"{count} surface{(count == 1 ? "" : "s")} on {nodes.Count} brush{(nodes.Count == 1 ? "" : "es")}";
             text += materials.Count > 1 ? $"  -  {materials.Count} materials (mixed)" : "";
             return text;
         }

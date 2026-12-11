@@ -140,10 +140,14 @@ namespace Chisel.Editors
                         : new HashSet<SurfaceReference> { hovered };
             if (!inverted)
                 return targets.ToArray();
+            // by the generators' surfaces: a material is on all the faces of one
+            var left = new HashSet<GeneratorSurface>();
+            foreach (var target in targets)
+                left.Add(target.GeneratorSurface);
             var others = new List<SurfaceReference>(objectSurfaces.Count);
             foreach (var surface in objectSurfaces)
             {
-                if (!targets.Contains(surface))
+                if (!left.Contains(surface.GeneratorSurface))
                     others.Add(surface);
             }
             return others.ToArray();
