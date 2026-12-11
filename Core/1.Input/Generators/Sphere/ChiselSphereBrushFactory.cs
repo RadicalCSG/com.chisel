@@ -7,7 +7,7 @@ namespace Chisel.Core
 {
     public sealed partial class BrushMeshFactory
     {
-        public static bool GenerateSphere(float3 diameterXYZ, float offsetY, float rotation, bool generateFromCenter, int horzSegments, int vertSegments, bool fitTexture, int2 textureRepeats,
+        public static bool GenerateSphere(float3 diameterXYZ, float offsetY, bool generateFromCenter, int horzSegments, int vertSegments, bool fitTexture, int2 textureRepeats,
                                           in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                           out BlobAssetReference<BrushMeshBlob> brushMesh,
                                           Allocator allocator = Allocator.Persistent)// Indirect
@@ -24,10 +24,6 @@ namespace Chisel.Core
 			var halfEdges = arrays.halfEdges;
 			if (localVertices.Length == 0)
 				return false;
-
-			var turn = quaternion.AxisAngle(math.up(), math.radians(rotation));
-			for (int v = 0; v < localVertices.Length; v++)
-				localVertices[v] = math.mul(turn, localVertices[v]);
 
 			// its bottom half and its top half, split at its middle (between its poles)
 			var middleY = (localVertices[0].y + localVertices[1].y) * 0.5f;
@@ -46,11 +42,10 @@ namespace Chisel.Core
 			var halfEdgeUVs = builder.Allocate(ref root.halfEdgeUVs, halfEdges.Length);
 			var map = new SphereMap
 			{
-				centre   = (localVertices[0] + localVertices[1]) * 0.5f,
-				radius   = 0.5f * math.abs(diameterXYZ),
-				rotation = math.radians(rotation),
-				fit      = fitTexture,
-				repeats  = textureRepeats
+				centre  = (localVertices[0] + localVertices[1]) * 0.5f,
+				radius  = 0.5f * math.abs(diameterXYZ),
+				fit     = fitTexture,
+				repeats = textureRepeats
 			};
 			for (int p = 0; p < polygons.Length; p++)
 				MapSphereFace(ref polygons[p], in halfEdges, in localVertices, localPlanes[p], halfEdgeUVs, in map);
@@ -218,9 +213,6 @@ namespace Chisel.Core
         public static bool GenerateSphereVertices(ChiselSphereDefinition definition, ref Vector3[] vertices)
         {
             BrushMeshFactory.CreateSphereVertices(definition.settings.diameterXYZ, definition.settings.offsetY, definition.settings.generateFromCenter, definition.settings.horizontalSegments, definition.settings.verticalSegments, ref vertices);
-            var turn = quaternion.AxisAngle(math.up(), math.radians(definition.settings.rotation));
-            for (int v = 0; v < vertices.Length; v++)
-                vertices[v] = math.mul(turn, vertices[v]);
             return true;
         }
 

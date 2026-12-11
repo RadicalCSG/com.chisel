@@ -158,7 +158,7 @@ namespace Chisel.Editors
         static void GenerateCircleVertices()
         {
             if (s_CircleVertices == null)
-                BrushMeshFactory.GetCircleVertices(1.0f, 1.0f, 0, 72, ref s_CircleVertices);
+                BrushMeshFactory.GetCircleVertices(1.0f, 1.0f, 72, ref s_CircleVertices);
         }
 
 

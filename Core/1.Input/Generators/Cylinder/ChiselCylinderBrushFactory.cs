@@ -21,7 +21,6 @@ namespace Chisel.Core
         public static bool GenerateCylinderSubMesh(float    diameter,
                                                    float    topHeight, 
                                                    float    bottomHeight, 
-                                                   float    rotation, 
                                                    int      sides, 
                                                    bool     fitToBounds, 
                                                    in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
@@ -30,13 +29,12 @@ namespace Chisel.Core
 		{
             return GenerateConicalFrustumSubMesh(new float2(diameter, diameter), topHeight, 
                                                  new float2(diameter, diameter), bottomHeight, 
-                                                 rotation, sides, fitToBounds, 
+                                                 sides, fitToBounds,
                                                  in surfaceDefinitionBlob, out brushMesh, allocator);// Indirect
 		}
 
         public static bool GenerateConicalFrustumSubMesh(float2 topDiameter,    float topHeight,
                                                          float2 bottomDiameter, float bottomHeight, 
-                                                         float                  rotation, 
                                                          int                    segments, 
                                                          bool                   fitToBounds, 
                                                          in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
@@ -58,7 +56,7 @@ namespace Chisel.Core
 
 			using var builder = new BlobBuilder(Allocator.Temp);
 			ref var root = ref builder.ConstructRoot<BrushMeshBlob>();
-			var arrays = CreateConicalFrustumArrays(topDiameter, topHeight, bottomDiameter, bottomHeight, rotation, segments, fitToBounds,
+			var arrays = CreateConicalFrustumArrays(topDiameter, topHeight, bottomDiameter, bottomHeight, segments, fitToBounds,
 													in surfaceDefinitionBlob, in builder, ref root);
 			var localVertices = arrays.localVertices;
 			var polygons = arrays.polygons;
@@ -79,7 +77,7 @@ namespace Chisel.Core
 
         static BrushMeshArrays CreateConicalFrustumArrays(float2 topDiameter,    float topHeight,
                                                           float2 bottomDiameter, float bottomHeight,
-                                                          float rotation, int segments, bool fitToBounds,
+                                                          int segments, bool fitToBounds,
                                                           in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                                           in BlobBuilder builder, ref BrushMeshBlob root)
         {
@@ -89,7 +87,7 @@ namespace Chisel.Core
             {
                 var localVertices = GetConeFrustumVertices(topHeight,
                                                            bottomDiameter, bottomHeight,
-                                                           rotation, segments,
+                                                           segments,
                                                            in builder, ref root, inverse: false, fitToBounds: fitToBounds);
 
                 return CreateConeSubMesh(segments, localVertices, in surfaceDefinitionBlob, in builder, ref root);
@@ -99,7 +97,7 @@ namespace Chisel.Core
             {
                 var localVertices = GetConeFrustumVertices(bottomHeight,
                                                            topDiameter, topHeight,
-                                                           rotation, segments,
+                                                           segments,
                                                            in builder, ref root, inverse: true, fitToBounds: fitToBounds);
 
                 return CreateConeSubMesh(segments, localVertices, in surfaceDefinitionBlob, in builder, ref root);
@@ -108,20 +106,19 @@ namespace Chisel.Core
             {
                 var localVertices = GetConicalFrustumVertices(topDiameter, topHeight,
                                                               bottomDiameter, bottomHeight,
-                                                              rotation, segments,
+                                                              segments,
                                                               in builder, ref root, fitToBounds: fitToBounds);
 
                 return CreateExtrudedSubMesh(segments, 0, 1, localVertices, in surfaceDefinitionBlob, in builder, ref root);
             }
         }
 
-        public static BlobBuilderArray<float3> GetConeFrustumVertices(float topHeight, float2 bottomDiameter, float bottomHeight, float rotation, int segments,
+        public static BlobBuilderArray<float3> GetConeFrustumVertices(float topHeight, float2 bottomDiameter, float bottomHeight, int segments,
                                                                       in BlobBuilder builder, ref BrushMeshBlob root,
                                                                       bool inverse = false, bool fitToBounds = false)
         {
-            var rotate			= quaternion.AxisAngle(new float3(0, 1, 0), math.radians(rotation));
-            var bottomRadiusX	= math.mul(rotate, new float3(bottomDiameter.x * 0.5f, 0, 0));
-            var bottomRadiusZ	= math.mul(rotate, new float3(0, 0, bottomDiameter.y * 0.5f));
+            var bottomRadiusX	= new float3(bottomDiameter.x * 0.5f, 0, 0);
+            var bottomRadiusZ	= new float3(0, 0, bottomDiameter.y * 0.5f);
             var topY			= new float3(0, topHeight, 0);
             var bottomY			= new float3(0, bottomHeight, 0);
 
@@ -151,13 +148,13 @@ namespace Chisel.Core
 
         public static BlobBuilderArray<float3> GetConicalFrustumVertices(float2 topDiameter, float topHeight,
                                                                          float2 bottomDiameter, float bottomHeight,
-                                                                         float rotation, int segments,
+                                                                         int segments,
                                                                          in BlobBuilder builder, ref BrushMeshBlob root,
                                                                          bool fitToBounds = false)
         {
             var localVertices = builder.Allocate(ref root.localVertices, segments * 2);
             using var rings = new NativeArray<float3>(segments * 2, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            ConicalFrustumRings(topDiameter, topHeight, bottomDiameter, bottomHeight, rotation, segments, fitToBounds, rings);
+            ConicalFrustumRings(topDiameter, topHeight, bottomDiameter, bottomHeight, segments, fitToBounds, rings);
             for (int v = 0; v < rings.Length; v++)
                 localVertices[v] = rings[v];
             return localVertices;
@@ -166,7 +163,7 @@ namespace Chisel.Core
         // The two rings of a conical frustum: the lower one, then the higher one, a corner per segment at the same
         // angles in each, so corner v of one is below or above corner v of the other
         static void ConicalFrustumRings(float2 topDiameter, float topHeight, float2 bottomDiameter, float bottomHeight,
-                                        float rotation, int segments, bool fitToBounds, NativeArray<float3> rings)
+                                        int segments, bool fitToBounds, NativeArray<float3> rings)
         {
             if (topHeight > bottomHeight)
             {
@@ -174,11 +171,10 @@ namespace Chisel.Core
                 { var temp = topDiameter; topDiameter = bottomDiameter; bottomDiameter = temp; }
             }
 
-            var rotate		= quaternion.AxisAngle(new float3(0, 1, 0), math.radians(rotation));
-            var topAxisX	= math.mul(rotate, new float3(topDiameter.x * 0.5f, 0, 0));
-            var topAxisZ	= math.mul(rotate, new float3(0, 0, topDiameter.y * 0.5f));
-            var bottomAxisX = math.mul(rotate, new float3(bottomDiameter.x * 0.5f, 0, 0));
-            var bottomAxisZ = math.mul(rotate, new float3(0, 0, bottomDiameter.y * 0.5f));
+            var topAxisX	= new float3(topDiameter.x * 0.5f, 0, 0);
+            var topAxisZ	= new float3(0, 0, topDiameter.y * 0.5f);
+            var bottomAxisX = new float3(bottomDiameter.x * 0.5f, 0, 0);
+            var bottomAxisZ = new float3(0, 0, bottomDiameter.y * 0.5f);
             var topY		= new float3(0, topHeight, 0);
             var bottomY		= new float3(0, bottomHeight, 0);
 
@@ -240,12 +236,12 @@ namespace Chisel.Core
         /// convex, and is made of several brushes (<see cref="GenerateWarpedConicalFrustum"/>). A cone never is.
         /// </summary>
         public static bool IsWarpedConicalFrustum(float2 topDiameter, float topHeight, float2 bottomDiameter, float bottomHeight,
-                                                  float rotation, int segments, bool fitToBounds)
+                                                  int segments, bool fitToBounds)
         {
             if (segments < 3 || math.all(topDiameter == 0) || math.all(bottomDiameter == 0))
                 return false;
             using var rings = new NativeArray<float3>(segments * 2, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            ConicalFrustumRings(topDiameter, topHeight, bottomDiameter, bottomHeight, rotation, segments, fitToBounds, rings);
+            ConicalFrustumRings(topDiameter, topHeight, bottomDiameter, bottomHeight, segments, fitToBounds, rings);
             for (int v = 0; v < segments; v++)
             {
                 var n = (v + 1) % segments;
@@ -274,7 +270,7 @@ namespace Chisel.Core
         /// the lower ring's first, the higher ring's second, then the sides, each from its corner to the next.
         /// </summary>
         public static bool GenerateWarpedConicalFrustum(float2 topDiameter, float topHeight, float2 bottomDiameter, float bottomHeight,
-                                                        float rotation, int segments, bool fitToBounds,
+                                                        int segments, bool fitToBounds,
                                                         in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                                         NativeArray<BlobAssetReference<BrushMeshBlob>> brushMeshes,
                                                         Allocator allocator = Allocator.Persistent)// Indirect
@@ -284,7 +280,7 @@ namespace Chisel.Core
                 return false;
 
             using var rings = new NativeArray<float3>(segments * 2, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            ConicalFrustumRings(topDiameter, topHeight, bottomDiameter, bottomHeight, rotation, segments, fitToBounds, rings);
+            ConicalFrustumRings(topDiameter, topHeight, bottomDiameter, bottomHeight, segments, fitToBounds, rings);
             var lowerY  = rings[0].y;
             var higherY = rings[segments].y;
 
@@ -661,11 +657,10 @@ namespace Chisel.Core
             }
         }
 
-        public static void GetCircleVertices(float radiusX, float radiusZ, float rotation, int segments, ref float3[] vertices, bool fitToBounds = false)
+        public static void GetCircleVertices(float radiusX, float radiusZ, int segments, ref float3[] vertices, bool fitToBounds = false)
         {
-            var rotate		= Quaternion.AngleAxis(rotation, Vector3.up);
-            var circleAxisX = rotate * Vector3.right	* radiusX;
-            var circleAxisZ = rotate * Vector3.forward	* radiusZ;
+            var circleAxisX = Vector3.right	* radiusX;
+            var circleAxisZ = Vector3.forward	* radiusZ;
 
             if (vertices == null ||
                 vertices.Length != segments)
@@ -685,15 +680,14 @@ namespace Chisel.Core
                 FitXZ(vertices, 0, vertices.Length, new float2(radiusX, radiusZ) * 2.0f);
         }
         
-        public static Vector3[] GetConicalFrustumVertices(ChiselCircleDefinition  bottom, ChiselCircleDefinition  top, float rotation, int segments, ref Vector3[] vertices, bool fitToBounds = false)
+        public static Vector3[] GetConicalFrustumVertices(ChiselCircleDefinition  bottom, ChiselCircleDefinition  top, int segments, ref Vector3[] vertices, bool fitToBounds = false)
         {
             if (top.height > bottom.height) { var temp = top; top = bottom; bottom = temp; }
 
-            var rotate		= Quaternion.AngleAxis(rotation, Vector3.up);
-            var topAxisX	= rotate * Vector3.right	* top.diameterX * 0.5f;
-            var topAxisZ	= rotate * Vector3.forward	* top.diameterZ * 0.5f;
-            var bottomAxisX = rotate * Vector3.right	* bottom.diameterX * 0.5f;
-            var bottomAxisZ = rotate * Vector3.forward	* bottom.diameterZ * 0.5f;
+            var topAxisX	= Vector3.right	* top.diameterX * 0.5f;
+            var topAxisZ	= Vector3.forward	* top.diameterZ * 0.5f;
+            var bottomAxisX = Vector3.right	* bottom.diameterX * 0.5f;
+            var bottomAxisZ = Vector3.forward	* bottom.diameterZ * 0.5f;
             var topY		= Vector3.up * top.height;
             var bottomY		= Vector3.up * bottom.height;
 

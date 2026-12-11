@@ -14,6 +14,7 @@ namespace Chisel.Core
         [ToggleFlags(includeFlags: (int)(PlacementFlags.GenerateFromCenterXZ))]
         public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ | PlacementFlags.AlwaysFaceUp | PlacementFlags.SameLengthXZ;
         public override PlacementFlags PlacementFlags => placement;
+        public override bool UpwardsOnly => true;
 
         public override void OnCreate(ref ChiselSpiralStairsDefinition definition) 
         {
@@ -23,7 +24,7 @@ namespace Chisel.Core
         }
 
         // the stairs are built around the frame's middle, up from it (the box drawn is around it): a box drawn out of a
-        // wall, turned to stand up, can be drawn out either way
+        // wall, turned to stand up, can be drawn out either way; drawn down, they go up from its bottom
         public override void OnUpdate(ref ChiselSpiralStairsDefinition definition, Bounds bounds)
         {
             definition.settings.height			= bounds.size[(int)Axis.Y];

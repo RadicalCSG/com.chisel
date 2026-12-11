@@ -14,7 +14,6 @@ namespace Chisel.Core
 		{
             diameterXYZ		    = new float3(1),
             offsetY             = 0,
-            rotation		    = 0.0f,
             shape               = SphereShape.UVSphere,
             cubeSegments        = 4,
             horizontalSegments  = 12,
@@ -29,7 +28,6 @@ namespace Chisel.Core
 		[DistanceValue] public float3	diameterXYZ;
         public float    offsetY;
         public bool     generateFromCenter;
-        public float    rotation;
         [Tooltip("What it is made of: rings that come together at a pole, or a cube's sides rounded into it, each a surface of its own")]
         public SphereShape shape;
         [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
@@ -56,13 +54,12 @@ namespace Chisel.Core
 		{
             if (shape == SphereShape.CubeSphere)
             {
-                BrushMeshFactory.GenerateCubeSphere(Cube, CubeCentre, CubeRadius, math.radians(rotation), fitTexture, new int2(repeatsAcross, repeatsUp),
+                BrushMeshFactory.GenerateCubeSphere(Cube, CubeCentre, CubeRadius, fitTexture, new int2(repeatsAcross, repeatsUp),
                                                     ref surfaceDefinitionBlob.Value, out var cubeMesh, allocator);// Indirect
                 return cubeMesh;
             }
             if (!BrushMeshFactory.GenerateSphere(diameterXYZ,
                                                  offsetY,
-                                                 rotation,
                                                  generateFromCenter,
                                                  horizontalSegments,
                                                  verticalSegments,
@@ -200,7 +197,7 @@ namespace Chisel.Core
 
             if (settings.shape == SphereShape.CubeSphere)
             {
-                BrushMeshFactory.GetCubeSphereLines(settings.Cube, settings.CubeCentre, settings.CubeRadius, math.radians(settings.rotation), cubeLines);
+                BrushMeshFactory.GetCubeSphereLines(settings.Cube, settings.CubeCentre, settings.CubeRadius, cubeLines);
                 CubeSphereOutline.Draw(handles, cubeLines, baseColor);
             } else
             if (BrushMeshFactory.GenerateSphereVertices(this, ref vertices))
@@ -235,13 +232,10 @@ namespace Chisel.Core
                 handles.generatorState = quarters = handles.CreateEllipseQuarters(normal);
             var diameterX = settings.diameterXYZ.x;
             var diameterZ = settings.diameterXYZ.z;
-            var rotate    = quaternion.AxisAngle(new float3(0, 1, 0), math.radians(settings.rotation));
-            var xVector   = (Vector3)math.mul(rotate, new float3(1, 0, 0));
-            var zVector   = (Vector3)math.mul(rotate, new float3(0, 0, 1));
-            IChiselHandleRendererExtensions.PlaceEllipseQuarters(quarters, center, normal, Vector3.zero, diameterX, diameterZ, settings.rotation);
+            IChiselHandleRendererExtensions.PlaceEllipseQuarters(quarters, center, normal, Vector3.zero, diameterX, diameterZ);
 
             {
-                handles.DoDraggableEllipse(ref diameterX, ref diameterZ, center, xVector, zVector, quarters);
+                handles.DoDraggableEllipse(ref diameterX, ref diameterZ, center, Vector3.right, Vector3.forward, quarters);
 
                 {
                     var isBottomBackfaced	= false;

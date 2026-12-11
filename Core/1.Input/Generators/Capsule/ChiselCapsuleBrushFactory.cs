@@ -110,7 +110,7 @@ namespace Chisel.Core
             if (haveTopHemisphere   ) localVertices[topVertex   ] = new Vector3(0, 1, 0) * (topOffset    + topHeight   ); // top
 
             var degreePerSegment	= (360.0f / sides) * Mathf.Deg2Rad;
-            var angleOffset			= settings.rotation + (((sides & 1) == 1) ? 0.0f : 0.5f * degreePerSegment);
+            var angleOffset			= ((sides & 1) == 1) ? 0.0f : 0.5f * degreePerSegment;
 
             var topVertexOffset		= extraVertices + ((topRings - 1) * sides);
             var bottomVertexOffset	= extraVertices + ((ringCount - bottomRings) * sides);
@@ -218,7 +218,7 @@ namespace Chisel.Core
             if (haveTopHemisphere   ) vertices[topVertex   ] = new Vector3(0, 1, 0) * (topOffset    + topHeight   ); // top
 
             var degreePerSegment	= (360.0f / sides) * Mathf.Deg2Rad;
-            var angleOffset			= settings.rotation + (((sides & 1) == 1) ? 0.0f : 0.5f * degreePerSegment);
+            var angleOffset			= ((sides & 1) == 1) ? 0.0f : 0.5f * degreePerSegment;
 
             var topVertexOffset		= extraVertices + ((topRings - 1) * sides);
             var bottomVertexOffset	= extraVertices + ((ringCount - bottomRings) * sides);

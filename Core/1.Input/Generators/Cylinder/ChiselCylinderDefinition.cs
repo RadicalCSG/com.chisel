@@ -28,7 +28,6 @@ namespace Chisel.Core
             bottomDiameterZ     = 1.0f,
             bottomOffset        = 0.0f,
 
-            rotation            = 0.0f,
             isElliptical         = false,
             fitToBounds         = true,
             sides               = 16,
@@ -71,9 +70,6 @@ namespace Chisel.Core
 
         [DistanceValue] public float height;
         [DistanceValue] public float bottomOffset;
-
-        [UnityEngine.HideInInspector, AngleValue]
-        public float rotation;
 
         // 1: each surface holds its own uvs, and the cylinder lays out its caps and sides on top of them when it is
         // built. 0, saved before: the surfaces hold the layout itself
@@ -264,7 +260,7 @@ namespace Chisel.Core
         readonly bool IsWarped()
         {
             GetShape(out var topDiameter, out var topHeight, out var bottomDiameter, out var bottomHeight);
-            return BrushMeshFactory.IsWarpedConicalFrustum(topDiameter, topHeight, bottomDiameter, bottomHeight, rotation, sides, fitToBounds);
+            return BrushMeshFactory.IsWarpedConicalFrustum(topDiameter, topHeight, bottomDiameter, bottomHeight, sides, fitToBounds);
         }
 
         public int PrepareAndCountRequiredBrushMeshes()
@@ -282,7 +278,7 @@ namespace Chisel.Core
                     return false;
                 using var brushMeshes = new NativeArray<BlobAssetReference<BrushMeshBlob>>(nodes.Length, Allocator.Temp);
                 if (!BrushMeshFactory.GenerateWarpedConicalFrustum(topDiameter, topHeight, bottomDiameter, bottomHeight,
-                                                                   rotation, sides, fitToBounds,
+                                                                   sides, fitToBounds,
                                                                    in surfaceDefinitionBlob, brushMeshes, allocator))// Indirect
                     return false;
                 for (int i = 0; i < brushMeshes.Length; i++)
@@ -293,7 +289,7 @@ namespace Chisel.Core
             if (nodes.Length != 1 ||
                 !BrushMeshFactory.GenerateConicalFrustumSubMesh(topDiameter,    topHeight,
                                                                 bottomDiameter, bottomHeight,
-                                                                rotation, sides, fitToBounds,
+                                                                sides, fitToBounds,
                                                                 in surfaceDefinitionBlob,
                                                                 out var newBrushMesh,
                                                                 allocator))// Indirect
@@ -525,11 +521,10 @@ namespace Chisel.Core
             
                 topY            = (definition.settings.height + definition.settings.bottomOffset);
                 bottomY         = definition.settings.bottomOffset;
-                var rotate		= quaternion.AxisAngle(new float3(0,1,0), math.radians(definition.settings.rotation));
-                topXVector		= math.mul(rotate, new float3(1, 0, 0)) * tempTopDiameterX * 0.5f;
-                topZVector      = math.mul(rotate, new float3(0, 0, 1)) * tempTopDiameterZ * 0.5f;
-                bottomXVector   = math.mul(rotate, new float3(1, 0, 0)) * tempBottomDiameterX * 0.5f;
-                bottomZVector   = math.mul(rotate, new float3(0, 0, 1)) * tempBottomDiameterZ * 0.5f;
+                topXVector		= Vector3.right * tempTopDiameterX * 0.5f;
+                topZVector      = Vector3.forward * tempTopDiameterZ * 0.5f;
+                bottomXVector   = Vector3.right * tempBottomDiameterX * 0.5f;
+                bottomZVector   = Vector3.forward * tempBottomDiameterZ * 0.5f;
                 // the top and bottom are where they are along up; only the way out of them turns over at a negative height
                 normal          = (topY < bottomY) ? -Vector3.up : Vector3.up;
                 topPoint        = Vector3.up * topY;
@@ -665,8 +660,8 @@ namespace Chisel.Core
                     if (topRadiusHandles == null || topRadiusHandles.Length != 4)
                         topRadiusHandles = handles.CreateEllipseQuarters(normal);
 
-                    IChiselHandleRendererExtensions.PlaceEllipseQuarters(bottomRadiusHandles, bottomPoint, -normal, -normal, tempBottomDiameterX, tempBottomDiameterZ, definition.settings.rotation);
-                    IChiselHandleRendererExtensions.PlaceEllipseQuarters(topRadiusHandles,    topPoint,     normal,  normal, tempTopDiameterX,    tempTopDiameterZ,    definition.settings.rotation);
+                    IChiselHandleRendererExtensions.PlaceEllipseQuarters(bottomRadiusHandles, bottomPoint, -normal, -normal, tempBottomDiameterX, tempBottomDiameterZ);
+                    IChiselHandleRendererExtensions.PlaceEllipseQuarters(topRadiusHandles,    topPoint,     normal,  normal, tempTopDiameterX,    tempTopDiameterZ);
 
                     if (bottomHandles == null || bottomHandles.Length != 4)
                         bottomHandles   = new IChiselHandle[] { bottomHandle, bottomRadiusHandles[0], bottomRadiusHandles[1], bottomRadiusHandles[2], bottomRadiusHandles[3] };
@@ -789,13 +784,17 @@ namespace Chisel.Core
             if (!settings.isElliptical)
             {
                 // one for the two circles of the same size; a frustum's differ, so it shows both
+                // (at a negative height the bottom is the higher one)
+                var down    = cylinderHandles.topPoint.y < cylinderHandles.bottomPoint.y;
+                var higher  = down ? cylinderHandles.bottomPoint : cylinderHandles.topPoint;
+                var lower   = down ? cylinderHandles.topPoint    : cylinderHandles.bottomPoint;
                 if (settings.type == CylinderShapeType.Cylinder)
-                    handles.DoDiameterMeasurement(ref settings.bottomDiameterX, cylinderHandles.topPoint, cylinderHandles.bottomPoint);
+                    handles.DoDiameterMeasurement(ref settings.bottomDiameterX, higher, lower);
                 else
                 {
-                    handles.DoDiameterMeasurement(ref settings.bottomDiameterX, cylinderHandles.bottomPoint, isTop: false);
+                    handles.DoDiameterMeasurement(ref settings.bottomDiameterX, cylinderHandles.bottomPoint, isTop: down);
                     if (settings.type == CylinderShapeType.ConicalFrustum)
-                        handles.DoDiameterMeasurement(ref settings.topDiameterX, cylinderHandles.topPoint, isTop: true);
+                        handles.DoDiameterMeasurement(ref settings.topDiameterX, cylinderHandles.topPoint, isTop: !down);
                 }
                 settings.bottomDiameterZ = settings.bottomDiameterX;
                 settings.topDiameterZ    = settings.topDiameterX;

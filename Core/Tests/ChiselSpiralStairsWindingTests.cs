@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace Chisel.Core.Tests
 {
@@ -165,6 +166,63 @@ namespace Chisel.Core.Tests
             var after = definition.settings;
             after.winding = winding;
             Assert.That(after, Is.EqualTo(before), "something else changed");
+        }
+
+        // clicked, it stays where it is, to click again; outside the stairs, half way up
+        [Test]
+        public void TheSceneButton_StaysWhereItIs([Values(0, 30, 200)] float startAngle)
+        {
+            var definition = new ChiselSpiralStairsDefinition { settings = Stairs(SpiralStairsWinding.Clockwise, StairsRiserType.ThickRiser, StairsSideType.None, false, SpiralStairsCenterType.Open, 180) };
+            definition.settings.startAngle = startAngle;
+            var cameraObject = new GameObject("Camera") { hideFlags = HideFlags.HideAndDontSave };
+            var previous     = Camera.current;
+            try
+            {
+                var camera = cameraObject.AddComponent<Camera>();
+                camera.transform.position = new Vector3(3, 4, -10);
+                camera.transform.LookAt(Vector3.zero);
+                Camera.SetupCurrent(camera);
+                var handles = new FakeChiselHandles();
+                definition.OnEdit(handles);
+                definition.settings.winding = SpiralStairsWinding.Counterclockwise;
+                definition.OnEdit(handles);
+
+                Assert.That(handles.labelButtons, Has.Count.EqualTo(2));
+                var (position, direction, _) = handles.labelButtons[0];
+                Assert.That(handles.labelButtons[1].position,  Is.EqualTo(position));
+                Assert.That(handles.labelButtons[1].direction, Is.EqualTo(direction));
+                Assert.That(position.y, Is.EqualTo(definition.settings.height * 0.5f).Within(1e-4f));
+                // on the outer cylinder's side and out of it
+                var outer = definition.settings.outerDiameter * 0.5f;
+                Assert.That(new Vector2(position.x, position.z).magnitude, Is.EqualTo(outer).Within(1e-3f));
+                Assert.That(Vector3.Dot(direction, position), Is.GreaterThan(0));
+            }
+            finally
+            {
+                Camera.SetupCurrent(previous);
+                Object.DestroyImmediate(cameraObject);
+            }
+        }
+
+        // the facets of the cylinders' ends, inside their circles
+        [Test]
+        public void TheCylindersEnds_AreDashed()
+        {
+            var definition = new ChiselSpiralStairsDefinition { settings = Stairs(SpiralStairsWinding.Clockwise, StairsRiserType.ThickRiser, StairsSideType.None, false, SpiralStairsCenterType.Open, 180) };
+            var handles = new FakeChiselHandles();
+            definition.OnEdit(handles);
+
+            bool OnAnEnd((Vector3 from, Vector3 to) line, float diameter)
+            {
+                bool Corner(Vector3 point) => Mathf.Abs(new Vector2(point.x, point.z).magnitude - diameter * 0.5f) < 1e-3f;
+                return Corner(line.from) && Corner(line.to) && Mathf.Abs(line.from.y - line.to.y) < 1e-4f &&
+                       (Mathf.Abs(line.from.y) < 1e-4f || Mathf.Abs(line.from.y - definition.settings.height) < 1e-4f);
+            }
+            foreach (var diameter in new[] { definition.settings.outerDiameter, definition.settings.innerDiameter })
+            {
+                Assert.That(handles.lines.Exists(line => OnAnEnd(line, diameter)), Is.True, "no facets drawn");
+                Assert.That(handles.wholeLines.Exists(line => OnAnEnd(line, diameter)), Is.False, "a facet not dashed");
+            }
         }
 
         // the angle each step turns has the winding's sign; the turn itself stays as set

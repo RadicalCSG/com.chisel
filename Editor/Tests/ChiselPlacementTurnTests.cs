@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Chisel.Core;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -106,6 +108,39 @@ namespace Chisel.Editors.Tests
 
             Assert.AreEqual(0, Vector3.Angle(turn * Vector3.right, Vector3.forward), 1e-2f, "x");
             Assert.AreEqual(0, Vector3.Angle(turn * Vector3.up, normal), 1e-2f, "up");
+        }
+
+        // Spiral stairs drawn down from a floor go up from the bottom of what was drawn to where it was started; drawn up
+        // they are left as they were. Whichever way up the floor's frame is
+        [Test]
+        public void SpiralStairs_GoUpFromTheBottomOfWhatIsDrawn([Values(4f, -4f)] float height, [Values(0, 30)] int slope)
+        {
+            var tool = ScriptableObject.CreateInstance<ChiselSpiralStairsPlacementTool>();
+            try
+            {
+                var at             = new Vector3(5, 2, -3);
+                var rotation       = Quaternion.AngleAxis(slope, Vector3.right);
+                var points         = new List<Vector3> { Vector3.zero, new(1, 0, 1), new(1, height, 1) };
+                var transformation = Matrix4x4.TRS(at, rotation, Vector3.one);
+                var bounds         = RectangleExtrusionHandle.GetBounds(points, tool.PlacementFlags, Axis.Y, heightFromBase: false, lastSign: 1);
+                var extrusion      = Vector3.up;
+                ChiselPlacementTurn.FaceUp(ref transformation, ref bounds, ref extrusion, Vector3.up);
+                ChiselPlacementTurn.FromBottomMiddle(ref transformation, ref bounds, extrusion, height);
+                if (tool.UpwardsOnly)
+                    ChiselPlacementTurn.Upwards(ref transformation, ref bounds);
+
+                var definition = new ChiselSpiralStairsDefinition();
+                definition.Reset();
+                tool.OnUpdate(ref definition, bounds);
+
+                var bottom = at + rotation * new Vector3(0, Mathf.Min(0, height), 0);
+                Assert.That(definition.settings.height, Is.EqualTo(4).Within(1e-4f));
+                Assert.That(definition.settings.outerDiameter, Is.EqualTo(2).Within(1e-4f));
+                Assert.That(Vector3.Distance(transformation.GetColumn(3), bottom), Is.LessThan(1e-4f), "where they start");
+                Assert.That(Vector3.Distance(transformation.MultiplyPoint(bounds.center), bottom + rotation * new Vector3(0, 2, 0)), Is.LessThan(1e-4f), "the middle of the box");
+                Assert.That(Vector3.Distance(bounds.size, new Vector3(2, 4, 2)), Is.LessThan(1e-4f), "its size");
+            }
+            finally { Object.DestroyImmediate(tool); }
         }
 
         // Stairs drawn out of a wall stand up, turned (not mirrored), and fill the box that was drawn: from the wall out as

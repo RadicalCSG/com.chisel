@@ -7,7 +7,7 @@ namespace Chisel.Core
 {
     public sealed partial class BrushMeshFactory
     {
-        public static bool GenerateHemisphere(float3 diameterXYZ, float rotation, int horzSegments, int vertSegments, DomeLayout textureLayout, bool fitTexture, int2 textureRepeats,
+        public static bool GenerateHemisphere(float3 diameterXYZ, int horzSegments, int vertSegments, DomeLayout textureLayout, bool fitTexture, int2 textureRepeats,
                                               in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                               out BlobAssetReference<BrushMeshBlob> brushMesh,
                                               Allocator allocator = Allocator.Persistent)// Indirect
@@ -18,7 +18,6 @@ namespace Chisel.Core
 
 			using var builder = new BlobBuilder(Allocator.Temp);
 			ref var root = ref builder.ConstructRoot<BrushMeshBlob>();
-			var transform = float4x4.TRS(float3.zero, quaternion.AxisAngle(new float3(0, 1, 0), math.radians(rotation)), new float3(1));
 
 			var bottomCap = true;
 			var topCap = false;
@@ -35,7 +34,7 @@ namespace Chisel.Core
 
 			var heightY = radius.y;
 			var localVertices = builder.Allocate(ref root.localVertices, vertexCount);
-			if (!topCap) localVertices[topVertex] = math.mul(transform, new float4(0, heightY, 0, 1)).xyz; // top
+			if (!topCap) localVertices[topVertex] = new float3(0, heightY, 0); // top
 			if (!bottomCap) localVertices[bottomVertex] = float3.zero;         // bottom
 			var degreePerSegment = (360.0f / horzSegments) * Mathf.Deg2Rad;
 			var angleOffset = ((horzSegments & 1) == 1) ? 0.0f : 0.5f * degreePerSegment;
@@ -45,10 +44,7 @@ namespace Chisel.Core
 				for (int h = horzSegments - 1; h >= 0; h--, vertexIndex++)
 				{
 					var hRad = (h * degreePerSegment) + angleOffset;
-					localVertices[vertexIndex] = math.mul(transform, new float4(math.cos(hRad) * radius.x,
-																		   0.0f,
-																		   math.sin(hRad) * radius.z,
-																		   1.0f)).xyz;
+					localVertices[vertexIndex] = new float3(math.cos(hRad) * radius.x, 0.0f, math.sin(hRad) * radius.z);
 				}
 			}
 			else
@@ -56,10 +52,7 @@ namespace Chisel.Core
 				for (int h = 0; h < horzSegments; h++, vertexIndex++)
 				{
 					var hRad = (h * degreePerSegment) + angleOffset;
-					localVertices[vertexIndex] = math.mul(transform, new float4(math.cos(hRad) * radius.x,
-																		   0.0f,
-																		   math.sin(hRad) * radius.z,
-																		   1.0f)).xyz;
+					localVertices[vertexIndex] = new float3(math.cos(hRad) * radius.x, 0.0f, math.sin(hRad) * radius.z);
 				}
 			}
 			for (int v = 1; v < rings; v++)
@@ -102,7 +95,6 @@ namespace Chisel.Core
 			var map = new SphereMap
 			{
 				radius   = radius,
-				rotation = math.radians(rotation),
 				dome     = true,
 				layout   = textureLayout,
 				fit      = fitTexture,
@@ -119,7 +111,7 @@ namespace Chisel.Core
 
         public static bool GenerateHemisphereVertices(ref ChiselHemisphere settings, ref Vector3[] vertices)
         {
-            var transform = Matrix4x4.TRS(Vector3.zero, Quaternion.AngleAxis(settings.rotation, Vector3.up), Vector3.one);
+            var transform = Matrix4x4.identity;
             return GenerateHemisphereVertices(settings.diameterXYZ, transform, settings.horizontalSegments, settings.verticalSegments, ref vertices);
         }
 

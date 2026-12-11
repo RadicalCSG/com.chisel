@@ -39,6 +39,8 @@ namespace Chisel.Core.Tests
         }
 
         public readonly List<(Vector3 from, Vector3 to)> lines = new();
+        // those of them drawn whole, not dashed
+        public readonly List<(Vector3 from, Vector3 to)> wholeLines = new();
         // the cylinders drawn by RenderCylinder, in the matrix's space
         public readonly List<(Bounds bounds, int segments)> cylinders = new();
         // the lines of the outlines drawn by RenderOutline, through the matrix
@@ -121,7 +123,12 @@ namespace Chisel.Core.Tests
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name, float secondValue, string secondName) { }
         public void RenderLabel(Vector3 position, Vector3 toward, string text) { }
         public void RenderShape(Curve2D shape, float height) { }
-        public void DrawLine(Vector3 from, Vector3 to, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { Line(from, to); }
+        public void DrawLine(Vector3 from, Vector3 to, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f)
+        {
+            Line(from, to);
+            if (dashSize == 0)
+                wholeLines.Add((matrix.MultiplyPoint(from), matrix.MultiplyPoint(to)));
+        }
         public void DrawContinuousLines(Vector3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { DrawContinuousLines(points, 0, points.Length, lineMode, thickness, dashSize); }
         public void DrawContinuousLines(float3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { DrawContinuousLines(points, 0, points.Length, lineMode, thickness, dashSize); }
         public void DrawContinuousLines(Vector3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f)
@@ -272,7 +279,13 @@ namespace Chisel.Core.Tests
             return true;
         }
         public bool DoBoxMeasurements(ref Bounds bounds, string undoMessage = null) { return false; }
-        public bool DoDistanceMeasurement(ref float distance, Vector3 from, Vector3 to, string undoMessage = null, Vector3 offsetDirection = default, string name = null) { return false; }
+        // the measurements that can be typed in, where they are and which way their line is off it
+        public readonly List<(string name, Vector3 from, Vector3 to, Vector3 offset)> measurements = new();
+        public bool DoDistanceMeasurement(ref float distance, Vector3 from, Vector3 to, string undoMessage = null, Vector3 offsetDirection = default, string name = null)
+        {
+            measurements.Add((name, from, to, offsetDirection));
+            return false;
+        }
         public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 3.0f) { offset = 0; return false; }
         public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 3.0f)
         {

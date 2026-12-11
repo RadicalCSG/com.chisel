@@ -46,16 +46,12 @@ namespace Chisel.Core.Tests
 
         // not at the pole, where each face has its own piece of the texture, nor behind, where the map is cut
         [Test]
-        public void AHemispheresFaces_MeetInItsUVs([Values(1, 0.5f, -1)] float height, [Values(0, 30)] float rotation)
+        public void AHemispheresFaces_MeetInItsUVs([Values(1, 0.5f, -1)] float height)
         {
-            var settings = Hemisphere(height);
-            settings.rotation = rotation;
-            var met    = 0;
-            var turned = quaternion.AxisAngle(math.up(), math.radians(-rotation));
-            foreach (var (corner, a, b) in Shared(Dome(settings)))
+            var met = 0;
+            foreach (var (corner, a, b) in Shared(Dome(Hemisphere(height))))
             {
-                var local = math.mul(turned, corner);
-                if (math.length(corner.xz) < 0.01f || math.abs(math.atan2(local.z, local.x)) > math.radians(150))
+                if (math.length(corner.xz) < 0.01f || math.abs(math.atan2(corner.z, corner.x)) > math.radians(150))
                     continue;
                 met++;
                 Assert.That(math.distance(a, b), Is.LessThan(1e-4f), $"the texture jumps at {corner}");
@@ -163,11 +159,9 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void AFittedHemisphere_HasNoSeam_AndTheWholeTextureFromBaseToTop([Values(1, 0.5f, -1)] float height, [Values(0, 30)] float rotation)
+        public void AFittedHemisphere_HasNoSeam_AndTheWholeTextureFromBaseToTop([Values(1, 0.5f, -1)] float height)
         {
-            var settings = Hemisphere(height);
-            settings.rotation = rotation;
-            var dome = Dome(settings);
+            var dome = Dome(Hemisphere(height));
             AssertNoSeam(dome, cutsPole: true);
             AssertNotMirrored(dome);
             var (min, max) = Range(dome);
