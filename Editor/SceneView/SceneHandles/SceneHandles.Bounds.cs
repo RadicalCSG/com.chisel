@@ -124,7 +124,7 @@ namespace Chisel.Editors
 
                 for (int i = 0; i < s_BoundsAxisDisabled.Length; i++)
                 {
-                    s_BoundsAxisDisabled[i] = isStatic || prevDisabled || Snapping.AxisLocking[i % 3] || (isControlHot && !s_BoundsAxisHot[i]);
+                    s_BoundsAxisDisabled[i] = isStatic || prevDisabled || (isControlHot && !s_BoundsAxisHot[i]);
                 }
 
                 var camera					= Camera.current;

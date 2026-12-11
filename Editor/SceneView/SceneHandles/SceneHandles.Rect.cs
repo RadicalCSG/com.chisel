@@ -66,8 +66,8 @@ namespace Chisel.Editors
             var prevDisabled	= SceneHandles.Disabled;
             var prevColor		= SceneHandles.Color;
 
-            var xAxisDisabled	= isStatic || prevDisabled || Snapping.AxisLocking[0];
-            var yAxisDisabled	= isStatic || prevDisabled || Snapping.AxisLocking[1];
+            var xAxisDisabled	= isStatic || prevDisabled;
+            var yAxisDisabled	= isStatic || prevDisabled;
             var xyAxiDisabled	= xAxisDisabled && yAxisDisabled;
 
             Vector3 position, offset;

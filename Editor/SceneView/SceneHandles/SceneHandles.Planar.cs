@@ -10,13 +10,13 @@ namespace Chisel.Editors
         static Vector3		        s_PlanarHandlesOctant	= Vector3.one;
         static readonly Vector3[]	s_Vertices				= new Vector3[4];
 
-		internal static Vector3 PlanarHandle(int id, PlaneAxes planarAxes, Vector3 position, Quaternion rotation, float handleSize, bool selectLockingAxisOnClick = false)
+		internal static Vector3 PlanarHandle(int id, PlaneAxes planarAxes, Vector3 position, Quaternion rotation, float handleSize)
         {
             var points = ArrayPool<Vector3>.Shared.Rent(1);
             try
             {
                 points[0] = position;
-				return PlanarHandle(id, planarAxes, points, 1, position, rotation, handleSize, selectLockingAxisOnClick)[0];
+				return PlanarHandle(id, planarAxes, points, 1, position, rotation, handleSize)[0];
             }
             finally
             {
@@ -24,12 +24,12 @@ namespace Chisel.Editors
 			}
         }
 
-		internal static Vector3[] PlanarHandle(int id, PlaneAxes planarAxes, Vector3[] points, Vector3 position, Quaternion rotation, float handleSize, bool selectLockingAxisOnClick = false)
+		internal static Vector3[] PlanarHandle(int id, PlaneAxes planarAxes, Vector3[] points, Vector3 position, Quaternion rotation, float handleSize)
         {
-            return PlanarHandle(id, planarAxes, points, points.Length, position, rotation, handleSize, selectLockingAxisOnClick);
+            return PlanarHandle(id, planarAxes, points, points.Length, position, rotation, handleSize);
 		}
 
-		static Vector3[] PlanarHandle(int id, PlaneAxes planarAxes, Vector3[] points, int pointCount, Vector3 position, Quaternion rotation, float handleSize, bool selectLockingAxisOnClick = false)
+		static Vector3[] PlanarHandle(int id, PlaneAxes planarAxes, Vector3[] points, int pointCount, Vector3 position, Quaternion rotation, float handleSize)
         {
             int axis1index = 0;
             int axis2index = 0;
@@ -87,7 +87,7 @@ namespace Chisel.Editors
 				SceneHandles.DrawSolidRectangleWithOutline(s_Vertices, innerColor, outerColor);
             }
 
-            points = Slider2DHandle(id, points, pointCount, position, handleOffset, axisNormal, axis1, axis2, handleSize * 0.5f, RectangleHandleCap, axes, selectLockingAxisOnClick);
+            points = Slider2DHandle(id, points, pointCount, position, handleOffset, axisNormal, axis1, axis2, handleSize * 0.5f, RectangleHandleCap, axes);
 
             SceneHandles.Color = prevColor;
 

@@ -18,7 +18,7 @@ namespace Chisel.Editors
             float size = UnityEditor.HandleUtility.GetHandleSize(position);
             bool temp = GUI.changed;
             GUI.changed = false;
-            position = Slider2DHandle(id, position, Vector3.zero, forward, up, right, size * 0.05f, OutlinedDotHandleCap, axes, renderDisc);
+            position = Slider2DHandle(id, position, Vector3.zero, forward, up, right, size * 0.05f, OutlinedDotHandleCap, axes);
             
             if (GUI.changed)
                 radius = Vector3.Dot(position - center, direction);
@@ -42,13 +42,13 @@ namespace Chisel.Editors
             bool temp = GUI.changed;
             GUI.changed = false;
             
-            var isDisabled =  isStatic || prevDisabled || Snapping.AxisLocking[1];
+            var isDisabled =  isStatic || prevDisabled;
             SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
 
             radius = Size2DSlider(position,     up, forward, up, right, radius);
             radius = Size2DSlider(position,    -up, forward, up, right, radius);
             
-            isDisabled =  isStatic || prevDisabled || Snapping.AxisLocking[0];
+            isDisabled =  isStatic || prevDisabled;
             SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
 
             radius = Size2DSlider(position,  right, forward, up, right, radius);
@@ -60,7 +60,7 @@ namespace Chisel.Editors
             
             if (radius > 0 && renderDisc)
             { 
-                isDisabled =  isStatic || prevDisabled || (Snapping.AxisLocking[0] && Snapping.AxisLocking[1]);
+                isDisabled =  isStatic || prevDisabled;
                 SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
                 
                 SceneHandles.DrawWireDisc(position, forward, radius);
@@ -152,7 +152,7 @@ namespace Chisel.Editors
             
             GUI.changed |= prevChanged | hasChanged;
             
-            isDisabled =  isStatic || prevDisabled || (Snapping.AxisLocking[0] && Snapping.AxisLocking[1]);
+            isDisabled =  isStatic || prevDisabled;
             SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
 
             
@@ -353,7 +353,7 @@ namespace Chisel.Editors
 
             if (Event.current.type == EventType.Repaint)
             { 
-                isDisabled =  isStatic || prevDisabled || (Snapping.AxisLocking[0] && Snapping.AxisLocking[1]);
+                isDisabled =  isStatic || prevDisabled;
                 SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
 
             

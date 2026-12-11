@@ -1,4 +1,3 @@
-using Chisel.Core;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -16,7 +15,7 @@ namespace Chisel.Editors.Tests
             var worldPoint   = localToWorld.MultiplyPoint(localPoint);
 
             var snapping = new Snapping1D();
-            snapping.Initialize(Vector2.zero, worldPoint, localToWorld.MultiplyVector(Vector3.right), 1, Axis.X);
+            snapping.Initialize(Vector2.zero, worldPoint, localToWorld.MultiplyVector(Vector3.right), 1);
             snapping.CalculateExtents(localToWorld, new[] { localPoint });
 
             var origin   = Grid.ActiveGrid.Center;

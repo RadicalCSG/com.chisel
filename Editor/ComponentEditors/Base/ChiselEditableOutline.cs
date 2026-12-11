@@ -962,7 +962,6 @@ namespace Chisel.Editors
                     if (captureControl)
                     {
                         SetControl(evt, 0);
-                        Snapping.ActiveAxes = Axes.XYZ;
                         SceneView.RepaintAll();
                     }
 
@@ -1914,10 +1913,10 @@ namespace Chisel.Editors
 
             using (new EditorGUI.DisabledScope(!enablePositionHandle))
             {
-                // a click on a square picks the working plane, rather than locking axes for all handles
+                // a click on a square picks the working plane
                 s_TempPositionHandleIDs.SetActivePlane(WorkingPlane);
                 var offset = Vector3.zero;
-                EditorGUI.BeginChangeCheck();   { offset = SceneHandles.PositionHandleOffset(ref s_TempPositionHandleIDs, vertexSelectionCenter, lockAxesOnClick: false); }
+                EditorGUI.BeginChangeCheck();   { offset = SceneHandles.PositionHandleOffset(ref s_TempPositionHandleIDs, vertexSelectionCenter); }
                 var changed = EditorGUI.EndChangeCheck();
                 if (s_TempPositionHandleIDs.clickedPlane != Axes.None)
                 {

@@ -268,7 +268,7 @@ namespace Chisel.Editors
                         break;
                     s_Hovered = face;
                     s_MousePosition = evt.mousePosition;
-                    s_Snapping.Initialize(evt.mousePosition, s_Start, face.normal, Snapping.MoveSnappingSteps[(int)Axis.Y], Axis.Y);
+                    s_Snapping.Initialize(evt.mousePosition, s_Start, face.normal, Snapping.MoveSnappingSteps[(int)Axis.Y]);
                     GUIUtility.hotControl = GUIUtility.keyboardControl = id;
                     evt.Use();
                     break;

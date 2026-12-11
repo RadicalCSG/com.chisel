@@ -48,13 +48,13 @@ namespace Chisel.Editors
             temp = GUI.changed;
             GUI.changed = false;
             
-            var isDisabled =  isStatic || prevDisabled || Snapping.AxisLocking[1];
+            var isDisabled =  isStatic || prevDisabled;
             SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
 
             radius = SizeSlider(position,     up, forward, up, right, radius);
             radius = SizeSlider(position,    -up, forward, up, right, radius);
             
-            isDisabled =  isStatic || prevDisabled || Snapping.AxisLocking[0];
+            isDisabled =  isStatic || prevDisabled;
             SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
 
             radius = SizeSlider(position,  right, forward, up, right, radius);
@@ -65,7 +65,7 @@ namespace Chisel.Editors
                 radius = Mathf.Abs(radius);
             GUI.changed |= temp;
             
-            isDisabled =  isStatic || prevDisabled || (Snapping.AxisLocking[0] && Snapping.AxisLocking[1]);
+            isDisabled =  isStatic || prevDisabled;
             SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
 
             // Draw gizmo
@@ -132,7 +132,7 @@ namespace Chisel.Editors
             
             GUI.changed |= prevChanged;
             
-            isDisabled =  isStatic || prevDisabled || (Snapping.AxisLocking[0] && Snapping.AxisLocking[1]);
+            isDisabled =  isStatic || prevDisabled;
             SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
 
             
@@ -221,7 +221,7 @@ namespace Chisel.Editors
             
             GUI.changed |= prevChanged;
             
-            isDisabled =  isStatic || prevDisabled || (Snapping.AxisLocking[0] && Snapping.AxisLocking[1]);
+            isDisabled =  isStatic || prevDisabled;
             SceneHandles.Color = SceneHandles.StateColor(prevColor, isDisabled, false);
 
             

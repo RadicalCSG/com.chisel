@@ -10,14 +10,14 @@ namespace Chisel.Editors
     {
 		internal readonly static int kSlider2DHash = "Slider2DHash".GetHashCode();
                 
-        public static Vector3 Slider2DHandle(Vector3 handlePos, Vector3 offset, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, float handleSize, CapFunction capFunction, Axes axes = Axes.None, bool selectLockingAxisOnClick = false, Vector3? snappingSteps = null)
+        public static Vector3 Slider2DHandle(Vector3 handlePos, Vector3 offset, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, float handleSize, CapFunction capFunction, Axes axes = Axes.None, Vector3? snappingSteps = null)
         {
             var id = GUIUtility.GetControlID (kSlider2DHash, FocusType.Keyboard);
 			var points = ArrayPool<Vector3>.Shared.Rent(1);
             try
             {
 				points[0] = handlePos;
-                return Slider2D.Do(id, points, 1, handlePos, offset, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, selectLockingAxisOnClick, false, snappingSteps)[0];
+                return Slider2D.Do(id, points, 1, handlePos, offset, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, false, snappingSteps)[0];
 			}
 			finally
 			{
@@ -25,23 +25,23 @@ namespace Chisel.Editors
 			}
 		}
 
-        public static Vector3[] Slider2DHandle(int id, Vector3[] points, Vector3 handlePos, Vector3 offset, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, float handleSize, CapFunction capFunction, Axes axes = Axes.None, bool selectLockingAxisOnClick = false, Vector3? snappingSteps = null, bool noSnapping = false)
+        public static Vector3[] Slider2DHandle(int id, Vector3[] points, Vector3 handlePos, Vector3 offset, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, float handleSize, CapFunction capFunction, Axes axes = Axes.None, Vector3? snappingSteps = null, bool noSnapping = false)
         {
-            return Slider2D.Do(id, points, handlePos, offset, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, selectLockingAxisOnClick, noSnapping, snappingSteps);
+            return Slider2D.Do(id, points, handlePos, offset, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, noSnapping, snappingSteps);
 		}
 
-		internal static Vector3[] Slider2DHandle(int id, Vector3[] points, int pointCount, Vector3 handlePos, Vector3 offset, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, float handleSize, CapFunction capFunction, Axes axes = Axes.None, bool selectLockingAxisOnClick = false, Vector3? snappingSteps = null, bool noSnapping = false)
+		internal static Vector3[] Slider2DHandle(int id, Vector3[] points, int pointCount, Vector3 handlePos, Vector3 offset, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, float handleSize, CapFunction capFunction, Axes axes = Axes.None, Vector3? snappingSteps = null, bool noSnapping = false)
 		{
-			return Slider2D.Do(id, points, pointCount, handlePos, offset, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, selectLockingAxisOnClick, noSnapping, snappingSteps);
+			return Slider2D.Do(id, points, pointCount, handlePos, offset, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, noSnapping, snappingSteps);
 		}
 
-		public static Vector3 Slider2DHandle(int id, Vector3 handlePos, Vector3 offset, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, float handleSize, CapFunction capFunction, Axes axes = Axes.None, bool selectLockingAxisOnClick = false, Vector3? snappingSteps = null, bool noSnapping = false)
+		public static Vector3 Slider2DHandle(int id, Vector3 handlePos, Vector3 offset, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, float handleSize, CapFunction capFunction, Axes axes = Axes.None, Vector3? snappingSteps = null, bool noSnapping = false)
 		{
 			var points = ArrayPool<Vector3>.Shared.Rent(1);
             try
             {
 				points[0] = handlePos;
-                return Slider2D.Do(id, points, 1, handlePos, offset, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, selectLockingAxisOnClick, noSnapping, snappingSteps)[0];
+                return Slider2D.Do(id, points, 1, handlePos, offset, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, noSnapping, snappingSteps)[0];
 			}
 			finally
 			{
@@ -49,7 +49,7 @@ namespace Chisel.Editors
 			}
 		}
 
-        public static Vector3 Slider2DHandleOffset(int id, Vector3 handlePos, Vector3 handleDir, float handleSize = 0, CapFunction capFunction = null, bool selectLockingAxisOnClick = false, Vector3? snappingSteps = null)
+        public static Vector3 Slider2DHandleOffset(int id, Vector3 handlePos, Vector3 handleDir, float handleSize = 0, CapFunction capFunction = null, Vector3? snappingSteps = null)
         {
             var grid        = Grid.ActiveGrid;
             var normalAxis  = grid.GetClosestAxis(handleDir);
@@ -60,7 +60,7 @@ namespace Chisel.Editors
             try
             {
 				points[0] = handlePos;
-                return Slider2D.Do(id, points, 1, handlePos, Vector3.zero, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, selectLockingAxisOnClick, false, snappingSteps)[0] - handlePos;
+                return Slider2D.Do(id, points, 1, handlePos, Vector3.zero, handleDir, slideDir1, slideDir2, handleSize, capFunction, axes, false, snappingSteps)[0] - handlePos;
 			}
 			finally
 			{
@@ -77,15 +77,14 @@ namespace Chisel.Editors
 			private static Vector2		s_CurrentMousePosition;
             private static Vector3[]	s_StartPoints;
             private static int          s_PrevFocusControl;
-            private static bool         s_MovedMouse = false;
 
-            public static Vector3 Do(int id, Vector3 point, Vector3 handleOrigin, Vector3 handleCursorOffset, Vector3 handleNormal, Vector3 slideDir1, Vector3 slideDir2, float handleSize, SceneHandles.CapFunction capFunction, Axes axes = Axes.None, bool selectLockingAxisOnClick = false, bool noSnapping = false, Vector3? snappingSteps = null)
+            public static Vector3 Do(int id, Vector3 point, Vector3 handleOrigin, Vector3 handleCursorOffset, Vector3 handleNormal, Vector3 slideDir1, Vector3 slideDir2, float handleSize, SceneHandles.CapFunction capFunction, Axes axes = Axes.None, bool noSnapping = false, Vector3? snappingSteps = null)
             {
                 var points = ArrayPool<Vector3>.Shared.Rent(1);
                 try
                 {
                     points[0] = point;
-                    return Do(id, points, 1, handleOrigin, handleCursorOffset, handleNormal, slideDir1, slideDir2, handleSize, capFunction, axes, selectLockingAxisOnClick, noSnapping, snappingSteps)[0];
+                    return Do(id, points, 1, handleOrigin, handleCursorOffset, handleNormal, slideDir1, slideDir2, handleSize, capFunction, axes, noSnapping, snappingSteps)[0];
                 }
                 finally
                 {
@@ -93,12 +92,12 @@ namespace Chisel.Editors
                 }
 			}
 
-            public static Vector3[] Do(int id, Vector3[] points, Vector3 handleOrigin, Vector3 handleCursorOffset, Vector3 handleNormal, Vector3 slideDir1, Vector3 slideDir2, float handleSize, SceneHandles.CapFunction capFunction, Axes axes = Axes.None, bool selectLockingAxisOnClick = false, bool noSnapping = false, Vector3? snappingSteps = null)
+            public static Vector3[] Do(int id, Vector3[] points, Vector3 handleOrigin, Vector3 handleCursorOffset, Vector3 handleNormal, Vector3 slideDir1, Vector3 slideDir2, float handleSize, SceneHandles.CapFunction capFunction, Axes axes = Axes.None, bool noSnapping = false, Vector3? snappingSteps = null)
             {
-                return Do(id, points, points.Length, handleOrigin, handleCursorOffset, handleNormal, slideDir1, slideDir2, handleSize, capFunction, axes, selectLockingAxisOnClick, noSnapping, snappingSteps);
+                return Do(id, points, points.Length, handleOrigin, handleCursorOffset, handleNormal, slideDir1, slideDir2, handleSize, capFunction, axes, noSnapping, snappingSteps);
 			}
 
-			internal static Vector3[] Do(int id, Vector3[] points, int pointCount, Vector3 handleOrigin, Vector3 handleCursorOffset, Vector3 handleNormal, Vector3 slideDir1, Vector3 slideDir2, float handleSize, SceneHandles.CapFunction capFunction, Axes axes = Axes.None, bool selectLockingAxisOnClick = false, bool noSnapping = false, Vector3? snappingSteps = null)
+			internal static Vector3[] Do(int id, Vector3[] points, int pointCount, Vector3 handleOrigin, Vector3 handleCursorOffset, Vector3 handleNormal, Vector3 slideDir1, Vector3 slideDir2, float handleSize, SceneHandles.CapFunction capFunction, Axes axes = Axes.None, bool noSnapping = false, Vector3? snappingSteps = null)
             {
                 var evt = Event.current;
                 switch (evt.GetTypeForControl(id))
@@ -136,7 +135,6 @@ namespace Chisel.Editors
                         
                         s_Snapping2D.Initialize(workGrid, s_CurrentMousePosition, handleOrigin, localToWorldMatrix);
                         s_Snapping2D.CalculateExtents(s_StartPoints);
-                        s_MovedMouse = false;
                         break;
                     }
                     case EventType.MouseDrag:
@@ -144,9 +142,8 @@ namespace Chisel.Editors
                         if (GUIUtility.hotControl != id)
                             break;
 
-                        s_MovedMouse = true;
 
-                        if (SceneHandles.Disabled || Snapping.AreAxisLocked(axes))
+                        if (SceneHandles.Disabled)
                             break;
 
                         s_CurrentMousePosition += evt.delta;
@@ -193,8 +190,6 @@ namespace Chisel.Editors
                             evt.Use();
                             EditorGUIUtility.SetWantsMouseJumping(0);
                             SceneView.RepaintAll();
-                            if (!s_MovedMouse && selectLockingAxisOnClick)
-                                Snapping.ActiveAxes = axes;
                         }
                         break;
                     }

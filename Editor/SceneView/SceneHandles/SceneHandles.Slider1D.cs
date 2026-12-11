@@ -74,44 +74,44 @@ namespace Chisel.Editors
             return Chisel.Editors.SceneHandles.Slider1DHandle(id, axis, handleOrigin, handleDirection, snappingStep, handleSize, capFunction);
         }
 
-        public static Vector3[] Slider1DHandle(int id, Axis axis, Vector3[] snapPoints, Vector3 handleOrigin, Vector3 handleDirection, float snappingStep, float handleSize, CapFunction capFunction, bool selectLockingAxisOnClick = false) 
+        public static Vector3[] Slider1DHandle(int id, Axis axis, Vector3[] snapPoints, Vector3 handleOrigin, Vector3 handleDirection, float snappingStep, float handleSize, CapFunction capFunction)
         {
-            return Slider1D.Do(id, axis, snapPoints, handleOrigin, handleDirection, snappingStep, handleSize, capFunction, selectLockingAxisOnClick);
+            return Slider1D.Do(id, axis, snapPoints, handleOrigin, handleDirection, snappingStep, handleSize, capFunction);
         }
 
-        public static Vector3 Slider1DHandleOffset(int id, Axis axis, Vector3[] snapPoints, Vector3 handleDirection, float snappingStep = 0, float handleSize = 0, CapFunction capFunction = null, bool selectLockingAxisOnClick = false)
+        public static Vector3 Slider1DHandleOffset(int id, Axis axis, Vector3[] snapPoints, Vector3 handleDirection, float snappingStep = 0, float handleSize = 0, CapFunction capFunction = null)
         {
-            return Slider1D.Do(id, axis, snapPoints, snapPoints[0], handleDirection, snappingStep, handleSize, capFunction, selectLockingAxisOnClick)[0] - snapPoints[0];
+            return Slider1D.Do(id, axis, snapPoints, snapPoints[0], handleDirection, snappingStep, handleSize, capFunction)[0] - snapPoints[0];
         }
 
-        public static Vector3 Slider1DHandleOffset(int id, Vector3[] snapPoints, Vector3 handleDirection, float snappingStep = 0, float handleSize = 0, CapFunction capFunction = null, bool selectLockingAxisOnClick = false)
+        public static Vector3 Slider1DHandleOffset(int id, Vector3[] snapPoints, Vector3 handleDirection, float snappingStep = 0, float handleSize = 0, CapFunction capFunction = null)
         {
             Axis axis = Grid.ActiveGrid.GetClosestAxis(Handles.matrix.MultiplyVector(handleDirection));
-            return Slider1D.Do(id, axis, snapPoints, snapPoints[0], handleDirection, snappingStep, handleSize, capFunction, selectLockingAxisOnClick)[0] - snapPoints[0];
+            return Slider1D.Do(id, axis, snapPoints, snapPoints[0], handleDirection, snappingStep, handleSize, capFunction)[0] - snapPoints[0];
         }
 
-        public static Vector3 Slider1DHandleOffset(int id, Vector3 handleOrigin, Vector3 handleDirection, float snappingStep = 0, float handleSize = 0, CapFunction capFunction = null, bool selectLockingAxisOnClick = false)
+        public static Vector3 Slider1DHandleOffset(int id, Vector3 handleOrigin, Vector3 handleDirection, float snappingStep = 0, float handleSize = 0, CapFunction capFunction = null)
         {
             Axis axis = Grid.ActiveGrid.GetClosestAxis(Handles.matrix.MultiplyVector(handleDirection));
             return Chisel.Editors.SceneHandles.Slider1DHandle(id, axis, handleOrigin, handleDirection, snappingStep, handleSize, capFunction) - handleOrigin;
         }
 
-        public static Vector3 Slider1DHandleAlignedOffset(int id, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, CapFunction capFunction = null, bool selectLockingAxisOnClick = false)
+        public static Vector3 Slider1DHandleAlignedOffset(int id, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, CapFunction capFunction = null)
         {
             var snapPoints      = new[] { from, to };
             var handleDirection = (from - to).normalized;
             var grid            = Grid.ActiveGrid;
             var axis            = grid.GetClosestAxis(handleDirection);
-            return Slider1D.Do(id, axis, snapPoints, from, handleDirection, snappingStep, handleSize, capFunction, selectLockingAxisOnClick)[0] - from;
+            return Slider1D.Do(id, axis, snapPoints, from, handleDirection, snappingStep, handleSize, capFunction)[0] - from;
         }
 
-        public static Vector3 Slider1DHandle(int id, Axis axis, Vector3 handleOrigin, Vector3 handleDirection, float snappingStep, float handleSize, CapFunction capFunction, bool selectLockingAxisOnClick = false) 
+        public static Vector3 Slider1DHandle(int id, Axis axis, Vector3 handleOrigin, Vector3 handleDirection, float snappingStep, float handleSize, CapFunction capFunction)
         {
             var pointArray = ArrayPool<Vector3>.Shared.Rent(1);
             try
             {
                 pointArray[0] = handleOrigin;
-                return Slider1D.Do(id, axis, pointArray, handleOrigin, handleDirection, snappingStep, handleSize, capFunction, selectLockingAxisOnClick)[0];
+                return Slider1D.Do(id, axis, pointArray, handleOrigin, handleDirection, snappingStep, handleSize, capFunction)[0];
             }
             finally
 			{
@@ -131,20 +131,19 @@ namespace Chisel.Editors
             private static Vector3[] s_StartPoints;
             private static int       s_PrevFocusControl;
             //private static Grid    s_PrevGrid;
-            private static bool      s_MovedMouse = false;
 
-            internal static Vector3[] Do(int id, Axis axis, Vector3[] points, Vector3 handleOrigin, Vector3 handleDirection, float snappingStep = 0, float handleSize = 0, SceneHandles.CapFunction capFunction = null, bool selectLockingAxisOnClick = false)
+            internal static Vector3[] Do(int id, Axis axis, Vector3[] points, Vector3 handleOrigin, Vector3 handleDirection, float snappingStep = 0, float handleSize = 0, SceneHandles.CapFunction capFunction = null)
             {
-                return Do(id, axis, points, handleOrigin, handleDirection, handleDirection, snappingStep, handleSize, capFunction, selectLockingAxisOnClick);
+                return Do(id, axis, points, handleOrigin, handleDirection, handleDirection, snappingStep, handleSize, capFunction);
             }
 
-            internal static Vector3[] Do(int id, Axis axis, Vector3[] points, Vector3 handleOrigin, Vector3 handleDirection, Vector3 slideDirection, float snappingStep = 0, float handleSize = 0, SceneHandles.CapFunction capFunction = null, bool selectLockingAxisOnClick = false)
+            internal static Vector3[] Do(int id, Axis axis, Vector3[] points, Vector3 handleOrigin, Vector3 handleDirection, Vector3 slideDirection, float snappingStep = 0, float handleSize = 0, SceneHandles.CapFunction capFunction = null)
 			{
-                return Do(id, axis, points, points.Length, handleOrigin, handleDirection, slideDirection, snappingStep, handleSize, capFunction, selectLockingAxisOnClick);
+                return Do(id, axis, points, points.Length, handleOrigin, handleDirection, slideDirection, snappingStep, handleSize, capFunction);
 
 			}
 
-			internal static Vector3[] Do(int id, Axis axis, Vector3[] points, int pointCount, Vector3 handleOrigin, Vector3 handleDirection, Vector3 slideDirection, float snappingStep = 0, float handleSize = 0, SceneHandles.CapFunction capFunction = null, bool selectLockingAxisOnClick = false)
+			internal static Vector3[] Do(int id, Axis axis, Vector3[] points, int pointCount, Vector3 handleOrigin, Vector3 handleDirection, Vector3 slideDirection, float snappingStep = 0, float handleSize = 0, SceneHandles.CapFunction capFunction = null)
             {
                 if (snappingStep == 0)
                     snappingStep = Snapping.MoveSnappingSteps[(int)axis];
@@ -183,9 +182,8 @@ namespace Chisel.Editors
                         s_Snapping1D.Initialize(s_CurrentMousePosition, 
                                                 handleMatrix.MultiplyPoint(handleOrigin),
                                                 handleMatrix.MultiplyVector(slideDirection), 
-                                                snappingStep, axis);
+                                                snappingStep);
                         s_Snapping1D.CalculateExtents(handleMatrix, s_StartPoints);
-                        s_MovedMouse = false;
                         break;
                     }
                     case EventType.MouseDrag:
@@ -193,9 +191,8 @@ namespace Chisel.Editors
                         if (GUIUtility.hotControl != id)
                             break;
 
-                        s_MovedMouse = true;
 
-                        if (SceneHandles.Disabled || Snapping.IsAxisLocked(axis))
+                        if (SceneHandles.Disabled)
                             break;
 
                         s_CurrentMousePosition += evt.delta;
@@ -230,15 +227,6 @@ namespace Chisel.Editors
                             s_StartPoints = null;
                             evt.Use();
                             EditorGUIUtility.SetWantsMouseJumping(0);
-                            if (!s_MovedMouse && selectLockingAxisOnClick)
-                            {
-                                switch (axis)
-                                {
-                                    case Axis.X: { Snapping.ActiveAxes = Axes.X; break; }
-                                    case Axis.Y: { Snapping.ActiveAxes = Axes.Y; break; }
-                                    case Axis.Z: { Snapping.ActiveAxes = Axes.Z; break; }
-                                }
-                            }
                             SceneView.RepaintAll();
                         }
                         break;
