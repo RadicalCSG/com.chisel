@@ -56,7 +56,7 @@ namespace Chisel.Core
 		{
             if (shape == SphereShape.CubeSphere)
             {
-                BrushMeshFactory.GenerateCubeSphere(Cube, CubeCentre, CubeRadius, 0, fitTexture, new int2(repeatsAcross, repeatsUp),
+                BrushMeshFactory.GenerateCubeSphere(Cube, CubeCentre, CubeRadius, math.radians(rotation), fitTexture, new int2(repeatsAcross, repeatsUp),
                                                     ref surfaceDefinitionBlob.Value, out var cubeMesh, allocator);// Indirect
                 return cubeMesh;
             }
@@ -200,7 +200,7 @@ namespace Chisel.Core
 
             if (settings.shape == SphereShape.CubeSphere)
             {
-                BrushMeshFactory.GetCubeSphereLines(settings.Cube, settings.CubeCentre, settings.CubeRadius, 0, cubeLines);
+                BrushMeshFactory.GetCubeSphereLines(settings.Cube, settings.CubeCentre, settings.CubeRadius, math.radians(settings.rotation), cubeLines);
                 CubeSphereOutline.Draw(handles, cubeLines, baseColor);
             } else
             if (BrushMeshFactory.GenerateSphereVertices(this, ref vertices))
@@ -235,10 +235,10 @@ namespace Chisel.Core
                 handles.generatorState = quarters = handles.CreateEllipseQuarters(normal);
             var diameterX = settings.diameterXYZ.x;
             var diameterZ = settings.diameterXYZ.z;
-            var rotate    = quaternion.AxisAngle(new float3(0, 1, 0), settings.rotation);
+            var rotate    = quaternion.AxisAngle(new float3(0, 1, 0), math.radians(settings.rotation));
             var xVector   = (Vector3)math.mul(rotate, new float3(1, 0, 0));
             var zVector   = (Vector3)math.mul(rotate, new float3(0, 0, 1));
-            IChiselHandleRendererExtensions.PlaceEllipseQuarters(quarters, center, normal, Vector3.zero, diameterX, diameterZ, math.degrees(settings.rotation));
+            IChiselHandleRendererExtensions.PlaceEllipseQuarters(quarters, center, normal, Vector3.zero, diameterX, diameterZ, settings.rotation);
 
             {
                 handles.DoDraggableEllipse(ref diameterX, ref diameterZ, center, xVector, zVector, quarters);

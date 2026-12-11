@@ -17,7 +17,6 @@ namespace Chisel.Core
 			ref var root = ref builder.ConstructRoot<BrushMeshBlob>();
 			ref var surfaceDefinition = ref surfaceDefinitionBlob.Value;
 
-			var transform = float4x4.TRS(Vector3.zero, quaternion.AxisAngle(new Vector3(0, 1, 0), rotation), Vector3.one);
 			var arrays = CreateSphere(diameterXYZ, offsetY, generateFromCenter, horzSegments, vertSegments,
 									  ref surfaceDefinition, in builder, ref root);
 			var localVertices = arrays.localVertices;
@@ -25,6 +24,10 @@ namespace Chisel.Core
 			var halfEdges = arrays.halfEdges;
 			if (localVertices.Length == 0)
 				return false;
+
+			var turn = quaternion.AxisAngle(math.up(), math.radians(rotation));
+			for (int v = 0; v < localVertices.Length; v++)
+				localVertices[v] = math.mul(turn, localVertices[v]);
 
 			// its bottom half and its top half, split at its middle (between its poles)
 			var middleY = (localVertices[0].y + localVertices[1].y) * 0.5f;
@@ -43,10 +46,11 @@ namespace Chisel.Core
 			var halfEdgeUVs = builder.Allocate(ref root.halfEdgeUVs, halfEdges.Length);
 			var map = new SphereMap
 			{
-				centre  = (localVertices[0] + localVertices[1]) * 0.5f,
-				radius  = 0.5f * math.abs(diameterXYZ),
-				fit     = fitTexture,
-				repeats = textureRepeats
+				centre   = (localVertices[0] + localVertices[1]) * 0.5f,
+				radius   = 0.5f * math.abs(diameterXYZ),
+				rotation = math.radians(rotation),
+				fit      = fitTexture,
+				repeats  = textureRepeats
 			};
 			for (int p = 0; p < polygons.Length; p++)
 				MapSphereFace(ref polygons[p], in halfEdges, in localVertices, localPlanes[p], halfEdgeUVs, in map);
@@ -213,8 +217,10 @@ namespace Chisel.Core
 
         public static bool GenerateSphereVertices(ChiselSphereDefinition definition, ref Vector3[] vertices)
         {
-            //var transform = float4x4.TRS(Vector3.zero, quaternion.AxisAngle(new Vector3(0, 1, 0), definition.rotation), new Vector3(1));
             BrushMeshFactory.CreateSphereVertices(definition.settings.diameterXYZ, definition.settings.offsetY, definition.settings.generateFromCenter, definition.settings.horizontalSegments, definition.settings.verticalSegments, ref vertices);
+            var turn = quaternion.AxisAngle(math.up(), math.radians(definition.settings.rotation));
+            for (int v = 0; v < vertices.Length; v++)
+                vertices[v] = math.mul(turn, vertices[v]);
             return true;
         }
 
