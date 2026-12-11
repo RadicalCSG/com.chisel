@@ -12,7 +12,8 @@ namespace Chisel.Editors
     {
 		const float kMinScaleDiameter = 2.0f;
 
-		static bool s_HaveScaleStartLength = false;
+		// whether a drag is scaling: its dotted lines are drawn
+		internal static bool s_HaveScaleStartLength = false;
 		static float s_CompareDistance = 0;
 
         readonly static int kSurfaceScaleHash			= "SurfaceScale".GetHashCode();
@@ -68,6 +69,13 @@ namespace Chisel.Editors
                 return false;
 
             bool needRepaint = false;            
+            if (!ChiselUVToolCommon.IsToolEnabled(id))
+            {
+                needRepaint = s_HaveScaleStartLength;
+                s_HaveScaleStartLength = false;
+                ChiselUVToolCommon.s_PointHasSnapped = false;
+            }
+
             switch (Event.current.GetTypeForControl(id))
             {
                 case EventType.Repaint:

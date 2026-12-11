@@ -57,6 +57,27 @@ namespace Chisel.Editors
             return last + along * Vector3.Dot(movement, alongOnScreen) + away * Vector3.Dot(movement, awayOnScreen);
         }
 
+        /// <summary>
+        /// A movement over a surface as one along the texture's u and one along its v, that make the same movement
+        /// together; false when the texture has no size along one of them. u and v: how much each changes per unit in
+        /// the world
+        /// </summary>
+        public static bool SplitMovement(Vector3 movement, Vector3 normal, Vector3 u, Vector3 v, out Vector3 alongU, out Vector3 alongV)
+        {
+            alongU = alongV = default;
+            u = Vector3.ProjectOnPlane(u, normal).normalized;
+            v = Vector3.ProjectOnPlane(v, normal).normalized;
+            // along u is where v doesn't change, and the other way round: not at 90 degrees to each other when skewed
+            var uDirection = Vector3.Cross(v, normal);
+            var vDirection = Vector3.Cross(normal, u);
+            var size       = Vector3.Dot(uDirection, u);
+            if (Mathf.Abs(size) < 1e-4f)
+                return false;
+            alongU = uDirection * (Vector3.Dot(movement, u) / size);
+            alongV = vDirection * (Vector3.Dot(movement, v) / size);
+            return true;
+        }
+
         static Ray RayBetween(Ray from, Ray to, float t)
         {
             return new Ray(Vector3.Lerp(from.origin, to.origin, t), Vector3.Lerp(from.direction, to.direction, t));

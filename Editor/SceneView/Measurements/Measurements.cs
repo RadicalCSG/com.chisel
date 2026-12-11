@@ -312,7 +312,13 @@ namespace Chisel.Editors
 			DrawLengthWithText(from, to, Units.ToDistanceString(forceValue, name));
 		}
 
-		static void DrawLengthWithText(UnityEngine.Vector3 from, UnityEngine.Vector3 to, string text)
+		// with its label on the labelSide (a direction) of the line
+		public static void DrawLength(UnityEngine.Vector3 from, UnityEngine.Vector3 to, float forceValue, string name, UnityEngine.Vector3 labelSide)
+		{
+			DrawLengthWithText(from, to, Units.ToDistanceString(forceValue, name), labelSide);
+		}
+
+		static void DrawLengthWithText(UnityEngine.Vector3 from, UnityEngine.Vector3 to, string text, UnityEngine.Vector3 labelSide = default)
 		{
 			var prevColor = SceneHandles.Color;
 			SceneHandles.Color = SceneHandles.StateColor(SceneHandles.MeasureColor);
@@ -325,17 +331,17 @@ namespace Chisel.Editors
 			var length		= delta.magnitude;
 			var forward		= delta / length;
 			var right		= Vector3.Cross(forward, camDir);
-			var fromSize	= UnityEditor.HandleUtility.GetHandleSize(from);
-			var toSize		= UnityEditor.HandleUtility.GetHandleSize(to);
+			var fromSize	= Mathf.Min(length / 3.0f, UnityEditor.HandleUtility.GetHandleSize(from) * 0.2f);
+			var toSize		= Mathf.Min(length / 3.0f, UnityEditor.HandleUtility.GetHandleSize(to) * 0.2f);
 			var center		= (to + from) * 0.5f;
 
 			SceneHandles.DrawLine(from, to);
-			DrawFlatArrow(from,  forward, camDir, fromSize * 0.2f);
-			DrawFlatArrow(to,   -forward, camDir, toSize   * 0.2f);
+			DrawFlatArrow(from,  forward, camDir, fromSize);
+			DrawFlatArrow(to,   -forward, camDir, toSize);
 			//	SceneHandles.DrawLine(from - right, from + right);
 			//	SceneHandles.DrawLine(to   - right, to   + right);
 
-			DrawLabel(center, right, 2, text);
+			DrawLabel(center, labelSide == default ? right : labelSide, 2, text);
 			SceneHandles.Color = prevColor;
 		}
 

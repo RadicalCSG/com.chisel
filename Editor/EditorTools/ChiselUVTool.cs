@@ -41,6 +41,8 @@ namespace Chisel.Editors
             get { return (ChiselUVMode)SessionState.GetInt(kModeKey, (int)ChiselUVMode.Select); }
             set
             {
+                if (!ChiselSurfaceSelectionManager.HaveSelection)
+                    value = ChiselUVMode.Select;
                 if (Mode == value)
                     return;
                 SessionState.SetInt(kModeKey, (int)value);
@@ -70,18 +72,83 @@ namespace Chisel.Editors
             ChiselUVToolCommon.Instance.OnDeactivate();
         }
 
-        static readonly GUIContent[] kModeContents =
+        // by ChiselUVMode
+        internal static readonly (ChiselIcon icon, string name, string tooltip)[] kModes =
         {
-            new("Select",  "Click or drag a rectangle to select surfaces. Shift adds, Control removes"),
-            new("Move",    "Drag to move the texture of the selected surfaces. Control switches snapping on or off"),
-            new("Rotate",  "Drag to rotate the texture of the selected surfaces. Control switches snapping on or off"),
-            new("Scale",   "Drag to scale the texture of the selected surfaces. Control switches snapping on or off"),
-            new("Connect", "Drag from one hotspot surface to another to connect or disconnect them. Click an edge to hide its border or bring it back")
+            (ChiselIcon.UVSelect,  "Select",  "Click or drag a rectangle to select surfaces. Shift adds, Control removes"),
+            (ChiselIcon.UVMove,    "Move",    "Drag to move the texture of the selected surfaces. Control switches snapping on or off"),
+            (ChiselIcon.UVRotate,  "Rotate",  "Drag to rotate the texture of the selected surfaces. Control switches snapping on or off"),
+            (ChiselIcon.UVScale,   "Scale",   "Drag to scale the texture of the selected surfaces. Control switches snapping on or off"),
+            (ChiselIcon.UVConnect, "Connect", "Drag from one hotspot surface to another to connect or disconnect them. Click an edge to hide its border or bring it back")
         };
+        static readonly string[]  kModeShortcutIds = { ChiselUVShortcuts.kSelectId, ChiselUVShortcuts.kMoveId, ChiselUVShortcuts.kRotateId, ChiselUVShortcuts.kScaleId, ChiselUVShortcuts.kConnectId };
+        static readonly GUIContent[] s_ModeContents = { new(), new(), new(), new(), new() };
+        const int kModeIconSize      = 16;
+        const int kModeButtonPadding = 4;
+        const int kModeButtonMargin  = 1;
+        static GUIStyle s_ModeStyle;
+
+        // The style of a mode's button, and its size: its icon's
+        internal static (GUIStyle style, Vector2 size) ModeButton(GUIContent content)
+        {
+            var style = s_ModeStyle ??= ModeStyle();
+            if (!content.image)
+                return (style, style.CalcSize(content));
+            var padding = new Vector2(style.padding.horizontal, style.padding.vertical);
+            return (style, new Vector2(kModeIconSize, kModeIconSize) + padding);
+        }
+
+        static GUIStyle ModeStyle()
+        {
+            return new GUIStyle(EditorStyles.miniButton)
+            {
+                padding     = new RectOffset(kModeButtonPadding, kModeButtonPadding, kModeButtonPadding, kModeButtonPadding),
+                margin      = new RectOffset(kModeButtonMargin, kModeButtonMargin, kModeButtonMargin, kModeButtonMargin),
+                fixedWidth  = 0,
+                fixedHeight = 0
+            };
+        }
+
+        // A mode's button: its icon, or its name while that isn't there, and what it's for with the key for it
+        internal static GUIContent ModeContent(ChiselUVMode mode, bool on)
+        {
+            var (icon, name, tooltip) = kModes[(int)mode];
+            var content  = s_ModeContents[(int)mode];
+            var image    = ChiselEditorResources.GetIconContent(icon, tooltip)[on ? 1 : 0].image;
+            var shortcut = ShortcutManager.instance.GetShortcutBinding(kModeShortcutIds[(int)mode]).ToString();
+            content.image   = image;
+            content.text    = image ? null : name;
+            content.tooltip = string.IsNullOrEmpty(shortcut) ? $"{name}: {tooltip}" : $"{name} ({shortcut}): {tooltip}";
+            return content;
+        }
+
+        // With nothing selected the only mode is Select
+        internal static void SelectWhenNothingIsSelected()
+        {
+            if (!ChiselSurfaceSelectionManager.HaveSelection)
+                Mode = ChiselUVMode.Select;
+        }
 
         internal static void ModeButtonsGUI()
         {
-            Mode = (ChiselUVMode)GUILayout.Toolbar((int)Mode, kModeContents);
+            SelectWhenNothingIsSelected();
+            var chosen = Mode;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                for (int i = 0; i < kModes.Length; i++)
+                {
+                    var mode    = (ChiselUVMode)i;
+                    var content = ModeContent(mode, Mode == mode);
+                    var (style, size) = ModeButton(content);
+                    using (new EditorGUI.DisabledScope(mode != ChiselUVMode.Select && !ChiselSurfaceSelectionManager.HaveSelection))
+                    {
+                        if (GUILayout.Toggle(Mode == mode, content, style, GUILayout.Width(size.x), GUILayout.Height(size.y)) && Mode != mode)
+                            chosen = mode;
+                    }
+                }
+                GUILayout.FlexibleSpace();
+            }
+            Mode = chosen;
         }
 
         static MouseCursor CursorOf(ChiselUVMode mode, SelectionType selectionType)
@@ -108,6 +175,7 @@ namespace Chisel.Editors
             var defaultID = GUIUtility.GetControlID(kSurfaceEditModeHash, FocusType.Passive, dragArea);
             HandleUtility.AddDefaultControl(defaultID);
 
+            SelectWhenNothingIsSelected();
             var mode    = Mode;
             var repaint = false;
             switch (mode)

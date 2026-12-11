@@ -57,6 +57,12 @@ namespace Chisel.Editors
         public static readonly ChiselIcon SurfaceShapeTool  = new("free_draw");
         public static readonly ChiselIcon ExtrudeTool       = new("drag_to_height");
 
+        public static readonly ChiselIcon UVSelect          = new("surface_select");
+        public static readonly ChiselIcon UVMove            = new("surface_translate");
+        public static readonly ChiselIcon UVRotate          = new("surface_rotate");
+        public static readonly ChiselIcon UVScale           = new("surface_scale");
+        public static readonly ChiselIcon UVConnect         = new("surface_connect");
+
         // Windows
         public static readonly ChiselIcon SurfaceBrowser    = new("box_surfaces");
         public static readonly ChiselIcon Add               = new("add");

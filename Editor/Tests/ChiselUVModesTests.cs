@@ -19,11 +19,15 @@ namespace Chisel.Editors.Tests
         ChiselUVMode previousMode;
         RenderTexture target;
         Camera currentCamera;
+        HashSet<SurfaceReference> selectedBefore;
+        Object[] objectsBefore;
 
         [SetUp]
         public void SetUp()
         {
             previousMode = ChiselUVTool.Mode;
+            selectedBefore = new HashSet<SurfaceReference>(ChiselSurfaceSelectionManager.Selection);
+            objectsBefore  = Selection.objects;
             // surfaces drawn with another camera than the current one don't show up when that's a Scene view's
             currentCamera = Camera.current;
             Camera.SetupCurrent(null);
@@ -35,6 +39,9 @@ namespace Chisel.Editors.Tests
         {
             ChiselUVSelectTool.Cancel();
             GUIUtility.hotControl = 0;
+            ChiselSurfaceSelectionManager.DeselectAll();
+            ChiselSurfaceSelectionManager.Select(selectedBefore);
+            Selection.objects = objectsBefore;
             ChiselUVTool.Mode = previousMode;
             if (currentCamera)
                 Camera.SetupCurrent(currentCamera);
@@ -97,6 +104,54 @@ namespace Chisel.Editors.Tests
             var found = new HashSet<SurfaceReference>();
             ChiselVisibleSurfaces.Find(camera, viewport, found);
             return found;
+        }
+
+        // what's shown while moving: a drag along u moves only the texture's u
+        [Test]
+        public void AMovementsUAndV_AreTheTexturesOwn()
+        {
+            var model = Model();
+            // far away the numbers are too rough to compare
+            model.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(20, 30, 40));
+            var box = Box(model, Vector3.zero);
+            UpdateModels();
+            var faces = new List<SurfaceReference>();
+            ChiselSurfaceSelectionManager.GetAllSurfaceReferences(box, faces);
+
+            foreach (var face in faces)
+            {
+                // turned, skewed and stretched
+                var before = new Chisel.Core.UVMatrix(new Unity.Mathematics.float4(1.5f, 0.8f, 0, 0.25f), new Unity.Mathematics.float4(-0.3f, 0.6f, 0, 0.5f));
+                face.UV0 = before;
+                var normal   = face.WorldPlane.Value.normal;
+                var movement = Vector3.ProjectOnPlane(new Vector3(0.3f, 0.7f, -0.5f), normal);
+
+                Assert.That(ChiselUVToolCommon.TryGetMovement(face, normal, movement, out var alongU, out var alongV), Is.True);
+
+                Assert.That(Vector3.Distance(alongU + alongV, movement), Is.LessThan(1e-4f));
+                face.WorldSpaceTransformUV(Matrix4x4.Translate(-alongU), before);
+                Assert.That(face.UV0.V.w, Is.EqualTo(before.V.w).Within(1e-4f), "moved along u, v stays");
+                Assert.That(Mathf.Abs(face.UV0.U.w - before.U.w), Is.GreaterThan(0.01f));
+                face.WorldSpaceTransformUV(Matrix4x4.Translate(-alongV), before);
+                Assert.That(face.UV0.U.w, Is.EqualTo(before.U.w).Within(1e-4f), "moved along v, u stays");
+            }
+        }
+
+        [TestCase(EventType.MouseUp)]
+        [TestCase(EventType.Repaint)]
+        public void AfterAScaleDrag_ItsLinesAreGone(EventType eventType)
+        {
+            var before = ChiselUVScaleTool.s_HaveScaleStartLength;
+            try
+            {
+                ChiselUVScaleTool.s_HaveScaleStartLength = true;
+
+                // no control is hot: nothing is being dragged
+                ChiselPositionHandleTests.RunInSceneView(new Event { type = eventType, button = 0 }, () => ChiselUVScaleTool.OnSceneGUI(new Rect(0, 0, 100, 100)));
+
+                Assert.That(ChiselUVScaleTool.s_HaveScaleStartLength, Is.False);
+            }
+            finally { ChiselUVScaleTool.s_HaveScaleStartLength = before; }
         }
 
         // Which of the box's sides: their normals
@@ -467,9 +522,78 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselUVToolCommon.SnapsAnglesWith(true,  settings, snapsAngles), Is.EqualTo(toggled));
         }
 
+        ChiselBoxComponent SelectASurface()
+        {
+            var box = Box(Model(), Vector3.zero);
+            UpdateModels();
+            var faces = new List<SurfaceReference>();
+            ChiselSurfaceSelectionManager.GetAllSurfaceReferences(box, faces);
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference> { faces[0] });
+            return box;
+        }
+
+        [TestCase(nameof(ChiselUVMode.Select), nameof(ChiselUVMode.Select))]
+        [TestCase(nameof(ChiselUVMode.Move), nameof(ChiselUVMode.Select))]
+        [TestCase(nameof(ChiselUVMode.Rotate), nameof(ChiselUVMode.Select))]
+        [TestCase(nameof(ChiselUVMode.Scale), nameof(ChiselUVMode.Select))]
+        [TestCase(nameof(ChiselUVMode.Connect), nameof(ChiselUVMode.Select))]
+        public void WithNothingSelected_TheModeIsSelect(string modeName, string expectedName)
+        {
+            var mode     = System.Enum.Parse<ChiselUVMode>(modeName);
+            var expected = System.Enum.Parse<ChiselUVMode>(expectedName);
+            SelectASurface();
+            ChiselUVTool.Mode = mode;
+            ChiselUVTool.SelectWhenNothingIsSelected();
+            Assert.That(ChiselUVTool.Mode, Is.EqualTo(mode), "with a surface selected");
+
+            ChiselSurfaceSelectionManager.DeselectAll();
+            ChiselUVTool.SelectWhenNothingIsSelected();
+            Assert.That(ChiselUVTool.Mode, Is.EqualTo(expected), "deselected");
+
+            ChiselUVTool.Mode = mode;
+            Assert.That(ChiselUVTool.Mode, Is.EqualTo(expected), "chosen with nothing selected");
+
+            SelectASurface();
+            Assert.That(ChiselUVTool.Mode, Is.EqualTo(expected), "selecting a surface doesn't bring the mode back");
+        }
+
+        [Test]
+        public void EveryMode_HasAnIconAndATooltip([Values(nameof(ChiselUVMode.Select), nameof(ChiselUVMode.Move), nameof(ChiselUVMode.Rotate), nameof(ChiselUVMode.Scale), nameof(ChiselUVMode.Connect))] string mode, [Values] bool on)
+        {
+            var content = ChiselUVTool.ModeContent(System.Enum.Parse<ChiselUVMode>(mode), on);
+            Assert.That(content.image, Is.Not.Null);
+            Assert.That(content.tooltip, Does.StartWith(mode));
+        }
+
+        [Test]
+        public void EveryModesButton_IsTheSizeOfItsIcon()
+        {
+            GUIEventWindow.Run(new Event { type = EventType.Layout }, () =>
+            {
+                for (int i = 0; i < ChiselUVTool.kModes.Length; i++)
+                {
+                    var content       = ChiselUVTool.ModeContent((ChiselUVMode)i, false);
+                    var (style, size) = ChiselUVTool.ModeButton(content);
+                    var drawn         = style.padding.Remove(new Rect(Vector2.zero, size)).size;
+                    // an icon for a screen scaled by 2 is twice the size
+                    var iconSize      = new Vector2(content.image.width, content.image.height) / ChiselEditorResources.ImageScale;
+                    Assert.That(drawn, Is.EqualTo(iconSize), content.tooltip);
+                }
+            });
+        }
+
+        [Test]
+        public void TheModesTooltips_NameTheirKeys()
+        {
+            Assert.That(ChiselUVTool.ModeContent(ChiselUVMode.Move, false).tooltip, Does.StartWith("Move (" + ShortcutManager.instance.GetShortcutBinding(ChiselUVShortcuts.kMoveId) + ")"));
+            var icons = ChiselUVTool.kModes.Select(m => m.icon).Distinct().Count();
+            Assert.That(icons, Is.EqualTo(ChiselUVTool.kModes.Length), "each its own icon");
+        }
+
         [Test]
         public void TheMode_IsRemembered()
         {
+            SelectASurface();
             ChiselUVTool.Mode = ChiselUVMode.Scale;
             Assert.That(ChiselUVTool.Mode, Is.EqualTo(ChiselUVMode.Scale));
             ChiselUVTool.Mode = ChiselUVMode.Select;
