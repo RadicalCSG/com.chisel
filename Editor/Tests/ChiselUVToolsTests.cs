@@ -41,15 +41,14 @@ namespace Chisel.Editors.Tests
                 ChiselNodeHierarchyManager.Update();
                 ChiselModelManager.Instance.UpdateModels();
             }
-            ChiselSurfaceSelectionManager.Selection.Clear();
+            ChiselSurfaceSelectionManager.DeselectAll();
         }
 
         [TearDown]
         public void TearDown()
         {
-            ChiselSurfaceSelectionManager.Selection.Clear();
-            foreach (var surface in previous)
-                ChiselSurfaceSelectionManager.Selection.Add(surface);
+            ChiselSurfaceSelectionManager.DeselectAll();
+            ChiselSurfaceSelectionManager.Select(new HashSet<SurfaceReference>(previous));
             previous.Clear();
             Snapping.MoveSnappingSteps  = previousMove;
             Snapping.RotateSnappingStep = previousRotate;
@@ -68,7 +67,7 @@ namespace Chisel.Editors.Tests
                 if (Vector3.Dot(((Unity.Mathematics.float4)mesh.localPlanes[p]).xyz, normal) < 0.99f)
                     continue;
                 var surface = new SurfaceReference(box, mesh.polygons[p].descriptionIndex, brush, p);
-                ChiselSurfaceSelectionManager.Selection.Add(surface);
+                ChiselSurfaceSelectionManager.Select(new HashSet<SurfaceReference> { surface });
                 return surface;
             }
             throw new Exception("the box has no such side");
@@ -170,7 +169,7 @@ namespace Chisel.Editors.Tests
         {
             var sides = new[] { Select(Vector3.up), Select(Vector3.right) };
             var other = Select(Vector3.back);
-            ChiselSurfaceSelectionManager.Selection.Remove(other);
+            ChiselSurfaceSelectionManager.Deselect(new HashSet<SurfaceReference> { other });
             foreach (var side in sides)
                 side.UV0 = UVMatrix.TRS(new Vector2(0.3f, 0.1f), Vector3.forward, 20, new Vector2(0.7f, 1.3f));
             var otherWas = other.UV0;

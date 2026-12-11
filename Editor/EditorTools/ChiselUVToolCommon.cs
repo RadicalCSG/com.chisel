@@ -113,7 +113,7 @@ namespace Chisel.Editors
         void UpdateSurfaceSelection()
         {
             DestroyOldSurfaces();
-            surfaces = (from reference in ChiselSurfaceSelectionManager.Selection select ChiselSelectedSurface.Create(reference)).ToArray();
+            surfaces = (from reference in ChiselSurfaceSelectionManager.OneFacePerSurface(null) select ChiselSelectedSurface.Create(reference)).ToArray();
             var undoableObjectList = (from surface in surfaces select (UnityEngine.Object)surface.SurfaceReference.node).ToList();                
             undoableObjects = undoableObjectList.ToArray();
 
@@ -541,7 +541,7 @@ namespace Chisel.Editors
                     var references = new List<SurfaceReference>(surfaces.Length);
                     foreach (var item in surfaces)
                         references.Add(item.SurfaceReference);
-                    HotspotTransformGUI.OnGUI(position, hotspotProp, layout, true, ChiselHotspotGroupEdit.MostVariations(references),
+                    HotspotTransformGUI.OnGUI(position, hotspotProp, layout, true, ChiselHotspotGroupEdit.MostVariations(ChiselSurfaceSelectionManager.Selection),
                                               () => ChiselSurfaceSelectionManager.Selection, references[0].descriptionIndex);
                     ConnectionGUI();
                 } else
@@ -606,15 +606,15 @@ namespace Chisel.Editors
         static readonly GUIContent kFitVContents  = new("V",   "Scale the texture's V to fit it once up and down; nothing changes the other way");
         static readonly GUIContent kFitUVContents = new("UV",  "Rotate and scale the texture to fit it once both ways, over the smallest rectangle around the surface");
 
-        // Surfaces that share a mapping are fitted together; a hotspot mapped surface already fits
+        // All the faces of a surface are fitted together; a hotspot mapped surface already fits
         internal static void FitSelectedSurfaces(TextureFitAxes axes)
         {
             ChangeSelectedSurfaces(() =>
             {
                 if (!ChiselLockGUI.TryRecord(s_SelectedNodes, "Fit UV coordinates"))
                     return;
-                foreach (var sharing in s_SelectedSurfaceReferences.Where(surface => !IsHotspotMapped(surface))
-                                                                   .GroupBy(surface => (surface.node, surface.descriptionIndex)))
+                foreach (var sharing in ChiselSurfaceSelectionManager.Selection.Where(surface => !IsHotspotMapped(surface))
+                                                                               .GroupBy(surface => surface.GeneratorSurface))
                 {
                     if (ChiselTextureFit.TryFit(sharing, axes, out var fitted))
                         sharing.First().UV0 = fitted;
@@ -1313,12 +1313,14 @@ namespace Chisel.Editors
             if (selected == null || selected.Count == 0 ||
                 !ChiselLockGUI.TryRecord(ChiselSurfaceSelectionManager.SelectedNodes.ToArray(), undoName))
                 return;
-            foreach (var surface in selected)
+            // each surface stepped once
+            foreach (var surface in ChiselSurfaceSelectionManager.OneFacePerSurface(null))
             {
                 if (!IsHotspotMapped(surface))
                     continue;
                 var details = surface.SurfaceDetails;
-                var variations = ChiselHotspotGroupEdit.VariationsOf(surface);
+                var generatorSurface = surface.GeneratorSurface;
+                var variations = ChiselHotspotGroupEdit.MostVariations(selected.Where(face => face.GeneratorSurface == generatorSurface));
                 if (variations >= 0 ? variations <= 1 : details.hotspot.pinnedTile != 0)
                     continue;
                 details.hotspot.seed = HotspotTransformGUI.StepSeed(details.hotspot.seed, surface.descriptionIndex, variations, step);
@@ -1463,7 +1465,8 @@ namespace Chisel.Editors
             // Find the intersecting surfaces
             s_StartSurfaceReference           = s_HoverSurfaceReference;
 
-            RememberSelectedSurfaces();
+            // measured on the face dragged for its own surface
+            RememberSelectedSurfaces(s_StartSurfaceReference);
 
             // Find the intersection point/plane in model space
             s_WorldStartPosition	 = s_HoverIntersection.Value.worldPlaneIntersection;
@@ -1479,10 +1482,11 @@ namespace Chisel.Editors
             return true;
         }
 
-        // What the selected surfaces are like before a tool changes them
-        static void RememberSelectedSurfaces()
+        // What the selected surfaces are like before a tool changes them, each once, on one of its faces
+        // (ChiselSurfaceSelectionManager.OneFacePerSurface)
+        static void RememberSelectedSurfaces(SurfaceReference preferred, Func<SurfaceReference, float> preference = null)
         {
-            s_SelectedSurfaceReferences	    = ChiselSurfaceSelectionManager.Selection.ToArray();
+            s_SelectedSurfaceReferences	    = ChiselSurfaceSelectionManager.OneFacePerSurface(preferred, preference).ToArray();
 
             // We need all the nodes for all the surfaces we're moving, so that we can record them for an undo
             s_SelectedNodes                   = ChiselSurfaceSelectionManager.SelectedNodes.ToArray();
@@ -1498,12 +1502,12 @@ namespace Chisel.Editors
             }
         }
 
-        // Changes the selected surfaces at once, rather than by dragging
-        internal static bool ChangeSelectedSurfaces(Action change)
+        // Changes the selected surfaces at once, rather than by dragging, each on its face with the highest preference
+        internal static bool ChangeSelectedSurfaces(Action change, Func<SurfaceReference, float> preference = null)
         {
             if (ToolIsDragging || !ChiselSurfaceSelectionManager.HaveSelection)
                 return false;
-            RememberSelectedSurfaces();
+            RememberSelectedSurfaces(null, preference);
             try
             {
                 change();

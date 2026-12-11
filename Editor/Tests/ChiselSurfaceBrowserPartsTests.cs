@@ -201,6 +201,148 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselSurfaceSelectionManager.Selection, Is.EquivalentTo(risers));
         }
 
+        // A part under the mouse has its surfaces highlighted in the scene; another part instead, none takes it away.
+        // Hovering selects nothing, and the surface tools' own hover is left as it is
+        [Test]
+        public void AHoveredPart_IsHighlightedInTheScene()
+        {
+            var window = PartsWindowWithStairs(out var generators);
+            var treads = ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, (int)Chisel.Core.StairsSurface.TreadTop);
+            var risers = ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, (int)Chisel.Core.StairsSurface.RiserFront);
+            Assume.That(treads, Is.Not.Empty);
+            Assume.That(risers, Is.Not.Empty);
+            var selected = new HashSet<SurfaceReference>(ChiselSurfaceSelectionManager.Selection);
+            var hovered  = new HashSet<SurfaceReference>(ChiselSurfaceSelectionManager.Hovered);
+
+            window.HoverPart(generators, (int)Chisel.Core.StairsSurface.TreadTop);
+            Assert.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.EquivalentTo(GeneratorSurfacesOf(treads)));
+            window.HoverPart(generators, (int)Chisel.Core.StairsSurface.RiserFront);
+            Assert.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.EquivalentTo(GeneratorSurfacesOf(risers)), "the other part instead");
+            Assert.That(ChiselSurfaceSelectionManager.Selection, Is.EquivalentTo(selected), "nothing selected");
+            Assert.That(ChiselSurfaceSelectionManager.Hovered, Is.EquivalentTo(hovered), "the tools' hover untouched");
+            window.HoverPart(generators, -1);
+            Assert.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.Empty);
+        }
+
+        // The surface tools replace their hover as the mouse moves over the scene; that leaves the highlight alone
+        [Test]
+        public void TheToolsHover_LeavesTheHighlightAlone()
+        {
+            var window = PartsWindowWithStairs(out var generators);
+            var treads = ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, (int)Chisel.Core.StairsSurface.TreadTop);
+            var risers = ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, (int)Chisel.Core.StairsSurface.RiserFront);
+            var hovered = new HashSet<SurfaceReference>(ChiselSurfaceSelectionManager.Hovered);
+            try
+            {
+                window.HoverPart(generators, (int)Chisel.Core.StairsSurface.TreadTop);
+                ChiselSurfaceSelectionManager.SetHovering(SelectionType.Replace, risers);
+                ChiselSurfaceSelectionManager.UnhoverAll();
+                Assert.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.EquivalentTo(GeneratorSurfacesOf(treads)));
+            }
+            finally
+            {
+                ChiselSurfaceSelectionManager.SetHovering(SelectionType.Replace, hovered);
+            }
+        }
+
+        // The mouse over a part's row highlights it, and it goes when the mouse leaves the window or the window closes
+        [Test]
+        public void TheMouseOverAPartsRow_HighlightsIt()
+        {
+            var window = PartsWindowWithStairs(out var generators);
+            var parts = ChiselSurfaceBrowserWindow.PartsOf(generators);
+            // an event sent to the window is placed below its tab; aimed at the middle of a row, the tab's exact height
+            // doesn't matter
+            const float kTab = 24;
+            var x = ChiselSurfaceBrowserWindow.kMinSidebarWidth / 2;
+            var row      = new Vector2(x, kTab + ChiselSurfaceBrowserWindow.FirstPartRowY + ChiselSurfaceBrowserWindow.kPartRowHeight * 1.5f);
+            var rowAbove = new Vector2(x, kTab + ChiselSurfaceBrowserWindow.FirstPartRowY - ChiselSurfaceBrowserWindow.kPartRowHeight * 0.5f);
+            window.SendEvent(new Event { type = EventType.Layout });
+            window.SendEvent(new Event { type = EventType.MouseMove, mousePosition = row });
+            Assert.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.EquivalentTo(GeneratorSurfacesOf(ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, parts[1].index))), "the second part");
+
+            window.SendEvent(new Event { type = EventType.MouseMove, mousePosition = rowAbove });
+            Assert.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.EquivalentTo(AllSurfacesOf(generators)), "the row above the parts: All");
+
+            window.SendEvent(new Event { type = EventType.MouseMove, mousePosition = row });
+            window.SendEvent(new Event { type = EventType.MouseLeaveWindow, mousePosition = new Vector2(-10, -10) });
+            Assert.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.Empty, "the mouse left");
+
+            window.SendEvent(new Event { type = EventType.MouseMove, mousePosition = row });
+            Assume.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.Not.Empty);
+            window.Close();
+            created.Remove(window);
+            Assert.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.Empty, "the window closed");
+        }
+
+        // The row above the parts stands for the surfaces selected on their own when there are some: those are highlighted
+        [Test]
+        public void TheRowAboveTheParts_HighlightsTheSurfacesSelected()
+        {
+            var window = PartsWindowWithStairs(out var generators);
+            var risers = ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, (int)Chisel.Core.StairsSurface.RiserFront);
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, risers);
+            Assume.That(window.TopRowIsAll(generators), Is.False, "Selected surfaces");
+
+            window.HoverPart(generators, ChiselSurfaceBrowserWindow.kTopRow);
+            Assert.That(ChiselOutlineRenderer.HighlightedSurfaces, Is.EquivalentTo(GeneratorSurfacesOf(risers)));
+            window.HoverPart(generators, -1);
+        }
+
+        // A surface is outlined by its border: where its faces on several brushes meet there is no line (a tread's top
+        // and the step's top beside it), so its border is shorter than its faces' outlines together
+        [Test]
+        public void ASurfaceOnSeveralBrushes_IsOutlinedByItsBorder()
+        {
+            PartsWindowWithStairs(out var generators);
+            var treads = ChiselSurfaceBrowserWindow.SurfacesOfPart(generators, (int)Chisel.Core.StairsSurface.TreadTop);
+            Assume.That(treads.Count, Is.GreaterThan(2), "on each step");
+            double faces = 0;
+            foreach (var face in treads)
+                faces += LengthOf(Chisel.Core.ChiselWireframe.CreateWireframe(face.brush, face.surfaceIndex));
+            var border = ChiselOutlineRenderer.SurfaceBorderOf(new GeneratorSurface(generators[0], (int)Chisel.Core.StairsSurface.TreadTop));
+            Assert.That(LengthOf(border), Is.LessThan(faces - 1e-3), "no lines where the faces meet");
+        }
+
+        static double LengthOf(Chisel.Core.ChiselWireframe wireframe)
+        {
+            Assert.That(wireframe, Is.Not.Null);
+            double length = 0;
+            var vertices = wireframe.Vertices;
+            var lines    = wireframe.VisibleOuterLines;
+            for (int i = 0; i < lines.Length; i += 2)
+                length += Unity.Mathematics.math.distance(vertices[lines[i]], vertices[lines[i + 1]]);
+            return length;
+        }
+
+        static HashSet<GeneratorSurface> GeneratorSurfacesOf(IEnumerable<SurfaceReference> faces)
+        {
+            var surfaces = new HashSet<GeneratorSurface>();
+            foreach (var face in faces)
+                surfaces.Add(face.GeneratorSurface);
+            return surfaces;
+        }
+
+        static HashSet<GeneratorSurface> AllSurfacesOf(IEnumerable<ChiselGeneratorComponent> generators)
+        {
+            var faces = new List<SurfaceReference>();
+            foreach (var generator in generators)
+                ChiselSurfaceSelectionManager.GetAllSurfaceReferences(generator, faces);
+            return GeneratorSurfacesOf(faces);
+        }
+
+        // Outside the surface tools, surfaces are drawn only while asked for: the selected ones for a part picked in the
+        // browser, the highlighted ones whenever there are some
+        [Test]
+        public void SurfacesAreDrawnOutsideTheSurfaceTools_OnlyWhileAsked()
+        {
+            Assert.That(ChiselOutlineRenderer.DrawsSurfaces(surfaceTool: true,  showSelected: false, selected: 0, highlighted: 0), Is.True);
+            Assert.That(ChiselOutlineRenderer.DrawsSurfaces(surfaceTool: false, showSelected: false, selected: 3, highlighted: 0), Is.False);
+            Assert.That(ChiselOutlineRenderer.DrawsSurfaces(surfaceTool: false, showSelected: true,  selected: 3, highlighted: 0), Is.True);
+            Assert.That(ChiselOutlineRenderer.DrawsSurfaces(surfaceTool: false, showSelected: true,  selected: 0, highlighted: 0), Is.False);
+            Assert.That(ChiselOutlineRenderer.DrawsSurfaces(surfaceTool: false, showSelected: false, selected: 0, highlighted: 2), Is.True);
+        }
+
         ChiselSurfaceBrowserWindow PartsWindowWithStairs(out ChiselGeneratorComponent[] generators)
         {
             var model = new GameObject("Model").AddComponent<ChiselModelComponent>();

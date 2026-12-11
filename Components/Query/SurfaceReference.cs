@@ -27,6 +27,9 @@ namespace Chisel.Components
         }
 
 
+        /// <summary>The generator's surface this is one of the faces of</summary>
+        public GeneratorSurface GeneratorSurface => new(node, descriptionIndex);
+
         public ChiselSurface Surface
         {
             get

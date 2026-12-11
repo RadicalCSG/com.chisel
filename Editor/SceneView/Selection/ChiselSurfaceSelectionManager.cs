@@ -4,28 +4,102 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Chisel.Core;
 using Chisel.Components;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEditor;
-using UnityEngine.Pool;
 
 namespace Chisel.Editors
 {
+    // The brush faces of a set of generator surfaces, worked out again when the set changes or the generators made other
+    // brushes
+    sealed class GeneratorSurfaceFaces
+    {
+        public readonly HashSet<SurfaceReference> faces = new();
+        bool surfacesChanged = true;
+        bool brushesMayHaveChanged;
+        uint madeOf;
+
+        static readonly HashSet<ChiselGeneratorComponent> s_Seen       = new();
+        static readonly List<ChiselGeneratorComponent>    s_Generators = new();
+        static readonly List<SurfaceReference>            s_All        = new();
+
+        public void SurfacesChanged()       { surfacesChanged = true; }
+        public void BrushesMayHaveChanged() { brushesMayHaveChanged = true; }
+
+        public HashSet<SurfaceReference> Of(HashSet<GeneratorSurface> surfaces)
+        {
+            if (!surfacesChanged && !brushesMayHaveChanged)
+                return faces;
+            foreach (var surface in surfaces)
+            {
+                if (surface.generator && s_Seen.Add(surface.generator))
+                    s_Generators.Add(surface.generator);
+            }
+            s_Seen.Clear();
+            uint hash = 1;
+            foreach (var generator in s_Generators)
+                hash = MadeOf(generator.TopTreeNode, hash);
+            if (surfacesChanged || hash != madeOf)
+            {
+                faces.Clear();
+                foreach (var generator in s_Generators)
+                {
+                    s_All.Clear();
+                    if (!ChiselSurfaceSelectionManager.GetAllSurfaceReferences(generator, s_All))
+                        continue;
+                    foreach (var face in s_All)
+                    {
+                        if (surfaces.Contains(face.GeneratorSurface))
+                            faces.Add(face);
+                    }
+                }
+                s_All.Clear();
+            }
+            madeOf = hash;
+            surfacesChanged = brushesMayHaveChanged = false;
+            s_Generators.Clear();
+            return faces;
+        }
+
+        // the brushes a node is made of, and their meshes: which faces they have, and which surface each one is
+        static uint MadeOf(CSGTreeNode node, uint hash)
+        {
+            if (!node.Valid)
+                return math.hash(new uint2(hash, 0));
+            hash = math.hash(new uint3(hash, (uint)node.GetHashCode(), (uint)node.Type));
+            if (node.Type == CSGNodeType.Brush)
+                return math.hash(new uint2(hash, (uint)((CSGTreeBrush)node).BrushMesh.BrushMeshID));
+            var count = node.Count;
+            hash = math.hash(new uint2(hash, (uint)count));
+            for (int c = 0; c < count; c++)
+                hash = MadeOf(node[c], hash);
+            return hash;
+        }
+    }
+
     [Serializable]
     public class ChiselSurfaceSelection : ISingletonData
     {
-        // kept in selectedSurfacesArray, which Unity can save
+        // the generators' surfaces selected (not the brush faces picked: those are where they are now), kept in
+        // selectedSurfacesArray, which Unity can save
         [NonSerialized]
-        public HashSet<SurfaceReference> selectedSurfaces = new();
-        public SurfaceReference[] selectedSurfacesArray;
-        
+        public HashSet<GeneratorSurface> selectedSurfaces = new();
+        public GeneratorSurface[] selectedSurfacesArray;
+
         [NonSerialized]
-        public HashSet<SurfaceReference> hoverSurfaces = new();
-        
+        public HashSet<GeneratorSurface> hoverSurfaces = new();
+
+        [NonSerialized]
+        internal GeneratorSurfaceFaces selectedFaces = new();
+        [NonSerialized]
+        internal GeneratorSurfaceFaces hoverFaces = new();
+
         public void OnAfterDeserialize()
         {
             selectedSurfaces.Clear();
             if (selectedSurfacesArray != null)
                 selectedSurfaces.AddRange(selectedSurfacesArray);
+            selectedFaces.SurfacesChanged();
         }
 
         public void OnBeforeSerialize()
@@ -35,42 +109,22 @@ namespace Chisel.Editors
 
         internal void Clean()
         {
-            var destroyedSurfaces = ListPool<SurfaceReference>.Get();
-            destroyedSurfaces.Clear();
-            foreach (var surface in selectedSurfaces)
-                if (surface.node == null)
-                    destroyedSurfaces.Add(surface);
-            foreach (var surface in destroyedSurfaces)
-                selectedSurfaces.Remove(surface);
-
-            destroyedSurfaces.Clear();
-            foreach (var surface in hoverSurfaces)
-                if (surface.node == null)
-                    destroyedSurfaces.Add(surface);
-            foreach (var surface in destroyedSurfaces)
-                hoverSurfaces.Remove(surface);
-
-            destroyedSurfaces.Clear();
-            if (selectedSurfacesArray != null)
-            {
-                foreach (var surface in selectedSurfacesArray)
-                    if (surface.node == null)
-                        destroyedSurfaces.Add(surface);
-            }
-            if (destroyedSurfaces.Count > 0)
-            {
-                var items = selectedSurfacesArray.ToList();
-                foreach (var surface in destroyedSurfaces)
-                    items.Remove(surface);
-                selectedSurfacesArray = items.ToArray();
-            }
-            ListPool<SurfaceReference>.Release(destroyedSurfaces);
+            if (selectedSurfaces.RemoveWhere(surface => !surface.generator) > 0)
+                selectedFaces.SurfacesChanged();
+            if (hoverSurfaces.RemoveWhere(surface => !surface.generator) > 0)
+                hoverFaces.SurfacesChanged();
+            if (selectedSurfacesArray != null && Array.Exists(selectedSurfacesArray, surface => !surface.generator))
+                selectedSurfacesArray = Array.FindAll(selectedSurfacesArray, surface => surface.generator);
         }
     }
     
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
+    /// <summary>
+    /// The surfaces selected and hovered in the surface tools. A surface is a generator's (<see cref="GeneratorSurface"/>):
+    /// picking any face of it selects all of them. <see cref="Selection"/> and <see cref="Hovered"/> are those faces.
+    /// </summary>
     public class ChiselSurfaceSelectionManager : SingletonManager<ChiselSurfaceSelection, ChiselSurfaceSelectionManager>
     {
         public static Action SelectionChanged;
@@ -82,12 +136,22 @@ namespace Chisel.Editors
             UnityEditor.Selection.selectionChanged += OnSelectionChanged;
             UnityEditor.EditorTools.ToolManager.activeToolChanged -= OnActiveToolChanged;
             UnityEditor.EditorTools.ToolManager.activeToolChanged += OnActiveToolChanged;
+            ChiselModelManager.Instance.PostUpdateModels -= OnPostUpdateModels;
+            ChiselModelManager.Instance.PostUpdateModels += OnPostUpdateModels;
         }
 
         protected override void Shutdown()
         {
             UnityEditor.Selection.selectionChanged -= OnSelectionChanged;
             UnityEditor.EditorTools.ToolManager.activeToolChanged -= OnActiveToolChanged;
+            ChiselModelManager.Instance.PostUpdateModels -= OnPostUpdateModels;
+        }
+
+        // the generators may have made other brushes
+        static void OnPostUpdateModels()
+        {
+            Data.selectedFaces.BrushesMayHaveChanged();
+            Data.hoverFaces.BrushesMayHaveChanged();
         }
 
         public static bool HaveSelection
@@ -95,12 +159,26 @@ namespace Chisel.Editors
             get { return Data.selectedSurfaces.Count > 0; }
         }
 
+        /// <summary>The brush faces of the surfaces selected; not to be changed</summary>
         public static HashSet<SurfaceReference> Selection 
+        {
+            get { return Data.selectedFaces.Of(Data.selectedSurfaces); }
+        }
+
+        /// <summary>The brush faces of the surfaces hovered; not to be changed</summary>
+        public static HashSet<SurfaceReference> Hovered
+        {
+            get { return Data.hoverFaces.Of(Data.hoverSurfaces); }
+        }
+
+        /// <summary>The generators' surfaces selected; not to be changed</summary>
+        public static HashSet<GeneratorSurface> SelectedSurfaces
         {
             get { return Data.selectedSurfaces; }
         }
-        
-        public static HashSet<SurfaceReference> Hovered
+
+        /// <summary>The generators' surfaces hovered; not to be changed</summary>
+        public static HashSet<GeneratorSurface> HoveredSurfaces
         {
             get { return Data.hoverSurfaces; }
         }
@@ -109,14 +187,11 @@ namespace Chisel.Editors
         {
             get
             {
-                var selectedSurfaces    = Data.selectedSurfaces;
-                var uniqueNodes			= new HashSet<ChiselNodeComponent>();
-
-                foreach (var selectedSurface in selectedSurfaces)
+                var uniqueNodes = new HashSet<ChiselNodeComponent>();
+                foreach (var selectedSurface in Data.selectedSurfaces)
                 {
-                    if (selectedSurface.node == null)
-                        continue;
-                    uniqueNodes.Add(selectedSurface.node);
+                    if (selectedSurface.generator)
+                        uniqueNodes.Add(selectedSurface.generator);
                 }
                 return uniqueNodes;
             }
@@ -126,14 +201,11 @@ namespace Chisel.Editors
         {
             get
             {
-                var selectedSurfaces	= Data.selectedSurfaces;
-                var uniqueNodes			= new HashSet<GameObject>();
-
-                foreach (var selectedSurface in selectedSurfaces)
+                var uniqueNodes = new HashSet<GameObject>();
+                foreach (var selectedSurface in Data.selectedSurfaces)
                 {
-                    if (selectedSurface.node == null)
-                        continue;
-                    uniqueNodes.Add(selectedSurface.node.gameObject);
+                    if (selectedSurface.generator)
+                        uniqueNodes.Add(selectedSurface.generator.gameObject);
                 }
                 return uniqueNodes;
             }
@@ -141,23 +213,65 @@ namespace Chisel.Editors
 
         public static bool IsSelected(SurfaceReference surface)
         {
-            return Data.selectedSurfaces.Contains(surface);
+            return surface != null && Data.selectedSurfaces.Contains(surface.GeneratorSurface);
         }
 
         public static bool IsAnySelected(IEnumerable<SurfaceReference> selection)
         {
             foreach(var surface in selection)
             {
-                if (Data.selectedSurfaces.Contains(surface))
+                if (IsSelected(surface))
                     return true;
             }
             return false;
         }
 
+        /// <summary>One face of each surface selected, to change each surface once: <paramref name="preferred"/> for its
+        /// own surface, of the others' the one with the highest <paramref name="preference"/>, and the first of those (by
+        /// brush and polygon)</summary>
+        internal static List<SurfaceReference> OneFacePerSurface(SurfaceReference preferred, Func<SurfaceReference, float> preference = null)
+        {
+            var chosen   = new Dictionary<GeneratorSurface, SurfaceReference>();
+            var chosenBy = new Dictionary<GeneratorSurface, float>();
+            foreach (var face in Selection)
+            {
+                var surface = face.GeneratorSurface;
+                var by      = preference != null ? preference(face) : 0;
+                if (chosen.TryGetValue(surface, out var other) && (by < chosenBy[surface] || (by == chosenBy[surface] && !Before(face, other))))
+                    continue;
+                chosen[surface]   = face;
+                chosenBy[surface] = by;
+            }
+            if (preferred != null && chosen.ContainsKey(preferred.GeneratorSurface))
+                chosen[preferred.GeneratorSurface] = preferred;
+            return new List<SurfaceReference>(chosen.Values);
+        }
+
+        static bool Before(SurfaceReference a, SurfaceReference b)
+        {
+            var brushA = a.brush.NodeID.GetHashCode();
+            var brushB = b.brush.NodeID.GetHashCode();
+            return brushA != brushB ? brushA < brushB : a.surfaceIndex < b.surfaceIndex;
+        }
+
+        // the generators' surfaces the faces are of
+        static HashSet<GeneratorSurface> SurfacesOf(IEnumerable<SurfaceReference> faces)
+        {
+            var surfaces = new HashSet<GeneratorSurface>();
+            if (faces == null)
+                return surfaces;
+            foreach (var face in faces)
+            {
+                if (face != null && face.node)
+                    surfaces.Add(face.GeneratorSurface);
+            }
+            return surfaces;
+        }
+
 
         public static bool Hover(HashSet<SurfaceReference> surfaces)
         {
-            if (!HoverInternal(surfaces))
+            if (!HoverInternal(SurfacesOf(surfaces)))
                 return false;
             if (HoverChanged != null)
                 HoverChanged.Invoke();
@@ -166,7 +280,7 @@ namespace Chisel.Editors
 
         public static bool Unhover(HashSet<SurfaceReference> surfaces)
         {
-            if (!UnhoverInternal(surfaces))
+            if (!UnhoverInternal(SurfacesOf(surfaces)))
                 return false;
             if (HoverChanged != null)
                 HoverChanged.Invoke();
@@ -182,39 +296,35 @@ namespace Chisel.Editors
             return true;
         }
 
-
-
-
-        static bool HoverInternal(HashSet<SurfaceReference> surfaces)
+        static bool HoverInternal(HashSet<GeneratorSurface> surfaces)
         {
-            if (surfaces.Count == 0)
+            if (!Data.hoverSurfaces.AddRange(surfaces))
                 return false;
-            bool modified = Data.hoverSurfaces.AddRange(surfaces);
-            return modified;
+            Data.hoverFaces.SurfacesChanged();
+            return true;
         }
         
-        static bool UnhoverInternal(HashSet<SurfaceReference> surfaces)
+        static bool UnhoverInternal(HashSet<GeneratorSurface> surfaces)
         {
-            if (surfaces.Count == 0)
+            if (!Data.hoverSurfaces.RemoveRange(surfaces))
                 return false;
-            bool modified = Data.hoverSurfaces.RemoveRange(surfaces);
-            return modified;
+            Data.hoverFaces.SurfacesChanged();
+            return true;
         }
 
         static bool UnhoverAllInternal()
         {
             if (Data.hoverSurfaces.Count == 0)
                 return false;
-            
             Data.hoverSurfaces.Clear();
+            Data.hoverFaces.SurfacesChanged();
             return true;
         }
 
 
-
         public static bool Select(HashSet<SurfaceReference> surfaces)
         {
-            if (!SelectInternal(surfaces))
+            if (!SelectInternal(SurfacesOf(surfaces)))
                 return false;
 			SelectionChanged?.Invoke();
 			return true;
@@ -222,7 +332,7 @@ namespace Chisel.Editors
 
         public static bool Deselect(HashSet<SurfaceReference> surfaces)
         {
-            if (!DeselectInternal(surfaces))
+            if (!DeselectInternal(SurfacesOf(surfaces)))
                 return false;
 			SelectionChanged?.Invoke();
 			return true;
@@ -237,28 +347,31 @@ namespace Chisel.Editors
         }
 
 
-
         // record: an undo step of its own. Not when the surfaces only follow the selected objects: undoing the objects'
         // selection has them follow again, and a step of their own would have to be undone first (after making a
         // generator, before it goes)
-        static bool SelectInternal(HashSet<SurfaceReference> surfaces, bool record = true)
+        static bool SelectInternal(HashSet<GeneratorSurface> surfaces, bool record = true)
         {
             if (surfaces.Count == 0)
                 return false;
             if (record)
                 RecordUndo("Modified Surface Selection");
-            bool modified = Data.selectedSurfaces.AddRange(surfaces);
-            return modified;
+            if (!Data.selectedSurfaces.AddRange(surfaces))
+                return false;
+            Data.selectedFaces.SurfacesChanged();
+            return true;
         }
 
-        static bool DeselectInternal(HashSet<SurfaceReference> surfaces, bool record = true)
+        static bool DeselectInternal(HashSet<GeneratorSurface> surfaces, bool record = true)
         {
             if (surfaces.Count == 0)
                 return false;
             if (record)
                 RecordUndo("Modified Surface Selection");
-            bool modified = Data.selectedSurfaces.RemoveRange(surfaces);
-            return modified;
+            if (!Data.selectedSurfaces.RemoveRange(surfaces))
+                return false;
+            Data.selectedFaces.SurfacesChanged();
+            return true;
         }
 
         static bool DeselectAllInternal(bool record = true)
@@ -269,6 +382,7 @@ namespace Chisel.Editors
             if (record)
                 RecordUndo("Deselected All Surfaces");
             Data.selectedSurfaces.Clear();
+            Data.selectedFaces.SurfacesChanged();
             return true;
         }
         
@@ -347,6 +461,17 @@ namespace Chisel.Editors
 
         readonly static List<SurfaceReference> s_TempSurfaces = new List<SurfaceReference>();
 
+        // the surfaces a generator has faces of (not every one its definition has: some aren't used)
+        static bool AllSurfacesOf(ChiselNodeComponent node, HashSet<GeneratorSurface> surfaces)
+        {
+            s_TempSurfaces.Clear();
+            var found = GetAllSurfaceReferences(node, s_TempSurfaces);
+            foreach (var face in s_TempSurfaces)
+                surfaces.Add(face.GeneratorSurface);
+            s_TempSurfaces.Clear();
+            return found;
+        }
+
         static void OnSelectionChanged() => FollowSelectedObjects(ChiselSurfaceTools.IsActive);
 
         static void OnActiveToolChanged()
@@ -366,12 +491,12 @@ namespace Chisel.Editors
         {
             var gameObjects			= new HashSet<GameObject>(UnityEditor.Selection.gameObjects);
             var usedGameObjects		= new HashSet<GameObject>();
-            var newSelectedSurfaces = new HashSet<SurfaceReference>();
+            var newSelectedSurfaces = new HashSet<GeneratorSurface>();
             foreach(var selection in Data.selectedSurfaces)
             {
-                if (!selection.node)
+                if (!selection.generator)
                     continue;
-                var gameObject = selection.node.gameObject;
+                var gameObject = selection.generator.gameObject;
                 if (!gameObject ||
                     !gameObjects.Contains(gameObject))
                     continue;
@@ -390,17 +515,9 @@ namespace Chisel.Editors
                     if (chiselNode == null || !(chiselNode is ChiselGeneratorComponent))
                         continue;
 
-                    s_TempSurfaces.Clear();
-                    if (!GetAllSurfaceReferences(chiselNode, s_TempSurfaces))
-                        continue;
-
-                    // It's possible that the node has not (yet) been set up correctly ...
-                    if (s_TempSurfaces.Count == 0)
-                        continue;
-
-                    newSelectedSurfaces.AddRange(s_TempSurfaces);
+                    // it may not have its brushes yet
+                    AllSurfacesOf(chiselNode, newSelectedSurfaces);
                 }
-                s_TempSurfaces.Clear();
             }
             if (newSelectedSurfaces.SetEquals(Data.selectedSurfaces))
                 return;
@@ -412,25 +529,14 @@ namespace Chisel.Editors
         /// <summary>Deselects the surfaces of every object that has all of them selected: an object selected as a whole</summary>
         internal static void DeselectWholeObjects()
         {
-            var whole = new HashSet<SurfaceReference>();
+            var whole = new HashSet<GeneratorSurface>();
+            var all   = new HashSet<GeneratorSurface>();
             foreach (var node in SelectedNodes)
             {
-                s_TempSurfaces.Clear();
-                if (!GetAllSurfaceReferences(node, s_TempSurfaces))
-                    continue;
-                var all = true;
-                foreach (var surface in s_TempSurfaces)
-                {
-                    if (!Data.selectedSurfaces.Contains(surface))
-                    {
-                        all = false;
-                        break;
-                    }
-                }
-                if (all)
-                    whole.AddRange(s_TempSurfaces);
+                all.Clear();
+                if (AllSurfacesOf(node, all) && Data.selectedSurfaces.IsSupersetOf(all))
+                    whole.UnionWith(all);
             }
-            s_TempSurfaces.Clear();
             // they only followed the selected objects into the surface tool
             if (DeselectInternal(whole, record: false))
                 SelectionChanged?.Invoke();
@@ -447,9 +553,9 @@ namespace Chisel.Editors
             if (surfaces != null)
             { 
                 if (selectionType == SelectionType.Subtractive)
-                    modified = DeselectInternal(surfaces) || modified;
+                    modified = DeselectInternal(SurfacesOf(surfaces)) || modified;
                 else
-                    modified = SelectInternal(surfaces) || modified;
+                    modified = SelectInternal(SurfacesOf(surfaces)) || modified;
             }
 
             UnityEditor.Selection.selectionChanged -= OnSelectionChanged;
@@ -482,19 +588,22 @@ namespace Chisel.Editors
             bool modified;
             if (surfaces != null)
             {
+                var hovered = SurfacesOf(surfaces);
                 switch (selectionType)
                 {
                     default:
                     {
-                        modified = Data.hoverSurfaces.Set(surfaces);
+                        modified = Data.hoverSurfaces.Set(hovered);
                         break;
                     }
                     case SelectionType.Subtractive:
                     {
-                        modified = Data.hoverSurfaces.SetCommon(surfaces, Data.selectedSurfaces);
+                        modified = Data.hoverSurfaces.SetCommon(hovered, Data.selectedSurfaces);
                         break;
                     }
                 }
+                if (modified)
+                    Data.hoverFaces.SurfacesChanged();
             } else
                 modified = UnhoverAllInternal();
 

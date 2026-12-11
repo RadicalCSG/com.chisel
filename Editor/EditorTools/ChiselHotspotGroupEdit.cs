@@ -159,7 +159,7 @@ namespace Chisel.Editors
         }
 
         // The most variations of these surfaces, -1 when none is known
-        public static int MostVariations(IReadOnlyList<SurfaceReference> surfaces)
+        public static int MostVariations(IEnumerable<SurfaceReference> surfaces)
         {
             var most = -1;
             foreach (var surface in surfaces)
@@ -167,7 +167,10 @@ namespace Chisel.Editors
             return most;
         }
 
-        // Gives every surface connected to an edited one the edited one's hotspot settings; true when any changed
+        static readonly HashSet<int> s_Groups = new();
+
+        // Gives every surface connected to an edited one, by any of its faces, the edited one's hotspot settings; true
+        // when any changed
         public static bool Spread(IReadOnlyList<SurfaceReference> edited, string undoName = null)
         {
             var changed = false;
@@ -177,8 +180,19 @@ namespace Chisel.Editors
                 if (source == null || !source.node)
                     continue;
                 var model = source.node.hierarchyItem.Model;
-                var group = GroupOf(source, model);
-                if (group == 0 || !done.Add((model, group)))
+                var surface = source.GeneratorSurface;
+                s_Groups.Clear();
+                s_Surfaces.Clear();
+                ChiselSurfaceSelectionManager.GetAllSurfaceReferences(source.node, s_Surfaces);
+                foreach (var face in s_Surfaces)
+                {
+                    if (face.GeneratorSurface != surface)
+                        continue;
+                    var group = GroupOf(face, model);
+                    if (group != 0 && done.Add((model, group)))
+                        s_Groups.Add(group);
+                }
+                if (s_Groups.Count == 0)
                     continue;
                 var settings = source.SurfaceDetails.hotspot;
                 s_Generators.Clear();
@@ -190,7 +204,7 @@ namespace Chisel.Editors
                         continue;
                     foreach (var member in s_Surfaces)
                     {
-                        if (member.Equals(source) || GroupOf(member, model) != group)
+                        if (member.GeneratorSurface == surface || !s_Groups.Contains(GroupOf(member, model)))
                             continue;
                         var details = member.SurfaceDetails;
                         if (Same(details.hotspot, settings))

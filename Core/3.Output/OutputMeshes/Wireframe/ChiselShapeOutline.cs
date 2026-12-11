@@ -32,6 +32,8 @@ namespace Chisel.Core
             public int[][]   polygons;
             // each polygon's plane, pointing out: dot(xyz, point) + w
             public double4[] planes;
+            // each polygon's surface: the generator's surface it is (its descriptionIndex); -1 when not known
+            public int[]     surfaces;
             public double3   min, max;
         }
 
@@ -50,7 +52,7 @@ namespace Chisel.Core
             // the first is the node itself; a branch's children follow one another
             public readonly List<Item>  items   = new();
 
-            public int AddBrush(double3[] vertices, int[][] polygons)
+            public int AddBrush(double3[] vertices, int[][] polygons, int[] surfaces = null)
             {
                 var brush = new Brush { vertices = vertices };
                 brush.min = vertices[0];
@@ -58,8 +60,9 @@ namespace Chisel.Core
                 var middle = double3.zero;
                 for (int v = 0; v < vertices.Length; v++) { brush.min = math.min(brush.min, vertices[v]); brush.max = math.max(brush.max, vertices[v]); middle += vertices[v]; }
                 middle /= vertices.Length;
-                var kept   = new List<int[]>(polygons.Length);
-                var planes = new List<double4>(polygons.Length);
+                var kept     = new List<int[]>(polygons.Length);
+                var planes   = new List<double4>(polygons.Length);
+                var keptOf   = new List<int>(polygons.Length);
                 for (int p = 0; p < polygons.Length; p++)
                 {
                     // Newell's normal, so a turned or scaled brush keeps exact planes
@@ -89,10 +92,12 @@ namespace Chisel.Core
                         System.Array.Reverse(polygon);
                     }
                     kept.Add(polygon);
+                    keptOf.Add(surfaces != null ? surfaces[p] : -1);
                     planes.Add(new double4(normal, -math.dot(normal, center)));
                 }
                 brush.polygons = kept.ToArray();
                 brush.planes   = planes.ToArray();
+                brush.surfaces = keptOf.ToArray();
                 brushes.Add(brush);
                 return brushes.Count - 1;
             }
@@ -123,6 +128,7 @@ namespace Chisel.Core
                 for (int v = 0; v < vertices.Length; v++)
                     vertices[v] = math.mul(matrix, new float4(blob.localVertices[v], 1)).xyz;
                 var polygons     = new List<int[]>(blob.polygons.Length);
+                var surfaces     = new List<int>(blob.polygons.Length);
                 for (int p = 0; p < blob.polygons.Length; p++)
                 {
                     var polygon = blob.polygons[p];
@@ -132,9 +138,10 @@ namespace Chisel.Core
                     for (int c = 0; c < corners.Length; c++)
                         corners[c] = blob.halfEdges[polygon.firstEdge + c].vertexIndex;
                     polygons.Add(corners);
+                    surfaces.Add(polygon.descriptionIndex);
                 }
                 if (vertices.Length >= 4 && polygons.Count >= 4)
-                    item.brush = shape.AddBrush(vertices, polygons.ToArray());
+                    item.brush = shape.AddBrush(vertices, polygons.ToArray(), surfaces.ToArray());
                 return item;
             }
             // the children one after another, then each of theirs
@@ -246,6 +253,8 @@ namespace Chisel.Core
             public NativeList<int2>                    pieceRanges;
             public NativeList<double4>                 piecePlanes;
             public NativeList<int>                     pieceBrushes;
+            // the face it is of: its index among its brush's polygons
+            public NativeList<int>                     piecePolygons;
 
             static double Distance(double4 plane, double3 point) { return math.dot(plane.xyz, point) + plane.w; }
 
@@ -487,6 +496,7 @@ namespace Chisel.Core
                             pieceRanges.Add(new int2(pieceCorners.Length, cell.y));
                             piecePlanes.Add(solidInFront ? -plane : plane);
                             pieceBrushes.Add(i);
+                            piecePolygons.Add(p - brush.firstPolygon);
                             for (int c = 0; c < cell.y; c++)
                                 pieceCorners.Add(cells[cell.x + (solidInFront ? cell.y - 1 - c : c)]);
                         }
@@ -508,8 +518,10 @@ namespace Chisel.Core
         {
             public double3[] corners;
             public double4   plane;
-            // the brush whose face it's part of
+            // the brush whose face it's part of, the face, and the generator's surface the face is (-1 when not known)
             public int       brush;
+            public int       polygon;
+            public int       surface;
         }
 
         // The pieces of the brushes' faces on the shape's surface, each facing out of the solid
@@ -581,6 +593,7 @@ namespace Chisel.Core
             using var pieceRanges  = new NativeList<int2>(polygonCount, Allocator.TempJob);
             using var piecePlanes  = new NativeList<double4>(polygonCount, Allocator.TempJob);
             using var pieceBrushes = new NativeList<int>(polygonCount, Allocator.TempJob);
+            using var piecePolygons = new NativeList<int>(polygonCount, Allocator.TempJob);
             new SurfacePiecesJob
             {
                 vertices     = vertices,
@@ -594,7 +607,8 @@ namespace Chisel.Core
                 pieceCorners = pieceCorners,
                 pieceRanges  = pieceRanges,
                 piecePlanes  = piecePlanes,
-                pieceBrushes = pieceBrushes
+                pieceBrushes = pieceBrushes,
+                piecePolygons = piecePolygons
             }.Run();
 
             var pieces = new List<Piece>(pieceRanges.Length);
@@ -604,7 +618,10 @@ namespace Chisel.Core
                 var piece = new double3[range.y];
                 for (int c = 0; c < range.y; c++)
                     piece[c] = pieceCorners[range.x + c];
-                pieces.Add(new Piece { corners = piece, plane = piecePlanes[p], brush = pieceBrushes[p] });
+                var surfaces = shape.brushes[pieceBrushes[p]].surfaces;
+                var polygon  = piecePolygons[p];
+                pieces.Add(new Piece { corners = piece, plane = piecePlanes[p], brush = pieceBrushes[p], polygon = polygon,
+                                       surface = surfaces != null ? surfaces[polygon] : -1 });
             }
             return pieces;
         }
@@ -642,8 +659,31 @@ namespace Chisel.Core
             lines.Clear();
             if (shape.items.Count == 0)
                 return;
+            Lines(SurfacePieces(shape), vertices, lines, keepBrushEdges, border: false);
+        }
 
-            var pieces = SurfacePieces(shape);
+        // The border of one of the shape's surfaces (a generator's surface: its faces with that descriptionIndex, on
+        // however many brushes): its pieces' edges, without the parts two of its pieces share, at any angle. So the
+        // cuts between its brushes and the edges between the facets of a curved one aren't drawn; where it meets
+        // another surface is
+        internal static void BuildSurfaceBorder(List<Piece> pieces, int surface, List<float3> vertices, List<int> lines)
+        {
+            vertices.Clear();
+            lines.Clear();
+            var own = new List<Piece>();
+            foreach (var piece in pieces)
+            {
+                if (piece.surface == surface)
+                    own.Add(piece);
+            }
+            Lines(own, vertices, lines, keepBrushEdges: false, border: true);
+        }
+
+        // The pieces' edges, a line for each stretch of them that's kept. border: the pieces are of one surface, and
+        // a stretch another of them shares is left out; otherwise a stretch inside a flat face is left out, and a
+        // crease is drawn once
+        static void Lines(List<Piece> pieces, List<float3> vertices, List<int> lines, bool keepBrushEdges, bool border)
+        {
             var onLine = new Dictionary<(int3, int3), List<EdgeOnLine>>();
             var lineOf = new Dictionary<(int3, int3), (double3 direction, double3 origin)>();
             for (int p = 0; p < pieces.Count; p++)
@@ -697,10 +737,13 @@ namespace Chisel.Core
                         var other = edges[o];
                         if (o == e || other.piece == edge.piece || other.along == edge.along)
                             continue;
-                        var insideFlatFace = SamePlane(pieces[other.piece].plane, pieces[edge.piece].plane) &&
-                                             !(keepBrushEdges && pieces[other.piece].brush != pieces[edge.piece].brush);
-                        if (!insideFlatFace && other.piece > edge.piece)
-                            continue;
+                        if (!border)
+                        {
+                            var insideFlatFace = SamePlane(pieces[other.piece].plane, pieces[edge.piece].plane) &&
+                                                 !(keepBrushEdges && pieces[other.piece].brush != pieces[edge.piece].brush);
+                            if (!insideFlatFace && other.piece > edge.piece)
+                                continue;
+                        }
                         var from = math.max(edge.from, other.from);
                         var to   = math.min(edge.to, other.to);
                         if (to - from > kOnPlane)

@@ -65,6 +65,13 @@ namespace Chisel.Editors
                                 s_SurfacePropertyContent.text = name ?? string.Format(kSurfacePropertyName, (i + 1));
                                 elementProperty = surfacesProp.GetArrayElementAtIndex(i);
                                 EditorGUILayout.PropertyField(elementProperty, s_SurfacePropertyContent, true);
+                                if (Event.current.type == EventType.Repaint)
+                                {
+                                    // its name is on the first line of it
+                                    var nameRect = GUILayoutUtility.GetLastRect();
+                                    nameRect.height = EditorGUIUtility.singleLineHeight;
+                                    ChiselInspectorSurfaceHover.RowGUI(nameRect, generator, i);
+                                }
                             }
                         }
                         finally

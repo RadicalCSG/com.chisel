@@ -144,5 +144,153 @@ namespace Chisel.Editors.Tests
             ChiselSurfaceSelectionManager.DeselectWholeObjects();
             Assert.That(ChiselSurfaceSelectionManager.Selection, Is.EquivalentTo(new[] { one }));
         }
+
+        const int kTreads = (int)Chisel.Core.StairsSurface.TreadTop;
+        const int kRisers = (int)Chisel.Core.StairsSurface.RiserFront;
+
+        // stairs: a surface of theirs (the treads, the risers) is spread over the faces of several brushes
+        ChiselLinearStairsComponent Stairs()
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            created.Add(model.gameObject);
+            var stairs = new GameObject("Stairs").AddComponent<ChiselLinearStairsComponent>();
+            stairs.transform.SetParent(model.transform, false);
+            UpdateModels();
+            return stairs;
+        }
+
+        static void UpdateModels()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                ChiselNodeHierarchyManager.Update();
+                ChiselModelManager.Instance.UpdateModels();
+            }
+        }
+
+        static HashSet<SurfaceReference> FacesOf(ChiselGeneratorComponent generator, int surface)
+        {
+            var faces = ChiselSurfaceBrowserWindow.SurfacesOfPart(new[] { generator }, surface);
+            Assert.That(faces.Count, Is.GreaterThan(1), "the surface is on several brushes");
+            return faces;
+        }
+
+        static T First<T>(IEnumerable<T> items) { foreach (var item in items) return item; return default; }
+        static T Last<T>(IEnumerable<T> items) { var last = default(T); foreach (var item in items) last = item; return last; }
+
+        // A generator's surface is what its material, UV and details are kept for, however many brush faces it is spread
+        // over: picking one of its faces selects (or deselects) it, so all those faces
+        [Test]
+        public void PickingAFace_SelectsItsWholeSurface()
+        {
+            var stairs = Stairs();
+            var treads = FacesOf(stairs, kTreads);
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference> { First(treads) });
+            Assert.That(ChiselSurfaceSelectionManager.Selection, Is.EquivalentTo(treads));
+            Assert.That(ChiselSurfaceSelectionManager.SelectedSurfaces, Is.EquivalentTo(new[] { new GeneratorSurface(stairs, kTreads) }));
+            Assert.That(ChiselSurfaceSelectionManager.IsSelected(Last(treads)), Is.True);
+
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Subtractive, new HashSet<SurfaceReference> { Last(treads) });
+            Assert.That(ChiselSurfaceSelectionManager.Selection, Is.Empty);
+        }
+
+        [Test]
+        public void HoveringAFace_HoversItsWholeSurface()
+        {
+            var stairs = Stairs();
+            var treads = FacesOf(stairs, kTreads);
+            try
+            {
+                ChiselSurfaceSelectionManager.SetHovering(SelectionType.Replace, new HashSet<SurfaceReference> { First(treads) });
+                Assert.That(ChiselSurfaceSelectionManager.Hovered, Is.EquivalentTo(treads));
+            }
+            finally
+            {
+                ChiselSurfaceSelectionManager.SetHovering(SelectionType.Replace, null);
+            }
+        }
+
+        // The selection keeps the generator's surface, not the brushes it was on when picked: when the generator makes
+        // other brushes (more steps), the surface's faces on those are the ones selected
+        [Test]
+        public void ASelectedSurface_StaysWholeWhenItsGeneratorChanges()
+        {
+            var stairs = Stairs();
+            var treads = FacesOf(stairs, kTreads);
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference> { First(treads) });
+
+            stairs.definition.settings.stepHeight *= 0.5f;
+            stairs.definition.settings.stepDepth  *= 0.5f;
+            for (int i = 0; i < 3; i++)
+            {
+                stairs.UpdateGeneratorNodes();
+                UpdateModels();
+            }
+            var after = FacesOf(stairs, kTreads);
+            Assert.That(after.Count, Is.GreaterThan(treads.Count), "more steps");
+            Assert.That(ChiselSurfaceSelectionManager.Selection, Is.EquivalentTo(after));
+        }
+
+        [Test]
+        public void UndoingASelection_SelectsTheWholeSurfacesAgain()
+        {
+            var stairs = Stairs();
+            var treads = FacesOf(stairs, kTreads);
+            var risers = FacesOf(stairs, kRisers);
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference> { First(treads) });
+            Undo.IncrementCurrentGroup();
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference> { First(risers) });
+            Assert.That(ChiselSurfaceSelectionManager.Selection, Is.EquivalentTo(risers));
+
+            Undo.PerformUndo();
+            Assert.That(ChiselSurfaceSelectionManager.Selection, Is.EquivalentTo(treads));
+        }
+
+        // The Surface Browser counts surfaces, not the faces they are spread over
+        [Test]
+        public void ASelectedSurface_IsCountedOnce()
+        {
+            var stairs = Stairs();
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference> { First(FacesOf(stairs, kTreads)) });
+            Assert.That(ChiselSurfaceBrowserWindow.SelectionText(), Does.StartWith("1 surface on 1 "));
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Additive, new HashSet<SurfaceReference> { First(FacesOf(stairs, kRisers)) });
+            Assert.That(ChiselSurfaceBrowserWindow.SelectionText(), Does.StartWith("2 surfaces on 1 "));
+        }
+
+        // A UV drag changes each selected surface once, measured on the face dragged for its own surface (the others on
+        // one face of theirs)
+        [Test]
+        public void ADrag_TakesOneFacePerSurface_TheDraggedOneForItsOwn()
+        {
+            var stairs  = Stairs();
+            var treads  = FacesOf(stairs, kTreads);
+            var risers  = FacesOf(stairs, kRisers);
+            var dragged = Last(treads);
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference> { First(treads), First(risers) });
+
+            var faces = ChiselSurfaceSelectionManager.OneFacePerSurface(dragged);
+            Assert.That(faces.Count, Is.EqualTo(2));
+            Assert.That(faces, Has.Member(dragged));
+            Assert.That(risers.Overlaps(faces), Is.True);
+        }
+
+        // The keys move a texture by its direction on screen, so on a round surface by the face toward the camera
+        [Test]
+        public void AKey_TakesTheFaceTowardTheCamera([Values(-1, 1)] int side, [Values] bool orthographic)
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            created.Add(model.gameObject);
+            var sphere = new GameObject("Sphere").AddComponent<ChiselSphereComponent>();
+            sphere.transform.SetParent(model.transform, false);
+            UpdateModels();
+            ChiselSurfaceSelectionManager.UpdateSelection(SelectionType.Replace, new HashSet<SurfaceReference> { First(FacesOf(sphere, 1)) });
+
+            var camera = new GameObject("camera").transform;
+            created.Add(camera.gameObject);
+            camera.SetPositionAndRotation(new Vector3(0, 0.5f, 10 * side), Quaternion.LookRotation(Vector3.back * side));
+            var faces = ChiselSurfaceSelectionManager.OneFacePerSurface(null, ChiselUVShortcuts.FacesCamera(camera, orthographic));
+            Assert.That(faces.Count, Is.EqualTo(1));
+            Assert.That(faces[0].WorldPlane.Value.normal.z * side, Is.GreaterThan(0.9f));
+        }
     }
 }

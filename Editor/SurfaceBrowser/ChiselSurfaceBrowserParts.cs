@@ -313,7 +313,13 @@ namespace Chisel.Editors
             var ownSelection = OwnSurfaceSelection(generators);
             var all = SelectsAll(generators, ownSelection);
             var topMaterial = TopRowMaterial(parts, all, ownSelection, out var topMixed);
-            switch (RowGUI(TopRowName(all), topMaterial, topMixed, selectedPart < 0, false, 0))
+            var topRowEvent = RowGUI(TopRowName(all), topMaterial, topMixed, selectedPart < 0, false, 0, out var topUnderMouse);
+            if (topUnderMouse)
+            {
+                partUnderMouse       = kTopRow;
+                generatorsUnderMouse = generators;
+            }
+            switch (topRowEvent)
             {
                 case RowEvent.Clicked:   SelectTopRow(generators, topMaterial); break;
                 case RowEvent.Dropped:
@@ -335,7 +341,13 @@ namespace Chisel.Editors
             rowsVisible = new Rect(float.MinValue / 2, partsScroll.y, float.MaxValue, view);
             foreach (var part in parts)
             {
-                switch (RowGUI(part.name, part.material, part.mixed, part.index == selectedPart, inScene.Contains(part.index), kPartIndent))
+                var rowEvent = RowGUI(part.name, part.material, part.mixed, part.index == selectedPart, inScene.Contains(part.index), kPartIndent, out var underMouse);
+                if (underMouse)
+                {
+                    partUnderMouse       = part.index;
+                    generatorsUnderMouse = generators;
+                }
+                switch (rowEvent)
                 {
                     // selected (again: back to the row above)
                     case RowEvent.Clicked:
@@ -370,6 +382,10 @@ namespace Chisel.Editors
         internal const float kPartRowHeight     = 20;
         const float kPartsTopSpace              = 6;
         const float kPartsTitleHeight           = 18;
+
+        /// <summary>Where the first part's row starts in the window, scrolled to the top: under the toolbar, the parts'
+        /// title and the row above the parts</summary>
+        internal static float FirstPartRowY => ToolbarHeight + kPartsTopSpace + kPartsTitleHeight + kPartRowHeight;
         const float kPresetButtonHeight         = 20;
         const float kPresetButtonSpace          = 4;
 
@@ -410,11 +426,15 @@ namespace Chisel.Editors
         enum RowEvent { None, Clicked, Dropped }
 
         // one row of the list: the material's thumbnail, the name, and the material's name
-        RowEvent RowGUI(string name, Material material, bool mixed, bool selected, bool inScene, float indent)
+        RowEvent RowGUI(string name, Material material, bool mixed, bool selected, bool inScene, float indent) =>
+            RowGUI(name, material, mixed, selected, inScene, indent, out _);
+
+        RowEvent RowGUI(string name, Material material, bool mixed, bool selected, bool inScene, float indent, out bool hovering)
         {
             var evt = Event.current;
             var rect = GUILayoutUtility.GetRect(0, kPartRowHeight, GUILayout.ExpandWidth(true));
-            var hovering = rect.Contains(evt.mousePosition) && rowsVisible.Contains(evt.mousePosition);
+            // while laid out the row has no place yet
+            hovering = evt.type != EventType.Layout && rect.Contains(evt.mousePosition) && rowsVisible.Contains(evt.mousePosition);
             var dragged = hovering && DragAndDrop.objectReferences.Length == 1 && DragAndDrop.objectReferences[0] is Material;
             if (evt.type == EventType.Repaint)
             {
@@ -519,6 +539,66 @@ namespace Chisel.Editors
             surfacesBeforePart = null;
             UpdatePartHighlight();
             Repaint();
+        }
+
+        /// <summary>The row above the parts, as a row under the mouse</summary>
+        internal const int kTopRow = -2;
+
+        // the row under the mouse (a part, kTopRow, or -1 for none), its surfaces highlighted in the scene
+        int hoveredPart = -1;
+
+        // the row found under the mouse as the window handled an event, and of which generators
+        int partUnderMouse = -1;
+        IReadOnlyList<ChiselGeneratorComponent> generatorsUnderMouse;
+
+        /// <summary>A row under the mouse has the surfaces it stands for highlighted in the scene, in every tool: a
+        /// part's, or the row above the parts' (kTopRow); -1 for none</summary>
+        internal void HoverPart(IReadOnlyList<ChiselGeneratorComponent> generators, int partIndex)
+        {
+            if (generators == null || generators.Count == 0)
+                partIndex = -1;
+            if (partIndex == hoveredPart)
+                return;
+            hoveredPart = partIndex;
+            ChiselOutlineRenderer.HighlightSurfaces(partIndex != -1 ? SurfacesOfRow(generators, partIndex) : null);
+        }
+
+        // the generators' surfaces a row stands for: a part's; above the parts every surface of the generators (All),
+        // or the surfaces selected on their own
+        HashSet<GeneratorSurface> SurfacesOfRow(IReadOnlyList<ChiselGeneratorComponent> generators, int row)
+        {
+            IEnumerable<SurfaceReference> faces;
+            if (row != kTopRow)
+                faces = SurfacesOfPart(generators, row);
+            else if (TopRowIsAll(generators))
+            {
+                var all = new List<SurfaceReference>();
+                foreach (var generator in generators)
+                    ChiselSurfaceSelectionManager.GetAllSurfaceReferences(generator, all);
+                faces = all;
+            } else
+                faces = OwnSurfaceSelection(generators);
+            var surfaces = new HashSet<GeneratorSurface>();
+            foreach (var face in faces)
+                surfaces.Add(face.GeneratorSurface);
+            return surfaces;
+        }
+
+        void UnhoverPart() { HoverPart(null, -1); }
+
+        // the mouse moved, or a drag moved, over the window: the part under it now is hovered; the mouse left it: none is
+        void HoverPartUnderMouse(EventType eventType)
+        {
+            switch (eventType)
+            {
+                case EventType.MouseMove:
+                case EventType.DragUpdated:
+                    HoverPart(generatorsUnderMouse, partUnderMouse);
+                    break;
+                case EventType.MouseLeaveWindow:
+                    UnhoverPart();
+                    break;
+            }
         }
 
         // the part's surfaces show in any tool while a part is selected and the browser has focus

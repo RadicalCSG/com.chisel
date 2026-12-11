@@ -42,29 +42,9 @@ namespace Chisel.Editors
             #endregion
         }
         #endregion
-        
-        #region SurfaceOutline
-        sealed class SurfaceOutline
-        {
-            public SurfaceOutline(Transform transform, SurfaceReference surface)
-            {
-                this.transform = transform;
-                this.surface = surface;
-            }
-            public Transform		transform;
-            public SurfaceReference surface;
-            
-            #region Comparison
-            public static bool operator == (SurfaceOutline left, SurfaceOutline right) { return left.surface == right.surface; }
-            public static bool operator != (SurfaceOutline left, SurfaceOutline right) { return left.surface != right.surface; }
-
-            public override bool Equals(object obj) { if (!(obj is SurfaceOutline)) return false; var type = (SurfaceOutline)obj; return surface == type.surface; }
-            public override int GetHashCode() { return surface.GetHashCode() ; }		
-            #endregion
-        }
-        #endregion
 
         [System.NonSerialized] bool showSelectedSurfaces;
+        [System.NonSerialized] readonly HashSet<GeneratorSurface> highlightedSurfaces = new();
 
         /// <summary>Whether the selected surfaces' outlines show in every tool, not only the surface tools</summary>
         public static bool ShowSelectedSurfaces
@@ -78,6 +58,37 @@ namespace Chisel.Editors
                 s_UpdateSurfaceSelection = true;
                 SceneView.RepaintAll();
             }
+        }
+
+        /// <summary>The surfaces another window points at (the Surface Browser's part under the mouse), outlined in the
+        /// pre-select color in every tool. Kept apart from the surface tools' hover, which they replace as they go.</summary>
+        public static IReadOnlyCollection<GeneratorSurface> HighlightedSurfaces => Instance.highlightedSurfaces;
+
+        /// <summary>Highlights these surfaces instead of the ones before; null or none for no highlight</summary>
+        public static void HighlightSurfaces(ICollection<GeneratorSurface> surfaces)
+        {
+            var highlighted = Instance.highlightedSurfaces;
+            if (surfaces == null || surfaces.Count == 0)
+            {
+                if (highlighted.Count == 0)
+                    return;
+                highlighted.Clear();
+            } else
+            {
+                if (highlighted.SetEquals(surfaces))
+                    return;
+                highlighted.Clear();
+                highlighted.UnionWith(surfaces);
+            }
+            s_UpdateSurfaceSelection = true;
+            SceneView.RepaintAll();
+        }
+
+        /// <summary>Whether surface outlines are drawn: always in the surface tools, elsewhere the selected surfaces while
+        /// asked for and the highlighted ones whenever there are some</summary>
+        internal static bool DrawsSurfaces(bool surfaceTool, bool showSelected, int selected, int highlighted)
+        {
+            return surfaceTool || (showSelected && selected > 0) || highlighted > 0;
         }
 
         #region Instance
@@ -112,10 +123,11 @@ namespace Chisel.Editors
 		// NOTE: handle-renderers often take the orientation of the camera into account (for example: backfaced surfaces) so they need to be camera specific
 		readonly Dictionary<Camera, ChiselRenderer>          handleRenderers        = new();
 
-		readonly Dictionary<SurfaceOutline, ChiselWireframe> surfaceOutlines		= new();
-        readonly Dictionary<SurfaceOutline, ChiselWireframe> surfaceOutlineFixes	= new();
-        readonly HashSet<SurfaceOutline>	                 foundSurfaceOutlines	= new();
-        readonly HashSet<SurfaceOutline>	                 removedSurfaces		= new();
+        // the surfaces outlined (selected, hovered, highlighted), each by its border, and the borders of the generators
+        // they're of, kept while some of theirs are outlined
+        readonly HashSet<GeneratorSurface>                   outlinedSurfaces       = new();
+        readonly Dictionary<ChiselGeneratorComponent, ChiselSurfaceBorders> surfaceBorders = new();
+        readonly List<ChiselGeneratorComponent>              unusedBorders          = new();
 
         readonly Dictionary<BrushOutline, ChiselWireframe>   brushOutlines		    = new();
         readonly Dictionary<BrushOutline, ChiselWireframe>   brushOutlineFixes	    = new();
@@ -212,7 +224,8 @@ namespace Chisel.Editors
             surfaceOutlineRenderer	.Destroy();
 
             brushOutlines	.Clear();
-            surfaceOutlines	.Clear();
+            outlinedSurfaces.Clear();
+            surfaceBorders	.Clear();
             if (outlineNodeIDs.IsCreated) outlineNodeIDs.Dispose();
             if (outlineStates.IsCreated)  outlineStates.Dispose();
             if (outlineLines.IsCreated)    outlineLines.Dispose();
@@ -304,10 +317,8 @@ namespace Chisel.Editors
 
         public void Reset()
         {
-            surfaceOutlineFixes.Clear();
-            surfaceOutlines.Clear();
-            foundSurfaceOutlines.Clear();
-            removedSurfaces.Clear();
+            outlinedSurfaces.Clear();
+            surfaceBorders.Clear();
 
             brushOutlines.Clear();
             brushOutlineFixes.Clear();
@@ -531,58 +542,49 @@ namespace Chisel.Editors
 
         void UpdateSurfaceSelection()
         {
-            surfaceOutlines.Clear();
             ChiselSurfaceSelectionManager.Clean();
-            var selection	= ChiselSurfaceSelectionManager.Selection;
-            var hovered		= ChiselSurfaceSelectionManager.Hovered;
-            if (selection.Count == 0 &&
-                hovered.Count == 0)
+            outlinedSurfaces.Clear();
+            outlinedSurfaces.UnionWith(ChiselSurfaceSelectionManager.SelectedSurfaces);
+            outlinedSurfaces.UnionWith(ChiselSurfaceSelectionManager.HoveredSurfaces);
+            outlinedSurfaces.UnionWith(highlightedSurfaces);
+            outlinedSurfaces.RemoveWhere(surface => !surface.generator);
+            foreach (var generator in surfaceBorders.Keys)
             {
-                surfaceOutlines.Clear();
-                surfaceOutlineRenderer.Clear();
-            } else
-            {
-                var allSurfaces = new HashSet<SurfaceReference>(selection);
-                allSurfaces.AddRange(hovered);
-                foreach (var outline in surfaceOutlines.Keys)
-                {
-                    var surface = outline.surface;
-                    if (!allSurfaces.Contains(surface) ||
-                        !surface.TreeBrush.Valid ||
-                        surface.TreeBrush.BrushMesh == BrushMeshInstance.InvalidInstance)
-                    {
-                        removedSurfaces.Add(outline);
-                    } else
-                        allSurfaces.Remove(surface);
-                }
-                
-                if (removedSurfaces.Count > 0)
-                {
-                    foreach(var outline in removedSurfaces)
-                        surfaceOutlines.Remove(outline);
-                }
-                removedSurfaces.Clear();
-                
-                foreach (var surface in allSurfaces)
-                {
-                    var transform	= ChiselNodeHierarchyManager.FindModelTransformOfTransform(surface.node.hierarchyItem.Transform);
-                    var outline		= new SurfaceOutline(transform, surface);
-                    foundSurfaceOutlines.Add(outline);
-                }
-                
-                foreach (var outline in foundSurfaceOutlines)
-                {
-                    if (!outline.surface.TreeBrush.Valid ||
-                        outline.surface.TreeBrush.BrushMesh == BrushMeshInstance.InvalidInstance)
-                        continue;
-                    
-                    var wireframe = GetSurfaceWireframe(outline.surface);
-                    surfaceOutlines[outline] = wireframe;
-                }
+                if (!generator || !IsOutlined(generator))
+                    unusedBorders.Add(generator);
             }
-            foundSurfaceOutlines.Clear();
-            s_UpdateSurfaceWireframe = true;
+            foreach (var generator in unusedBorders)
+                surfaceBorders.Remove(generator);
+            unusedBorders.Clear();
         }
+
+        bool IsOutlined(ChiselGeneratorComponent generator)
+        {
+            foreach (var surface in outlinedSurfaces)
+            {
+                if (ReferenceEquals(surface.generator, generator))
+                    return true;
+            }
+            return false;
+        }
+
+        // A surface's border, in its generator's space; null when it has none to draw
+        ChiselWireframe BorderOf(GeneratorSurface surface)
+        {
+            var generator = surface.generator;
+            if (!generator)
+                return null;
+            var node = generator.TopTreeNode;
+            if (!node.Valid)
+                return null;
+            if (!surfaceBorders.TryGetValue(generator, out var borders) || borders.Node != node)
+                surfaceBorders[generator] = borders = new ChiselSurfaceBorders(node);
+            return borders.BorderOf(surface.descriptionIndex);
+        }
+
+        /// <summary>The border a surface is outlined with, in its generator's space: the edges of its faces on the
+        /// generator's shape, without those two of its faces share</summary>
+        internal static ChiselWireframe SurfaceBorderOf(GeneratorSurface surface) => Instance.BorderOf(surface);
 
         static void CleanUpHandleRenderers()
         {
@@ -730,45 +732,6 @@ namespace Chisel.Editors
             return wireframe;
         }
         
-        void UpdateSurfaceWireframe()
-        {
-            foreach (var pair in surfaceOutlines)
-            {
-                var wireframe	= pair.Value;
-                var outline		= pair.Key;
-                var surface		= outline.surface;
-                var treeBrush	= surface.TreeBrush;
-                if (wireframe == null)
-                {
-                    if (treeBrush.Valid &&
-                        treeBrush.BrushMesh != BrushMeshInstance.InvalidInstance)
-                        surfaceOutlineFixes[outline] = GetSurfaceWireframe(surface);
-                    else
-                        surfaceOutlineFixes[outline] = null;
-                    continue;
-                } else
-                {
-                    if (!treeBrush.Valid ||
-                        treeBrush.BrushMesh == BrushMeshInstance.InvalidInstance)
-                    {
-                        surfaceOutlineFixes[outline] = null;
-                        continue;
-                    }
-                }
-                
-                if (!wireframe.Dirty)
-                    continue;
-                
-                wireframe.UpdateWireframe();
-            }
-            foreach (var pair in surfaceOutlineFixes)
-            {
-                surfaceOutlines[pair.Key] = pair.Value;
-            }
-            surfaceOutlineFixes.Clear();
-            s_UpdateSurfaceLineCache = true;
-        }
-
         // How a brush's outline is drawn: a selected generator's brushes in the outline color (the selected one, thicker,
         // in the UV tools; the locked one when Chisel may not change it), a carving brush that isn't selected in its
         // operation's color; false when it isn't drawn
@@ -944,6 +907,8 @@ namespace Chisel.Editors
             }
         }
 
+        static readonly HashSet<GeneratorSurface> s_NoSurfaces = new();
+
         void UpdateSurfaceState()
         {
             if (s_ClearSurfaceCache)
@@ -955,74 +920,46 @@ namespace Chisel.Editors
             {
                 s_UpdateSurfaceSelection = false;
                 UpdateSurfaceSelection();
-                s_UpdateSurfaceWireframe = true;
+                s_UpdateSurfaceLineCache = true;
             }
+            // the borders are made again as they're drawn, of the generators whose shapes changed
             if (s_UpdateSurfaceWireframe)
             {
                 s_UpdateSurfaceWireframe = false;
-                UpdateSurfaceWireframe();
                 s_UpdateSurfaceLineCache = true;
             }
             if (s_UpdateSurfaceLineCache)
             {
-                var selection	= ChiselSurfaceSelectionManager.Selection;
-                var hovered		= ChiselSurfaceSelectionManager.Hovered;
+                // outside the surface tools, their selection and hover only while asked for; the highlight always
+                var showSelection = (VisualizationMode & VisualizationMode.Surface) == VisualizationMode.Surface || showSelectedSurfaces;
+                var selection	= showSelection ? ChiselSurfaceSelectionManager.SelectedSurfaces : s_NoSurfaces;
+                var hovered		= showSelection ? ChiselSurfaceSelectionManager.HoveredSurfaces  : s_NoSurfaces;
                 s_UpdateSurfaceLineCache = false;
                 surfaceOutlineRenderer.Begin();
-                foreach (var pair in surfaceOutlines)
+                // the selected ones first, the hovered and highlighted ones over them
+                for (int pass = 0; pass < 2; pass++)
                 {
-                    var wireframe = pair.Value;
-                    if (wireframe == null)
-                        continue;
-
-                    var outline			= pair.Key;
-                    var surface			= outline.surface;
-                    if (hovered.Contains(surface))
-                        continue;
-
-                    var brush			= surface.TreeBrush;
-                    if (!brush.Valid)
-                        continue;
-                        
-                    var modelTransform	= outline.transform;
-
-                    Matrix4x4 transformation;
-                    if (modelTransform)
-                        transformation = modelTransform.localToWorldMatrix * (Matrix4x4)brush.NodeToTreeSpaceMatrix;
-                    else
-                        transformation = brush.NodeToTreeSpaceMatrix;
-
-                    if (selection.Contains(surface))
-                        surfaceOutlineRenderer.DrawOutlines(transformation, wireframe, ColorManager.SelectedOutlineColor, thickness: 1.0f);
-                }
-                foreach (var pair in surfaceOutlines)
-                {
-                    var wireframe = pair.Value;
-                    if (wireframe == null)
-                        continue;
-
-                    var outline			= pair.Key;
-                    var surface			= outline.surface;
-                    if (!hovered.Contains(surface))
-                        continue;
-
-                    var brush			= surface.TreeBrush;
-                    if (!brush.Valid)
-                        continue;
-                        
-                    var modelTransform	= outline.transform;
-
-                    Matrix4x4 transformation;
-                    if (modelTransform)
-                        transformation = modelTransform.localToWorldMatrix * (Matrix4x4)brush.NodeToTreeSpaceMatrix;
-                    else
-                        transformation = brush.NodeToTreeSpaceMatrix;
-
-                    if (selection.Contains(surface))
+                    foreach (var surface in outlinedSurfaces)
                     {
-                        surfaceOutlineRenderer.DrawOutlines(transformation, wireframe, ColorManager.SelectedHoverOutlineColor, thickness: 1.0f);
-                    } else
-                        surfaceOutlineRenderer.DrawOutlines(transformation, wireframe, ColorManager.PreSelectedOutlineColor, thickness: 1.0f);
+                        var isSelected = selection.Contains(surface);
+                        var isHovered  = hovered.Contains(surface) || highlightedSurfaces.Contains(surface);
+                        if (isHovered != (pass == 1) || (!isHovered && !isSelected))
+                            continue;
+                        var wireframe = BorderOf(surface);
+                        if (wireframe == null)
+                            continue;
+
+                        var node           = surface.generator.TopTreeNode;
+                        var modelTransform = ChiselNodeHierarchyManager.FindModelTransformOfTransform(surface.generator.hierarchyItem.Transform);
+                        Matrix4x4 transformation = node.NodeToTreeSpaceMatrix;
+                        if (modelTransform)
+                            transformation = modelTransform.localToWorldMatrix * transformation;
+
+                        var color = !isHovered ? ColorManager.SelectedOutlineColor
+                                  : isSelected ? ColorManager.SelectedHoverOutlineColor
+                                               : ColorManager.PreSelectedOutlineColor;
+                        surfaceOutlineRenderer.DrawOutlines(transformation, wireframe, color, thickness: 1.0f);
+                    }
                 }
                 surfaceOutlineRenderer.End();
             }
@@ -1052,8 +989,9 @@ namespace Chisel.Editors
                     UpdateBrushState();
                     brushOutlineRenderer.RenderAll(camera);
                 }
-                // the selected surfaces shown in any tool, while asked (a part picked in the Surface Browser)
-                if (showSelectedSurfaces && ChiselSurfaceSelectionManager.Selection.Count > 0)
+                // the selected surfaces shown in any tool while asked (a part picked in the Surface Browser), and the
+                // highlighted ones (a part under the mouse there)
+                if (DrawsSurfaces(false, showSelectedSurfaces, ChiselSurfaceSelectionManager.Selection.Count, highlightedSurfaces.Count))
                 {
                     UpdateSurfaceState();
                     surfaceOutlineRenderer.RenderAll(camera);
