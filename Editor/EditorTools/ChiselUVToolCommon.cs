@@ -1382,15 +1382,21 @@ namespace Chisel.Editors
         {
             if (!HotspotRepeatsOf(surface, out var worldToModel, out var right, out var up, out var period, out var pixels))
                 return;
-            var translation = worldToModel.MultiplyVector(worldTranslation);
-            var start   = s_SelectedHotspots[index];
             var details = surface.SurfaceDetails;
-            var offset  = start.offset - new float2(Vector3.Dot(translation, right) / period.x, Vector3.Dot(translation, up) / period.y);
-            if (GridSnapping)
-                offset = math.round(offset * (float2)pixels) / (float2)pixels;
+            var offset  = DraggedHotspotOffset(s_SelectedHotspots[index].offset, worldToModel.MultiplyVector(worldTranslation), right, up, period, pixels);
             details.hotspot.offset = offset - math.floor(offset);
             surface.SurfaceDetails = details;
             ChiselHotspotGroupEdit.Spread(new[] { surface }, "Move Hotspot");
+        }
+
+        // A hotspot texture's offset after a drag (in repeats, not wrapped round): with the mouse, to whole texels when
+        // snapping. translation: in its model's space
+        static float2 DraggedHotspotOffset(float2 startOffset, Vector3 translation, Vector3 right, Vector3 up, Vector2 period, Vector2 pixels)
+        {
+            var offset = startOffset - new float2(Vector3.Dot(translation, right) / period.x, Vector3.Dot(translation, up) / period.y);
+            if (GridSnapping)
+                offset = math.round(offset * (float2)pixels) / (float2)pixels;
+            return offset;
         }
 
         // A hotspot surface's texture turned along with the mouse (degrees, about the drag plane's normal)
@@ -1600,7 +1606,9 @@ namespace Chisel.Editors
         // other isn't on
         internal static void RenderMovement()
         {
-            if (!TryGetMovement(s_StartSurfaceReference, s_WorldDragPlane.normal, s_WorldDragDeltaVector, out var alongU, out var alongV))
+            var index = Array.IndexOf(s_SelectedSurfaceReferences, s_StartSurfaceReference);
+            if (index < 0 ||
+                !TryGetMovement(s_StartSurfaceReference, s_SelectedHotspots[index].offset, s_WorldDragPlane.normal, s_WorldDragDeltaVector, out var alongU, out var alongV))
                 return;
             var corner = s_WorldStartPosition + alongU;
             var showU  = alongU.sqrMagnitude > kDistanceEpsilon * kDistanceEpsilon;
@@ -1611,28 +1619,27 @@ namespace Chisel.Editors
                 Measurements.DrawLength(corner, corner + alongV, alongV.magnitude, "V", showU ? alongU : default);
         }
 
-        // A movement over a surface along its texture's u and v, in the world (ChiselUVMath.SplitMovement); false when the
-        // texture can't be moved
-        internal static bool TryGetMovement(SurfaceReference surface, Vector3 worldNormal, Vector3 movement, out Vector3 alongU, out Vector3 alongV)
+        // How far a drag moves a surface's texture along its u and its v, in the world (ChiselUVMath.SplitMovement): a
+        // hotspot texture as far as it moves, to whole texels when snapping (startOffset: its offset when the drag
+        // started); false when the texture can't be moved
+        internal static bool TryGetMovement(SurfaceReference surface, float2 startOffset, Vector3 worldNormal, Vector3 movement, out Vector3 alongU, out Vector3 alongV)
         {
             alongU = alongV = default;
             if (surface == null || !surface.node)
                 return false;
-            Vector3 u, v;
             if (IsHotspotMapped(surface))
             {
-                if (!HotspotRepeatsOf(surface, out var worldToModel, out var right, out var up, out _, out _))
+                if (!HotspotRepeatsOf(surface, out var worldToModel, out var right, out var up, out var period, out var pixels))
                     return false;
+                var moved = startOffset - DraggedHotspotOffset(startOffset, worldToModel.MultiplyVector(movement), right, up, period, pixels);
+                // repeats per unit in the world
                 var modelToWorldNormal = worldToModel.transpose;
-                u = modelToWorldNormal.MultiplyVector(right);
-                v = modelToWorldNormal.MultiplyVector(up);
-            } else
-            {
-                var worldToUV = surface.UV0.ToMatrix4x4() * surface.WorldToPlaneSpaceRotation;
-                u = worldToUV.GetRow(0);
-                v = worldToUV.GetRow(1);
+                var u = modelToWorldNormal.MultiplyVector(right) / period.x;
+                var v = modelToWorldNormal.MultiplyVector(up) / period.y;
+                return ChiselUVMath.MovementOf(worldNormal, u, v, moved.x, moved.y, out alongU, out alongV);
             }
-            return ChiselUVMath.SplitMovement(movement, worldNormal, u, v, out alongU, out alongV);
+            var worldToUV = surface.UV0.ToMatrix4x4() * surface.WorldToPlaneSpaceRotation;
+            return ChiselUVMath.SplitMovement(movement, worldNormal, worldToUV.GetRow(0), worldToUV.GetRow(1), out alongU, out alongV);
         }
 
         // What a drag amounts to so far, beside the mouse

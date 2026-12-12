@@ -64,17 +64,35 @@ namespace Chisel.Editors
         /// </summary>
         public static bool SplitMovement(Vector3 movement, Vector3 normal, Vector3 u, Vector3 v, out Vector3 alongU, out Vector3 alongV)
         {
+            u = Vector3.ProjectOnPlane(u, normal);
+            v = Vector3.ProjectOnPlane(v, normal);
+            return MovementOf(normal, u, v, Vector3.Dot(movement, u), Vector3.Dot(movement, v), out alongU, out alongV);
+        }
+
+        /// <summary>
+        /// The movements over a surface, one along the texture's u and one along its v, that change its coordinates by
+        /// changeU and changeV; false when the texture has no size along one of them. u and v: how much each changes per
+        /// unit in the world
+        /// </summary>
+        public static bool MovementOf(Vector3 normal, Vector3 u, Vector3 v, float changeU, float changeV, out Vector3 alongU, out Vector3 alongV)
+        {
             alongU = alongV = default;
-            u = Vector3.ProjectOnPlane(u, normal).normalized;
-            v = Vector3.ProjectOnPlane(v, normal).normalized;
+            u = Vector3.ProjectOnPlane(u, normal);
+            v = Vector3.ProjectOnPlane(v, normal);
+            var uLength = u.magnitude;
+            var vLength = v.magnitude;
+            if (uLength < 1e-6f || vLength < 1e-6f)
+                return false;
+            u /= uLength;
+            v /= vLength;
             // along u is where v doesn't change, and the other way round: not at 90 degrees to each other when skewed
             var uDirection = Vector3.Cross(v, normal);
             var vDirection = Vector3.Cross(normal, u);
             var size       = Vector3.Dot(uDirection, u);
             if (Mathf.Abs(size) < 1e-4f)
                 return false;
-            alongU = uDirection * (Vector3.Dot(movement, u) / size);
-            alongV = vDirection * (Vector3.Dot(movement, v) / size);
+            alongU = uDirection * (changeU / (uLength * size));
+            alongV = vDirection * (changeV / (vLength * size));
             return true;
         }
 

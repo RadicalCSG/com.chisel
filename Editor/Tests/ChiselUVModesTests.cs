@@ -126,7 +126,7 @@ namespace Chisel.Editors.Tests
                 var normal   = face.WorldPlane.Value.normal;
                 var movement = Vector3.ProjectOnPlane(new Vector3(0.3f, 0.7f, -0.5f), normal);
 
-                Assert.That(ChiselUVToolCommon.TryGetMovement(face, normal, movement, out var alongU, out var alongV), Is.True);
+                Assert.That(ChiselUVToolCommon.TryGetMovement(face, default, normal, movement, out var alongU, out var alongV), Is.True);
 
                 Assert.That(Vector3.Distance(alongU + alongV, movement), Is.LessThan(1e-4f));
                 face.WorldSpaceTransformUV(Matrix4x4.Translate(-alongU), before);
