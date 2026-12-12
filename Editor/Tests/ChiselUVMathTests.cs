@@ -55,6 +55,23 @@ namespace Chisel.Editors.Tests
             Assert.That(Vector3.Dot(alongV, u), Is.EqualTo(0).Within(1e-4f), "along v, u stays the same");
         }
 
+        // skewed, stretched and leaning away from the surface
+        [TestCase(0.5f, 0, 0,  0.2f, 0, 3,  1.5f, -2)]
+        [TestCase(-2, 1, 0,    0, -3, 0.25f, 0,  0.75f)]
+        public void TheMovementForAChange_ChangesTheTexturesCoordinatesByIt(float ux, float uy, float uz, float vx, float vy, float vz, float changeU, float changeV)
+        {
+            var u = new Vector3(ux, uy, uz);
+            var v = new Vector3(vx, vy, vz);
+
+            Assert.That(ChiselUVMath.MovementOf(Vector3.up, u, v, changeU, changeV, out var alongU, out var alongV), Is.True);
+
+            Assert.That(Vector3.Dot(alongU, Vector3.up), Is.EqualTo(0).Within(1e-5f), "over the surface");
+            Assert.That(Vector3.Dot(alongU, u), Is.EqualTo(changeU).Within(1e-4f));
+            Assert.That(Vector3.Dot(alongU, v), Is.EqualTo(0).Within(1e-4f), "along u, v stays the same");
+            Assert.That(Vector3.Dot(alongV, v), Is.EqualTo(changeV).Within(1e-4f));
+            Assert.That(Vector3.Dot(alongV, u), Is.EqualTo(0).Within(1e-4f), "along v, u stays the same");
+        }
+
         [Test]
         public void AMovement_IsntSplit_WhenTheTextureHasNoSizeOneWay()
         {
