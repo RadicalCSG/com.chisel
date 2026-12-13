@@ -219,9 +219,10 @@ namespace Chisel.Editors
             }
         }
 
-        GenericMenu PresetMenu(ChiselSurfaceBrowserModel.Item item, ChiselGeneratorMaterialPreset preset)
+        internal GenericMenu PresetMenu(ChiselSurfaceBrowserModel.Item item, ChiselGeneratorMaterialPreset preset)
         {
             var menu = new GenericMenu();
+            menu.AddItem(new GUIContent("Select in Inspector"), false, () => Selection.activeObject = preset);
             menu.AddItem(new GUIContent("Show in Project Tab"), false, () => EditorGUIUtility.PingObject(preset));
             menu.AddItem(new GUIContent("Show In Explorer"), false, () => EditorUtility.RevealInFinder(item.path));
             var editable = IsEditable(item.path);

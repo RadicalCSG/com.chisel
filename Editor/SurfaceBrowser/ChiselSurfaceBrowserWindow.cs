@@ -1036,9 +1036,10 @@ namespace Chisel.Editors
             Repaint();
         }
 
-        GenericMenu MaterialMenu(ChiselSurfaceBrowserModel.Item item, Material material)
+        internal GenericMenu MaterialMenu(ChiselSurfaceBrowserModel.Item item, Material material)
         {
             var menu = new GenericMenu();
+            menu.AddItem(new GUIContent("Select in Inspector"), false, () => Selection.activeObject = material);
             menu.AddItem(new GUIContent("Show in Project Tab"), false, () => EditorGUIUtility.PingObject(material));
             menu.AddItem(new GUIContent("Show In Explorer"), false, () => EditorUtility.RevealInFinder(item.path));
             if (IsEditable(item.path))
