@@ -27,6 +27,7 @@ namespace Chisel.Editors
         public static readonly ChiselIcon Additive          = new("csg_additive");
         public static readonly ChiselIcon Subtractive       = new("csg_subtractive");
         public static readonly ChiselIcon Intersecting      = new("csg_intersecting");
+        public static readonly ChiselIcon Automatic         = new("csg_automatic");
         public static readonly ChiselIcon Model             = new("csg_model");
 
         // Chisel Global
@@ -35,7 +36,7 @@ namespace Chisel.Editors
         public static readonly ChiselIcon CenterPivotOnEach             = new("center_pivot_on_each");
         public static readonly ChiselIcon Rebuild                       = new("rebuild");
 
-        // Chisel Snap Settings
+        // Chisel Global, snapping
         public static readonly ChiselIcon BoundsSnap        = new("bounds_snap");
         public static readonly ChiselIcon PivotSnap         = new("pivot_snap");
         public static readonly ChiselIcon EdgeSnap          = new("edge_snap");
@@ -44,7 +45,6 @@ namespace Chisel.Editors
         public static readonly ChiselIcon UVGridSnap        = new("uv_grid_snap");
         public static readonly ChiselIcon UVEdgeSnap        = new("uv_edge_snap");
         public static readonly ChiselIcon UVVertexSnap      = new("uv_vertex_snap");
-        public static readonly ChiselIcon Snapping          = new("snapping");
 
         public static readonly ChiselIcon ClipKeepBehind    = new("remove_front");
         public static readonly ChiselIcon ClipKeepInFront   = new("remove_behind");
@@ -58,7 +58,7 @@ namespace Chisel.Editors
         public static readonly ChiselIcon PaintSubtract     = new("paint_subtract");
         public static readonly ChiselIcon PaintSmooth       = new("paint_smooth");
         public static readonly ChiselIcon PaintErase        = new("paint_erase");
-        public static readonly ChiselIcon SurfaceShapeTool  = new("polygon_decal");
+        public static readonly ChiselIcon PolygonDecalTool  = new("polygon_decal");
         public static readonly ChiselIcon ExtrudeTool       = new("drag_to_height");
 
         public static readonly ChiselIcon UVSelect          = new("surface_select");

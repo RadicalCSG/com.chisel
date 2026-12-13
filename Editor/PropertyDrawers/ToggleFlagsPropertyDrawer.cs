@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Reflection;
 using System.Collections.Generic;
 using Chisel.Core;
@@ -17,7 +17,7 @@ namespace Chisel.Editors
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
-            return Styles.kButtonSize;// base.GetPropertyHeight(property, label);
+            return EditorGUIUtility.singleLineHeight;
         }
         
 	    static Type GetBaseProperty(SerializedProperty prop)
@@ -52,47 +52,30 @@ namespace Chisel.Editors
             public Dictionary<Type, ToggleIcons[]>  toggleIconLookup    = new Dictionary<Type, ToggleIcons[]>();
         }
 
+        // one line high, as wide as the operation choices' buttons, their icons the same size
         internal sealed class Styles
         {
-            public const int kButtonSize = 32 + (kButtonPadding * 2);
-            public const int kButtonMargin = 1;
-            public const int kButtonPadding = 2;
-            
-            public GUIStyle toggleStyle;
+            public const int kButtonSize = 32;
+            public static readonly Vector2 kIconSize = new(16, 16);
+
             public GUIStyle toggleStyleLeft;
             public GUIStyle toggleStyleMid;
             public GUIStyle toggleStyleRight;
-            
+
             public Styles()
             {
-                toggleStyle = new GUIStyle("AppCommand")
-                {
-                    padding     = new RectOffset(kButtonPadding, kButtonPadding, kButtonPadding, kButtonPadding),
-                    margin      = new RectOffset(0, 0, kButtonMargin + 2, 0),
-                    fixedWidth  = kButtonSize + kButtonMargin - 1,
-                    fixedHeight = kButtonSize,
-                };
-                toggleStyleLeft = new GUIStyle("AppCommandLeft")
-                {
-                    padding     = new RectOffset(kButtonPadding, kButtonPadding, kButtonPadding, kButtonPadding),
-                    margin      = new RectOffset(0, 0, kButtonMargin + 2, 0),
-                    fixedWidth  = kButtonSize + kButtonMargin - 1,
-                    fixedHeight = kButtonSize,
-                };
-                toggleStyleMid = new GUIStyle("AppCommandMid")
-                {
-                    padding     = new RectOffset(kButtonPadding, kButtonPadding, kButtonPadding, kButtonPadding),
-                    margin      = new RectOffset(0, 0, kButtonMargin + 2, 0),
-                    fixedWidth  = kButtonSize + kButtonMargin - 1,
-                    fixedHeight = kButtonSize,
-                };
-                toggleStyleRight = new GUIStyle("AppCommandMid")
-                {
-                    padding     = new RectOffset(kButtonPadding, kButtonPadding, kButtonPadding, kButtonPadding),
-                    margin      = new RectOffset(0, 0, kButtonMargin + 2, 0),
-                    fixedWidth  = kButtonSize + kButtonMargin - 1,
-                    fixedHeight = kButtonSize,
-                };
+                toggleStyleLeft  = OneLine(new GUIStyle("AppCommandLeft"));
+                toggleStyleMid   = OneLine(new GUIStyle("AppCommandMid"));
+                toggleStyleRight = OneLine(new GUIStyle("AppCommandMid"));
+            }
+
+            // a button of one line that fits its icon whole: the style's own padding is taller than a line leaves room for
+            internal static GUIStyle OneLine(GUIStyle style)
+            {
+                style.fixedWidth  = 0;
+                style.fixedHeight = 0;
+                style.padding     = new RectOffset(style.padding.left, style.padding.right, 1, 1);
+                return style;
             }
         }
         static Styles s_StylesInstance;
@@ -202,6 +185,12 @@ namespace Chisel.Editors
 
             var icons = GetIconsForProperty(property);
             var enumValue = property.intValue;
+            // right aligned, as the operation choices are: the rows end at the same place
+            var shown = 0;
+            foreach (var icon in icons)
+                if ((icon.value & includeFlags) == icon.value && (icon.value & excludeFlags) != icon.value)
+                    shown++;
+            position.x = Mathf.Max(position.x, position.xMax - shown * Styles.kButtonSize);
             position.width = Styles.kButtonSize;
 
             int lastIndex = icons.Length - 1;
@@ -215,6 +204,7 @@ namespace Chisel.Editors
             }
 
 
+            using var iconSize = new EditorGUIUtility.IconSizeScope(Styles.kIconSize);
             bool first = true;
             for (int i = 0; i < icons.Length; i++)
             {

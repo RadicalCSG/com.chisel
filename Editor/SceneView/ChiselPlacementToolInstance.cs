@@ -85,16 +85,22 @@ namespace Chisel.Editors
                     }
                     GUI.changed = prevGUIChanged;
                 }
-                ChiselCompositeGUI.ChooseGeneratorOperation(ref forceOperation);
-                var matchSurface = EditorGUILayout.Toggle(kMatchSurface, ChiselEditorSettings.MatchSurface);
-                if (matchSurface != ChiselEditorSettings.MatchSurface)
+                optionRows ??= new System.Action<Rect>[]
                 {
-                    ChiselEditorSettings.MatchSurface = matchSurface;
-                    ChiselEditorSettings.Save();
-                }
+                    rect => ChiselCompositeGUI.ChooseGeneratorOperation(rect, ref forceOperation),
+                    rect => ChiselMatchSurface.ToggleGUI(rect, kMatchSurface)
+                };
+                ChiselActiveMaterial.RowGUI(ChiselActiveMaterial.ForNewBrushes, GUIContent.none,
+                                            material => ChiselSurfaceBrowserPrefs.ActiveMaterial = material, optionRows, kOperationColumnWidth);
             }
             GUILayout.EndVertical();
         }
+
+        // beside the material's thumbnail, above its field
+        System.Action<Rect>[] optionRows;
+
+        // the Operation label, and its choices beside it
+        static readonly float kOperationColumnWidth = ChiselActiveMaterial.kColumnLabelWidth + ChiselCompositeGUI.GetOperationChoicesInternalWidth() + 4;
 
         static readonly GUIContent kMatchSurface = new("Match Surface", "Drawn on a surface, a brush takes its material and UV scale; " +
                                                                         "off, or drawn anywhere else, it gets the active material and the default UV scale");

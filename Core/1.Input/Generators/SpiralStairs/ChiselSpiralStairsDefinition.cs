@@ -19,7 +19,9 @@ namespace Chisel.Core
     [Serializable]
     public enum SpiralStairsWinding : byte
     {
+        [EnumToggleIcon("winding_clockwise",        "Clockwise: seen from above, the stairs turn clockwise as they go up")]
         Clockwise,
+        [EnumToggleIcon("winding_counterclockwise", "Counterclockwise: seen from above, the stairs turn counterclockwise as they go up")]
         Counterclockwise
     }
 

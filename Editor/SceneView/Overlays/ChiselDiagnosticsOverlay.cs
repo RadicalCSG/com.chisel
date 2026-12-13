@@ -9,12 +9,19 @@ namespace Chisel.Editors
 {
 	// defaultDisplay: true so it is actually visible when it first appears - an overlay that is not
 	// asked for defaults to hidden, and has to be found in the scene view's Overlays menu (`) first.
+	// The helper surfaces, outlines and the hotspot diagnostic view under them
 	[Overlay(typeof(SceneView), kOverlayId, kOverlayTitle, defaultDisplay: true)]
 	[Icon(ChiselNodeComponent.kIconBasePath + "helper_surfaces" + ChiselNodeComponent.kIconExtension)]
-	public class ChiselHelperSurfacesOverlay : IMGUIOverlay
+	public class ChiselDiagnosticsOverlay : IMGUIOverlay
 	{
-		const string kOverlayId    = "chisel-helper-surfaces";
-		const string kOverlayTitle = "Chisel Helper Surfaces";
+		const string kOverlayId    = "chisel-diagnostics";
+		const string kOverlayTitle = "Chisel Diagnostics";
+
+		// Whether a scene view shows this overlay: the hotspot view is only drawn where its controls are
+		internal static bool IsShownIn(SceneView sceneView)
+		{
+			return sceneView && sceneView.TryGetOverlay(kOverlayId, out var overlay) && overlay.displayed;
+		}
 
 		readonly static (GUIContent content, DrawModeFlags flag)[] kHelperSurfaces = new[]
 		{
@@ -105,6 +112,9 @@ namespace Chisel.Editors
 				ChiselEditorSettings.Save();
 				SceneView.RepaintAll();
 			}
+
+			EditorGUILayout.Space();
+			ChiselHotspotDiagnosticsGUI.OnGUI();
 		}
 
 		readonly static GUIContent kSubtractiveOutlines  = new("Subtractive Outlines",  "The outlines of subtractive brushes, selected or not, in their own color (Chisel preferences)");

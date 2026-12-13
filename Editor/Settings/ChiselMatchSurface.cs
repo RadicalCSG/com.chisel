@@ -1,5 +1,7 @@
 using Chisel.Components;
 using Chisel.Core;
+using UnityEditor;
+using UnityEngine;
 
 namespace Chisel.Editors
 {
@@ -22,6 +24,26 @@ namespace Chisel.Editors
             ChiselActiveMaterial.GiveTo(generator, beneath.RenderMaterial);
             beneath.surfaceDetails.UV0.Decompose(out _, out _, out var scale);
             ChiselDefaultUVScale.GiveTo(generator, scale);
+        }
+
+        /// <summary>What a polygon decal drawn on a surface with this material gets: with Match Surface on, that material,
+        /// so it can be extruded out of the surface it looks like; else the active material, the surface's when there is none</summary>
+        public static Material DecalMaterial(Material surfaceMaterial)
+        {
+            if (ChiselEditorSettings.MatchSurface)
+                return surfaceMaterial;
+            var active = ChiselSurfaceBrowserPrefs.ActiveMaterial;
+            return active != null ? active : surfaceMaterial;
+        }
+
+        /// <summary>The Match Surface toggle, its check box on the left; a change is saved at once</summary>
+        public static void ToggleGUI(Rect rect, GUIContent content)
+        {
+            var matchSurface = EditorGUI.ToggleLeft(rect, content, ChiselEditorSettings.MatchSurface);
+            if (matchSurface == ChiselEditorSettings.MatchSurface)
+                return;
+            ChiselEditorSettings.MatchSurface = matchSurface;
+            ChiselEditorSettings.Save();
         }
     }
 }

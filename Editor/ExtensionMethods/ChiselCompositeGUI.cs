@@ -1,4 +1,4 @@
-﻿using Chisel.Core;
+using Chisel.Core;
 using UnityEngine;
 using UnityEditor;
 
@@ -10,78 +10,45 @@ namespace Chisel.Editors
     public static class ChiselCompositeGUI
     {
         const int       kOperationToggleWidth   = 32;
-        const int       kAutomaticToggleWidth   = 80;
-        static readonly GUIContent[] kAutomaticContent = { new("Automatic", "Automatic boolean operation"), new("Automatic", "Automatic boolean operation") };
+        const string    kAutomaticTooltip       = "Automatic: pulled out of a surface it adds, pushed into it it cuts (the other way round in the subtractive workflow); drawn away from any model it adds";
 
         class Styles
         {
             public GUIStyle   leftButton;
-            public GUIStyle   leftButtonLabel;
             public GUIStyle   midButton;
             public GUIStyle   rightButton;
             
             public Styles()
             {
-                var button = GUI.skin.button;
-                leftButton = new GUIStyle("AppCommandLeft");
-                leftButton.fixedWidth = 0;
-                leftButtonLabel = new GUIStyle(EditorStyles.label);
-                leftButtonLabel.padding.top += 2;
-                leftButtonLabel.alignment = TextAnchor.MiddleCenter;
-                leftButtonLabel.fixedWidth = 0;
-                leftButtonLabel.active.textColor = EditorGUIUtility.isProSkin ? button.active.textColor : Color.white;
-                leftButtonLabel.onActive.textColor = EditorGUIUtility.isProSkin ? button.onActive.textColor : Color.white;
-                leftButtonLabel.normal.textColor = button.normal.textColor;
-                leftButtonLabel.onNormal.textColor = button.onNormal.textColor;
-                leftButtonLabel.hover.textColor = button.hover.textColor;
-                leftButtonLabel.onHover.textColor = button.onHover.textColor;
-                leftButtonLabel.focused.textColor = button.focused.textColor;
-                leftButtonLabel.onFocused.textColor = button.onFocused.textColor;
-                midButton = new GUIStyle("AppCommandMid");
-                midButton.fixedWidth = 0;
-                rightButton = new GUIStyle("AppCommandMid");
-                rightButton.fixedWidth = 0;
+                leftButton  = ToggleFlagsPropertyDrawer.Styles.OneLine(new GUIStyle("AppCommandLeft"));
+                midButton   = ToggleFlagsPropertyDrawer.Styles.OneLine(new GUIStyle("AppCommandMid"));
+                rightButton = ToggleFlagsPropertyDrawer.Styles.OneLine(new GUIStyle("AppCommandMid"));
             }
         };
 
         static Styles s_Styles;
+
+        readonly static int kToggleHashCode = $"{nameof(ChiselCompositeGUI)}.Toggle".GetHashCode();
 
         static bool Toggle(ref Rect toggleRect, bool selected, GUIContent[] content, GUIStyle style)
         {
             var selectedContent = selected ? content[1] : content[0];
 
             EditorGUI.BeginChangeCheck();
-            var toggleID = EditorGUIUtility.GetControlID(kToggleLabelHashCode, FocusType.Keyboard, toggleRect);
+            var toggleID = EditorGUIUtility.GetControlID(kToggleHashCode, FocusType.Keyboard, toggleRect);
             var result = GUI.Toggle(toggleRect, toggleID, selected, selectedContent, style);
             toggleRect.x += toggleRect.width;
 
             return EditorGUI.EndChangeCheck() && result;
         }
 
-        readonly static int kToggleLabelHashCode = $"{nameof(ChiselCompositeGUI)}.ToggleLabel".GetHashCode();
-        static bool ToggleLabel(ref Rect toggleRect, bool selected, GUIContent[] content, GUIStyle style)
-        {
-            var selectedContent = selected ? content[1] : content[0];
-
-            EditorGUI.BeginChangeCheck();
-            var toggleID = EditorGUIUtility.GetControlID(kToggleLabelHashCode, FocusType.Keyboard, toggleRect);
-            var result = GUI.Toggle(toggleRect, toggleID, selected, GUIContent.none, style);
-            if (Event.current.type == EventType.Repaint)
-                s_Styles.leftButtonLabel.Draw(toggleRect, selectedContent, false, selected, false, false);
-            toggleRect.x += toggleRect.width;
-
-            return EditorGUI.EndChangeCheck() && result;
-        }
-
         readonly static int kOperationHashCode = $"{nameof(ChiselCompositeGUI)}.Operation".GetHashCode();
-        public static void ChooseGeneratorOperation(ref CSGOperationType? operation)
+        /// <summary>The Operation label and the operation choices, in one line's rect</summary>
+        public static void ChooseGeneratorOperation(Rect rect, ref CSGOperationType? operation)
         {
             if (s_Styles == null)
                 s_Styles = new Styles();
 
-            const float kBottomPadding = 3;
-            var rect = EditorGUILayout.GetControlRect(hasLabel: true, height: EditorGUIUtility.singleLineHeight + kBottomPadding);
-            rect.yMax -= kBottomPadding;
             EditorGUI.BeginChangeCheck();
             rect.yMin+=2;
             var toggleFlagsLabelID = EditorGUIUtility.GetControlID(kOperationHashCode, FocusType.Keyboard, rect);
@@ -117,7 +84,7 @@ namespace Chisel.Editors
         {
             var width = (kOperationToggleWidth * 3);
             if (showAuto)
-                width += kAutomaticToggleWidth;
+                width += kOperationToggleWidth;
             else
                 width += kLeftStylePadding;
             return width;
@@ -140,10 +107,9 @@ namespace Chisel.Editors
 
                 if (showAuto)
                 {
-                    toggleRect.width = kAutomaticToggleWidth;
-                    if (ToggleLabel(ref toggleRect, !operation.HasValue, kAutomaticContent, s_Styles.leftButton))
-                        return null;
                     toggleRect.width = kOperationToggleWidth;
+                    if (Toggle(ref toggleRect, !operation.HasValue, ChiselEditorResources.GetIconContent(ChiselIcon.Automatic, kAutomaticTooltip), s_Styles.leftButton))
+                        return null;
                 } else
                     toggleRect.width = kOperationToggleWidth + kLeftStylePadding;
 

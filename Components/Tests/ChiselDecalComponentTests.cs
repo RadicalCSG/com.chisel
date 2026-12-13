@@ -76,7 +76,12 @@ namespace Chisel.Components.Tests
             }
         }
 
-        ChiselModelComponent Floors(out ChiselBoxComponent a, out ChiselBoxComponent b, out ChiselDecalComponent decal)
+        ChiselModelComponent Floors(out ChiselBoxComponent a, out ChiselBoxComponent b, out ChiselDecalComponent decal) => Floors<ChiselDecalComponent>(out a, out b, out decal);
+
+        // the same with a polygon decal, its outline still to be given
+        ChiselModelComponent PolygonFloors(out ChiselBoxComponent a, out ChiselBoxComponent b, out ChiselPolygonDecalComponent decal) => Floors<ChiselPolygonDecalComponent>(out a, out b, out decal);
+
+        ChiselModelComponent Floors<T>(out ChiselBoxComponent a, out ChiselBoxComponent b, out T decal) where T : ChiselDecalBaseComponent
         {
             var root = new GameObject("decal test");
             created.Add(root);
@@ -87,7 +92,7 @@ namespace Chisel.Components.Tests
             var decalObject = new GameObject("Decal");
             decalObject.transform.SetParent(model.transform, false);
             decalObject.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
-            decal = decalObject.AddComponent<ChiselDecalComponent>();
+            decal = decalObject.AddComponent<T>();
             decal.Material    = decalMaterial;
             decal.Size        = new Vector3(1, 1, 0.5f);
             decal.Transparent = false;
@@ -144,8 +149,7 @@ namespace Chisel.Components.Tests
         public void PolygonDecal_ReplacesItsOutlineOfTheFloors()
         {
             const double kFloors = 2;
-            var model = Floors(out _, out _, out var decal);
-            decal.Shape = ChiselDecalShape.Polygon;
+            var model = PolygonFloors(out _, out _, out var decal);
             decal.SetPolygon(kLShape);
             Update();
 
@@ -157,9 +161,8 @@ namespace Chisel.Components.Tests
         [Test]
         public void PolygonDecal_OnABrush_MovesWithIt()
         {
-            var model = Floors(out var a, out _, out var decal);
+            var model = PolygonFloors(out var a, out _, out var decal);
             decal.transform.SetParent(a.transform, true);
-            decal.Shape = ChiselDecalShape.Polygon;
             decal.SetPolygon(new[] { new Vector2(-0.8f, -0.4f), new Vector2(-0.2f, -0.4f), new Vector2(-0.2f, 0.4f) });
             decal.SetTargets(new[] { new ChiselDecalSurfaceTarget { brush = a, surfaceIndex = ChiselDecalSurfaceTarget.kAllSurfaces } });
             Update();
@@ -188,9 +191,10 @@ namespace Chisel.Components.Tests
             if (clockwise)
                 outline.Reverse();
 
-            var decal = ChiselDecalComponent.CreateOnSurface(a, kTop, decalMaterial, Vector3.up, outline);
+            var decal = ChiselPolygonDecalComponent.CreateOnSurface(a, kTop, decalMaterial, Vector3.up, outline);
             Assert.That(decal.transform.parent, Is.EqualTo(a.transform));
-            Assert.That(decal.Shape, Is.EqualTo(ChiselDecalShape.Polygon));
+            Assert.That(decal.Settings.transparent, Is.False, "opaque");
+            Assert.That(decal.Settings.surfaceUVs, Is.True, "with the surface's texture coordinates");
             Assert.That(decal.Targets.Count, Is.EqualTo(1));
             Assert.That(decal.Targets[0].brush, Is.EqualTo(a));
             Assert.That(decal.Targets[0].surfaceIndex, Is.EqualTo(kTop));
@@ -239,7 +243,7 @@ namespace Chisel.Components.Tests
             var outline = new List<Vector3>(kLOnA);
             if (clockwise)
                 outline.Reverse();
-            var decal = ChiselDecalComponent.CreateOnSurface(a, kTop, decalMaterial, Vector3.up, outline);
+            var decal = ChiselPolygonDecalComponent.CreateOnSurface(a, kTop, decalMaterial, Vector3.up, outline);
 
             var extruded = decal.ExtrudeIntoBrush(height);
             Assert.That(extruded, Is.Not.Null);
@@ -262,7 +266,7 @@ namespace Chisel.Components.Tests
             Object.DestroyImmediate(unused.gameObject);
             var slanted = new[] { new Vector3(-0.9f, 0, -0.4f), new Vector3(-0.3f, 0, -0.1f), new Vector3(-0.6f, 0, 0.4f) };
 
-            var decal = ChiselDecalComponent.CreateOnSurface(a, 0, decalMaterial, Vector3.up, slanted, Vector3.forward);
+            var decal = ChiselPolygonDecalComponent.CreateOnSurface(a, 0, decalMaterial, Vector3.up, slanted, Vector3.forward);
             Assert.That(Vector3.Angle(decal.transform.right, Vector3.forward), Is.LessThan(1e-3f), "its x along the grid's");
             Assert.That(Vector3.Angle(decal.transform.forward, Vector3.down), Is.LessThan(1e-3f), "into the surface");
             Update();
@@ -275,14 +279,14 @@ namespace Chisel.Components.Tests
         {
             var model = Floors(out var a, out _, out var unused);
             Object.DestroyImmediate(unused.gameObject);
-            var decal = ChiselDecalComponent.CreateOnSurface(a, 0, decalMaterial, Vector3.up, kLOnA);
+            var decal = ChiselPolygonDecalComponent.CreateOnSurface(a, 0, decalMaterial, Vector3.up, kLOnA);
             var extruded = decal.ExtrudeIntoBrush(0.5f);
             created.Add(extruded.gameObject);
             Object.DestroyImmediate(decal.gameObject);
             Update();
             Assert.That(UpAreaAt(model, 0.5f), Is.EqualTo(kLOnAArea).Within(1e-4));
 
-            ChiselDecalComponent.SetExtrusionHeight(extruded, -0.25f);
+            ChiselPolygonDecalComponent.SetExtrusionHeight(extruded, -0.25f);
             Update();
             Assert.That(extruded.Operation, Is.EqualTo(CSGOperationType.Subtractive));
             Assert.That(UpAreaAt(model, 0.5f), Is.EqualTo(0).Within(1e-4), "no block any more");
@@ -337,7 +341,7 @@ namespace Chisel.Components.Tests
                 new(min.x, max.y, middleZ - 0.1f), new(max.x, max.y, middleZ - 0.1f),
                 new(max.x, max.y, middleZ + 0.1f), new(freeCorner ? min.x + 0.25f : min.x, max.y, middleZ + 0.1f)
             };
-            var decal = ChiselDecalComponent.CreateOnSurface(box, kTop, decalMaterial, plane.normal, stripe);
+            var decal = ChiselPolygonDecalComponent.CreateOnSurface(box, kTop, decalMaterial, plane.normal, stripe);
             Assert.That(decal.AnchorOf(0).IsAnchored && decal.AnchorOf(1).IsAnchored && decal.AnchorOf(2).IsAnchored, Is.True);
             Assert.That(decal.AnchorOf(3).IsAnchored, Is.Not.EqualTo(freeCorner));
             Update();
@@ -361,7 +365,7 @@ namespace Chisel.Components.Tests
             Object.DestroyImmediate(unused.gameObject);
             var outline = new[] { new Vector3(-0.5f, 0, -0.2f), new Vector3(0.5f, 0, -0.2f), new Vector3(0.5f, 0, 0.2f), new Vector3(-0.5f, 0, 0.2f) };
 
-            ChiselDecalComponent.CreateOnSurface(a, kTop, decalMaterial, Vector3.up, outline);
+            ChiselPolygonDecalComponent.CreateOnSurface(a, kTop, decalMaterial, Vector3.up, outline);
             Update();
 
             var (decalArea, otherArea) = UpAreas(model);

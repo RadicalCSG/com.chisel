@@ -65,7 +65,6 @@ namespace Chisel.Editors
 
         public override void OnActivate()
         {
-            ChiselPlacementOptionsOverlay.Show();
             base.OnActivate();
             UnityEditor.Selection.selectionChanged -= OnSelectionChanged;
             UnityEditor.Selection.selectionChanged += OnSelectionChanged;
@@ -80,7 +79,6 @@ namespace Chisel.Editors
 
         public override void OnDeactivate()
         {
-            ChiselPlacementOptionsOverlay.Hide();
             base.OnDeactivate();
             UnityEditor.Selection.selectionChanged -= OnSelectionChanged;
             EditorWindow.windowFocusChanged -= OnWindowFocusChanged;

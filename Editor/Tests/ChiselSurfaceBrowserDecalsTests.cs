@@ -349,11 +349,11 @@ namespace Chisel.Editors.Tests
             Assert.That(editor.IsDecal, Is.False);
         }
 
-        // A material whose decals are trims or polygons still places as a box when placed on surfaces
+        // A material whose decals are trims still places as a box when placed on surfaces
         [Test]
-        public void ABoxDecal_FromAPolygonMaterial_TakesABoxProjection()
+        public void ABoxDecal_FromATrimMaterial_TakesABoxProjection()
         {
-            var material = DecalMaterial(ChiselDecalDefaults.Default.WithShape(ChiselDecalShape.Polygon));
+            var material = DecalMaterial(ChiselDecalDefaults.Default.WithShape(ChiselDecalShape.Trim));
             var outline = new[] { Vector3.zero, Vector3.right, Vector3.up };
             var decal = ChiselSurfaceBrowserDecals.CreateBox(null, material, 0, outline, Vector3.back);
             created.Add(decal.gameObject);

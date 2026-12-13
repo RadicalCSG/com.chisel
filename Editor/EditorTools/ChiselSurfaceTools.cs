@@ -14,7 +14,7 @@ namespace Chisel.Editors
             return toolType == typeof(ChiselUVTool)        ||
                    toolType == typeof(ChiselExtrudeTool)   ||
                    toolType == typeof(ChiselPaintTool)     ||
-                   toolType == typeof(ChiselSurfaceShapeTool);
+                   toolType == typeof(ChiselPolygonDecalTool);
         }
 
         public static bool IsActive => IsSurfaceTool(ToolManager.activeToolType);

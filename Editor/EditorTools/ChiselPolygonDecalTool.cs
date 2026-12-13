@@ -9,18 +9,19 @@ namespace Chisel.Editors
 {
     /// <summary>
     /// Draws a shape on the surface under the mouse, snapped to its grid: click its corners, and click the first one again
-    /// to close it. The shape becomes a polygon decal of the surface's brush, limited to that surface, with the surface's
-    /// material and texture coordinates until it is given its own. Escape drops the shape being drawn.
+    /// to close it. The shape becomes a polygon decal (<see cref="ChiselPolygonDecalComponent"/>) of the surface's brush,
+    /// limited to that surface, with the surface's texture coordinates, and its material as Match Surface says
+    /// (<see cref="ChiselMatchSurface.DecalMaterial"/>). Escape drops the shape being drawn.
     /// </summary>
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
-    [EditorTool("Chisel Surface Shape Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kSurfaceShapeToolPriority, null)]
-    sealed class ChiselSurfaceShapeTool : EditorTool
+    [EditorTool("Chisel Polygon Decal Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kPolygonDecalToolPriority, null)]
+    sealed class ChiselPolygonDecalTool : EditorTool
     {
         static GUIContent s_ToolbarIcon;
-        public override GUIContent toolbarIcon => s_ToolbarIcon ??= new GUIContent(ChiselEditorResources.LoadIconImages(ChiselIcon.SurfaceShapeTool)?[0],
-                                                                                   "Chisel Surface Shape Tool: draw a shape on a surface, a region of it with its own material");
+        public override GUIContent toolbarIcon => s_ToolbarIcon ??= new GUIContent(ChiselEditorResources.LoadIconImages(ChiselIcon.PolygonDecalTool)?[0],
+                                                                                   "Chisel Polygon Decal Tool: draw a polygon on a surface, a region of it with its own material");
 
         struct Hit
         {
@@ -102,6 +103,15 @@ namespace Chisel.Editors
                 }
             }
 
+            // a shape starts only on a surface: off one, before its first corner, nothing is drawn and a click is left to
+            // the rest of the Scene view
+            if (!PointDrawing.IsDrawing && !s_Surface.valid)
+            {
+                if (s_Points.Count > 0)
+                    ClearDrawing();
+                return;
+            }
+
             PointDrawing.PointDrawHandle(dragArea, ref s_Points, out var transformation, out _, releaseOnMouseUp: true, SceneHandles.OutlinedDotHandleCap);
 
             if (finish)
@@ -143,7 +153,15 @@ namespace Chisel.Editors
 
         static void CreateShape(Hit surface, List<Vector3> outline, Vector3 right)
         {
-            Create(surface.brush, surface.surfaceIndex, surface.material, surface.normal, outline, right);
+            Create(surface.brush, surface.surfaceIndex, ChiselMatchSurface.DecalMaterial(surface.material), surface.normal, outline, right);
+        }
+
+        /// <summary>The material of the surface a shape is drawn on, or would start on under the mouse; false when there
+        /// is none</summary>
+        internal static bool TryGetSurfaceMaterial(out Material material)
+        {
+            material = s_Surface.valid ? s_Surface.material : null;
+            return s_Surface.valid;
         }
 
         static int PlacedCorners(List<Vector3> points) => PointDrawing.PlacedCorners(points);
@@ -167,10 +185,10 @@ namespace Chisel.Editors
         }
 
         // right: the direction on the surface the decal's X takes, its drawing grid's
-        internal static ChiselDecalComponent Create(ChiselNodeComponent brush, int surfaceIndex, Material material, Vector3 normal, List<Vector3> outline,
+        internal static ChiselPolygonDecalComponent Create(ChiselNodeComponent brush, int surfaceIndex, Material material, Vector3 normal, List<Vector3> outline,
                                                     Vector3 right = default)
         {
-            var decal = ChiselDecalComponent.CreateOnSurface(brush, surfaceIndex, material, normal, outline, right, "Draw Surface Shape");
+            var decal = ChiselPolygonDecalComponent.CreateOnSurface(brush, surfaceIndex, material, normal, outline, right, "Draw Polygon Decal");
             if (decal == null && brush != null)
             {
                 var reason = ChiselEditability.AddLockReason(brush.transform);

@@ -72,7 +72,6 @@ namespace Chisel.Editors
 
             Reset();
             UpdateSurfaceSelection();
-            ChiselSurfaceOverlay.Show();
         }
 
         public void OnDeactivate()
@@ -80,7 +79,6 @@ namespace Chisel.Editors
             ChiselSurfaceSelectionManager.SelectionChanged -= UpdateSurfaceSelection;
             Reset();
             DestroyOldSurfaces();
-            ChiselSurfaceOverlay.Hide();
         }
 
         void Reset()

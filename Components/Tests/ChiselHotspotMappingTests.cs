@@ -1451,7 +1451,7 @@ namespace Chisel.Components.Tests
             if (polygon)
             {
                 var outline = new[] { new Vector3(-0.5f, 0.7f, -0.125f), new Vector3(1.3f, 0.7f, -0.125f), new Vector3(1.3f, 2.1f, -0.125f), new Vector3(-0.5f, 2.1f, -0.125f) };
-                ChiselDecalComponent.CreateOnSurface(wall, front.descriptionIndex, decalMaterial, Vector3.back, outline);
+                ChiselPolygonDecalComponent.CreateOnSurface(wall, front.descriptionIndex, decalMaterial, Vector3.back, outline);
             } else
             {
                 var go = new GameObject("Decal");

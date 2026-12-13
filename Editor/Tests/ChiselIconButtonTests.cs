@@ -83,21 +83,22 @@ namespace Chisel.Editors.Tests
             Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
         }
 
-        // The toggle flags in the inspector show their 32 pixel icons whole, in the middle of their square buttons
+        // The placement toggle flags are buttons of one line, as the operation choices are: their icons, drawn at
+        // Styles.kIconSize, fit whole in the middle of each button
         [Test]
         public void EveryToggleFlagStyle_ShowsItsIconWholeInItsMiddle()
         {
-            const float kIconSize = 32;
             var styles = new ToggleFlagsPropertyDrawer.Styles();
-            var button = new Rect(0, 0, ToggleFlagsPropertyDrawer.Styles.kButtonSize, ToggleFlagsPropertyDrawer.Styles.kButtonSize);
-            foreach (var (name, style) in new[] { (nameof(styles.toggleStyle),      styles.toggleStyle),
-                                                  (nameof(styles.toggleStyleLeft),  styles.toggleStyleLeft),
+            var button = new Rect(0, 0, ToggleFlagsPropertyDrawer.Styles.kButtonSize, EditorGUIUtility.singleLineHeight);
+            var icon   = ToggleFlagsPropertyDrawer.Styles.kIconSize;
+            foreach (var (name, style) in new[] { (nameof(styles.toggleStyleLeft),  styles.toggleStyleLeft),
                                                   (nameof(styles.toggleStyleMid),   styles.toggleStyleMid),
                                                   (nameof(styles.toggleStyleRight), styles.toggleStyleRight) })
             {
                 var content = style.padding.Remove(button);
-                Assert.That(content.width, Is.EqualTo(kIconSize), name);
-                Assert.That(content.center.x, Is.EqualTo(button.center.x), name);
+                Assert.That(content.width,  Is.GreaterThanOrEqualTo(icon.x), name);
+                Assert.That(content.height, Is.GreaterThanOrEqualTo(icon.y), name);
+                Assert.That(content.center.x, Is.EqualTo(button.center.x).Within(0.5f), name);
             }
         }
     }

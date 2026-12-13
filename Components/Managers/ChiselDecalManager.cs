@@ -18,9 +18,9 @@ namespace Chisel.Components
 #endif
     public static class ChiselDecalManager
     {
-        static readonly HashSet<ChiselDecalComponent> s_Decals = new();
+        static readonly HashSet<ChiselDecalBaseComponent> s_Decals = new();
         // the decals in hierarchy order: how decals stack (SetDecals), the same every time a scene is loaded
-        static readonly List<ChiselDecalComponent> s_Ordered = new();
+        static readonly List<ChiselDecalBaseComponent> s_Ordered = new();
         static bool s_OrderDirty = true;
         // Last synchronized state for each model.
         static readonly Dictionary<ChiselModelComponent, ModelState> s_Models = new();
@@ -29,7 +29,7 @@ namespace Chisel.Components
         static readonly List<ChiselModelComponent> s_Stale = new();
         static readonly Dictionary<ulong, SurfaceDestinationFlags> s_MaterialFlags = new();
         // Cached until registration or material metadata changes.
-        static readonly Dictionary<ChiselDecalComponent, DecalState> s_DecalStates = new();
+        static readonly Dictionary<ChiselDecalBaseComponent, DecalState> s_DecalStates = new();
         static bool s_Dirty = true;
         // ChiselDecalStore.Version when the trees' decal counts were last compared with what was given them
         static int s_SeenDecalsVersion = -1;
@@ -64,7 +64,7 @@ namespace Chisel.Components
             public readonly List<ChiselDecalInstance> trimPieces = new();
             public readonly List<ChiselDecalTarget[]> trimTargets = new();
             // a polygon decal: where its surface has its corners now (ChiselSurfaceShapes.Resolve), in localToWorld's XY
-            public ChiselDecalComponent polygonDecal;
+            public ChiselPolygonDecalComponent polygonDecal;
             public readonly List<Vector2> corners = new();
             // a box decal on every brush of a part: its first target, and where its copies were at the last update
             public ChiselDecalSurfaceTarget everyPart;
@@ -139,13 +139,13 @@ namespace Chisel.Components
             s_Dirty = s_OrderDirty = true;
         }
 
-        public static void Register(ChiselDecalComponent decal)
+        public static void Register(ChiselDecalBaseComponent decal)
         {
             if (decal != null && s_Decals.Add(decal))
                 s_Dirty = s_OrderDirty = true;
         }
 
-        public static void Unregister(ChiselDecalComponent decal)
+        public static void Unregister(ChiselDecalBaseComponent decal)
         {
             if (s_Decals.Remove(decal))
                 s_Dirty = s_OrderDirty = true;
@@ -165,7 +165,7 @@ namespace Chisel.Components
         static void Order()
         {
             s_Ordered.Clear();
-            var keys = new List<(string scene, int[] path, ChiselDecalComponent decal)>(s_Decals.Count);
+            var keys = new List<(string scene, int[] path, ChiselDecalBaseComponent decal)>(s_Decals.Count);
             var path = new List<int>(16);
             foreach (var decal in s_Decals)
             {
@@ -276,7 +276,8 @@ namespace Chisel.Components
                     {
                         if (decal == null || decal.Material == null)
                             continue;
-                        if (decal.Shape == ChiselDecalShape.Trim)
+                        var boxDecal = decal as ChiselDecalComponent;
+                        if (boxDecal != null && boxDecal.Shape == ChiselDecalShape.Trim)
                         {
                             s_DecalStates[decal] = new DecalState
                             {
@@ -284,7 +285,7 @@ namespace Chisel.Components
                                 entityID         = EntityId.ToULong(decal.GetEntityId()),
                                 renderMaterial   = EntityId.ToULong(decal.Material.GetEntityId()),
                                 destinationFlags = GetDestinationFlags(decal.Material),
-                                trimDecal        = decal
+                                trimDecal        = boxDecal
                             };
                             continue;
                         }
@@ -313,8 +314,8 @@ namespace Chisel.Components
                             renderMaterial   = EntityId.ToULong(decal.Material.GetEntityId()),
                             destinationFlags = GetDestinationFlags(decal.Material),
                             targets          = targets,
-                            polygonDecal     = decal.Shape == ChiselDecalShape.Polygon ? decal : null,
-                            everyPart        = decal.OnEveryPart ? decal.Targets[0] : default
+                            polygonDecal     = decal as ChiselPolygonDecalComponent,
+                            everyPart        = boxDecal != null && boxDecal.OnEveryPart ? boxDecal.Targets[0] : default
                         };
                     }
                 }
@@ -653,7 +654,7 @@ namespace Chisel.Components
             return true;
         }
 
-        static void AddBox(ModelState state, ChiselDecalComponent decal, DecalState decalState)
+        static void AddBox(ModelState state, ChiselDecalBaseComponent decal, DecalState decalState)
         {
             Describe(decal, decalState, state.worldToLocal, s_Tiles);
             // on every brush of a part: the same again on each of the others
@@ -688,16 +689,17 @@ namespace Chisel.Components
         /// <summary>
         /// A box decal's instances in a model's space: one, its image repeated by wrapping the texture; or for an image in a
         /// trim sheet, which can't wrap, a tile of the box for every image, the last row and column cut short (orthographic
-        /// only: a perspective decal draws a sheet's image once)
+        /// only: a perspective decal draws a sheet's image once). A polygon decal is one instance, its whole material.
         /// </summary>
-        static void Describe(ChiselDecalComponent decal, DecalState decalState, Matrix4x4 modelWorldToLocal, List<ChiselDecalInstance> tiles)
+        static void Describe(ChiselDecalBaseComponent decal, DecalState decalState, Matrix4x4 modelWorldToLocal, List<ChiselDecalInstance> tiles)
         {
             tiles.Clear();
             // The tree's space is the model's own space
             var decalToTree = (float4x4)(modelWorldToLocal * decalState.localToWorld);
             var settings = decal.Settings;
-            var rect     = decal.ImageRect;
-            var repeat   = math.max((float2)(Vector2)decal.Repeat, new float2(1e-3f));
+            var boxDecal = decal as ChiselDecalComponent;
+            var rect     = boxDecal != null ? boxDecal.ImageRect : new Rect(0, 0, 1, 1);
+            var repeat   = boxDecal != null ? math.max((float2)(Vector2)boxDecal.Repeat, new float2(1e-3f)) : new float2(1);
             var sheet    = rect != new Rect(0, 0, 1, 1);
             var userScale = math.all((float2)settings.uvScale == float2.zero) ? new float2(1) : (float2)settings.uvScale;
             var instance = new ChiselDecalInstance
@@ -708,7 +710,7 @@ namespace Chisel.Components
                 destinationFlags = decalState.destinationFlags
             };
             // a polygon decal is one decal, its outline added with it (AddBox)
-            if (decal.Shape == ChiselDecalShape.Polygon)
+            if (decalState.polygonDecal != null)
             {
                 settings.projection = ChiselDecalProjection.Polygon;
                 instance.outlineCount = decalState.corners.Count;

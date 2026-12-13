@@ -42,11 +42,11 @@ namespace Chisel.Editors
             "The outline of a selected surface under the mouse.", new Color(246f / 255f, 242f / 255f, 50f / 255f, 1f));
 
         public static readonly ChiselColorSetting SubtractiveOutline = Setting(kOutlines, "Subtractive Outline",
-            "The outline of a subtractive brush that isn't selected, when subtractive outlines are shown (Chisel Helper Surfaces).",
+            "The outline of a subtractive brush that isn't selected, when subtractive outlines are shown (Chisel Diagnostics).",
             new Color(214f / 255f, 92f / 255f, 92f / 255f, 1f));
 
         public static readonly ChiselColorSetting IntersectingOutline = Setting(kOutlines, "Intersecting Outline",
-            "The outline of an intersecting brush that isn't selected, when intersecting outlines are shown (Chisel Helper Surfaces).",
+            "The outline of an intersecting brush that isn't selected, when intersecting outlines are shown (Chisel Diagnostics).",
             new Color(110f / 255f, 196f / 255f, 120f / 255f, 1f));
 
         public static readonly ChiselColorSetting LockedOutline = Setting(kOutlines, "Locked Outline",

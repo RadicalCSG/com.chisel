@@ -723,7 +723,7 @@ namespace Chisel.Components.Tests
             var material = new Material(ChiselProjectSettings.DefaultWallMaterial);
             assets.Add(material);
             var square = new[] { new Vector3(1.5f, 0, 1.5f), new Vector3(2.5f, 0, 1.5f), new Vector3(2.5f, 0, 2.5f), new Vector3(1.5f, 0, 2.5f) };
-            var decal = ChiselDecalComponent.CreateOnSurface(room, FloorOf(room), material, Vector3.up, square);
+            var decal = ChiselPolygonDecalComponent.CreateOnSurface(room, FloorOf(room), material, Vector3.up, square);
             Assert.That(decal, Is.Not.Null);
             var extruded = decal.ExtrudeIntoBrush(height);
             Assert.That(extruded, Is.Not.Null);
