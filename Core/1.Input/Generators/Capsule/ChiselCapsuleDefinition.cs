@@ -75,7 +75,7 @@ namespace Chisel.Core
         public readonly bool  HaveRoundedTop		{ get { return topSegments > 0 && topHeight > kHeightEpsilon; } }
         public readonly bool  HaveRoundedBottom	{ get { return bottomSegments > 0 && bottomHeight > kHeightEpsilon; } }
         public readonly bool  HaveCylinder		{ get { return CylinderHeight > kHeightEpsilon; } }
-        public readonly float CylinderHeight		{ get { return math.abs(height - (bottomHeight + topHeight)); } }
+        public readonly float CylinderHeight		{ get { return math.max(0, math.abs(height) - (bottomHeight + topHeight)); } }
 
 
         internal int		BottomRingCount		{ get { return HaveRoundedBottom ? bottomSegments : 1; } }
@@ -462,9 +462,12 @@ namespace Chisel.Core
                     if (size.z != sizeBefore.z) settings.diameterZ = math.abs(size.z);
                     if (size.y != sizeBefore.y || box.Min.y != boxBefore.Min.y)
                     {
-                        var sign = settings.height < 0 ? -1 : 1;
-                        settings.height  = sign * math.abs(size.y);
-                        settings.offsetY = sign < 0 ? math.max(box.Min.y, box.Max.y) : math.min(box.Min.y, box.Max.y);
+                        // the box's sides stay apart, also dragged past each other: going down, its min side is the top
+                        var down   = settings.height < 0;
+                        var top    = down ? box.Min.y : box.Max.y;
+                        var bottom = down ? box.Max.y : box.Min.y;
+                        settings.height  = top - bottom;
+                        settings.offsetY = bottom;
                         // ends that no longer fit are made to
                         var scale = math.min(1, math.abs(size.y) / math.max(ChiselGeneratorLimits.kMinSize, settings.topHeight + settings.bottomHeight));
                         settings.topHeight    *= scale;
@@ -474,15 +477,13 @@ namespace Chisel.Core
                 return;
             }
 
-            // as a cylinder: its diameter on one of its widest circles, where the rounded ends start, and its height along its
-            // outline on the right; both can be typed in
+            // as a cylinder: its diameter above or below it, and its height along its outline on the right; both can be
+            // typed in
             var low      = math.min(settings.offsetY, settings.offsetY + settings.height);
             var high      = math.max(settings.offsetY, settings.offsetY + settings.height);
             var diameter  = math.abs(settings.diameterX);
-            var widestTop = Vector3.up * (high - (settings.height < 0 ? settings.bottomHeight : settings.topHeight));
-            var widestLow = Vector3.up * (low  + (settings.height < 0 ? settings.topHeight : settings.bottomHeight));
             var diameterBefore = diameter;
-            handles.DoDiameterMeasurement(ref diameter, widestTop, widestLow);
+            handles.DoDiameterMeasurement(ref diameter, Vector3.up * high, Vector3.up * low);
             if (diameter != diameterBefore)
             {
                 settings.diameterX = diameter;
