@@ -731,15 +731,11 @@ namespace Chisel.Core
             }
 
 
-            // Move the cylinder top/bottom up/down
+            // Move the cylinder top/bottom up/down; its height is shown by its measurements below
             var prevModified = handles.modified;
             {
                 handles.DoSlider1DHandle(ref cylinderHandles.bottomPoint, -cylinderHandles.normal, cylinderHandles.bottomHandles);
-                var haveFocus = handles.lastHandleHadFocus;
                 handles.DoSlider1DHandle(ref cylinderHandles.topPoint,     cylinderHandles.normal, cylinderHandles.topHandles);
-                haveFocus = haveFocus || handles.lastHandleHadFocus;
-                if (haveFocus)
-                    handles.RenderDistanceMeasurement(cylinderHandles.topPoint, cylinderHandles.bottomPoint, math.abs(settings.height), "Height");
             }
             if (prevModified != handles.modified)
             {

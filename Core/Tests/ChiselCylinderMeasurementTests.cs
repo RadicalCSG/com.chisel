@@ -84,5 +84,32 @@ namespace Chisel.Core.Tests
                 Assert.That(line.y > highest || line.y < lowest, $"at {line.y}, between {lowest} and {highest}, from a height of {cameraY}");
             }
         }
+
+        // its height dragged, it is only measured where it can be typed in: along a round one's outline, on an elliptical
+        // one's box
+        [Test]
+        public void ItsHeightDragged_IsMeasuredOnce([Values] bool elliptical)
+        {
+            var definition = new ChiselCylinderDefinition();
+            definition.Reset();
+            definition.settings.isElliptical = elliptical;
+            var cameraObject = new GameObject("Camera") { hideFlags = HideFlags.HideAndDontSave };
+            var previous     = Camera.current;
+            try
+            {
+                var camera = cameraObject.AddComponent<Camera>();
+                camera.transform.position = new Vector3(0, 5, -10);
+                camera.transform.LookAt(Vector3.zero);
+                Camera.SetupCurrent(camera);
+                var handles = new FakeChiselHandles { focused = true };
+                definition.OnEdit(handles);
+                Assert.That(handles.renderedMeasurements, Has.No.Member("Height"));
+            }
+            finally
+            {
+                Camera.SetupCurrent(previous);
+                Object.DestroyImmediate(cameraObject);
+            }
+        }
     }
 }
