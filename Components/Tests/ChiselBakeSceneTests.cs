@@ -107,6 +107,32 @@ namespace Chisel.Components.Tests
             Assert.That(brightness, Is.GreaterThan(0.9f), "the white floor fills the camera's view");
         }
 
+        // A variant of a shader drawn before, drawn for the first time, is drawn black at first without anything said to be
+        // compiling: what is drawn with it is measured once it's drawn
+        [UnityTest]
+        public IEnumerator AVariantNeverDrawnBefore_IsMeasuredOnceItsDrawn()
+        {
+            var model    = Floor();
+            var material = new Material(NeverCompiledShader()) { color = Color.white };
+            assets.Add(material);
+            foreach (var renderable in Renderables(model))
+            {
+                var materials = renderable.meshRenderer.sharedMaterials;
+                for (int i = 0; i < materials.Length; i++)
+                    materials[i] = material;
+                renderable.meshRenderer.sharedMaterials = materials;
+            }
+            var camera = Looking(roots, new Vector3(0, 2, 0), Vector3.down);
+            var brightness = 0f;
+            yield return Measured(() => InTheDark(() => Brightness(camera)), measured => brightness = measured);
+            Assume.That(brightness, Is.GreaterThan(0.9f), "the shader is drawn");
+
+            material.EnableKeyword("_ALPHATEST_ON");
+            material.SetFloat("_Cutoff", 0);
+            yield return Measured(() => InTheDark(() => Brightness(camera)), measured => brightness = measured);
+            Assert.That(brightness, Is.GreaterThan(0.9f), "the white floor fills the camera's view");
+        }
+
         // In the dark a floor without a lamp is black, also where it was drawn lit by the sky just before
         [UnityTest]
         public IEnumerator InTheDark_AFloorDrawnInTheLightBefore_IsBlack()

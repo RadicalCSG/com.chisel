@@ -94,23 +94,29 @@ namespace Chisel.Components.Tests
             }
         }
 
-        // Measures again, an editor update later, while shaders are compiling. A shader variant drawn for the first time
-        // is compiled as the editor updates, and until then the GPU Resident Drawer draws nothing with it, even with
-        // asynchronous shader compilation off
+        // Measures again, an editor update later, until nothing is compiling and the measure is what it was an update
+        // before. A shader variant drawn for the first time is compiled as the editor updates, and until then the GPU
+        // Resident Drawer draws nothing with it, even with asynchronous shader compilation off; a new variant of a shader
+        // drawn before is drawn black once without anything said to be compiling
         public static IEnumerator Measured<T>(Func<T> measure, Action<T> result)
         {
             const int kMaxSeconds = 120;
             var waited = System.Diagnostics.Stopwatch.StartNew();
+            var previous = default(T);
+            var measuredBefore = false;
             while (true)
             {
                 var measured = measure();
-                if (!ShaderUtil.anythingCompiling)
+                // element by element for images
+                if (!ShaderUtil.anythingCompiling && measuredBefore && StructuralComparisons.StructuralEqualityComparer.Equals(measured, previous))
                 {
                     result(measured);
                     yield break;
                 }
+                previous = measured;
+                measuredBefore = true;
                 if (waited.Elapsed.TotalSeconds > kMaxSeconds)
-                    Assert.Fail($"shaders still compiling after {kMaxSeconds} seconds");
+                    Assert.Fail($"not settled after {kMaxSeconds} seconds: {(ShaderUtil.anythingCompiling ? "shaders still compiling" : $"{previous} after {measured}")}");
                 yield return null;
             }
         }
