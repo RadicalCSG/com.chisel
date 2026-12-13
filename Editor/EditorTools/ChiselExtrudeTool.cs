@@ -18,6 +18,7 @@ namespace Chisel.Editors
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
+    [EditorTool("Chisel Extrude Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kExtrudeToolPriority, null)]
     sealed class ChiselExtrudeTool : EditorTool
     {
         const string kToolName = "Extrude";
@@ -356,6 +357,7 @@ namespace Chisel.Editors
 
     /// <summary>What the Extrude tool does, while it is the active tool</summary>
     [UnityEditor.Overlays.Overlay(typeof(SceneView), kOverlayTitle)]
+    [Icon(ChiselNodeComponent.kIconBasePath + "drag_to_height" + ChiselNodeComponent.kIconExtension)]
     sealed class ChiselExtrudeOverlay : UnityEditor.Overlays.IMGUIOverlay, UnityEditor.Overlays.ITransientOverlay
     {
         const string kOverlayTitle = "Chisel Extrude";

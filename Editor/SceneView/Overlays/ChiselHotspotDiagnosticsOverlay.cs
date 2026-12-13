@@ -1,3 +1,4 @@
+using Chisel.Components;
 using UnityEditor;
 using UnityEditor.Overlays;
 using UnityEngine;
@@ -6,6 +7,7 @@ namespace Chisel.Editors
 {
     // The hotspot diagnostic view's controls (ChiselHotspotDiagnosticsView); Tools > Chisel > Hotspot Diagnostics shows it
     [Overlay(typeof(SceneView), kOverlayId, kOverlayTitle)]
+    [Icon(ChiselNodeComponent.kIconBasePath + "warning" + ChiselNodeComponent.kIconExtension)]
     public class ChiselHotspotDiagnosticsOverlay : IMGUIOverlay
     {
         const string kOverlayId    = "chisel-hotspot-diagnostics";

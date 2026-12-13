@@ -89,16 +89,14 @@ namespace Chisel.Editors.Tests
         [Test]
         public void ExtrudeTool_IsInTheSceneViewsTools_WithAnIcon()
         {
-            var context = ScriptableObject.CreateInstance<ChiselToolsContext>();
-            var tool    = ScriptableObject.CreateInstance<ChiselExtrudeTool>();
+            var tool = ScriptableObject.CreateInstance<ChiselExtrudeTool>();
             try
             {
-                Assert.That(context.GetAdditionalToolTypes().ToList(), Does.Contain(typeof(ChiselExtrudeTool)));
+                Assert.That(ChiselToolsContextTests.ToolsOfTheContext(), Does.Contain(typeof(ChiselExtrudeTool)));
                 Assert.That(tool.toolbarIcon.image, Is.Not.Null);
             }
             finally
             {
-                Object.DestroyImmediate(context);
                 Object.DestroyImmediate(tool);
             }
         }

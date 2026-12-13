@@ -50,15 +50,7 @@ namespace Chisel.Editors.Tests
         [Test]
         public void TheTool_IsOneOfChiselsTools()
         {
-            var context = ScriptableObject.CreateInstance<ChiselToolsContext>();
-            try
-            {
-                Assert.That(context.GetAdditionalToolTypes(), Does.Contain(typeof(ChiselClipTool)));
-            }
-            finally
-            {
-                Object.DestroyImmediate(context);
-            }
+            Assert.That(ChiselToolsContextTests.ToolsOfTheContext(), Does.Contain(typeof(ChiselClipTool)));
         }
 
         // a line can start on anything: off the brushes cut, on the surface the scene view shows nearest under the mouse

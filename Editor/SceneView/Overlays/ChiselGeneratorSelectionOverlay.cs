@@ -1,3 +1,4 @@
+using Chisel.Components;
 using UnityEditor;
 using UnityEditor.Overlays;
 using UnityEngine;
@@ -5,6 +6,7 @@ using UnityEngine;
 namespace Chisel.Editors
 {
     [Overlay(typeof(SceneView), kOverlayTitle)]
+    [Icon(ChiselNodeComponent.kIconBasePath + "box" + ChiselNodeComponent.kIconExtension)]
     public class ChiselGeneratorSelectionOverlay : IMGUIOverlay
     {
         const string kOverlayTitle = "Chisel Active Generator";

@@ -5,10 +5,10 @@ MonoImporter:
   serializedVersion: 2
   defaultReferences:
   - m_Target: {instanceID: 0}
-  - m_ToolIcon: {fileID: 2800000, guid: acfb40d625fda894daf3399e90a51fe8, type: 3}
-  - m_ToolIconActive: {fileID: 2800000, guid: 62c9ae6e9268dfb4297f93d9fed38f3d, type: 3}
-  - m_ToolIconDark: {fileID: 2800000, guid: 2183c84a8776f6042a0cadfebf23a9da, type: 3}
-  - m_ToolIconDarkActive: {fileID: 2800000, guid: 62c9ae6e9268dfb4297f93d9fed38f3d,
+  - m_ToolIcon: {fileID: 2800000, guid: 28d04bcbfa4b43aba4aa6f91e8a32c01, type: 3}
+  - m_ToolIconActive: {fileID: 2800000, guid: d15223add0c54dc89f6310f615ae84fa, type: 3}
+  - m_ToolIconDark: {fileID: 2800000, guid: fcad2a3517724e2cb4ae52e2a2970e66, type: 3}
+  - m_ToolIconDarkActive: {fileID: 2800000, guid: d15223add0c54dc89f6310f615ae84fa,
       type: 3}
   executionOrder: 0
   icon: {instanceID: 0}

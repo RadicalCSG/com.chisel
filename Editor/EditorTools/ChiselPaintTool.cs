@@ -14,6 +14,7 @@ namespace Chisel.Editors
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
+    [EditorTool("Chisel Paint Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kPaintToolPriority, null)]
     sealed class ChiselPaintTool : EditorTool
     {
         const string kModeTooltip = "A surface takes this mode when the paint profile of its shader has a mode of this name";
@@ -783,6 +784,7 @@ namespace Chisel.Editors
 
     /// <summary>The Chisel Paint tool's settings, while it is the active tool</summary>
     [UnityEditor.Overlays.Overlay(typeof(SceneView), kOverlayTitle)]
+    [Icon(ChiselNodeComponent.kIconBasePath + "paint_tool" + ChiselNodeComponent.kIconExtension)]
     sealed class ChiselPaintOverlay : UnityEditor.Overlays.IMGUIOverlay, UnityEditor.Overlays.ITransientOverlay
     {
         const string kOverlayTitle = "Chisel Paint";

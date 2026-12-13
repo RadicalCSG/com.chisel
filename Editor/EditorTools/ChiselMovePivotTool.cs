@@ -10,7 +10,7 @@ using UnityEngine.Pool;
 
 namespace Chisel.Editors
 {
-    //[EditorTool("Chisel " + kToolName + " Tool", typeof(ChiselNode))]
+    [EditorTool("Chisel Move Pivot Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kMovePivotToolPriority, null)]
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -18,6 +18,7 @@ namespace Chisel.Editors
     {
         const string kToolName = "Move Pivot";
         public override string ToolName => kToolName;
+        protected override string Description => "move the pivots of the selected brushes, without moving the brushes";
 
         #region Activation
         public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselMovePivotTool); }
