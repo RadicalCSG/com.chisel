@@ -496,7 +496,8 @@ namespace Chisel.Core
             outerDiameter   = math.max(innerDiameter + kMinStairsDepth, outerDiameter);
             outerDiameter   = math.max(kMinOuterDiameter, outerDiameter);
             height          = math.max(stepHeight, height);
-            treadHeight     = math.max(0, treadHeight);
+            // a tread is the top of its step, and no thicker
+            treadHeight     = math.clamp(treadHeight, 0, stepHeight);
             nosingDepth     = math.max(0, nosingDepth);
             nosingWidth     = math.max(0, nosingWidth);
 

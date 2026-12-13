@@ -118,9 +118,11 @@ namespace Chisel.Core.Tests
         }
         public void RenderBoxMeasurements(Bounds bounds) { }
         public void RenderCylinder(Bounds bounds, int segments) { cylinders.Add((bounds, segments)); }
-        public void RenderDistanceMeasurement(Vector3 from, Vector3 to) { }
-        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null) { }
-        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name, float secondValue, string secondName) { }
+        // the names of the measurements only drawn, not typed in
+        public readonly List<string> renderedMeasurements = new();
+        public void RenderDistanceMeasurement(Vector3 from, Vector3 to) { renderedMeasurements.Add(null); }
+        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null) { renderedMeasurements.Add(name); }
+        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name, float secondValue, string secondName) { renderedMeasurements.Add(name); }
         public void RenderLabel(Vector3 position, Vector3 toward, string text) { }
         public void RenderShape(Curve2D shape, float height) { }
         public void DrawLine(Vector3 from, Vector3 to, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f)
@@ -176,7 +178,9 @@ namespace Chisel.Core.Tests
 
         // IChiselHandles
         public bool    modified             { get; private set; }
-        public bool    lastHandleHadFocus   => false;
+        // every handle hovered or dragged
+        public bool    focused;
+        public bool    lastHandleHadFocus   => focused;
         public bool    lastHandleIsDragged  => holding;
         // when set, every handle is held, as during a drag that goes on over more than one edit
         public bool    holding;
