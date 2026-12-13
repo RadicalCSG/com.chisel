@@ -28,6 +28,9 @@ namespace Chisel.Editors
         static Vector3 s_StartPosition;
         static Vector2 s_StartMousePosition;
         static Vector2 s_CurrentMousePosition;
+        // pressed while the height was drawn: only that press's release finishes it, not the release of the click that
+        // finished the base
+        static bool    s_Pressed;
         static Snapping1D s_Snapping1D = new Snapping1D();
             
         
@@ -35,6 +38,7 @@ namespace Chisel.Editors
         {
             GUIUtility.hotControl = id;
             GUIUtility.keyboardControl = id;
+            s_Pressed = false;
             EditorGUIUtility.SetWantsMouseJumping(1);
         }
 
@@ -126,6 +130,7 @@ namespace Chisel.Editors
                     if (GUIUtility.hotControl != id)
                         break;
 
+                    s_Pressed = evt.button == 0;
                     evt.Use();
                     break;
                 }
@@ -133,7 +138,12 @@ namespace Chisel.Editors
                 {
                     if (GUIUtility.hotControl != id || evt.button != 0)
                         break;
-                        
+                    if (!s_Pressed)
+                    {
+                        evt.Use();
+                        break;
+                    }
+
                     state = Commit(evt);
                     evt.Use();
                     break;

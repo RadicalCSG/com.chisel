@@ -231,7 +231,18 @@ namespace Chisel.Core.Tests
         }
         public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle[] handles, string undoMessage = null) { return false; }
         public bool IsSufaceBackFaced(Vector3 point, Vector3 normal) { return false; }
-        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false) { return false; }
+        // the box the next box handle is dragged to, as the box handle gives it: a side dragged past the one across from it
+        // leaves its size negative
+        public Bounds? boundsDraggedTo;
+        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false)
+        {
+            if (!boundsDraggedTo.HasValue)
+                return false;
+            bounds = boundsDraggedTo.Value;
+            boundsDraggedTo = null;
+            modified = true;
+            return true;
+        }
         public bool DoShapeHandle(ref Curve2D shape, string undoMessage = null) { return false; }
         public bool DoShapeHandle(ref Curve2D shape, Matrix4x4 transformation, string undoMessage = null) { shapeHandleTransformation = transformation; return false; }
         public bool DoRadiusHandle(ref float outerRadius, Vector3 direction, Vector3 position, bool renderDisc = true, string undoMessage = null) { return false; }
