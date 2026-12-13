@@ -20,7 +20,7 @@ namespace Chisel.Editors
         where Generator                   : ChiselNodeGeneratorComponent<DefinitionType>
     {
         public override void OnActivate()   { EnsureInitialized(); base.OnActivate(); generatedComponent = null; forceOperation = null; LoadValues(PlacementToolDefinition); }
-        public override void OnDeactivate() { base.OnActivate(); generatedComponent = null; SaveValues(PlacementToolDefinition); }
+        public override void OnDeactivate() { base.OnDeactivate(); generatedComponent = null; SaveValues(PlacementToolDefinition); }
 
 
         SerializedObject            serializedObject;

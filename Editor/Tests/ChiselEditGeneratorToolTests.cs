@@ -1,26 +1,42 @@
+using System;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.EditorTools;
 
 namespace Chisel.Editors.Tests
 {
     [TestFixture]
     public sealed class ChiselEditGeneratorToolTests
     {
-        // Another tool, like move, leaves every brush's outline shown; the edit tool only hid them when it was activated,
-        // which coming back from that tool didn't always do
-        [Test]
-        public void TheEditGeneratorTool_HidesTheBrushOutlines_LeftOnByAnotherTool()
+        Type              previousTool;
+        VisualizationMode previousMode;
+
+        [SetUp]
+        public void SetUp()
         {
-            var previousMode = ChiselOutlineRenderer.VisualizationMode;
-            try
-            {
-                ChiselOutlineRenderer.VisualizationMode = VisualizationMode.Outline;
-                ChiselEditGeneratorTool.HideBrushOutlines();
-                Assert.That(ChiselOutlineRenderer.VisualizationMode, Is.EqualTo(VisualizationMode.None));
-            }
-            finally
-            {
-                ChiselOutlineRenderer.VisualizationMode = previousMode;
-            }
+            previousTool = ToolManager.activeToolType;
+            previousMode = ChiselOutlineRenderer.VisualizationMode;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (ToolManager.activeToolType != previousTool && previousTool != null)
+                ToolManager.SetActiveTool(previousTool);
+            ChiselOutlineRenderer.VisualizationMode = previousMode;
+        }
+
+        // Another tool, like move, can leave every brush's outline shown; coming back to the edit tool hides them again
+        [Test]
+        public void ComingBackFromTheMoveTool_HidesTheBrushOutlines()
+        {
+            ToolManager.SetActiveTool<ChiselEditGeneratorTool>();
+            Tools.current = Tool.Move;
+            ChiselOutlineRenderer.VisualizationMode = VisualizationMode.Outline;
+
+            ToolManager.SetActiveTool<ChiselEditGeneratorTool>();
+
+            Assert.That(ChiselOutlineRenderer.VisualizationMode, Is.EqualTo(VisualizationMode.None));
         }
     }
 }
