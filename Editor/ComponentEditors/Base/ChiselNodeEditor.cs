@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Chisel.Core;
 using Chisel.Components;
 using UnityEditor;
-using UnityEditor.EditorTools;
 using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.Pool;
@@ -1202,7 +1201,6 @@ namespace Chisel.Editors
             Reset();
             Tools.hidden = false;
 
-            ToolManager.activeToolChanged -= OnToolModeChanged;
             ShutdownInspector();
         }
 
@@ -1217,8 +1215,6 @@ namespace Chisel.Editors
             }
 
             Profiler.BeginSample("Setup");
-            ToolManager.activeToolChanged -= OnToolModeChanged;
-            ToolManager.activeToolChanged += OnToolModeChanged;
             UnityEditor.Undo.undoRedoPerformed -= OnUndoRedoPerformed;
             UnityEditor.Undo.undoRedoPerformed += OnUndoRedoPerformed;
 
@@ -1237,18 +1233,6 @@ namespace Chisel.Editors
             Profiler.EndSample();
         }
 
-        void OnToolModeChanged()
-        {
-            if (Tools.current != Tool.Custom)
-            {
-                ChiselEditToolBase.ClearLastRememberedType();
-                return;
-            }
-            if (!typeof(ChiselEditToolBase).IsAssignableFrom(ToolManager.activeToolType))
-            {
-                ChiselEditToolBase.ClearLastRememberedType();
-            }
-        }
         void UpdateSelection()
 		{
             var foundObjects = HashSetPool<System.Object>.Get();

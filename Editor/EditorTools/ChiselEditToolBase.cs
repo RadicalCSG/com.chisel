@@ -66,7 +66,6 @@ namespace Chisel.Editors
 
         public void OnEnable()
         {
-            s_LastSelectedTool = null; 
             EditorApplication.delayCall -= OnDelayedEnable;
             EditorApplication.delayCall += OnDelayedEnable;
         }
@@ -74,22 +73,17 @@ namespace Chisel.Editors
         void OnDisable()
         {
             EditorApplication.delayCall -= OnDelayedEnable;
-            if (s_LastSelectedTool != null)
-                s_LastSelectedTool.OnDeactivate();
         }
 
         public void Awake()
         {
-            s_LastSelectedTool = null;
             UpdateIcon();
         }
 
-        // Unity bug workaround
         void OnDelayedEnable()
         {
             EditorApplication.delayCall -= OnDelayedEnable;
 
-            ToolNotActivatingBugWorkAround();
             UpdateIcon();
             SceneView.RepaintAll();
         }
@@ -115,41 +109,14 @@ namespace Chisel.Editors
         }
 
 
-        static ChiselEditToolBase s_LastSelectedTool = null;
-        static Type s_LastRememberedToolType = null;
-
-        public static void ClearLastRememberedType()
-        { 
-            s_LastRememberedToolType = null; 
-        }
-
-        public void ToolNotActivatingBugWorkAround()
-        {
-            if (s_LastSelectedTool == null)
-            {
-                if (Tools.current != Tool.Custom &&
-                    s_LastRememberedToolType != null)
-                {
-                    ToolManager.SetActiveTool(s_LastRememberedToolType);
-                    s_LastRememberedToolType = null;
-                } else
-                if (ToolManager.activeToolType == this.GetType())
-                {
-                    OnActivate();
-                }
-            }
-        }
+        // Unity calls these when this becomes the active tool, and before any other tool, of any context, takes its place;
+        // around a domain reload it deactivates the active tool and activates it again afterwards
+        public sealed override void OnActivated()         { OnActivate(); }
+        public sealed override void OnWillBeDeactivated() { OnDeactivate(); }
 
         public override void OnToolGUI(EditorWindow window)
         {
             var matrix = Handles.matrix;
-            if (s_LastSelectedTool == null ||
-                s_LastSelectedTool != this)
-            {
-                if (s_LastSelectedTool != null)
-                    s_LastSelectedTool.OnDeactivate();
-                OnActivate();
-            }
             var sceneView = window as SceneView;
             var dragArea = sceneView.position;
             dragArea.position = Vector2.zero;
@@ -161,8 +128,6 @@ namespace Chisel.Editors
 
         public virtual void OnActivate()
         {
-            s_LastSelectedTool = this;
-            s_LastRememberedToolType = this.GetType();
             UpdateSnapMask();
         }
 

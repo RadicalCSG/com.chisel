@@ -44,8 +44,6 @@ namespace Chisel.Editors
         {
             if (!IsActive())
                 return;
-            // Unity has unreliable events
-            ChiselGeneratorManager.GeneratorMode.OnDeactivate();
             ToolManager.RestorePreviousPersistentTool();
             if (!IsActive())
                 return;
