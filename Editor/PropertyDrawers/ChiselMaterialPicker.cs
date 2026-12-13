@@ -61,11 +61,33 @@ namespace Chisel.Editors
         public static void Draw(Rect position, SerializedProperty property, bool decals = false)
         {
             TakePicked(property);
+            var material = property.objectReferenceValue as Material;
+            Field(position, material, property.hasMultipleDifferentValues, decals, kNoneContent, () => Open(position, property, decals),
+                  dragged => property.objectReferenceValue = dragged);
+        }
+
+        /// <summary>The field for a material that is no property, such as the active one: picked or dropped, the material
+        /// goes to picked at once; noMaterial is shown when there is none</summary>
+        public static void Draw(Rect position, Material material, bool mixed, bool decals, GUIContent noMaterial, Action<Material> picked)
+        {
+            var current = mixed ? null : material;
+            Field(position, material, mixed, decals, noMaterial,
+                  () => PopupWindow.Show(position, new ChiselMaterialPicker(current, decals, chosen =>
+                  {
+                      if (chosen != null)
+                          ChiselSurfaceBrowserPrefs.MarkUsed(ChiselSurfaceBrowserPrefs.ItemOf(chosen));
+                      picked(chosen);
+                      InternalEditorUtility.RepaintAllViews();
+                  }, null)),
+                  picked);
+        }
+
+        static readonly GUIContent kNoneContent = new("None");
+
+        static void Field(Rect position, Material material, bool mixed, bool decals, GUIContent noMaterial, Action open, Action<Material> dropped)
+        {
             var id = GUIUtility.GetControlID(kFieldHash, FocusType.Keyboard, position);
             var current = Event.current;
-            var material = property.objectReferenceValue as Material;
-            var mixed = property.hasMultipleDifferentValues;
-
             switch (current.type)
             {
                 case EventType.DragUpdated:
@@ -76,7 +98,7 @@ namespace Chisel.Editors
                         if (current.type == EventType.DragPerform)
                         {
                             DragAndDrop.AcceptDrag();
-                            property.objectReferenceValue = dragged;
+                            dropped(dragged);
                             ChiselSurfaceBrowserPrefs.MarkUsed(ChiselSurfaceBrowserPrefs.ItemOf(dragged));
                             GUI.changed = true;
                         }
@@ -85,19 +107,19 @@ namespace Chisel.Editors
                     break;
                 case EventType.MouseDown when current.button == 0 && position.Contains(current.mousePosition):
                     GUIUtility.keyboardControl = id;
-                    Open(position, property, decals);
+                    open();
                     current.Use();
                     break;
                 case EventType.KeyDown when GUIUtility.keyboardControl == id &&
                                             (current.keyCode == KeyCode.Return || current.keyCode == KeyCode.KeypadEnter || current.keyCode == KeyCode.Space):
-                    Open(position, property, decals);
+                    open();
                     current.Use();
                     break;
                 case EventType.Repaint:
                 {
                     var content = mixed ? new GUIContent(HotspotTileChoice.kDash) : material != null
                         ? new GUIContent(material.name, AssetPreview.GetMiniThumbnail(material))
-                        : new GUIContent("None");
+                        : noMaterial;
                     EditorStyles.popup.Draw(position, content, id, false, position.Contains(current.mousePosition));
                     break;
                 }

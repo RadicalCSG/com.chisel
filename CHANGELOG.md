@@ -10,10 +10,11 @@
 - With the GPU Resident Drawer on, adding many brushes at once no longer draws missing meshes (invalid Mesh ID errors, walls without shadows or not drawn)
 - A trim decal or anything else that looks at a brush made this update no longer logs "Invalid ID 0"
 - A decal and the surface round it keep no corners where the surface's triangles crossed the decal's outline, and the squares of a surface keep their diagonal however the cuts round them change
-- Draw shapes on surfaces with the Surface Shape tool: click a shape's corners on a surface, snapped to its grid, and it becomes a region of that surface with its own material (a polygon decal of the surface's brush)
-- A shape on a surface can be extruded out of it or pushed into it, as a brush that adds to or cuts into its brush (Extrude Out, Push In in the decal's inspector)
-- Polygon decals: a decal of any outline that doesn't cross itself, which can keep the texture coordinates of the surface it is on
-- The decal inspector offers the Polygon shape, with the surface it is on
+- Draw shapes on surfaces with the Polygon Decal tool: click a shape's corners on a surface, snapped to its grid, and it becomes a region of that surface with its own material (a polygon decal of the surface's brush)
+- A shape on a surface can be extruded out of it or pushed into it, as a brush that adds to or cuts into its brush (Extrude Out, Push In in the polygon decal's inspector)
+- Polygon decals: a component of their own (Polygon Decal), a region of one surface of any outline that doesn't cross itself, with a surface's material and that surface's texture coordinates
+- The Polygon Decal tool shows the material a drawn decal gets, the active material or with Match Surface the surface's own; a click opens the Surface Browser on it
+- The placement tool shows the material a new brush gets
 - An opaque decal on a long hotspot mapped wall leaves the wall's panels far from it as they were
 - The paint tool is only in the scene view's tools, no longer in the Tools menu
 

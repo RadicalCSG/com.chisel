@@ -17,11 +17,10 @@ namespace Chisel.Editors
         {
             if (decal.Shape == ChiselDecalShape.Box)
                 DrawVolume(decal);
-            else if (decal.Shape == ChiselDecalShape.Polygon)
-                DrawPolygon(decal);
         }
 
-        static void DrawPolygon(ChiselDecalComponent decal)
+        [DrawGizmo(GizmoType.Selected | GizmoType.Active)]
+        static void DrawPolygon(ChiselPolygonDecalComponent decal, GizmoType gizmoType)
         {
             var corners = new List<Vector2>(decal.Polygon.Count);
             ChiselSurfaceShapes.Resolve(decal, out var frame, corners);

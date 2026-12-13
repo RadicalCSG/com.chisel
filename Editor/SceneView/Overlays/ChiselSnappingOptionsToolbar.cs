@@ -1,6 +1,5 @@
-﻿using UnityEditor;
+using UnityEditor;
 using UnityEditor.EditorTools;
-using UnityEditor.Overlays;
 using UnityEditor.Toolbars;
 using UnityEngine.UIElements;
 
@@ -62,7 +61,7 @@ namespace Chisel.Editors
     [EditorToolbarElement(id, typeof(SceneView))]
     class BoundsSnappingToggle : ChiselSnappingToggle
     {
-        public const string id          = nameof(ChiselSnappingOptionsToolbar) + "/" + nameof(Snapping.BoundsSnappingEnabled);
+        public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(Snapping.BoundsSnappingEnabled);
         public const string kTooltip    = "Snap bounds against grid";
 
         public BoundsSnappingToggle() : base(ChiselIcon.BoundsSnap, kTooltip, SnapSettings.GeometryBoundsToGrid) { this.value = Snapping.BoundsSnappingEnabled; }
@@ -72,7 +71,7 @@ namespace Chisel.Editors
     [EditorToolbarElement(id, typeof(SceneView))]
     class PivotSnappingToggle : ChiselSnappingToggle
     {
-        public const string id          = nameof(ChiselSnappingOptionsToolbar) + "/" + nameof(Snapping.PivotSnappingEnabled);
+        public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(Snapping.PivotSnappingEnabled);
         public const string kTooltip    = "Snap pivots against grid";
 
         public PivotSnappingToggle() : base(ChiselIcon.PivotSnap, kTooltip, SnapSettings.GeometryPivotToGrid) { this.value = Snapping.PivotSnappingEnabled; }
@@ -82,7 +81,7 @@ namespace Chisel.Editors
     [EditorToolbarElement(id, typeof(SceneView))]
     class EdgeSnappingToggle : ChiselSnappingToggle
     {
-        public const string id          = nameof(ChiselSnappingOptionsToolbar) + "/" + nameof(Snapping.EdgeSnappingEnabled);
+        public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(Snapping.EdgeSnappingEnabled);
         public const string kTooltip    = "Snap against edges";
 
         public EdgeSnappingToggle() : base(ChiselIcon.EdgeSnap, kTooltip, SnapSettings.GeometryEdge) { this.value = Snapping.EdgeSnappingEnabled; }
@@ -92,7 +91,7 @@ namespace Chisel.Editors
     [EditorToolbarElement(id, typeof(SceneView))]
     class VertexSnappingToggle : ChiselSnappingToggle
     {
-        public const string id          = nameof(ChiselSnappingOptionsToolbar) + "/" + nameof(Snapping.VertexSnappingEnabled);
+        public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(Snapping.VertexSnappingEnabled);
         public const string kTooltip    = "Snap against vertices";
 
         public VertexSnappingToggle() : base(ChiselIcon.VertexSnap, kTooltip, SnapSettings.GeometryVertex) { this.value = Snapping.VertexSnappingEnabled; }
@@ -102,7 +101,7 @@ namespace Chisel.Editors
     [EditorToolbarElement(id, typeof(SceneView))]
     class SurfaceSnappingToggle : ChiselSnappingToggle
     {
-        public const string id          = nameof(ChiselSnappingOptionsToolbar) + "/" + nameof(Snapping.SurfaceSnappingEnabled);
+        public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(Snapping.SurfaceSnappingEnabled);
         public const string kTooltip    = "Snap against surfaces";
 
         public SurfaceSnappingToggle() : base(ChiselIcon.SurfaceSnap, kTooltip, SnapSettings.GeometrySurface) { this.value = Snapping.SurfaceSnappingEnabled; }
@@ -112,7 +111,7 @@ namespace Chisel.Editors
     [EditorToolbarElement(id, typeof(SceneView))]
     class UVGridSnappingToggle : ChiselSnappingToggle
     {
-        public const string id          = nameof(ChiselSnappingOptionsToolbar) + "/" + nameof(Snapping.UVGridSnappingEnabled);
+        public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(Snapping.UVGridSnappingEnabled);
         public const string kTooltip    = "Snap UV against grid";
 
         public UVGridSnappingToggle() : base(ChiselIcon.UVGridSnap, kTooltip, SnapSettings.UVGeometryGrid) { this.value = Snapping.UVGridSnappingEnabled; }
@@ -122,7 +121,7 @@ namespace Chisel.Editors
     [EditorToolbarElement(id, typeof(SceneView))]
     class UVEdgeSnappingToggle : ChiselSnappingToggle
     {
-        public const string id          = nameof(ChiselSnappingOptionsToolbar) + "/" + nameof(Snapping.UVEdgeSnappingEnabled);
+        public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(Snapping.UVEdgeSnappingEnabled);
         public const string kTooltip    = "Snap UV against surface edges";
 
         public UVEdgeSnappingToggle() : base(ChiselIcon.UVEdgeSnap, kTooltip, SnapSettings.UVGeometryEdges) { this.value = Snapping.UVEdgeSnappingEnabled; }
@@ -132,29 +131,10 @@ namespace Chisel.Editors
     [EditorToolbarElement(id, typeof(SceneView))]
     class UVVertexSnappingToggle : ChiselSnappingToggle
     {
-        public const string id          = nameof(ChiselSnappingOptionsToolbar) + "/" + nameof(Snapping.UVVertexSnappingEnabled);
+        public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(Snapping.UVVertexSnappingEnabled);
         public const string kTooltip    = "Snap UV against surface vertices";
 
         public UVVertexSnappingToggle() : base(ChiselIcon.UVVertexSnap, kTooltip, SnapSettings.UVGeometryVertices) { this.value = Snapping.UVVertexSnappingEnabled; }
         protected override void SetValue(bool newValue) { Snapping.UVVertexSnappingEnabled = newValue; }
-    }
-
-
-    [Overlay(typeof(SceneView), "Chisel Snap Settings")]
-    public class ChiselSnappingOptionsToolbar : ToolbarOverlay
-    {
-        ChiselSnappingOptionsToolbar() : base( 
-            BoundsSnappingToggle  .id, 
-            PivotSnappingToggle   .id,
-            EdgeSnappingToggle    .id,
-            VertexSnappingToggle  .id,
-            SurfaceSnappingToggle .id,
-            UVGridSnappingToggle  .id,
-            UVEdgeSnappingToggle  .id,
-            UVVertexSnappingToggle.id)
-        {
-            // shown docked or collapsed
-            collapsedIcon = ChiselEditorResources.LoadIconImages(ChiselIcon.Snapping)?[0];
-        }
     }
 }

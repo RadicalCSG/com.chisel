@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -33,6 +34,19 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // The helper surfaces and the hotspot diagnostics share one overlay, Chisel Diagnostics
+        [Test]
+        public void HelperSurfacesAndHotspotDiagnostics_ShareTheDiagnosticsOverlay()
+        {
+            var titles = TypeCache.GetTypesWithAttribute<UnityEditor.Overlays.OverlayAttribute>()
+                                  .Where(type => type.Namespace != null && type.Namespace.StartsWith("Chisel", System.StringComparison.Ordinal))
+                                  .Select(type => ((UnityEditor.Overlays.OverlayAttribute)System.Attribute.GetCustomAttribute(type, typeof(UnityEditor.Overlays.OverlayAttribute))).displayName)
+                                  .ToList();
+            Assert.That(titles, Has.Exactly(1).EqualTo("Chisel Diagnostics"));
+            Assert.That(titles, Has.None.EqualTo("Chisel Helper Surfaces"));
+            Assert.That(titles, Has.None.EqualTo("Chisel Hotspot Diagnostics"));
+        }
+
         // A view mode left on doesn't colour the scene where its overlay (with the controls to turn it off) isn't shown
         [Test]
         public void HotspotDiagnostics_AreOnlyDrawnWhereTheirOverlayIs()
@@ -42,7 +56,7 @@ namespace Chisel.Editors.Tests
             try
             {
                 ChiselHotspotDiagnosticsView.Mode = HotspotDiagnosticMode.Distortion;
-                Assume.That(sceneView.TryGetOverlay("chisel-hotspot-diagnostics", out var overlay), Is.True);
+                Assume.That(sceneView.TryGetOverlay("chisel-diagnostics", out var overlay), Is.True);
                 overlay.displayed = false;
                 Assert.That(ChiselHotspotDiagnosticsView.DrawsIn(sceneView), Is.False);
                 overlay.displayed = true;

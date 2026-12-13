@@ -24,7 +24,7 @@ namespace Chisel.Editors
         internal const int kClipToolPriority          = 130;
         internal const int kUVToolPriority            = 140;
         internal const int kPaintToolPriority         = 150;
-        internal const int kSurfaceShapeToolPriority  = 160;
+        internal const int kPolygonDecalToolPriority  = 160;
         internal const int kMovePivotToolPriority     = 170;
 
         public override void OnActivated()
@@ -407,6 +407,14 @@ namespace Chisel.Editors
             ChiselSetIntersectingOperationToggle.id,
             CenterPivotOnSelectionButton.id,
             CenterPivotOnEachNodeInSelectionButton.id,
+            BoundsSnappingToggle.id,
+            PivotSnappingToggle.id,
+            EdgeSnappingToggle.id,
+            VertexSnappingToggle.id,
+            SurfaceSnappingToggle.id,
+            UVGridSnappingToggle.id,
+            UVEdgeSnappingToggle.id,
+            UVVertexSnappingToggle.id,
             MoveGizmoToggle.id,
             RebuildAllButton.id)
         {

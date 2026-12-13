@@ -458,17 +458,25 @@ namespace Chisel.Editors.Tests
                         Is.EqualTo(new[] { "remove_front", "remove_behind", "split" }));
         }
 
-        // Docked or collapsed, the Chisel Snap Settings overlay shows its own icon, not the editor's default
+        // The snap settings are in the Chisel Global toolbar, after the center pivot buttons, not a toolbar of their own
         [Test]
-        public void TheSnapSettingsOverlay_HasItsOwnIcon()
+        public void TheSnapSettings_AreInTheGlobalToolbar_AfterCenterPivot()
         {
-            var overlay = (ChiselSnappingOptionsToolbar)Activator.CreateInstance(typeof(ChiselSnappingOptionsToolbar), nonPublic: true);
-            // the icon can be set but not read back: it is kept in a field of the editor's own
-            var field = typeof(UnityEditor.Overlays.Overlay).GetField("m_CollapsedIcon", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(field, Is.Not.Null, "the editor no longer keeps an overlay's icon in m_CollapsedIcon");
-            var icon = field.GetValue(overlay) as Texture2D;
-            Assert.That(icon, Is.Not.Null);
-            Assert.That(AssetDatabase.GetAssetPath(icon), Does.EndWith("snapping.png"));
+            var overlay = (UnityEditor.Overlays.ToolbarOverlay)Activator.CreateInstance(typeof(ChiselGlobalToolbar), nonPublic: true);
+            var elements = overlay.toolbarElements.ToList();
+            var snaps = new[]
+            {
+                BoundsSnappingToggle.id, PivotSnappingToggle.id, EdgeSnappingToggle.id, VertexSnappingToggle.id,
+                SurfaceSnappingToggle.id, UVGridSnappingToggle.id, UVEdgeSnappingToggle.id, UVVertexSnappingToggle.id
+            };
+            var after = elements.IndexOf(CenterPivotOnEachNodeInSelectionButton.id) + 1;
+            Assert.That(after, Is.GreaterThan(0));
+            Assert.That(elements.Skip(after).Take(snaps.Length), Is.EqualTo(snaps));
+            var snapToolbars = TypeCache.GetTypesWithAttribute<UnityEditor.Overlays.OverlayAttribute>().Where(IsChisels)
+                                        .Where(type => type != typeof(ChiselGlobalToolbar) &&
+                                                       typeof(UnityEditor.Overlays.ToolbarOverlay).IsAssignableFrom(type) &&
+                                                       ((UnityEditor.Overlays.ToolbarOverlay)Activator.CreateInstance(type, nonPublic: true)).toolbarElements.Intersect(snaps).Any());
+            Assert.That(snapToolbars, Is.Empty);
         }
 
         // The Surface Browser's tab shows its icon with its name

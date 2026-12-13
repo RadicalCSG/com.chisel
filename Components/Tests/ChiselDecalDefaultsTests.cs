@@ -41,26 +41,34 @@ namespace Chisel.Components.Tests
             return ChiselDecalComponentTests.SheetMaterial(source);
         }
 
-        // A polygon decal only takes the Polygon projection, and a box never does: changing the shape keeps them so
+        // A box never takes the Polygon projection, a polygon decal's own: changing the shape keeps the projection one it
+        // takes
         [Test]
         public void ChangingTheShape_KeepsTheProjectionOneItTakes()
         {
             var defaults = ChiselDecalDefaults.Default;
             defaults.projection = ChiselDecalProjection.Perspective;
 
-            var polygon = defaults.WithShape(ChiselDecalShape.Polygon);
-            Assert.That(polygon.projection, Is.EqualTo(ChiselDecalProjection.Polygon));
-
-            var box = polygon.WithShape(ChiselDecalShape.Box);
-            Assert.That(box.projection, Is.EqualTo(ChiselDecalProjection.Orthographic), "back from a polygon");
-
             var trim = defaults.WithShape(ChiselDecalShape.Trim);
             Assert.That(trim.projection, Is.EqualTo(ChiselDecalProjection.Perspective), "a trim doesn't use it, so it's kept");
             Assert.That(trim.WithShape(ChiselDecalShape.Box).projection, Is.EqualTo(ChiselDecalProjection.Perspective));
 
+            var polygonProjection = defaults;
+            polygonProjection.shape      = ChiselDecalShape.Trim;
+            polygonProjection.projection = ChiselDecalProjection.Polygon;
+            Assert.That(polygonProjection.WithShape(ChiselDecalShape.Box).projection, Is.EqualTo(ChiselDecalProjection.Orthographic));
+
             Assert.That(ChiselDecalDefaults.AllowsProjection(ChiselDecalShape.Box, ChiselDecalProjection.Polygon), Is.False);
             Assert.That(ChiselDecalDefaults.AllowsProjection(ChiselDecalShape.Box, ChiselDecalProjection.Omni), Is.True);
-            Assert.That(ChiselDecalDefaults.AllowsProjection(ChiselDecalShape.Polygon, ChiselDecalProjection.Orthographic), Is.False);
+        }
+
+        // The decal shapes are a decal material's: a polygon decal is a component of its own, with a surface's material
+        [Test]
+        public void ThePolygonDecal_IsNotADecalShape()
+        {
+            Assert.That(System.Enum.GetNames(typeof(ChiselDecalShape)), Is.EqualTo(new[] { "Box", "Trim" }));
+            Assert.That(typeof(ChiselPolygonDecalComponent).IsSubclassOf(typeof(ChiselDecalBaseComponent)), Is.True);
+            Assert.That(typeof(ChiselDecalComponent).IsSubclassOf(typeof(ChiselDecalBaseComponent)), Is.True);
         }
 
         [Test]

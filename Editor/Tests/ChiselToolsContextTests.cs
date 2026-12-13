@@ -30,7 +30,7 @@ namespace Chisel.Editors.Tests
             var tools = ToolsOfTheContext();
             Assert.That(tools, Does.Contain(typeof(ChiselPaintTool)));
             Assert.That(tools, Does.Contain(typeof(ChiselUVTool)));
-            Assert.That(tools, Does.Contain(typeof(ChiselSurfaceShapeTool)));
+            Assert.That(tools, Does.Contain(typeof(ChiselPolygonDecalTool)));
         }
 
         // The editor orders a context's tools by their priorities, and tools of equal priority by hash codes that differ
@@ -50,7 +50,7 @@ namespace Chisel.Editors.Tests
                 typeof(ChiselClipTool),
                 typeof(ChiselUVTool),
                 typeof(ChiselPaintTool),
-                typeof(ChiselSurfaceShapeTool),
+                typeof(ChiselPolygonDecalTool),
                 typeof(ChiselMovePivotTool)
             }));
             var priorities = tools.Select(tool =>
@@ -76,11 +76,49 @@ namespace Chisel.Editors.Tests
             }
         }
 
-        // The surface shape tool has its own icon, not the free draw generator's
+        // Each tool's options overlay is shown while that tool is in use, and goes away with whichever tool comes next,
+        // also one that isn't built on ChiselEditToolBase
         [Test]
-        public void SurfaceShapeTool_HasItsOwnIcon()
+        public void AToolsOverlay_IsShownOnlyWhileItIsInUse()
         {
-            var tool = ScriptableObject.CreateInstance<ChiselSurfaceShapeTool>();
+            var previousContext = ToolManager.activeContextType;
+            var previousTool    = ToolManager.activeToolType;
+            var placement = new ChiselPlacementOptionsOverlay();
+            var surface   = new ChiselSurfaceOverlay();
+            var decal     = new ChiselPolygonDecalOverlay();
+            var selection = Selection.objects;
+            try
+            {
+                Selection.activeObject = null;     // a selected polygon decal shows its overlay with any tool
+                ToolManager.SetActiveContext<ChiselToolsContext>();
+                ToolManager.SetActiveTool<ChiselPlacementTool>();
+                Assume.That(ToolManager.activeToolType, Is.EqualTo(typeof(ChiselPlacementTool)));
+                Assert.That((placement.visible, surface.visible), Is.EqualTo((true, false)), "placing");
+
+                ToolManager.SetActiveTool<ChiselPolygonDecalTool>();
+                Assert.That((placement.visible, surface.visible, decal.visible), Is.EqualTo((false, false, true)), "drawing a polygon decal after placing");
+
+                ToolManager.SetActiveTool<ChiselUVTool>();
+                Assert.That((placement.visible, surface.visible, decal.visible), Is.EqualTo((false, true, false)), "editing UVs");
+
+                ToolManager.SetActiveTool<ChiselPaintTool>();
+                Assert.That((placement.visible, surface.visible), Is.EqualTo((false, false)), "painting after editing UVs");
+            }
+            finally
+            {
+                Selection.objects = selection;
+                if (previousContext != null && ToolManager.activeContextType != previousContext)
+                    ToolManager.SetActiveContext(previousContext);
+                if (previousTool != null && ToolManager.activeToolType != previousTool)
+                    ToolManager.SetActiveTool(previousTool);
+            }
+        }
+
+        // The polygon decal tool has its own icon, not the free draw generator's
+        [Test]
+        public void PolygonDecalTool_HasItsOwnIcon()
+        {
+            var tool = ScriptableObject.CreateInstance<ChiselPolygonDecalTool>();
             try
             {
                 Assert.That(tool.toolbarIcon.image, Is.Not.Null);

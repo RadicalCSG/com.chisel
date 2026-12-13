@@ -37,31 +37,21 @@ namespace Chisel.Components
 
     /// <summary>
     /// A decal: a box that draws its material onto every surface of a Chisel model it reaches, except surfaces that
-    /// face away from the box's center. The image is projected along the box's forward (+Z) axis. A transparent
-    /// decal is drawn over the surfaces; an opaque one replaces them where it covers them.
+    /// face away from the box's center, or (a trim decal) an image laid on the edge between two surfaces. The image is
+    /// projected along the box's forward (+Z) axis. A transparent decal is drawn over the surfaces; an opaque one
+    /// replaces them where it covers them.
     /// </summary>
-    /// <remarks>
-    /// The decal belongs to the model it is a child of. A decal outside any model draws on every model in its
-    /// scene.
-    /// </remarks>
     [ExecuteAlways, DisallowMultipleComponent]
     [AddComponentMenu("Chisel/Decal")]
-    public sealed class ChiselDecalComponent : MonoBehaviour
+    public sealed class ChiselDecalComponent : ChiselDecalBaseComponent
     {
         public const string kNodeTypeName = "Decal";
 
-        [SerializeField] Material material;
-        [SerializeField] ChiselDecalSettings settings = ChiselDecalSettings.Default;
-        // Empty: every surface the decal reaches. Otherwise only these, and nothing when none of them exists.
-        [SerializeField] List<ChiselDecalSurfaceTarget> targets = new();
         [SerializeField] ChiselDecalShape shape = ChiselDecalShape.Box;
         [SerializeField] ChiselTrimFill trimFill = ChiselTrimFill.Repeat;
         [SerializeField] bool trimMirror = false;
         [SerializeField] int imageTile = 0;
         [SerializeField] Vector2 repeat = Vector2.one;
-        [SerializeField] List<Vector2> polygon = new();
-        // per corner of the polygon: the edge of its surface it is held on, if any
-        [SerializeField] List<ChiselDecalCornerAnchor> anchors = new();
 
         // Per pair of targets, the edge a trim decal lies on: the edge's number along the first surface's outline, times
         // two, plus one when it is the second surface's; -1 (or missing) to find it from where the decal is
@@ -72,122 +62,11 @@ namespace Chisel.Components
         [NonSerialized] internal bool    hasTrimLine;
         [NonSerialized] internal Vector3 trimLinePoint, trimLineDirection;
 
-        public const string kMaterialName = nameof(material);
-        public const string kSettingsName = nameof(settings);
-        public const string kTargetsName  = nameof(targets);
         public const string kShapeName      = nameof(shape);
         public const string kTrimFillName   = nameof(trimFill);
         public const string kTrimMirrorName = nameof(trimMirror);
         public const string kImageTileName  = nameof(imageTile);
         public const string kRepeatName     = nameof(repeat);
-        public const string kPolygonName    = nameof(polygon);
-
-        /// <summary>A polygon decal's outline, in the decal's XY plane, either way round</summary>
-        public IReadOnlyList<Vector2> Polygon => polygon;
-
-        public void SetPolygon(IEnumerable<Vector2> points)
-        {
-            polygon.Clear();
-            if (points != null)
-                polygon.AddRange(points);
-            AnchorCorners();
-            ChiselDecalManager.SetDirty();
-        }
-
-        /// <summary>The edge of its surface a polygon decal's corner is held on (see <see cref="ChiselSurfaceShapes"/>)</summary>
-        public ChiselDecalCornerAnchor AnchorOf(int corner)
-        {
-            return corner >= 0 && corner < anchors.Count ? anchors[corner] : ChiselDecalCornerAnchor.None;
-        }
-
-        // Every corner that lies on an edge of its surface is held on it; the others are held nowhere
-        void AnchorCorners()
-        {
-            anchors.Clear();
-            var plane = default(Plane);
-            var outline = new List<Vector3>();
-            var onSurface = targets.Count > 0 && targets[0].brush != null &&
-                            ChiselSurfaceShapes.SurfaceOutline(targets[0].brush, targets[0].surfaceIndex, outline, out plane);
-            foreach (var corner in polygon)
-                anchors.Add(onSurface ? ChiselSurfaceShapes.AnchorOf(outline, plane.ClosestPointOnPlane(transform.TransformPoint(corner)))
-                                      : ChiselDecalCornerAnchor.None);
-        }
-
-        /// <summary>
-        /// A polygon decal made into a brush on its surface, with the decal's material: extruded height out of the surface
-        /// (adding), or into it for a negative height (subtracting). The brush comes right after the decal's brush, so it
-        /// adds to or cuts into it. The decal is left as it is. Null when it isn't a polygon decal on a brush.
-        /// </summary>
-        public ChiselExtrudedShapeComponent ExtrudeIntoBrush(float height)
-        {
-            if (shape != ChiselDecalShape.Polygon || polygon.Count < 3 || !(Mathf.Abs(height) > 1e-5f))
-                return null;
-            var brush = targets.Count > 0 && targets[0].brush ? targets[0].brush :
-                        transform.parent ? transform.parent.GetComponent<ChiselNodeComponent>() : null;
-            if (brush == null)
-                return null;
-
-            // where its surface has it now, extruded along the surface's normal
-            var corners  = new List<Vector2>(polygon.Count);
-            ChiselSurfaceShapes.Resolve(this, out var onSurface, corners);
-            var outline  = new List<Vector3>(corners.Count);
-            foreach (var corner in corners)
-                outline.Add(onSurface.MultiplyPoint3x4(corner));
-            return ChiselFaceExtrusion.ExtrudeOutline(brush.transform, outline, onSurface.GetColumn(3), -onSurface.GetColumn(2).normalized,
-                                                      onSurface.GetColumn(1), height, material);
-        }
-
-        /// <summary>How far a brush <see cref="ExtrudeIntoBrush"/> made reaches out of its surface (see
-        /// <see cref="ChiselFaceExtrusion.SetHeight"/>)</summary>
-        public static void SetExtrusionHeight(ChiselExtrudedShapeComponent extruded, float height) => ChiselFaceExtrusion.SetHeight(extruded, height);
-
-        // How far a shape drawn on a surface reaches either side of it
-        public const float kSurfaceShapeDepth = 0.02f;
-
-        /// <summary>
-        /// A shape drawn on a surface: an opaque polygon decal limited to that surface, a child of its brush, lying on the
-        /// surface's plane and projecting into it, with the surface's texture coordinates. outline is in world space, on
-        /// the surface, either way round; worldNormal is the surface's, and worldRight the direction in it the decal's X
-        /// takes (the surface's grid's; zero: along the outline's first edge). Null for an outline of fewer than three points,
-        /// or when nothing may be added to the brush (<see cref="ChiselEditability.TryCreateGameObject"/>).
-        /// </summary>
-        public static ChiselDecalComponent CreateOnSurface(ChiselNodeComponent brush, int surfaceIndex, Material material,
-                                                           Vector3 worldNormal, IReadOnlyList<Vector3> outline, Vector3 worldRight = default,
-                                                           string undoName = "Create Decal")
-        {
-            if (brush == null || outline == null || outline.Count < 3 || worldNormal.sqrMagnitude < 1e-12f)
-                return null;
-            var normal = worldNormal.normalized;
-            var center = Vector3.zero;
-            foreach (var point in outline)
-                center += point;
-            center /= outline.Count;
-            var right = worldRight.sqrMagnitude > 1e-12f ? worldRight : outline[1] - outline[0];
-            right -= normal * Vector3.Dot(right, normal);
-            if (right.sqrMagnitude < 1e-12f)
-                right = Vector3.Cross(normal, Mathf.Abs(normal.x) < 0.9f ? Vector3.right : Vector3.up);
-            var up = Vector3.Cross(-normal, right.normalized);
-
-            var gameObject = ChiselEditability.TryCreateGameObject(kNodeTypeName, brush.transform, undoName);
-            if (!gameObject)
-                return null;
-            gameObject.transform.SetPositionAndRotation(center, Quaternion.LookRotation(-normal, up));
-            var decal = (ChiselDecalComponent)ChiselEditability.TryAddComponent(gameObject, typeof(ChiselDecalComponent));
-            decal.material = material;
-            decal.shape    = ChiselDecalShape.Polygon;
-            var decalSettings = ChiselDecalSettings.Default;
-            decalSettings.transparent = false;
-            decalSettings.surfaceUVs  = true;
-            decalSettings.size        = new float3(1, 1, kSurfaceShapeDepth * 2);
-            decal.settings = decalSettings;
-            decal.targets.Add(new ChiselDecalSurfaceTarget { brush = brush, surfaceIndex = surfaceIndex });
-            var toDecal = gameObject.transform.worldToLocalMatrix;
-            foreach (var point in outline)
-                decal.polygon.Add(toDecal.MultiplyPoint3x4(point));
-            decal.AnchorCorners();
-            ChiselDecalManager.SetDirty();
-            return decal;
-        }
 
         /// <summary>A box decal projects through its box; a trim decal lies on the edge between its first two targets
         /// (size.x: the image's length along the edge, size.y: its height across both surfaces), and its transform isn't used.</summary>
@@ -212,7 +91,7 @@ namespace Chisel.Components
         }
 
         /// <summary>The part of the texture the image is, in texture coordinates: all of it, or its tile's bounds</summary>
-        public Rect ImageRect => ImageRectOf(material, imageTile);
+        public Rect ImageRect => ImageRectOf(Material, imageTile);
 
         /// <summary>A tile's bounds in a material's hotspot layout, in texture coordinates; the whole texture without one</summary>
         public static Rect ImageRectOf(Material material, int tile)
@@ -275,16 +154,16 @@ namespace Chisel.Components
         /// </summary>
         public void ApplyMaterialDefaults()
         {
-            var defaults = DefaultsOf(material);
+            var defaults = DefaultsOf(Material);
             shape    = defaults.shape;
             trimFill = defaults.trimFill;
-            var s = settings;
+            var s = Settings;
             if (defaults.shape != ChiselDecalShape.Trim)
                 s.projection = defaults.projection;
             s.reach       = defaults.reach;
             s.transparent = defaults.transparent;
-            s.size        = defaults.SizeFor(ImageAspectOf(material, imageTile), settings.size.z);
-            settings = s;
+            s.size        = defaults.SizeFor(ImageAspectOf(Material, imageTile), s.size.z);
+            Settings = s;
             ChiselDecalManager.SetDirty();
         }
 
@@ -302,17 +181,12 @@ namespace Chisel.Components
             set { if (trimMirror == value) return; trimMirror = value; ChiselDecalManager.SetDirty(); }
         }
 
-        /// <summary>A box decal: the first is the surface it is limited to (none: every surface it reaches). A trim decal: pairs of surfaces, an edge each.</summary>
-        public IReadOnlyList<ChiselDecalSurfaceTarget> Targets => targets;
-
-        public void SetTargets(IEnumerable<ChiselDecalSurfaceTarget> newTargets)
+        // A box decal's first target is the surface it is limited to (none: every surface it reaches); a trim decal's
+        // targets are pairs of surfaces, an edge each
+        protected override void OnTargetsSet()
         {
-            targets.Clear();
-            if (newTargets != null)
-                targets.AddRange(newTargets);
             trimEdges.Clear();
             hasTrimLine = false;
-            ChiselDecalManager.SetDirty();
         }
 
         /// <summary>The edge a trim decal's pair of targets lies on: its number along the first surface's outline (the
@@ -327,14 +201,14 @@ namespace Chisel.Components
         /// <summary>Whether the decal is on every brush of its first target's part (a box decal on every step), or only its own</summary>
         public bool OnEveryPart
         {
-            get => targets.Count > 0 && targets[0].part.valid && targets[0].part.all;
+            get => TargetList.Count > 0 && TargetList[0].part.valid && TargetList[0].part.all;
             set
             {
-                if (targets.Count == 0 || !targets[0].part.valid || targets[0].part.all == value)
+                if (TargetList.Count == 0 || !TargetList[0].part.valid || TargetList[0].part.all == value)
                     return;
-                var target = targets[0];
+                var target = TargetList[0];
                 target.part.all = value;
-                targets[0] = target;
+                TargetList[0] = target;
                 ChiselDecalManager.SetDirty();
             }
         }
@@ -344,14 +218,14 @@ namespace Chisel.Components
         /// generator gets more or fewer of them</summary>
         public void CountPartFrom(bool fromEnd)
         {
-            if (targets.Count == 0 || !targets[0].part.valid || targets[0].brush is not ChiselGeneratorComponent generator)
+            if (TargetList.Count == 0 || !TargetList[0].part.valid || TargetList[0].brush is not ChiselGeneratorComponent generator)
                 return;
-            var first = targets[0];
+            var first = TargetList[0];
             var count = ChiselGeneratorParts.CountOf(generator, first.part.role);
             var changed = false;
-            for (int i = 0; i < targets.Count; i++)
+            for (int i = 0; i < TargetList.Count; i++)
             {
-                var target = targets[i];
+                var target = TargetList[i];
                 if (target.brush != first.brush || !target.part.valid || target.part.role != first.part.role ||
                     target.part.index != first.part.index || target.part.fromEnd != first.part.fromEnd)
                     continue;
@@ -359,7 +233,7 @@ namespace Chisel.Components
                 if (counted.Equals(target.part))
                     continue;
                 target.part = counted;
-                targets[i]  = target;
+                TargetList[i]  = target;
                 changed = true;
             }
             if (changed)
@@ -379,20 +253,20 @@ namespace Chisel.Components
         /// added, when the chain already has that edge of that surface.</summary>
         public bool AddTrimEdge(ChiselDecalSurfaceTarget a, ChiselDecalSurfaceTarget b, bool onSecond, int edgeIndex)
         {
-            var pair = targets.Count / 2;
+            var pair = TargetList.Count / 2;
             var code = edgeIndex < 0 ? -1 : edgeIndex * 2 + (onSecond ? 1 : 0);
             var owner = onSecond ? b : a;
             for (int p = 0; p < pair && code >= 0; p++)
             {
                 var existing = TrimEdgeOf(p, out var existingOnSecond);
-                var existingOwner = targets[p * 2 + (existingOnSecond ? 1 : 0)];
+                var existingOwner = TargetList[p * 2 + (existingOnSecond ? 1 : 0)];
                 if (existing == edgeIndex && existingOwner.brush == owner.brush && existingOwner.surfaceIndex == owner.surfaceIndex &&
                     existingOwner.polygon == owner.polygon)
                     return false;
             }
-            targets.RemoveRange(pair * 2, targets.Count - pair * 2);
-            targets.Add(a);
-            targets.Add(b);
+            TargetList.RemoveRange(pair * 2, TargetList.Count - pair * 2);
+            TargetList.Add(a);
+            TargetList.Add(b);
             while (trimEdges.Count < pair)
                 trimEdges.Add(-1);
             trimEdges.RemoveRange(pair, trimEdges.Count - pair);
@@ -401,89 +275,23 @@ namespace Chisel.Components
             return true;
         }
 
-        public Material Material
-        {
-            get => material;
-            set { if (material == value) return; material = value; ChiselDecalManager.SetDirty(); }
-        }
-
-        public ChiselDecalSettings Settings
-        {
-            get => settings;
-            set { if (settings.Equals(value)) return; settings = value; ChiselDecalManager.SetDirty(); }
-        }
-
-        /// <summary>The box's size: the image's width and height, and how deep the decal reaches.</summary>
-        public Vector3 Size
-        {
-            get => settings.size;
-            set { var s = settings; s.size = value; Settings = s; }
-        }
-
-        /// <summary>The box's center, in the decal's own space.</summary>
-        public Vector3 Center
-        {
-            get => settings.center;
-            set { var s = settings; s.center = value; Settings = s; }
-        }
-
         public ChiselDecalProjection Projection
         {
-            get => settings.projection;
-            set { var s = settings; s.projection = value; Settings = s; }
+            get => Settings.projection;
+            set { var s = Settings; s.projection = value; Settings = s; }
         }
 
         public float FieldOfView
         {
-            get => settings.fieldOfView;
-            set { var s = settings; s.fieldOfView = value; Settings = s; }
+            get => Settings.fieldOfView;
+            set { var s = Settings; s.fieldOfView = value; Settings = s; }
         }
-
-        /// <summary>Whether the surfaces below stay (transparent) or are replaced where the decal covers them.</summary>
-        public bool Transparent
-        {
-            get => settings.transparent;
-            set { var s = settings; s.transparent = value; Settings = s; }
-        }
-
-        public float MaxAngle
-        {
-            get => settings.maxAngle;
-            set { var s = settings; s.maxAngle = value; Settings = s; }
-        }
-
-        public float SurfaceOffset
-        {
-            get => settings.surfaceOffset;
-            set { var s = settings; s.surfaceOffset = value; Settings = s; }
-        }
-
-        public Vector2 UVScale
-        {
-            get => settings.uvScale;
-            set { var s = settings; s.uvScale = value; Settings = s; }
-        }
-
-        public Vector2 UVOffset
-        {
-            get => settings.uvOffset;
-            set { var s = settings; s.uvOffset = value; Settings = s; }
-        }
-
-        void Reset()
-        {
-            settings = ChiselDecalSettings.Default;
-        }
-
-        void OnEnable()                 { ChiselDecalManager.Register(this); }
-        void OnDisable()                { ChiselDecalManager.Unregister(this); }
-        void OnValidate()               { ChiselDecalManager.SetDirty(); }
-        void OnTransformParentChanged() { ChiselDecalManager.SetDirty(); }
 
         // The corners of the volume in the decal's own space: the near face, then the far face, each counter
         // clockwise from its lower left.
         public void GetCorners(Vector3[] corners)
         {
+            var settings = Settings;
             var size   = (float3)math.abs(settings.size);
             var center = settings.center;
             var half   = size * 0.5f;

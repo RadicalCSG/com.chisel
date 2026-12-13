@@ -167,17 +167,16 @@ namespace Chisel.Components
         /// from the side the decal is on), and its corners in that frame's XY, the anchored ones where their edges are now.
         /// False when it has no surface to be on: then it is where its transform and outline put it.
         /// </summary>
-        public static bool Resolve(ChiselDecalComponent decal, out Matrix4x4 frame, List<Vector2> corners)
+        public static bool Resolve(ChiselPolygonDecalComponent decal, out Matrix4x4 frame, List<Vector2> corners)
         {
             frame = decal.transform.localToWorldMatrix;
             corners.Clear();
             var polygon = decal.Polygon;
             foreach (var corner in polygon)
                 corners.Add(corner);
-            var targets = decal.Targets;
             var outline = new List<Vector3>();
-            if (targets.Count == 0 || targets[0].brush == null ||
-                !SurfaceOutline(targets[0].brush, targets[0].surfaceIndex, outline, out var plane))
+            if (!decal.TryGetSurface(out var surface) ||
+                !SurfaceOutline(surface.brush, surface.surfaceIndex, outline, out var plane))
                 return false;
 
             // the decal's frame turned onto the surface's plane, and moved onto it. It stays on the side it was drawn on: a

@@ -126,6 +126,79 @@ namespace Chisel.Editors.Tests
             AssertEverySurface(box, active, new Vector2(2, 2));
         }
 
+        // a polygon decal drawn with Match Surface on looks like its surface, to be extruded from it
+        [Test]
+        public void MatchSurfaceOn_ADecalTakesItsSurfacesMaterial()
+        {
+            ChiselEditorSettings.MatchSurface = true;
+            Assert.That(ChiselMatchSurface.DecalMaterial(floorMaterial), Is.EqualTo(floorMaterial));
+        }
+
+        [Test]
+        public void MatchSurfaceOff_ADecalGetsTheActiveMaterial()
+        {
+            ChiselEditorSettings.MatchSurface = false;
+            Assert.That(ChiselMatchSurface.DecalMaterial(floorMaterial), Is.EqualTo(active));
+        }
+
+        // off unless turned on: a drawn decal gets the active material, and a brush doesn't take a surface's
+        [Test]
+        public void MatchSurface_IsOffByDefault()
+        {
+            const string kKey = "MatchSurface";
+            var stored = EditorPrefs.HasKey(kKey) ? EditorPrefs.GetBool(kKey) : (bool?)null;
+            try
+            {
+                EditorPrefs.DeleteKey(kKey);
+                ChiselEditorSettings.Load();
+                Assert.That(ChiselEditorSettings.MatchSurface, Is.False);
+            }
+            finally
+            {
+                if (stored.HasValue)
+                    EditorPrefs.SetBool(kKey, stored.Value);
+                ChiselEditorSettings.Load();
+            }
+        }
+
+        // a material picked in the polygon decal overlay is what a drawn decal gets: the active one, with Match Surface off
+        [Test]
+        public void AMaterialPickedForDrawing_IsTheActiveOne_AndMatchSurfaceTurnsOff()
+        {
+            ChiselEditorSettings.DefaultUVScale = savedDefaultUVScale;   // the pick saves the settings
+            ChiselEditorSettings.MatchSurface   = true;
+            try
+            {
+                ChiselPolygonDecalOverlay.PickForDrawing(floorMaterial);
+                Assert.That(ChiselSurfaceBrowserPrefs.ActiveMaterial, Is.EqualTo(floorMaterial));
+                Assert.That(ChiselEditorSettings.MatchSurface, Is.False);
+                Assert.That(ChiselMatchSurface.DecalMaterial(active), Is.EqualTo(floorMaterial), "drawn on another surface");
+            }
+            finally
+            {
+                ChiselEditorSettings.MatchSurface = savedMatchSurface;
+                ChiselEditorSettings.Save();
+            }
+        }
+
+        [Test]
+        public void WithoutAnActiveMaterial_ADecalTakesItsSurfacesMaterial()
+        {
+            ChiselEditorSettings.MatchSurface = false;
+            ChiselSurfaceBrowserPrefs.ActiveMaterial = null;
+            Assert.That(ChiselMatchSurface.DecalMaterial(floorMaterial), Is.EqualTo(floorMaterial));
+        }
+
+        // what a new brush gets when it doesn't match a surface: the active material, the default wall material when
+        // there is none
+        [Test]
+        public void ANewBrushesMaterial_IsTheActiveOne_OrTheDefaultWallMaterial()
+        {
+            Assert.That(ChiselActiveMaterial.ForNewBrushes, Is.EqualTo(active));
+            ChiselSurfaceBrowserPrefs.ActiveMaterial = null;
+            Assert.That(ChiselActiveMaterial.ForNewBrushes, Is.EqualTo(ChiselProjectSettings.DefaultWallMaterial));
+        }
+
         // where drawing starts on a Chisel brush, the surface of that brush there is known
         [Test]
         public void WhereABrushIsHit_ItsSurfaceIsKnown()

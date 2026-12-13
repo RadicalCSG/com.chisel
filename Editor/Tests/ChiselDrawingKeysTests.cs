@@ -70,7 +70,7 @@ namespace Chisel.Editors.Tests
             Assert.That(SendToPoints(new Event { type = EventType.KeyUp, keyCode = KeyCode.Return }), Has.Count.EqualTo(1));
         }
 
-        // a surface shape is finished by the press: the release then doesn't start another one
+        // a polygon decal is finished by the press: the release then doesn't start another one
         [Test]
         public void EnterReleased_WhenItsPressWasUsedElsewhere_PlacesNoPoint([Values(KeyCode.Return, KeyCode.KeypadEnter)] KeyCode key)
         {

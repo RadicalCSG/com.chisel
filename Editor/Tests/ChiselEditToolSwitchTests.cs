@@ -24,7 +24,7 @@ namespace Chisel.Editors.Tests
         // tools that aren't ChiselEditToolBase; null is Unity's Move tool
         static readonly Type[] kOtherTools =
         {
-            typeof(ChiselSurfaceShapeTool),
+            typeof(ChiselPolygonDecalTool),
             typeof(ChiselPaintTool),
             typeof(ChiselExtrudeTool),
             null

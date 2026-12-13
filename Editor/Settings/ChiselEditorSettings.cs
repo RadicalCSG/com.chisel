@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEditor;
@@ -37,7 +37,7 @@ namespace Chisel.Editors
         // the UV scale new brushes start with
         public static float				DefaultUVScale	{ get; set; } = 1;
         // a brush drawn on a Chisel surface takes its material and UV scale (ChiselMatchSurface)
-        public static bool				MatchSurface	{ get; set; } = true;
+        public static bool				MatchSurface	{ get; set; } = false;
 
         /// <summary>Which helper surfaces (collider, shadow-only, discarded, ...) are drawn in the
         /// scene view on top of the regular geometry. Read by <see cref="ChiselDrawModes"/> every
@@ -73,7 +73,7 @@ namespace Chisel.Editors
 
             DistanceUnit	= (DistanceUnit)EditorPrefs.GetInt("DistanceUnit", (int)DistanceUnit.Meters);
             DefaultUVScale	= EditorPrefs.GetFloat("DefaultUVScale", 1);
-            MatchSurface	= EditorPrefs.GetBool ("MatchSurface",		true);
+            MatchSurface	= EditorPrefs.GetBool ("MatchSurface",		false);
 
             HelperSurfaceFlags = (DrawModeFlags)EditorPrefs.GetInt("HelperSurfaceFlags", (int)DrawModeFlags.Default);
             ShowSubtractiveOutlines  = EditorPrefs.GetBool("ShowSubtractiveOutlines",  false);

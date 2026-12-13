@@ -146,12 +146,12 @@ namespace Chisel.Editors
                     s_SurfacesByGuid[guid] = pair.Value;
             }
 
-            foreach (var decal in Object.FindObjectsByType<ChiselDecalComponent>(FindObjectsInactive.Exclude))
+            foreach (var decal in Object.FindObjectsByType<ChiselDecalBaseComponent>(FindObjectsInactive.Exclude))
             {
                 // a decal that is never saved (the preview while dragging) isn't placed
                 if (EditorUtility.IsPersistent(decal) || decal.Material == null || (decal.gameObject.hideFlags & HideFlags.DontSave) != 0)
                     continue;
-                var key = (decal.Material, decal.ImageTile);
+                var key = (decal.Material, decal is ChiselDecalComponent boxDecal ? boxDecal.ImageTile : 0);
                 s_Decals.TryGetValue(key, out var count);
                 s_Decals[key] = count + 1;
             }

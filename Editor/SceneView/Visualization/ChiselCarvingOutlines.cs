@@ -4,7 +4,7 @@ using UnityEditor.ShortcutManagement;
 
 namespace Chisel.Editors
 {
-    // Which outlines are drawn (ChiselOutlineRenderer), switched in the Chisel Helper Surfaces overlay:
+    // Which outlines are drawn (ChiselOutlineRenderer), switched in the Chisel Diagnostics overlay:
     // - Subtractive and intersecting brushes carve the model, so on their own they can't be seen: their outlines can be
     //   drawn whether they're selected or not, also switched with a shortcut.
     // - A generator built from several brushes is outlined as its shape (ChiselShapeOutline), or as every brush in it

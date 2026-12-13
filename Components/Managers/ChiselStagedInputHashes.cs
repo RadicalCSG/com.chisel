@@ -138,7 +138,7 @@ namespace Chisel.Components
                         hash.Append(ref generatorHash);
                     }
                 } else
-                if (child.TryGetComponent<ChiselDecalComponent>(out var decal))
+                if (child.TryGetComponent<ChiselDecalBaseComponent>(out var decal))
                 {
                     var kind = kDecalKind;
                     hash.Append(ref kind);
@@ -155,7 +155,7 @@ namespace Chisel.Components
         }
 
         // Target surfaces are derived from geometry hashed by earlier stages.
-        static void AppendDecal(ref Hash128 hash, ChiselDecalComponent decal, SurfaceParameterIdentity surfaceParameterIdentity)
+        static void AppendDecal(ref Hash128 hash, ChiselDecalBaseComponent decal, SurfaceParameterIdentity surfaceParameterIdentity)
         {
             var settings = decal.Settings;
             hash.Append(ref settings);

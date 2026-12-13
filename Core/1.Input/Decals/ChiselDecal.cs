@@ -39,9 +39,7 @@ namespace Chisel.Core
     {
         Box,
         /// <summary>On the edge between its first and second target: the image's lower half on the first, its upper half on the second</summary>
-        Trim,
-        /// <summary>An outline in the decal's XY plane, reaching as deep as its box</summary>
-        Polygon
+        Trim
     }
 
     /// <summary>How a trim decal fills its edge</summary>
@@ -76,8 +74,7 @@ namespace Chisel.Core
         /// <summary>Drawn over the surface, or (false) replacing it where it covers it</summary>
         public bool transparent;
         public ChiselTrimFill trimFill;
-        /// <summary>The image's height; its width (a trim's repeat length) follows from the image's aspect. For a polygon,
-        /// how deep it reaches.</summary>
+        /// <summary>The image's height; its width (a trim's repeat length) follows from the image's aspect.</summary>
         public float height;
 
         public static ChiselDecalDefaults Default => new ChiselDecalDefaults
@@ -91,20 +88,13 @@ namespace Chisel.Core
             height      = kDefaultHeight
         };
 
-        /// <summary>The projections a shape can take: a polygon only its own, a trim none (it doesn't use one), a box
-        /// any but the polygon's</summary>
+        /// <summary>The projections a shape can take: a trim none (it doesn't use one), a box any but a polygon decal's</summary>
         public static bool AllowsProjection(ChiselDecalShape shape, ChiselDecalProjection projection)
         {
-            switch (shape)
-            {
-                case ChiselDecalShape.Polygon: return projection == ChiselDecalProjection.Polygon;
-                case ChiselDecalShape.Box:     return projection != ChiselDecalProjection.Polygon;
-                default:                       return true;
-            }
+            return shape != ChiselDecalShape.Box || projection != ChiselDecalProjection.Polygon;
         }
 
-        /// <summary>With another shape, its projection kept one the shape takes: a polygon's is Polygon, and a box
-        /// coming from one goes back to Orthographic</summary>
+        /// <summary>With another shape, its projection kept one the shape takes</summary>
         public readonly ChiselDecalDefaults WithShape(ChiselDecalShape newShape)
         {
             var result = this;
@@ -116,9 +106,7 @@ namespace Chisel.Core
         public readonly ChiselDecalDefaults Valid()
         {
             var result = this;
-            if (result.shape == ChiselDecalShape.Polygon)
-                result.projection = ChiselDecalProjection.Polygon;
-            else if (result.shape == ChiselDecalShape.Box && result.projection == ChiselDecalProjection.Polygon)
+            if (!AllowsProjection(result.shape, result.projection))
                 result.projection = ChiselDecalProjection.Orthographic;
             if (!(result.height >= kMinHeight))
                 result.height = (result.height > 0 || float.IsNaN(result.height)) ? kMinHeight : kDefaultHeight;
@@ -127,15 +115,13 @@ namespace Chisel.Core
 
         /// <summary>
         /// The size a new decal of an image of this aspect (width / height) starts with: x its width, or a trim's repeat
-        /// length, from the height and the aspect; y the height; z how deep it reaches (a polygon's: the height).
+        /// length, from the height and the aspect; y the height; z how deep it reaches.
         /// </summary>
         public readonly float3 SizeFor(float aspect, float depth)
         {
             var valid = Valid();
             if (!(aspect > 0) || float.IsInfinity(aspect))
                 aspect = 1;
-            if (valid.shape == ChiselDecalShape.Polygon)
-                return new float3(1, 1, valid.height);
             return new float3(valid.height * aspect, valid.height, depth);
         }
 

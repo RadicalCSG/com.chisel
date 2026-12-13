@@ -316,7 +316,6 @@ namespace Chisel.Editors
 		static readonly GUIContent kBlendContents      = new("Blend", "Transparent: drawn over the surface. Opaque: replaces the surface where it covers it");
 		static readonly GUIContent kTrimFillContents   = new("Trim fill");
 		static readonly GUIContent kHeightContents     = new("Height", "The image's height; its width follows its aspect");
-		static readonly GUIContent kDepthContents      = new("Depth", "How deep a drawn outline reaches");
 		static readonly GUIContent[] kBlendOptions     = { new("Transparent"), new("Opaque") };
 
 		// of the destination flags, the two a decal uses (ChiselDecalInstance.destinationFlags)
@@ -351,31 +350,23 @@ namespace Chisel.Editors
 			EditorGUILayout.Space(kButtonSpacing);
 			EditorGUILayout.LabelField(kDecalDefaultsContents, EditorStyles.boldLabel);
 
-			// a decal material is placed as a box or a trim; a polygon is drawn with a surface's own material
+			// a decal material is placed as a box or a trim; a polygon decal is drawn with a surface's own material
 			EditorGUI.showMixedValue = shapeProp.hasMultipleDifferentValues;
 			EditorGUI.BeginChangeCheck();
-			var newShape = (ChiselDecalShape)EditorGUILayout.EnumPopup(kShapeContents, (ChiselDecalShape)shapeProp.enumValueIndex,
-				value => (ChiselDecalShape)value != ChiselDecalShape.Polygon, false);
+			var newShape = (ChiselDecalShape)EditorGUILayout.EnumPopup(kShapeContents, (ChiselDecalShape)shapeProp.enumValueIndex);
 			EditorGUI.showMixedValue = false;
-			var shapeChanged = EditorGUI.EndChangeCheck();
-			if (shapeChanged)
-				shapeProp.enumValueIndex = (int)newShape;
-			if (shapeChanged)
+			if (EditorGUI.EndChangeCheck())
 			{
+				shapeProp.enumValueIndex = (int)newShape;
 				// changing the shape keeps the projection one it takes
-				var shape = (ChiselDecalShape)shapeProp.enumValueIndex;
-				var projection = (ChiselDecalProjection)projectionProp.enumValueIndex;
-				if (shape == ChiselDecalShape.Polygon)
-					projectionProp.enumValueIndex = (int)ChiselDecalProjection.Polygon;
-				else if (shape == ChiselDecalShape.Box && projection == ChiselDecalProjection.Polygon)
+				if (!ChiselDecalDefaults.AllowsProjection(newShape, (ChiselDecalProjection)projectionProp.enumValueIndex))
 					projectionProp.enumValueIndex = (int)ChiselDecalProjection.Orthographic;
 			}
 
 			var mixedShape = shapeProp.hasMultipleDifferentValues;
 			var current    = (ChiselDecalShape)shapeProp.enumValueIndex;
 			var trim       = !mixedShape && current == ChiselDecalShape.Trim;
-			var polygon    = !mixedShape && current == ChiselDecalShape.Polygon;
-			if (!trim && !polygon)
+			if (!trim)
 			{
 				EditorGUI.showMixedValue = projectionProp.hasMultipleDifferentValues;
 				EditorGUI.BeginChangeCheck();
@@ -402,7 +393,7 @@ namespace Chisel.Editors
 				EditorGUILayout.PropertyField(trimFillProp, kTrimFillContents);
 
 			EditorGUI.BeginChangeCheck();
-			EditorGUILayout.PropertyField(heightProp, polygon ? kDepthContents : kHeightContents);
+			EditorGUILayout.PropertyField(heightProp, kHeightContents);
 			if (EditorGUI.EndChangeCheck() && heightProp.floatValue < ChiselDecalDefaults.kMinHeight)
 				heightProp.floatValue = ChiselDecalDefaults.kMinHeight;
 		}
