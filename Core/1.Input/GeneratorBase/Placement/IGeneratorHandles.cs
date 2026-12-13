@@ -225,9 +225,10 @@ namespace Chisel.Core
 		}
 
 		// A line on the horizon of something round around the up axis, from its bottom to its top, dragged out or in to
-		// resize it; returns how much its diameter changes. While it has focus it's lit up, with its radius where the mouse is.
-		// On the axis (no size) it is dragged out along outwardOnAxis, and has no handle without it
-		public static float DoHorizonLineHandle(this IChiselHandles handles, Vector3 bottom, Vector3 top, Vector3 axisPoint, string radiusName = "Radius", float innerRadius = 0, string innerName = null,
+		// resize it; returns how much its diameter changes. While it has focus it's lit up, and given a radiusName, its radius
+		// is shown where the mouse is: for what shows no diameter meanwhile. On the axis (no size) it is dragged out along
+		// outwardOnAxis, and has no handle without it
+		public static float DoHorizonLineHandle(this IChiselHandles handles, Vector3 bottom, Vector3 top, Vector3 axisPoint, string radiusName = null, float innerRadius = 0, string innerName = null,
 		                                        Vector3 outwardOnAxis = default)
 		{
 			var outward = bottom - axisPoint; outward.y = 0;
@@ -246,6 +247,8 @@ namespace Chisel.Core
 			handles.color = handles.GetStateColor(prevColor, hasFocus: true, isBackfaced: false);
 			handles.DrawLine(bottom, top, lineMode: LineMode.NoZTest, thickness: 3.0f);
 			handles.color = prevColor;
+			if (string.IsNullOrEmpty(radiusName))
+				return change;
 
 			// at the height where the mouse is along the line
 			var ray   = handles.mouseRay;
@@ -310,29 +313,18 @@ namespace Chisel.Core
 		}
 
 		// An ellipse's quarters (CreateEllipseQuarters) to drag, each changing one diameter alone: x along xVector, z along
-		// zVector. While one has focus, both radii. Returns whether one has
+		// zVector. Its sizes are shown by its box's measurements. Returns whether one has focus
 		public static bool DoDraggableEllipse(this IChiselHandles handles, ref float diameterX, ref float diameterZ, Vector3 center, Vector3 xVector, Vector3 zVector, IChiselHandle[] quarters)
 		{
 			Debug.Assert(quarters.Length == 4);
 			var focus = false;
-			diameterX = -diameterX; handles.DoSlider1DHandle(ref diameterX, center, xVector, quarters[1]); focus |= RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
-			diameterX = -diameterX; handles.DoSlider1DHandle(ref diameterX, center, xVector, quarters[0]); focus |= RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
-			diameterZ = -diameterZ; handles.DoSlider1DHandle(ref diameterZ, center, zVector, quarters[3]); focus |= RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
-			diameterZ = -diameterZ; handles.DoSlider1DHandle(ref diameterZ, center, zVector, quarters[2]); focus |= RenderRadii(handles, diameterX, diameterZ, center, xVector, zVector);
+			diameterX = -diameterX; handles.DoSlider1DHandle(ref diameterX, center, xVector, quarters[1]); focus |= handles.lastHandleHadFocus;
+			diameterX = -diameterX; handles.DoSlider1DHandle(ref diameterX, center, xVector, quarters[0]); focus |= handles.lastHandleHadFocus;
+			diameterZ = -diameterZ; handles.DoSlider1DHandle(ref diameterZ, center, zVector, quarters[3]); focus |= handles.lastHandleHadFocus;
+			diameterZ = -diameterZ; handles.DoSlider1DHandle(ref diameterZ, center, zVector, quarters[2]); focus |= handles.lastHandleHadFocus;
 			diameterX = math.abs(diameterX);
 			diameterZ = math.abs(diameterZ);
 			return focus;
-
-			static bool RenderRadii(IChiselHandles handles, float diameterX, float diameterZ, Vector3 center, Vector3 xVector, Vector3 zVector)
-			{
-				if (!handles.lastHandleHadFocus)
-					return false;
-				var radiusX = diameterX * 0.5f;
-				var radiusZ = diameterZ * 0.5f;
-				handles.RenderDistanceMeasurement(center, center + xVector.normalized * radiusX, radiusX, "Radius");
-				handles.RenderDistanceMeasurement(center, center + zVector.normalized * radiusZ, radiusZ, "Radius");
-				return true;
-			}
 		}
 
         public static void RenderBox(this IChiselHandleRenderer renderer, MinMaxAABB bounds)           { renderer.RenderBox(bounds.ToBounds()); }
