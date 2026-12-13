@@ -1,96 +1,110 @@
-// What the Chisel paint test shaders share: simple lighting (the main light and the ambient), and the passes URP's
-// deferred and forward renderers need from an opaque shader
+// The Chisel paint test shaders are URP Lit with the paint applied to its albedo. A pass includes URP's own Lit pass
+// through this file, and only the step that reads the surface is replaced, so the paint shaders light, shadow, fog and
+// expose exactly like Lit in every URP version.
+//   CHISEL_PAINT_GBUFFER: the deferred (GBuffer) pass, otherwise the forward pass
+//   CHISEL_PAINT_VALUE:   TEXCOORD2.x from 0 to 1 goes from the albedo to _ValueColor, otherwise the albedo is
+//                         multiplied by the vertex color
 #ifndef CHISEL_PAINT_COMMON_INCLUDED
 #define CHISEL_PAINT_COMMON_INCLUDED
 
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 
-CBUFFER_START(UnityPerMaterial)
-    float4 _BaseMap_ST;
-    half4  _BaseColor;
-    half4  _ValueColor;
-CBUFFER_END
-
-TEXTURE2D(_BaseMap);    SAMPLER(sampler_BaseMap);
-
-struct PaintAttributes
-{
-    float4 positionOS : POSITION;
-    float3 normalOS   : NORMAL;
-    float2 uv         : TEXCOORD0;
-    float4 color      : COLOR;
-    float4 paint      : TEXCOORD2;
-};
-
-struct PaintVaryings
-{
-    float4 positionCS : SV_POSITION;
-    float3 positionWS : TEXCOORD0;
-    float3 normalWS   : TEXCOORD1;
-    float2 uv         : TEXCOORD2;
-    float4 color      : TEXCOORD3;
-    float4 paint      : TEXCOORD4;
-};
-
-PaintVaryings PaintVertex(PaintAttributes input)
-{
-    PaintVaryings output;
-    output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
-    output.positionCS = TransformWorldToHClip(output.positionWS);
-    output.normalWS   = TransformObjectToWorldNormal(input.normalOS);
-    output.uv         = TRANSFORM_TEX(input.uv, _BaseMap);
-    output.color      = input.color;
-    output.paint      = input.paint;
-    return output;
-}
-
-half3 PaintLighting(half3 albedo, float3 positionWS, float3 normalWS)
-{
-    float3 normal = normalize(normalWS);
-    Light  light  = GetMainLight(TransformWorldToShadowCoord(positionWS));
-    half3  direct = light.color * saturate(dot(normal, light.direction)) * light.shadowAttenuation;
-    return albedo * (direct + SampleSH(normal));
-}
-
-// Depth, depth-normals and shadows: the position and normal only
-struct DepthVaryings
-{
-    float4 positionCS : SV_POSITION;
-    float3 normalWS   : TEXCOORD0;
-};
-
-DepthVaryings DepthVertex(PaintAttributes input)
-{
-    DepthVaryings output;
-    output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
-    output.normalWS   = TransformObjectToWorldNormal(input.normalOS);
-    return output;
-}
-
-half4 DepthFragment(DepthVaryings input) : SV_Target { return 0; }
-
-half4 DepthNormalsFragment(DepthVaryings input) : SV_Target
-{
-    return half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
-}
-
-float3 _LightDirection;
-
-DepthVaryings ShadowVertex(PaintAttributes input)
-{
-    DepthVaryings output;
-    float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-    float3 normalWS   = TransformObjectToWorldNormal(input.normalOS);
-    float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, _LightDirection));
-#if UNITY_REVERSED_Z
-    positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE);
-#else
-    positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+#if defined(CHISEL_PAINT_VALUE)
+// Outside Lit's UnityPerMaterial buffer, which can't be extended: the Value shader isn't SRP Batcher compatible
+half4 _ValueColor;
 #endif
-    output.positionCS = positionCS;
-    output.normalWS   = normalWS;
+
+// The paint of the fragment being shaded; set before Lit's fragment runs and read when it reads the surface
+static half4  s_ChiselPaintColor = half4(1, 1, 1, 1);
+static float4 s_ChiselPaintValue = float4(0, 0, 0, 0);
+
+void ChiselPaintSurfaceData(float2 uv, out SurfaceData surfaceData)
+{
+    InitializeStandardLitSurfaceData(uv, surfaceData);
+#if defined(CHISEL_PAINT_VALUE)
+    surfaceData.albedo = lerp(surfaceData.albedo, _ValueColor.rgb, saturate(s_ChiselPaintValue.x));
+#else
+    surfaceData.albedo *= s_ChiselPaintColor.rgb;
+#endif
+}
+
+// Lit's passes read their surface through this name
+#define InitializeStandardLitSurfaceData ChiselPaintSurfaceData
+
+#if defined(CHISEL_PAINT_GBUFFER)
+    #include "Packages/com.unity.render-pipelines.universal/Shaders/LitGBufferPass.hlsl"
+#else
+    #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+#endif
+
+// Lit's vertex input with the paint channels: the vertex color and TEXCOORD2
+struct ChiselPaintAttributes
+{
+    float4 positionOS       : POSITION;
+    float3 normalOS         : NORMAL;
+    float4 tangentOS        : TANGENT;
+    float2 texcoord         : TEXCOORD0;
+    float2 staticLightmapUV : TEXCOORD1;
+    float4 paintValue       : TEXCOORD2;
+    half4  paintColor       : COLOR;
+    UNITY_VERTEX_INPUT_INSTANCE_ID
+};
+
+struct ChiselPaintVaryings
+{
+    Varyings lit;
+    half4    paintColor : CHISELPAINTCOLOR;
+    float4   paintValue : CHISELPAINTVALUE;
+};
+
+ChiselPaintVaryings ChiselPaintVertex(ChiselPaintAttributes input)
+{
+    Attributes lit = (Attributes)0;
+    lit.positionOS       = input.positionOS;
+    lit.normalOS         = input.normalOS;
+    lit.tangentOS        = input.tangentOS;
+    lit.texcoord         = input.texcoord;
+    lit.staticLightmapUV = input.staticLightmapUV;
+#if UNITY_VERSION < 700000
+    lit.dynamicLightmapUV = input.paintValue.xy;    // the same mesh channel
+#endif
+    UNITY_TRANSFER_INSTANCE_ID(input, lit);
+
+    ChiselPaintVaryings output;
+#if defined(CHISEL_PAINT_GBUFFER)
+    output.lit = LitGBufferPassVertex(lit);
+#else
+    output.lit = LitPassVertex(lit);
+#endif
+    output.paintColor = input.paintColor;
+    output.paintValue = input.paintValue;
     return output;
 }
+
+#if defined(CHISEL_PAINT_GBUFFER)
+GBufferFragOutput ChiselPaintFragment(ChiselPaintVaryings input)
+{
+    s_ChiselPaintColor = input.paintColor;
+    s_ChiselPaintValue = input.paintValue;
+    return LitGBufferPassFragment(input.lit);
+}
+#else
+void ChiselPaintFragment(
+    ChiselPaintVaryings input
+    , out half4 outColor : SV_Target0
+#ifdef _WRITE_RENDERING_LAYERS
+    , out uint outRenderingLayers : SV_Target1
+#endif
+)
+{
+    s_ChiselPaintColor = input.paintColor;
+    s_ChiselPaintValue = input.paintValue;
+    LitPassFragment(input.lit, outColor
+#ifdef _WRITE_RENDERING_LAYERS
+        , outRenderingLayers
+#endif
+    );
+}
+#endif
 
 #endif
