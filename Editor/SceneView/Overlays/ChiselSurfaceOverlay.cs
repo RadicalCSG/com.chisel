@@ -1,10 +1,12 @@
 ﻿using UnityEngine;
+using Chisel.Components;
 using UnityEditor;
 using UnityEditor.Overlays;
 
 namespace Chisel.Editors
 {
     [Overlay(typeof(SceneView), ChiselSurfaceOverlay.kOverlayTitle)]
+    [Icon(ChiselNodeComponent.kIconBasePath + "surface_edit" + ChiselNodeComponent.kIconExtension)]
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif

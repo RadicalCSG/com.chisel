@@ -8,11 +8,12 @@ using ToolManager = UnityEditor.EditorTools;
 
 namespace Chisel.Editors
 {
-    //[EditorTool("Chisel " + kToolName + " Tool", typeof(ChiselNode))]
+    [EditorTool("Chisel Edit Generator Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kEditGeneratorToolPriority, null)]
     class ChiselEditGeneratorTool : ChiselEditToolBase
     {
         const string kToolName = "Edit Generator";
         public override string ToolName => kToolName;
+        protected override string Description => "drag the handles of the selected generators to change their shape";
 
         public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselEditGeneratorTool); }
 

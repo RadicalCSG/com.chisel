@@ -245,12 +245,35 @@ namespace Chisel.Editors
             return contents;
         }
 
+        // An icon's image for this screen: the double resolution next to it ("@2x") when a point is more than one pixel
+        public static Texture2D ForScreen(Texture2D image) => ForScreen(image, s_EditorPixelsPerPoint);
+
+        internal static Texture2D ForScreen(Texture2D image, float pixelsPerPoint)
+        {
+            if (image == null || pixelsPerPoint <= 1.0f)
+                return image;
+            var path = AssetDatabase.GetAssetPath(image);
+            if (!path.EndsWith(kImageExtension, StringComparison.Ordinal))
+                return image;
+            var largePath = path.Substring(0, path.Length - kImageExtension.Length) + kLargeIconID + kImageExtension;
+            if (!s_LargeImagesLookup.TryGetValue(largePath, out var large))
+            {
+                large = AssetDatabase.LoadAssetAtPath<Texture2D>(largePath);
+                if (large != null)
+                    s_LargeImagesLookup[largePath] = large;
+            }
+            return large != null ? large : image;
+        }
+
+        readonly static Dictionary<string, Texture2D> s_LargeImagesLookup = new();
+
         [UnityEditor.Callbacks.DidReloadScripts]
         public static void ClearCache()
         {
             s_AnyMissing = false;
             s_ImagePaths = null;
             s_ImagesLookup.Clear();
+            s_LargeImagesLookup.Clear();
             s_IconImagesLookup.Clear();
             s_IconContentLookup.Clear();
             s_IconContentWithNameLookup.Clear();

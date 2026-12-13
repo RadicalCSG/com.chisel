@@ -15,6 +15,7 @@ namespace Chisel.Editors
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
+    [EditorTool("Chisel Surface Shape Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kSurfaceShapeToolPriority, null)]
     sealed class ChiselSurfaceShapeTool : EditorTool
     {
         static GUIContent s_ToolbarIcon;

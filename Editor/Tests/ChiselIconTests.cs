@@ -318,6 +318,146 @@ namespace Chisel.Editors.Tests
             Assert.That(missing, Is.Empty, string.Join("\n", missing));
         }
 
+        // The Chisel Tools mode shows a chisel in the toolbar, not its initials
+        [Test]
+        public void TheChiselToolsMode_HasItsOwnIcon()
+        {
+            // the editor gives a tool or tool context its icon here
+            var utility = typeof(UnityEditor.EditorTools.EditorToolContext).Assembly.GetType("UnityEditor.EditorTools.EditorToolUtility");
+            Assert.That(utility, Is.Not.Null, "the editor no longer has EditorToolUtility");
+            var getIcon = utility.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                                 .FirstOrDefault(method => method.Name == "GetIcon" && method.GetParameters().Length >= 1 && method.GetParameters()[0].ParameterType == typeof(Type));
+            Assert.That(getIcon, Is.Not.Null, "the editor no longer has EditorToolUtility.GetIcon(Type)");
+            var arguments = getIcon.GetParameters().Select(parameter => parameter.HasDefaultValue ? parameter.DefaultValue : null).ToArray();
+            arguments[0] = typeof(ChiselToolsContext);
+            var icon = getIcon.Invoke(null, arguments);
+            var image = icon as Texture ?? (icon as GUIContent)?.image;
+            Assert.That(image, Is.Not.Null);
+            Assert.That(AssetDatabase.GetAssetPath(image), Does.EndWith("chisel_tools.png").Or.EndWith("chisel_tools@2x.png"));
+        }
+
+        // The image files of the icons Chisel shows: every look of every icon it asks for by name, the files its [Icon]s
+        // name (and their dark skin's) and the images its edit tools are given
+        static List<(string what, string path)> IconFilesChiselShows()
+        {
+            var files = new List<(string, string)>();
+            foreach (var (what, icon) in IconsChiselUses())
+            {
+                foreach (var dark in new[] { false, true })
+                {
+                    foreach (var active in new[] { false, true })
+                    {
+                        var path = ChiselEditorResources.FindIconPath(icon, dark, active);
+                        if (path != null)
+                            files.Add((what, path));
+                    }
+                }
+            }
+            var pathMember = typeof(IconAttribute).GetProperty("path", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            foreach (var type in TypeCache.GetTypesWithAttribute<IconAttribute>())
+            {
+                var attribute = IsChisels(type) ? type.GetCustomAttribute<IconAttribute>(inherit: false) : null;
+                if (attribute == null)
+                    continue;
+                var path = (string)pathMember.GetValue(attribute);
+                files.Add((type.Name, path));
+                var dark = Path.GetDirectoryName(path).Replace('\\', '/') + "/d_" + Path.GetFileName(path);
+                if (AssetDatabase.LoadAssetAtPath<Texture2D>(dark) != null)
+                    files.Add(($"{type.Name}, dark", dark));
+            }
+            foreach (var tool in TypeCache.GetTypesDerivedFrom<ChiselEditToolBase>().Where(type => !type.IsAbstract))
+            {
+                foreach (var guid in AssetDatabase.FindAssets($"t:MonoScript {tool.Name}"))
+                {
+                    var script = AssetDatabase.GUIDToAssetPath(guid);
+                    if (AssetDatabase.LoadAssetAtPath<MonoScript>(script)?.GetClass() != tool)
+                        continue;
+                    var importer = (MonoImporter)AssetImporter.GetAtPath(script);
+                    foreach (var name in new[] { nameof(ChiselEditToolBase.m_ToolIcon), nameof(ChiselEditToolBase.m_ToolIconActive), nameof(ChiselEditToolBase.m_ToolIconDark), nameof(ChiselEditToolBase.m_ToolIconDarkActive) })
+                    {
+                        var image = importer.GetDefaultReference(name);
+                        if (image != null)
+                            files.Add(($"{tool.Name}.{name}", AssetDatabase.GetAssetPath(image)));
+                    }
+                }
+            }
+            return files;
+        }
+
+        // Each icon is drawn for the size it is shown at (16 or 32 points), with an "@2x" twice that size next to it
+        // for screens with two pixels to a point
+        [Test]
+        public void EveryIconChiselShows_HasItsDoubleResolution()
+        {
+            var files = IconFilesChiselShows();
+            Assert.That(files, Is.Not.Empty);
+            var wrong = new List<string>();
+            foreach (var (what, path) in files.Distinct())
+            {
+                var name = Path.GetFileNameWithoutExtension(path);
+                if (name.EndsWith(ChiselEditorResources.kLargeIconID, StringComparison.Ordinal))
+                {
+                    wrong.Add($"{what}: {path} is the double resolution, not the icon itself");
+                    continue;
+                }
+                var image = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                var large = AssetDatabase.LoadAssetAtPath<Texture2D>(Path.GetDirectoryName(path).Replace('\\', '/') + "/" + name + ChiselEditorResources.kLargeIconID + ".png");
+                if (image == null)
+                    wrong.Add($"{what}: {path} does not load");
+                else if (image.width != image.height || (image.width != 16 && image.width != 32))
+                    wrong.Add($"{what}: {path} is {image.width}x{image.height}, not 16 or 32 square");
+                else if (large == null)
+                    wrong.Add($"{what}: {path} has no {name}{ChiselEditorResources.kLargeIconID}.png");
+                else if (large.width != image.width * 2 || large.height != image.height * 2)
+                    wrong.Add($"{what}: {name}{ChiselEditorResources.kLargeIconID}.png is {large.width}x{large.height}, not twice {image.width}");
+            }
+            Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
+        }
+
+        // An edit tool is given its icon's image; on a screen with more than one pixel to a point it shows the double
+        // resolution next to it
+        [Test]
+        public void AnIconImage_OnAHighResolutionScreen_IsItsDoubleResolution()
+        {
+            var image = AssetDatabase.LoadAssetAtPath<Texture2D>(kPackageFolder + "Editor Resources/Icons/paint_add.png");
+            Assert.That(image, Is.Not.Null);
+            Assert.That(ChiselEditorResources.ForScreen(image, 1.0f), Is.SameAs(image));
+            Assert.That(AssetDatabase.GetAssetPath(ChiselEditorResources.ForScreen(image, 2.0f)), Does.EndWith("/paint_add@2x.png"));
+            Assert.That(AssetDatabase.GetAssetPath(ChiselEditorResources.ForScreen(image, 1.5f)), Does.EndWith("/paint_add@2x.png"));
+            Assert.That(ChiselEditorResources.ForScreen(null, 2.0f), Is.Null);
+        }
+
+        // Docked or collapsed, every Chisel overlay shows its own icon, not its initials
+        [Test]
+        public void EveryOverlay_HasItsOwnIcon()
+        {
+            var getIcon = typeof(UnityEditor.Overlays.Overlay).GetMethod("GetCollapsedIconContent", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            Assert.That(getIcon, Is.Not.Null, "the editor no longer has Overlay.GetCollapsedIconContent");
+            var overlays = TypeCache.GetTypesWithAttribute<UnityEditor.Overlays.OverlayAttribute>().Where(IsChisels).ToList();
+            Assert.That(overlays, Is.Not.Empty);
+            var wrong = new List<string>();
+            foreach (var type in overlays)
+            {
+                var overlay = (UnityEditor.Overlays.Overlay)Activator.CreateInstance(type, nonPublic: true);
+                // its one argument says whether the overlay is shown as on; the icon is looked for either way
+                var arguments = getIcon.GetParameters().Select(parameter => parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null).ToArray();
+                var image = (getIcon.Invoke(overlay, arguments) as GUIContent)?.image;
+                var path = image == null ? null : AssetDatabase.GetAssetPath(image);
+                if (path == null || !path.StartsWith(kPackageFolder + "Editor Resources/Icons/", StringComparison.Ordinal))
+                    wrong.Add($"{type.Name}: {path ?? "no icon"}");
+            }
+            Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
+        }
+
+        // The clip modes' buttons show what each keeps
+        [Test]
+        public void TheClipModes_ShowTheirIcons()
+        {
+            var modes = (GUIContent[])typeof(ChiselClipOverlay).GetField("kModes", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            Assert.That(modes.Select(mode => mode.image == null ? null : Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(mode.image)).Replace("d_", "").Replace(ChiselEditorResources.kLargeIconID, "")),
+                        Is.EqualTo(new[] { "remove_front", "remove_behind", "split" }));
+        }
+
         // Docked or collapsed, the Chisel Snap Settings overlay shows its own icon, not the editor's default
         [Test]
         public void TheSnapSettingsOverlay_HasItsOwnIcon()

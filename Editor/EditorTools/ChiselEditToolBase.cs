@@ -17,6 +17,9 @@ namespace Chisel.Editors
         [SerializeField] internal Texture2D m_ToolIconDarkActive = null;
 
         public abstract string ToolName { get; }
+
+        // What the tool does, after its name in its tooltip
+        protected abstract string Description { get; }
         
         public abstract SnapSettings ToolUsedSnappingModes { get; }
 
@@ -27,7 +30,7 @@ namespace Chisel.Editors
                 var icon = m_ToolIcon;
                 if (EditorGUIUtility.isProSkin)
                     icon = m_ToolIconDark;
-                return icon;
+                return ChiselEditorResources.ForScreen(icon);
             }
         }
 
@@ -38,7 +41,7 @@ namespace Chisel.Editors
                 var icon = m_ToolIconActive;
                 if (EditorGUIUtility.isProSkin)
                     icon = m_ToolIconDarkActive;
-                return icon;
+                return ChiselEditorResources.ForScreen(icon);
             }
         }
 
@@ -53,7 +56,7 @@ namespace Chisel.Editors
                 {
                     image   = Icon,
                     text    = $"Chisel {ToolName} Tool",
-                    tooltip = $"Chisel {ToolName} Tool"
+                    tooltip = $"Chisel {ToolName} Tool: {Description}"
                 };
             }
         }

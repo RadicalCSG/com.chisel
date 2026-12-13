@@ -18,10 +18,12 @@ namespace Chisel.Editors
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
+    [EditorTool("Chisel Clip Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kClipToolPriority, null)]
     sealed class ChiselClipTool : ChiselEditToolBase
     {
         const string kToolName = "Clip";
         public override string ToolName => kToolName;
+        protected override string Description => "cut the selected brushes along a line drawn on a surface";
 
         public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselClipTool); }
 
@@ -813,6 +815,7 @@ namespace Chisel.Editors
 
     /// <summary>The clip tool's modes and buttons, while it is the active tool</summary>
     [UnityEditor.Overlays.Overlay(typeof(SceneView), kOverlayTitle)]
+    [Icon(ChiselNodeComponent.kIconBasePath + "clip" + ChiselNodeComponent.kIconExtension)]
     sealed class ChiselClipOverlay : UnityEditor.Overlays.IMGUIOverlay, UnityEditor.Overlays.ITransientOverlay
     {
         const string kOverlayTitle = "Chisel Clip";
@@ -821,9 +824,9 @@ namespace Chisel.Editors
 
         static readonly GUIContent[] kModes =
         {
-            new("Keep Behind",   "Show the brushes keeping what is behind the plane (Tab goes to the next)"),
-            new("Keep In Front", "Show the brushes keeping what is in front of the plane (Tab goes to the next)"),
-            new("Split",         "Show each brush split into two (Tab goes to the next)")
+            new("Keep Behind",   ChiselEditorResources.LoadIconImages(ChiselIcon.ClipKeepBehind)?[0],  "Show the brushes keeping what is behind the plane (Tab goes to the next)"),
+            new("Keep In Front", ChiselEditorResources.LoadIconImages(ChiselIcon.ClipKeepInFront)?[0], "Show the brushes keeping what is in front of the plane (Tab goes to the next)"),
+            new("Split",         ChiselEditorResources.LoadIconImages(ChiselIcon.ClipSplit)?[0],         "Show each brush split into two (Tab goes to the next)")
         };
         static readonly GUIContent kCommit = new("Commit", "Keep the cut as it is shown (Enter)");
         static readonly GUIContent kCancel = new("Cancel", "Put the brushes back as they were (Escape)");

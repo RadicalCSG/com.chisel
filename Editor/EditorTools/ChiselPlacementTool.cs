@@ -9,7 +9,7 @@ using ToolManager = UnityEditor.EditorTools;
 
 namespace Chisel.Editors
 {
-    //[EditorTool("Chisel " + kToolName + " Tool")]
+    [EditorTool("Chisel Placement Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kPlacementToolPriority, null)]
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -20,10 +20,18 @@ namespace Chisel.Editors
 
         public const string kToolName = "Placement";
         public override string ToolName => kToolName;
+        protected override string Description => $"draw a new {ChiselGeneratorManager.GeneratorMode.Tooltip}";
 
         public override SnapSettings ToolUsedSnappingModes { get { return Chisel.Editors.SnapSettings.AllGeometry; } }
 
-        public override GUIContent Content { get { return ChiselGeneratorManager.GeneratorMode.Content; } }
+        // the chosen generator's icon, with this tool's tooltip
+        public override GUIContent Content
+        {
+            get
+            {
+                return new GUIContent(ChiselGeneratorManager.GeneratorMode.Content) { tooltip = $"Chisel {kToolName} Tool: {Description}" };
+            }
+        }
 
         public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselPlacementTool); }
         

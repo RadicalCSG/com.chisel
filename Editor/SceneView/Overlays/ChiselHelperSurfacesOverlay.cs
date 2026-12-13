@@ -10,6 +10,7 @@ namespace Chisel.Editors
 	// defaultDisplay: true so it is actually visible when it first appears - an overlay that is not
 	// asked for defaults to hidden, and has to be found in the scene view's Overlays menu (`) first.
 	[Overlay(typeof(SceneView), kOverlayId, kOverlayTitle, defaultDisplay: true)]
+	[Icon(ChiselNodeComponent.kIconBasePath + "helper_surfaces" + ChiselNodeComponent.kIconExtension)]
 	public class ChiselHelperSurfacesOverlay : IMGUIOverlay
 	{
 		const string kOverlayId    = "chisel-helper-surfaces";

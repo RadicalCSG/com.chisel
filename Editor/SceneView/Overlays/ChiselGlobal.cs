@@ -13,22 +13,19 @@ using UnityEngine.UIElements;
 namespace Chisel.Editors
 {
     [EditorToolContext("Chisel Tools")]
+    [Icon(ChiselNodeComponent.kIconBasePath + "chisel_tools" + ChiselNodeComponent.kIconExtension)]
     public class ChiselToolsContext : EditorToolContext
     {
-        public override IEnumerable<Type> GetAdditionalToolTypes()
-        {
-            return new List<Type>()
-            {
-                typeof(ChiselPlacementTool),
-                typeof(ChiselEditGeneratorTool),
-                typeof(ChiselMovePivotTool),
-                typeof(ChiselClipTool),
-                typeof(ChiselUVTool),
-                typeof(ChiselPaintTool),
-                typeof(ChiselSurfaceShapeTool),
-                typeof(ChiselExtrudeTool)
-            };
-        }
+        // Chisel's tools name this context in their [EditorTool]s, with these priorities: the editor shows a context's
+        // tools in the order of their priorities, and tools of equal priority in an order that changes each time it starts
+        internal const int kPlacementToolPriority     = 100;
+        internal const int kEditGeneratorToolPriority = 110;
+        internal const int kExtrudeToolPriority       = 120;
+        internal const int kClipToolPriority          = 130;
+        internal const int kUVToolPriority            = 140;
+        internal const int kPaintToolPriority         = 150;
+        internal const int kSurfaceShapeToolPriority  = 160;
+        internal const int kMovePivotToolPriority     = 170;
 
         public override void OnActivated()
         {
@@ -400,6 +397,7 @@ namespace Chisel.Editors
     }
 
     [Overlay(typeof(SceneView), "Chisel Global")]
+    [Icon(ChiselNodeComponent.kIconBasePath + "chisel_tools" + ChiselNodeComponent.kIconExtension)]
     public class ChiselGlobalToolbar : ToolbarOverlay
     {
         ChiselGlobalToolbar() : base(

@@ -19,10 +19,12 @@ namespace Chisel.Editors
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
+    [EditorTool("Chisel UV Tool", null, typeof(ChiselToolsContext), ChiselToolsContext.kUVToolPriority, null)]
     sealed class ChiselUVTool : ChiselEditToolBase
     {
         const string kToolName = "UV";
         public override string ToolName => kToolName;
+        protected override string Description => "select surfaces, and move, rotate or scale their textures";
 
         public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselUVTool); }
 

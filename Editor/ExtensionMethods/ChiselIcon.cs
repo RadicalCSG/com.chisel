@@ -46,6 +46,10 @@ namespace Chisel.Editors
         public static readonly ChiselIcon UVVertexSnap      = new("uv_vertex_snap");
         public static readonly ChiselIcon Snapping          = new("snapping");
 
+        public static readonly ChiselIcon ClipKeepBehind    = new("remove_front");
+        public static readonly ChiselIcon ClipKeepInFront   = new("remove_behind");
+        public static readonly ChiselIcon ClipSplit         = new("split");
+
         // Tools
         public static readonly ChiselIcon PaintTool         = new("paint_tool");
         public static readonly ChiselIcon PaintPaint        = new("paint_paint");
@@ -54,7 +58,7 @@ namespace Chisel.Editors
         public static readonly ChiselIcon PaintSubtract     = new("paint_subtract");
         public static readonly ChiselIcon PaintSmooth       = new("paint_smooth");
         public static readonly ChiselIcon PaintErase        = new("paint_erase");
-        public static readonly ChiselIcon SurfaceShapeTool  = new("free_draw");
+        public static readonly ChiselIcon SurfaceShapeTool  = new("polygon_decal");
         public static readonly ChiselIcon ExtrudeTool       = new("drag_to_height");
 
         public static readonly ChiselIcon UVSelect          = new("surface_select");
