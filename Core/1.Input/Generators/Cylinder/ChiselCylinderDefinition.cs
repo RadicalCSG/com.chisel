@@ -447,18 +447,9 @@ namespace Chisel.Core
             {
                 Debug.Assert(radiusHandles.Length == 1);
 
+                // its size is shown by its diameter measurement
                 handles.DoDistanceHandle(ref diameterX, center, up, radiusHandles[0]); // left
                 diameterX       = math.abs(diameterX);
-                var radiusX     = diameterX * 0.5f;
-
-                if (handles.lastHandleHadFocus)
-                {
-                    if (handles.TryGetClosestPoint(radiusHandles, out var closestPoint, interpolate: false))
-                    {
-                        var vec = (closestPoint - center);
-                        handles.RenderDistanceMeasurement(center, center + vec, radiusX, "Radius");
-                    }
-                }
             }
         }
 

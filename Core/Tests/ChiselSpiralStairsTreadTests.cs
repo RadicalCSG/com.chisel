@@ -33,5 +33,5 @@ namespace Chisel.Core.Tests
             Assert.That(settings.Validate(), Is.True);
             Assert.That(settings.treadHeight, Is.EqualTo(expected));
         }
-    }
+    }
 }

@@ -189,8 +189,9 @@ namespace Chisel.Core.Tests
         public Ray     mouseRay             => default;
         public bool    isEditingMeasurement => false;
 
-        public bool TryGetClosestPoint(IChiselHandle[] handles, out Vector3 closestPoint, bool interpolate = true) { closestPoint = default; return false; }
-        public bool TryGetClosestPoint(IChiselHandle handle, out Vector3 closestPoint, bool interpolate = true) { closestPoint = default; return false; }
+        // a hovered handle has a point closest to the mouse
+        public bool TryGetClosestPoint(IChiselHandle[] handles, out Vector3 closestPoint, bool interpolate = true) { closestPoint = default; return focused; }
+        public bool TryGetClosestPoint(IChiselHandle handle, out Vector3 closestPoint, bool interpolate = true) { closestPoint = default; return focused; }
         public void DoRenderHandles(IChiselHandle[] handles) { }
 
         public bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle[] handles, float snappingStep = 0, string undoMessage = null) { return DoDirectionHandle(ref position, direction); }
