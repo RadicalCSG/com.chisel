@@ -146,7 +146,7 @@ namespace Chisel.Editors
 			} else if (overrideUVScaleProp.boolValue)
 			{
 				EditorGUI.BeginChangeCheck();
-				EditorGUI.PropertyField(value, uvScaleProp, GUIContent.none);
+				ChiselVectorFields.Field(value, uvScaleProp, GUIContent.none, ChiselVectorFields.kUV);
 				if (EditorGUI.EndChangeCheck())
 				{
 					var scale = uvScaleProp.vector2Value;
@@ -158,7 +158,7 @@ namespace Chisel.Editors
 				using (new EditorGUI.DisabledScope(true))
 				{
 					if (targets.Length == 1)
-						EditorGUI.Vector2Field(value, GUIContent.none, (Vector2)ChiselTextureScale.TextureScaleOf(MaterialOf(target)));
+						UVMatrixPropertyDrawer.UVField(value, (Vector2)ChiselTextureScale.TextureScaleOf(MaterialOf(target)));
 					else
 						EditorGUI.LabelField(value, HotspotTileChoice.kDash);
 				}

@@ -26,7 +26,7 @@ namespace Chisel.Core
 		public static ref readonly ChiselSphere DefaultSettings => ref kDefaultSettings;
 
 		[DistanceValue] public float3	diameterXYZ;
-        public float    offsetY;
+        [DistanceValue] public float    offsetY;
         public bool     generateFromCenter;
         [Tooltip("What it is made of: rings that come together at a pole, or a cube's sides rounded into it, each a surface of its own")]
         public SphereShape shape;

@@ -9,6 +9,7 @@ namespace Chisel.Editors
     [CustomPropertyDrawer(typeof(ConditionalNameAttribute))]
     [CustomPropertyDrawer(typeof(ConditionalHideAttribute))]
     [CustomPropertyDrawer(typeof(ConditionalHideIfAllAttribute))]
+    [CustomPropertyDrawer(typeof(ConditionalPairAttribute))]
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -128,10 +129,32 @@ namespace Chisel.Editors
             return true;
         }
 
+        // the field shown on one row with its pair, always or while the pair's condition is on
+        bool TryGetPair(SerializedProperty property, out SerializedProperty other)
+        {
+            other = null;
+            if (fieldInfo.GetCustomAttributes(typeof(ConditionalPairAttribute), true) is not ConditionalPairAttribute[] { Length: 1 } pairs ||
+                (pairs[0].Condition.FieldToCheck != null && !IsVisible(property, pairs[0].Condition)))
+                return false;
+            other = GetSiblingByName(property, pairs[0].Other);
+            return other != null;
+        }
+
+        // the unit of this field's numbers, from its value attribute
+        ChiselValueKind? Kind()
+        {
+            if (fieldInfo.IsDefined(typeof(DistanceValueAttribute), true)) return ChiselValueKind.Distance;
+            if (fieldInfo.IsDefined(typeof(AngleValueAttribute), true))    return ChiselValueKind.Angle;
+            if (fieldInfo.IsDefined(typeof(ScaleValueAttribute), true))    return ChiselValueKind.Scale;
+            return null;
+        }
+
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
             if (!IsVisible(property))
                 return -EditorGUIUtility.standardVerticalSpacing;
+            if (TryGetPair(property, out _))
+                return EditorGUI.GetPropertyHeight(SerializedPropertyType.Vector2, label);
             return base.GetPropertyHeight(property, label);
         }
 
@@ -143,7 +166,10 @@ namespace Chisel.Editors
             if (TryGetName(property, out var name))
                 label = EditorGUIUtility.TrTextContent(name, label.tooltip, label.image);
 
-            EditorGUI.PropertyField(position, property, label);
+            if (TryGetPair(property, out var other))
+                ChiselVectorFields.Pair(position, property, other, label, null, Kind());
+            else
+                EditorGUI.PropertyField(position, property, label);
         }
     }
 }

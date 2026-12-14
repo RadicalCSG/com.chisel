@@ -81,7 +81,9 @@ namespace Chisel.Editors
         // A rotation field with as many steps beside it as there's room for
         internal static float RotationField(Rect position, float rotation)
         {
-            rotation = EditorGUI.FloatField(RotationFieldRect(position), GUIContent.none, rotation);
+            var fieldRect = RotationFieldRect(position);
+            rotation = EditorGUI.FloatField(fieldRect, GUIContent.none, rotation);
+            ChiselValueFieldGUI.DrawSuffix(fieldRect, ChiselValueKind.Angle);
             var shown = TurnsShown(position);
             var last = shown.Length - 1;
             for (int slot = 0; slot <= last; slot++)

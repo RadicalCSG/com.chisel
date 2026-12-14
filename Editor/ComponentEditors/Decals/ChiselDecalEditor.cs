@@ -20,8 +20,8 @@ namespace Chisel.Editors
         static readonly GUIContent kMaterialContent      = new GUIContent("Material", "What the decal draws with. A decal without a material draws nothing.");
         static readonly GUIContent kCenterContent        = new GUIContent("Center", "The center of the box, in the decal's own space.");
         static readonly GUIContent kRotateContent        = new GUIContent("Rotate", "Turns the image a quarter turn. A box decal's width and height swap with it, so the image keeps its shape; on a trim decal what ran along the edge runs across it.");
-        static readonly GUIContent kRotateLeftContent    = new GUIContent("90\u00B0 Left", "A quarter turn counter-clockwise, as seen looking at the surface.");
-        static readonly GUIContent kRotateRightContent   = new GUIContent("90\u00B0 Right", "A quarter turn clockwise, as seen looking at the surface.");
+        static readonly GUIContent kRotateMinusContent   = new GUIContent("-90\u00B0", "A quarter turn clockwise, as seen looking at the surface.");
+        static readonly GUIContent kRotatePlusContent    = new GUIContent("+90\u00B0", "A quarter turn counter-clockwise, as seen looking at the surface.");
         static readonly GUIContent kSizeContent           = new GUIContent("Size", "X and Y are the image's width and height (for a perspective decal: at the center of the box), Z is how deep the decal reaches.");
         static readonly GUIContent kOmniSizeContent       = new GUIContent("Size", "X and Y are the image's width and height on each surface; Z is the diameter of the sphere it reaches in, or its cube's edge.");
         static readonly GUIContent kReachContent          = new GUIContent("Reach", "Sphere: every surface no further from the center than half of Size Z takes the decal. Cube: every surface passing through the cube of Size Z, turned with the decal.");
@@ -48,7 +48,7 @@ namespace Chisel.Editors
         static readonly GUIContent kShapeContent           = new GUIContent("Shape", "Box: the image is projected through the box. Trim: the image lies on the edge between two surfaces, its lower half on the first, its upper half on the second.");
         static readonly GUIContent kImageContent         = new GUIContent("Image", "The whole texture, or a tile of the material's hotspot layout (an image in a trim sheet). A tile can't repeat by wrapping, so it is a piece of its own for every image it repeats.");
         static readonly GUIContent kWholeTextureContent  = new GUIContent("Whole Texture", "The image is the whole texture");
-        static readonly GUIContent kRepeatContent        = new GUIContent("Repeat", "How many times the image repeats across the box, along U and V (x and y). A perspective decal shows a trim sheet's image once.");
+        static readonly GUIContent kRepeatContent        = new GUIContent("Repeat", "How many times the image repeats across the box, along U and V. A perspective decal shows a trim sheet's image once.");
         static readonly GUIContent kTrimMirrorContent     = new GUIContent("Mirror", "The image's lower half on both surfaces, mirrored across the edge, so the trim is the same on either side of it.");
         static readonly GUIContent kTrimFillContent       = new GUIContent("Fill", "Stretch: one image over the whole edge. Repeat: the image repeated at its length, the last one cut short. Fit: the whole number of images nearest to what fits, stretched to fill the edge. Single: one image at its length, round the decal's position (move the decal along the edge to place it).");
         static readonly GUIContent kTrimLengthContent    = new GUIContent("Edge Length", "The image's length along the edge.");
@@ -171,8 +171,8 @@ namespace Chisel.Editors
             {
                 EnumToggles(serializedObject.FindProperty(ChiselDecalComponent.kTrimFillName), kTrimFillContent, kTrimFillOptions, 2);
                 var size = settings.FindPropertyRelative(nameof(ChiselDecalSettings.size));
-                EditorGUILayout.PropertyField(size.FindPropertyRelative("x"), kTrimLengthContent);
-                EditorGUILayout.PropertyField(size.FindPropertyRelative("y"), kTrimHeightContent);
+                ChiselValueFieldGUI.Layout(size.FindPropertyRelative("x"), kTrimLengthContent, ChiselValueKind.Distance);
+                ChiselValueFieldGUI.Layout(size.FindPropertyRelative("y"), kTrimHeightContent, ChiselValueKind.Distance);
             } else
             {
                 var projection = settings.FindPropertyRelative(nameof(ChiselDecalSettings.projection));
@@ -180,27 +180,27 @@ namespace Chisel.Editors
                 var omni = !projection.hasMultipleDifferentValues && projection.enumValueIndex == (int)ChiselDecalProjection.Omni;
                 if (projection.hasMultipleDifferentValues || projection.enumValueIndex == (int)ChiselDecalProjection.Perspective)
                 {
-                    EditorGUILayout.Slider(settings.FindPropertyRelative(nameof(ChiselDecalSettings.fieldOfView)),
-                                           ChiselDecalSettings.kMinFieldOfView, ChiselDecalSettings.kMaxFieldOfView, kFieldOfViewContent);
+                    ChiselValueFieldGUI.AngleSliderLayout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.fieldOfView)),
+                                                          ChiselDecalSettings.kMinFieldOfView, ChiselDecalSettings.kMaxFieldOfView, kFieldOfViewContent);
                 }
                 if (omni)
                     EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.reach)), kReachContent);
                 else
-                    EditorGUILayout.Slider(settings.FindPropertyRelative(nameof(ChiselDecalSettings.maxAngle)), 0, 180, kMaxAngleContent);
+                    ChiselValueFieldGUI.AngleSliderLayout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.maxAngle)), 0, 180, kMaxAngleContent);
 
-                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.center)), kCenterContent);
-                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.size)), omni ? kOmniSizeContent : kSizeContent);
+                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.center)), kCenterContent, null, ChiselValueKind.Distance);
+                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.size)), omni ? kOmniSizeContent : kSizeContent, null, ChiselValueKind.Distance);
                 if (!omni)
                 {
-                    ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.skew)), kSkewContent);
+                    ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.skew)), kSkewContent, null, ChiselValueKind.Angle);
                     RepeatField(serializedObject.FindProperty(ChiselDecalComponent.kRepeatName));
                 }
             }
             ImageField(material, serializedObject.FindProperty(ChiselDecalComponent.kImageTileName));
 
 
-            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), kUVScaleContent);
-            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), kUVOffsetContent);
+            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), kUVScaleContent, ChiselVectorFields.kUV);
+            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), kUVOffsetContent, ChiselVectorFields.kUV);
             RotateButtons(serializedObject, swapSize: !trim);
 
             if (trim && !serializedObject.isEditingMultipleObjects && ((ChiselDecalComponent)target).Targets.Count < 2)
@@ -209,21 +209,8 @@ namespace Chisel.Editors
             ChiselEditability.TryApply(serializedObject);
         }
 
-        // The image's repeats along U and V, in each Unity version's look of a vector: Unity 7's can't name its numbers
-        // otherwise than x and y
-        static void RepeatField(SerializedProperty repeat)
-        {
-#if UNITY_7000_0_OR_NEWER
-            ChiselVectorFields.Layout(repeat, kRepeatContent);
-#else
-            var rect = EditorGUILayout.GetControlRect();
-            using (new EditorGUI.PropertyScope(rect, kRepeatContent, repeat))
-                EditorGUI.MultiPropertyField(rect, kUVLabels, repeat.FindPropertyRelative("x"), kRepeatContent);
-#endif
-        }
-#if !UNITY_7000_0_OR_NEWER
-        static readonly GUIContent[] kUVLabels = { new GUIContent("U"), new GUIContent("V") };
-#endif
+        // The image's repeats along U and V
+        static void RepeatField(SerializedProperty repeat) => ChiselVectorFields.Layout(repeat, kRepeatContent, ChiselVectorFields.kUV);
 
         // A box decal's projections; a polygon decal (ChiselPolygonDecalComponent) has its own
         static void ProjectionField(SerializedProperty projection)
@@ -270,8 +257,8 @@ namespace Chisel.Editors
             var indent = EditorGUI.indentLevel;
             EditorGUI.indentLevel = 0;
             var turn = 0;
-            if (GUI.Button(left, kRotateLeftContent, EditorStyles.miniButtonLeft))   turn = 1;
-            if (GUI.Button(right, kRotateRightContent, EditorStyles.miniButtonRight)) turn = 3;
+            if (GUI.Button(left, kRotateMinusContent, EditorStyles.miniButtonLeft))  turn = 3;
+            if (GUI.Button(right, kRotatePlusContent, EditorStyles.miniButtonRight))  turn = 1;
             EditorGUI.indentLevel = indent;
             if (turn == 0)
                 return;
@@ -304,7 +291,7 @@ namespace Chisel.Editors
             MaterialToggles(transparent, mirror);
             // opaque decals replace the surface below, so only transparent ones fade
             if (transparent.boolValue || transparent.hasMultipleDifferentValues)
-                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.fadeDistance)), kFadeDistanceContent);
+                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.fadeDistance)), kFadeDistanceContent, null, ChiselValueKind.Distance);
             // an opaque decal cuts its surface: a hotspot mapped one could draw its border round it
             if (!transparent.boolValue || transparent.hasMultipleDifferentValues)
                 EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.hotspotBorder)), kHotspotBorderContent);

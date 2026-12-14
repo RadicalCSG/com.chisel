@@ -27,13 +27,13 @@ namespace Chisel.Core
         };
 		public static ref readonly ChiselStadium DefaultSettings => ref kDefaultSettings;
 
-		public float                width;        
-        public float                height;
-        public float                length;
+		[DistanceValue] public float                width;        
+        [DistanceValue] public float                height;
+        [DistanceValue] public float                length;
 
         // its rounded ends: the front is towards +z, as its surfaces are named
-        [UnityEngine.Serialization.FormerlySerializedAs("bottomLength")] public float frontLength;
-        [UnityEngine.Serialization.FormerlySerializedAs("topLength")]    public float backLength;
+        [UnityEngine.Serialization.FormerlySerializedAs("bottomLength")] [DistanceValue] public float frontLength;
+        [UnityEngine.Serialization.FormerlySerializedAs("topLength")]    [DistanceValue] public float backLength;
         [UnityEngine.Serialization.FormerlySerializedAs("bottomSides")]  public int   frontSides;
         [UnityEngine.Serialization.FormerlySerializedAs("topSides")]     public int   backSides;
 

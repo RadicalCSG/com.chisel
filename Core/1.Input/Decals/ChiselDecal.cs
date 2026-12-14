@@ -149,12 +149,12 @@ namespace Chisel.Core
         public const float kMaxSkew = 80.0f;
 
         /// <summary>The center of the box.</summary>
-        public float3 center;
+        [DistanceValue] public float3 center;
 
         /// <summary>The size of the box. X and Y are the image's width and height (for a perspective decal: at the
         /// center of the box), Z is how deep the decal reaches (for an omni-directional decal: the diameter of its
         /// sphere, or its cube's edge).</summary>
-        public float3 size;
+        [DistanceValue] public float3 size;
 
         public ChiselDecalProjection projection;
 
@@ -162,12 +162,12 @@ namespace Chisel.Core
         public ChiselDecalReach reach;
 
         /// <summary>The vertical field of view of a perspective decal, in degrees.</summary>
-        public float fieldOfView;
+        [AngleValue] public float fieldOfView;
 
         /// <summary>A surface only takes the decal when its normal is within this many degrees of the direction
         /// back to the projector. 180 means no limit: every surface that does not face away from the box's center
         /// takes the decal, however steep.</summary>
-        public float maxAngle;
+        [AngleValue] public float maxAngle;
 
         /// <summary>A transparent decal is drawn over the surfaces it covers. An opaque decal replaces them: the
         /// surface below is removed from the rendered mesh where the decal covers it, but stays in the collider.</summary>
@@ -175,7 +175,7 @@ namespace Chisel.Core
 
         /// <summary>How far a transparent decal is lifted off its surface, in the decal's model space units, so it
         /// doesn't fight the surface for depth. Opaque decals replace the surface and are never lifted.</summary>
-        public float surfaceOffset;
+        [DistanceValue] public float surfaceOffset;
 
         /// <summary>The image's texture coordinates are <c>uvOffset + uvScale * p</c>, where p goes from (0,0) at the
         /// image's lower left to (1,1) at its upper right.</summary>
@@ -193,13 +193,13 @@ namespace Chisel.Core
         /// <summary>Where a transparent decal fades out, by its distance from the camera: x where it starts to fade, y where
         /// it is gone (at a 60 degree field of view). Each fading decal is a renderer of its own, cross-faded by a
         /// LODGroup. A y of 0 never fades; opaque decals never fade, since they replace the surface below.</summary>
-        public float2 fadeDistance;
+        [DistanceValue] public float2 fadeDistance;
 
         public readonly bool Fades => transparent && fadeDistance.y > 0;
 
         /// <summary>How far the decal is sheared, in degrees, so its image frame is a parallelogram: x leans the image's
         /// sides (x moves with y), y leans its top and bottom (y moves with x). The shear is about the decal's origin.</summary>
-        public float2 skew;
+        [AngleValue] public float2 skew;
 
         /// <summary>The decal's pieces take the texture coordinates of the surface they are on instead of the image's, so
         /// its material lines up with the surface's texturing.</summary>

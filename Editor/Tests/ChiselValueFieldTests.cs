@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using Chisel.Core;
 using NUnit.Framework;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Chisel.Editors.Tests
@@ -61,6 +66,59 @@ namespace Chisel.Editors.Tests
             Assert.That(result.x, Is.EqualTo(value.x));
             Assert.That(result.z, Is.EqualTo(value.z));
             Assert.That(result.y, Is.EqualTo(10 / 39.37007874f).Within(1e-6f));
+        }
+
+        static readonly Type[] kNumberTypes   = { typeof(float), typeof(float2), typeof(float3), typeof(Vector2), typeof(Vector3) };
+        static readonly Type[] kUnitAttributes = { typeof(DistanceValueAttribute), typeof(AngleValueAttribute), typeof(ScaleValueAttribute),
+                                                   typeof(PositionValueAttribute), typeof(EulerValueAttribute), typeof(RingPartAttribute) };
+
+        // texture coordinates, and the trim tool's slope (x per unit of y, not shown)
+        static readonly string[] kDecalNumbersWithoutUnit = { nameof(ChiselDecalSettings.uvScale), nameof(ChiselDecalSettings.uvOffset),
+                                                              nameof(ChiselDecalSettings.endSlant) };
+
+        // The settings shown in an inspector: each generator's, and a decal's
+        static IEnumerable<Type> SettingsTypes()
+        {
+            var generators = typeof(IBrushGenerator).Assembly.GetTypes()
+                .Where(type => type.IsValueType && (typeof(IBrushGenerator).IsAssignableFrom(type) || typeof(IBranchGenerator).IsAssignableFrom(type)));
+            return generators.Append(typeof(ChiselDecalSettings));
+        }
+
+        // Every number an inspector shows says what it is in: a distance, an angle, a scale or a part of the way round
+        [Test]
+        public void EveryShownNumber_HasAUnit()
+        {
+            var withoutUnit = new List<string>();
+            foreach (var type in SettingsTypes())
+            {
+                foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+                {
+                    if (!kNumberTypes.Contains(field.FieldType) || field.IsDefined(typeof(NonSerializedAttribute)) || field.IsDefined(typeof(HideInInspector)))
+                        continue;
+                    if (type == typeof(ChiselDecalSettings) && kDecalNumbersWithoutUnit.Contains(field.Name))
+                        continue;
+                    if (!kUnitAttributes.Any(attribute => field.IsDefined(attribute)))
+                        withoutUnit.Add($"{type.Name}.{field.Name}");
+                }
+            }
+            Assert.That(withoutUnit, Is.Empty);
+        }
+
+        // A size along z is shown on the row of the one along x, as its Z, and not on a row of its own: an elliptical
+        // shape's depth while it is elliptical, a torus's straight lengths always
+        [TestCase(typeof(ChiselCapsule),  nameof(ChiselCapsule.diameterX),        nameof(ChiselCapsule.diameterZ),        "isElliptical")]
+        [TestCase(typeof(ChiselCylinder), nameof(ChiselCylinder.topDiameterX),    nameof(ChiselCylinder.topDiameterZ),    "isElliptical")]
+        [TestCase(typeof(ChiselCylinder), nameof(ChiselCylinder.bottomDiameterX), nameof(ChiselCylinder.bottomDiameterZ), "isElliptical")]
+        [TestCase(typeof(ChiselTorus),    nameof(ChiselTorus.outerDiameter),      nameof(ChiselTorus.outerDiameterZ),     "isElliptical")]
+        [TestCase(typeof(ChiselTorus),    nameof(ChiselTorus.tubeWidth),          nameof(ChiselTorus.tubeWidthZ),         "isElliptical")]
+        [TestCase(typeof(ChiselTorus),    nameof(ChiselTorus.straightLengthX),    nameof(ChiselTorus.straightLengthZ),    null)]
+        public void ASizeAlongZ_IsShownOnTheRowOfTheOneAlongX(Type type, string alongX, string alongZ, string condition)
+        {
+            var pair = type.GetField(alongX).GetCustomAttribute<ConditionalPairAttribute>();
+            Assert.That(pair, Is.Not.Null);
+            Assert.That(pair.Other, Is.EqualTo(alongZ));
+            Assert.That(pair.Condition.FieldToCheck, Is.EqualTo(condition));
+            Assert.That(type.GetField(alongZ).IsDefined(typeof(HideInInspector)), Is.True);
         }
 
         static UVMatrix Matrix(Vector2 translation, float rotation, Vector2 scale)

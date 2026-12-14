@@ -22,8 +22,8 @@ namespace Chisel.Core
 
 		public int      curveSegments;
         public int      revolveSegments;
-        public float    startAngle;
-        public float    totalAngle;
+        [AngleValue] public float    startAngle;
+        [AngleValue] public float    totalAngle;
 
         [UnityEngine.HideInInspector, NonSerialized] public BlobAssetReference<ChiselCurve2DBlob>   curveBlob;
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<float4x4>                  pathMatrices;

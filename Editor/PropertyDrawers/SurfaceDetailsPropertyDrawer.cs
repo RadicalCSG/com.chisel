@@ -38,7 +38,14 @@ namespace Chisel.Editors
             var fieldRect  = new Rect(position.x, position.y, position.width - 2 * kSpacingButtonWidth, position.height);
             var halveRect  = new Rect(fieldRect.xMax, position.y, kSpacingButtonWidth, position.height);
             var doubleRect = new Rect(halveRect.xMax, position.y, kSpacingButtonWidth, position.height);
-            var spacing = EditorGUI.FloatField(fieldRect, label, current);
+            // shown in the distance unit, with the unit after it
+            var shown    = ChiselValueFieldGUI.ToShown(ChiselValueKind.Distance, current);
+            var newShown = EditorGUI.FloatField(fieldRect, label, shown);
+            var spacing  = newShown != shown ? ChiselValueFieldGUI.FromShown(ChiselValueKind.Distance, newShown) : current;
+            var numberRect = fieldRect;
+            if (ChiselGUIUtility.LabelHasContent(label))
+                numberRect.xMin += EditorGUIUtility.labelWidth;
+            ChiselValueFieldGUI.DrawSuffix(numberRect, ChiselValueKind.Distance);
             if (GUI.Button(halveRect, kHalveSpacingContents, EditorStyles.miniButtonLeft))
                 spacing = current * 0.5f;
             if (GUI.Button(doubleRect, kDoubleSpacingContents, EditorStyles.miniButtonRight))
