@@ -284,7 +284,6 @@ namespace Chisel.Core
             var lowerY  = rings[0].y;
             var higherY = rings[segments].y;
 
-            const int kLower = 0, kHigher = 1;
             var piece = new ConvexPiece(6, Allocator.Temp);
             try
             {
@@ -298,7 +297,8 @@ namespace Chisel.Core
                     piece.corners.Add(rings[n]);
                     piece.corners.Add(rings[v + segments]);
                     piece.corners.Add(rings[n + segments]);
-                    if (!piece.AddHullFaces(lowerY, kLower, higherY, kHigher, sideSurface: v + 2) ||
+                    var names = new FrustumSideFaces { lowerY = lowerY, higherY = higherY, sideSurface = v + 2 };
+                    if (!piece.AddHullFaces(ref names) ||
                         !piece.Build(in surfaceDefinitionBlob, allocator, out var brushMesh))
                         return DisposeAll(brushMeshes);
                     brushMeshes[v] = brushMesh;
@@ -311,6 +311,32 @@ namespace Chisel.Core
             }
         }
 
+        // The faces of a side's piece, its first two corners the middles of the rings: a face on the lower or higher plane
+        // is that cap, one of only the side's corners the side, and the others are inside the frustum and not shown
+        struct FrustumSideFaces : IConvexPieceFaces
+        {
+            public float lowerY, higherY;
+            public int   sideSurface;
+
+            const int kLower = 0, kHigher = 1;
+
+            public void Name(ReadOnlySpan<int> faceCorners, ReadOnlySpan<float3> corners, double epsilon, out int surface, out bool shown, out uint smoothingGroup, out int side)
+            {
+                side = -1;
+                bool onLower = true, onHigher = true, onSide = true;
+                for (int q = 0; q < faceCorners.Length; q++)
+                {
+                    var corner = corners[faceCorners[q]];
+                    onLower  &= math.abs(corner.y - lowerY)  <= epsilon;
+                    onHigher &= math.abs(corner.y - higherY) <= epsilon;
+                    onSide   &= faceCorners[q] >= 2;
+                }
+                surface        = onLower ? kLower : onHigher ? kHigher : sideSurface;
+                shown          = onLower || onHigher || onSide;
+                smoothingGroup = 0;
+            }
+        }
+
         static bool DisposeAll(NativeArray<BlobAssetReference<BrushMeshBlob>> brushMeshes)
         {
             for (int i = 0; i < brushMeshes.Length; i++)
@@ -320,230 +346,6 @@ namespace Chisel.Core
                 brushMeshes[i] = default;
             }
             return false;
-        }
-
-        // A convex brush given its corners and its faces, each any way round: the faces are turned to face out of it,
-        // and each edge is joined to the same edge of the face on its other side
-        struct ConvexPiece : IDisposable
-        {
-            public NativeList<float3> corners;
-            NativeList<int>  faceCorners;
-            NativeList<int3> faces;     // first corner in faceCorners, corner count, surface
-            NativeList<bool> shown;
-
-            public ConvexPiece(int capacity, Allocator allocator)
-            {
-                corners     = new NativeList<float3>(capacity, allocator);
-                faceCorners = new NativeList<int>(capacity * 4, allocator);
-                faces       = new NativeList<int3>(capacity * 2, allocator);
-                shown       = new NativeList<bool>(capacity * 2, allocator);
-            }
-
-            public void Clear() { corners.Clear(); faceCorners.Clear(); faces.Clear(); shown.Clear(); }
-
-            public void BeginFace(int surface, bool shown)
-            {
-                faces.Add(new int3(faceCorners.Length, 0, surface));
-                this.shown.Add(shown);
-            }
-
-            public void Corner(int corner)
-            {
-                faceCorners.Add(corner);
-                var face = faces[faces.Length - 1];
-                face.y++;
-                faces[faces.Length - 1] = face;
-            }
-
-            /// <summary>
-            /// The faces of the convex hull of its corners, the first two being the middles of the rings and the others a
-            /// side's: a face on the lower or higher plane is that cap, one of only the side's corners the side, and the
-            /// others are inside the frustum and not shown
-            /// </summary>
-            public bool AddHullFaces(float lowerY, int lowerSurface, float higherY, int higherSurface, int sideSurface)
-            {
-                var count  = corners.Length;
-                var extent = 1.0;
-                for (int i = 0; i < count; i++)
-                    extent = math.max(extent, math.cmax(math.abs((double3)corners[i])));
-                // far below the precision of the floats the corners are, far above the rounding of the doubles they are
-                // measured in: four corners close to one plane are two faces, and a face is the same from any of its corners
-                var epsilon = 1e-9 * extent;
-
-                Span<int>    onPlane = stackalloc int[count];
-                Span<double> angles  = stackalloc double[count];
-                Span<ulong>  found   = stackalloc ulong[count * count * count];
-                var foundCount = 0;
-                for (int i = 0; i < count; i++)
-                for (int j = i + 1; j < count; j++)
-                for (int k = j + 1; k < count; k++)
-                {
-                    double3 a = corners[i], b = corners[j], c = corners[k];
-                    var normal = math.cross(b - a, c - a);
-                    var length = math.length(normal);
-                    if (length <= epsilon * epsilon)
-                        continue;
-                    normal /= length;
-                    double highest = double.MinValue, lowest = double.MaxValue;
-                    for (int p = 0; p < count; p++)
-                    {
-                        var distance = math.dot(normal, (double3)corners[p] - a);
-                        highest = math.max(highest, distance);
-                        lowest  = math.min(lowest, distance);
-                    }
-                    if (highest > epsilon)
-                    {
-                        if (lowest < -epsilon)
-                            continue;
-                        normal = -normal;
-                    }
-
-                    // the corners on it, as a set, so a face found through other corners of it isn't added again
-                    var onCount = 0;
-                    var set     = 0ul;
-                    for (int p = 0; p < count; p++)
-                    {
-                        if (math.abs(math.dot(normal, (double3)corners[p] - a)) > epsilon)
-                            continue;
-                        onPlane[onCount++] = p;
-                        set |= 1ul << p;
-                    }
-                    var known = false;
-                    for (int f = 0; f < foundCount && !known; f++)
-                        known = found[f] == set;
-                    if (known)
-                        continue;
-                    found[foundCount++] = set;
-
-                    // going round it facing out
-                    var center = double3.zero;
-                    for (int q = 0; q < onCount; q++)
-                        center += corners[onPlane[q]];
-                    center /= onCount;
-                    var axisU = math.normalize((double3)corners[onPlane[0]] - center);
-                    var axisV = math.cross(normal, axisU);
-                    for (int q = 0; q < onCount; q++)
-                    {
-                        var offset = (double3)corners[onPlane[q]] - center;
-                        angles[q] = math.atan2(math.dot(offset, axisV), math.dot(offset, axisU));
-                    }
-                    for (int q = 1; q < onCount; q++)
-                    {
-                        for (int r = q; r > 0 && angles[r] < angles[r - 1]; r--)
-                        {
-                            (angles[r], angles[r - 1])   = (angles[r - 1], angles[r]);
-                            (onPlane[r], onPlane[r - 1]) = (onPlane[r - 1], onPlane[r]);
-                        }
-                    }
-
-                    bool onLower = true, onHigher = true, onSide = true;
-                    for (int q = 0; q < onCount; q++)
-                    {
-                        var corner = corners[onPlane[q]];
-                        onLower  &= math.abs(corner.y - lowerY)  <= epsilon;
-                        onHigher &= math.abs(corner.y - higherY) <= epsilon;
-                        onSide   &= onPlane[q] >= 2;
-                    }
-                    var surface = onLower ? lowerSurface : onHigher ? higherSurface : sideSurface;
-                    BeginFace(surface, shown: onLower || onHigher || onSide);
-                    for (int q = 0; q < onCount; q++)
-                        Corner(onPlane[q]);
-                }
-                return faces.Length >= 4;
-            }
-
-            public bool Build(in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, Allocator allocator,
-                              out BlobAssetReference<BrushMeshBlob> brushMesh)
-            {
-                brushMesh = default;
-                var middle = double3.zero;
-                for (int i = 0; i < corners.Length; i++)
-                    middle += corners[i];
-                middle /= corners.Length;
-
-                // facing out: Newell's normal of a face points away from the middle
-                for (int f = 0; f < faces.Length; f++)
-                {
-                    var face   = faces[f];
-                    var normal = double3.zero;
-                    var center = double3.zero;
-                    for (int i = 0; i < face.y; i++)
-                    {
-                        double3 curr = corners[faceCorners[face.x + i]];
-                        double3 next = corners[faceCorners[face.x + (i + 1) % face.y]];
-                        normal += new double3((curr.y - next.y) * (curr.z + next.z),
-                                              (curr.z - next.z) * (curr.x + next.x),
-                                              (curr.x - next.x) * (curr.y + next.y));
-                        center += curr;
-                    }
-                    if (math.dot(normal, center / face.y - middle) < 0)
-                    {
-                        for (int i = 0, j = face.y - 1; i < j; i++, j--)
-                            (faceCorners[face.x + i], faceCorners[face.x + j]) = (faceCorners[face.x + j], faceCorners[face.x + i]);
-                    }
-                }
-
-                ref var surfaces = ref surfaceDefinitionBlob.Value;
-                using var builder = new BlobBuilder(Allocator.Temp);
-                ref var root = ref builder.ConstructRoot<BrushMeshBlob>();
-                var localVertices = builder.Allocate(ref root.localVertices, corners.Length);
-                for (int i = 0; i < corners.Length; i++)
-                    localVertices[i] = corners[i];
-                var polygons  = builder.Allocate(ref root.polygons, faces.Length);
-                var halfEdges = builder.Allocate(ref root.halfEdges, faceCorners.Length);
-                // a half edge ends at its corner: the one after the corner it starts at
-                using var edgeOf = new NativeHashMap<int2, int>(faceCorners.Length, Allocator.Temp);
-                for (int f = 0; f < faces.Length; f++)
-                {
-                    var face    = faces[f];
-                    var surface = surfaces.surfaces[face.z];
-                    if (!shown[f])
-                        surface.destinationFlags = SurfaceDestinationFlags.None;
-                    polygons[f] = new BrushMeshBlob.Polygon { firstEdge = face.x, edgeCount = face.y, descriptionIndex = face.z, surface = surface };
-                    for (int i = 0; i < face.y; i++)
-                    {
-                        var from = faceCorners[face.x + i];
-                        var to   = faceCorners[face.x + (i + 1) % face.y];
-                        halfEdges[face.x + i] = new BrushMeshBlob.HalfEdge { vertexIndex = to, twinIndex = -1 };
-                        edgeOf.TryAdd(new int2(from, to), face.x + i);
-                    }
-                }
-                for (int f = 0; f < faces.Length; f++)
-                {
-                    var face = faces[f];
-                    for (int i = 0; i < face.y; i++)
-                    {
-                        var from = faceCorners[face.x + i];
-                        var to   = faceCorners[face.x + (i + 1) % face.y];
-                        if (edgeOf.TryGetValue(new int2(to, from), out var twin))
-                        {
-                            var halfEdge = halfEdges[face.x + i];
-                            halfEdge.twinIndex = twin;
-                            halfEdges[face.x + i] = halfEdge;
-                        }
-                    }
-                }
-
-                if (!Validate(in localVertices, in halfEdges, in polygons, logErrors: true))
-                    return false;
-
-                var localPlanes = builder.Allocate(ref root.localPlanes, polygons.Length);
-                root.localPlaneCount = polygons.Length;
-                var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
-                CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
-                UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
-                root.localBounds = CalculateBounds(in localVertices);
-                brushMesh = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Confirmed to dispose
-                return true;
-            }
-
-            public void Dispose()
-            {
-                if (corners.IsCreated)     corners.Dispose();
-                if (faceCorners.IsCreated) faceCorners.Dispose();
-                if (faces.IsCreated)       faces.Dispose();
-                if (shown.IsCreated)       shown.Dispose();
-            }
         }
 
         static BrushMeshArrays CreateConeSubMesh(int segments,

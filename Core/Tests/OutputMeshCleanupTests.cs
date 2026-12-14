@@ -17,6 +17,9 @@ namespace Chisel.Core.Tests
                                       uv0 = new float2(p.x * 0.5f, p.y + 2), uv1 = new float2(p.x, p.y) * 0.25f };
         }
 
+        // Render's uv0 as a mapping: u = x / 2, v = y + 2
+        static readonly float4x4 kRenderMapping = math.transpose(new float4x4(new float4(0.5f, 0, 0, 0), new float4(0, 1, 0, 2), float4.zero, float4.zero));
+
         static readonly float3 A = new float3(0, 0, 0), B = new float3(2, 0, 0), C = new float3(2, 2, 0), D = new float3(0, 2, 0);
         static readonly float3 Centre = new float3(1, 1, 0), Bottom = new float3(1, 0, 0);
 
@@ -665,6 +668,45 @@ namespace Chisel.Core.Tests
             }
         }
 
+        // A corner the cleanup moves has the uvs and lightmap coordinates of where it goes, not of where it was
+        [Test]
+        public void ACornerTheCleanupMoves_HasTheUVsOfWhereItGoes()
+        {
+            var hairOff  = new float3(2.00002f, 0, 0);
+            var touching = new[] { hairOff, new float3(2.00002f, 0, -1), new float3(3, 0, -1) };
+            var source = Brush(true, -1, -1, kSquare, touching);
+            try
+            {
+                var result = OutputMeshCleanup.Clean(source);
+                Assert.That(result.IsCreated, Is.True);
+                try
+                {
+                    ref var moved = ref result.Value.surfaces[1];
+                    var normal = math.normalize(math.cross(touching[1] - touching[0], touching[2] - touching[0]));
+                    MeshAlgorithms.LightmapAxes(normal, out var lightmapU, out var lightmapV);
+                    var atB = false;
+                    for (int v = 0; v < moved.renderVertices.Length; v++)
+                    {
+                        var vertex = moved.renderVertices[v];
+                        atB |= math.all(vertex.position == B);
+                        var uv0 = new float2(vertex.position.x * 0.5f, vertex.position.y + 2);
+                        var uv1 = new float2(math.dot(vertex.position, lightmapU), math.dot(vertex.position, lightmapV));
+                        Assert.That(math.distance(vertex.uv0, uv0), Is.LessThan(1e-6f), $"uv0 at {vertex.position}: {vertex.uv0}");
+                        Assert.That(math.distance(vertex.uv1, uv1), Is.LessThan(1e-6f), $"uv1 at {vertex.position}: {vertex.uv1}");
+                    }
+                    Assert.That(atB, Is.True, "the corner a hair off moved onto the other");
+                }
+                finally
+                {
+                    result.Dispose();
+                }
+            }
+            finally
+            {
+                source.Dispose();
+            }
+        }
+
         // Across brushes: a brush's surface takes the corner of a surface of the brush next to it
         [Test]
         public void ABrushsOutline_TakesTheCornerOfTheBrushNextToIt()
@@ -749,6 +791,13 @@ namespace Chisel.Core.Tests
         // The same, with one surface only in the collider (hiddenSurface)
         static BlobAssetReference<ChiselBrushRenderBuffer> Brush(int paintedSurface, int hiddenSurface, params float3[][] surfaces)
         {
+            return Brush(false, paintedSurface, hiddenSurface, surfaces);
+        }
+
+        // The same; mapped, its surfaces' uvs and lightmap coordinates are worked out from their vertices' positions as
+        // Render has them (SurfaceTexturing)
+        static BlobAssetReference<ChiselBrushRenderBuffer> Brush(bool mapped, int paintedSurface, int hiddenSurface, params float3[][] surfaces)
+        {
             var builder = new BlobBuilder(Allocator.Temp);
             try
             {
@@ -757,9 +806,11 @@ namespace Chisel.Core.Tests
                 for (int s = 0; s < surfaces.Length; s++)
                 {
                     using var surface = new Surface(surfaces[s]);
+                    var normal = math.normalize(math.cross(surfaces[s][1] - surfaces[s][0], surfaces[s][2] - surfaces[s][0]));
                     buffers[s].Construct(builder, surface.indices, surface.collider, surface.select, surface.render, s, s,
                                          s == hiddenSurface ? SurfaceDestinationFlags.Collidable
-                                                            : SurfaceDestinationFlags.Renderable | SurfaceDestinationFlags.Collidable, default, default);
+                                                            : SurfaceDestinationFlags.Renderable | SurfaceDestinationFlags.Collidable, default, default,
+                                         mapped ? SurfaceTexturing.Of(kRenderMapping, false, normal, normal) : default);
                     if (s == paintedSurface)
                         buffers[s].paintSurface = s;
                 }

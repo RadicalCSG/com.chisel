@@ -21,6 +21,9 @@ namespace Chisel.Core
 
         // Read/Write
         [NoAlias] public NativeList<IndexOrder>                 rebuildTreeBrushIndexOrders;
+        // the brushes given a mesh that only maps their surfaces another way, and that nothing else changed
+        // (NodeStatusFlags.SurfaceModified): only their surfaces are made again
+        [NoAlias] public NativeList<IndexOrder>                 surfaceOnlyBrushIndexOrders;
 
         // Write
         [NoAlias, WriteOnly] public NativeList<NodeOrderNodeID>.ParallelWriter transformTreeBrushIndicesList;
@@ -30,12 +33,22 @@ namespace Chisel.Core
         {
             if (rebuildTreeBrushIndexOrders.Capacity < brushCount)
                 rebuildTreeBrushIndexOrders.Capacity = brushCount;
+            if (surfaceOnlyBrushIndexOrders.Capacity < brushCount)
+                surfaceOnlyBrushIndexOrders.Capacity = brushCount;
 
 			using var usedBrushes = new NativeBitArray(brushes.Length, Allocator.Temp, NativeArrayOptions.ClearMemory);
 			for (int nodeOrder = 0; nodeOrder < brushes.Length; nodeOrder++)
 			{
 				var brushCompactNodeID = brushes[nodeOrder];
-				if (compactHierarchy.IsAnyStatusFlagSet(brushCompactNodeID))
+				var flags = compactHierarchy.StatusFlagsOf(brushCompactNodeID);
+				if (flags == NodeStatusFlags.SurfaceModified)
+				{
+					var indexOrder = allTreeBrushIndexOrders[nodeOrder];
+					Debug.Assert(indexOrder.nodeOrder == nodeOrder);
+					surfaceOnlyBrushIndexOrders.AddNoResize(indexOrder);
+					continue;
+				}
+				if (flags != NodeStatusFlags.None)
 				{
 					var indexOrder = allTreeBrushIndexOrders[nodeOrder];
 					Debug.Assert(indexOrder.nodeOrder == nodeOrder);

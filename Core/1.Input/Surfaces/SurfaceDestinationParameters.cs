@@ -66,8 +66,13 @@ namespace Chisel.Core
 
 	public static class SurfaceDestinationFlagsExtensions
 	{
+		/// <summary>The flags of a surface that is output at all: drawn, casting shadows or colliding</summary>
+		public const SurfaceDestinationFlags kOutput = SurfaceDestinationFlags.RenderShadowsCasting | SurfaceDestinationFlags.Collidable;
+
 		public static SurfaceDestinationFlags Normalize(this SurfaceDestinationFlags flags)
 		{
+			if ((flags & kOutput) == SurfaceDestinationFlags.None)
+				return SurfaceDestinationFlags.None;
 			if ((flags & SurfaceDestinationFlags.Renderable) != SurfaceDestinationFlags.Renderable)
 				flags &= ~SurfaceDestinationFlags.ShadowReceiving;
 			if ((flags & SurfaceDestinationFlags.ShadowCasting) != SurfaceDestinationFlags.ShadowCasting)

@@ -52,6 +52,9 @@ namespace Chisel.Core
 			internal readonly bool IsAnyStatusFlagSet(CompactNodeID compactNodeID) { return hierarchies[hierarchyIndex].IsAnyStatusFlagSet(compactNodeID); }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
+			internal readonly NodeStatusFlags StatusFlagsOf(CompactNodeID compactNodeID) { return hierarchies[hierarchyIndex].StatusFlagsOf(compactNodeID); }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             internal void ClearStatusFlag(CompactNodeID compactNodeID, NodeStatusFlags flag) { hierarchies[hierarchyIndex].ClearStatusFlag(compactNodeID, flag); }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1097,6 +1100,15 @@ namespace Chisel.Core
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal readonly NodeStatusFlags StatusFlagsOf(CompactNodeID compactNodeID)
+        {
+            Debug.Assert(IsCreated, "Hierarchy has not been initialized");
+            if (compactNodeID == CompactNodeID.Invalid)
+                return NodeStatusFlags.None;
+            return GetChildRef(compactNodeID).flags;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly bool IsStatusFlagSet(CompactNodeID compactNodeID, NodeStatusFlags flag)
         {
             Debug.Assert(IsCreated, "Hierarchy has not been initialized");
@@ -1156,7 +1168,7 @@ namespace Chisel.Core
 
             switch (nodeType)
             {
-                case CSGNodeType.Brush:  return (node.flags & (NodeStatusFlags.NeedCSGUpdate)) != NodeStatusFlags.None;
+                case CSGNodeType.Brush:  return (node.flags & (NodeStatusFlags.NeedCSGUpdate | NodeStatusFlags.SurfaceModified)) != NodeStatusFlags.None;
                 case CSGNodeType.Branch: return (node.flags & NodeStatusFlags.BranchNeedsUpdate) != NodeStatusFlags.None;
                 case CSGNodeType.Tree:   return (node.flags & (NodeStatusFlags.TreeNeedsUpdate | NodeStatusFlags.TreeMeshNeedsUpdate)) != NodeStatusFlags.None;
             }
@@ -1240,7 +1252,8 @@ namespace Chisel.Core
             SetBrushesBeforeDirty(compactNodeID);
         }
 
-        // A brush whose surfaces change but not its shape: only it is built again, not the brushes touching it
+        // A brush whose surfaces change but not its shape (paint): only its surfaces are made again, its CSG and that of the
+        // brushes touching it is kept
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool SetSurfacesDirty(CompactNodeID compactNodeID)
         {
@@ -1249,7 +1262,7 @@ namespace Chisel.Core
             ref var node = ref GetChildRef(compactNodeID);
             if (node.brushMeshHash == Int32.MaxValue)
                 return false;
-            node.flags |= NodeStatusFlags.OutlineModified;
+            node.flags |= NodeStatusFlags.SurfaceModified;
             GetChildRef(RootID).flags |= NodeStatusFlags.TreeNeedsUpdate;
             return true;
         }
@@ -1431,10 +1444,13 @@ namespace Chisel.Core
                 nodeRef.transformation = transformation;
             }
 
+            // looked at before the mesh it had is let go
+            var onlySurfaces = SameGeometry(brushMeshBlobCache, nodeRef.brushMeshHash, brushMeshHash);
             if (UpdateHash(ref brushMeshBlobCache, compactNodeID, brushMeshHash) ||
                 nodeRef.brushMeshHash != brushMeshHash)
             {
-                modifiedFlags |= NodeStatusFlags.ShapeModified | NodeStatusFlags.NeedAllTouchingUpdated;
+                modifiedFlags |= onlySurfaces ? NodeStatusFlags.SurfaceModified
+                                              : NodeStatusFlags.ShapeModified | NodeStatusFlags.NeedAllTouchingUpdated;
                 nodeRef.brushMeshHash = brushMeshHash;
             }
 
@@ -1471,11 +1487,25 @@ namespace Chisel.Core
 			if (nodeRef.brushMeshHash == brushMeshID)
 				return false;
 
+			// looked at before the mesh it had is let go
+			var onlySurfaces = SameGeometry(ChiselMeshLookup.Value.brushMeshBlobCache, nodeRef.brushMeshHash, brushMeshID);
 			BrushMeshManager.AddReference(ref ChiselMeshLookup.Value.brushMeshBlobCache, brushMeshID);
 			BrushMeshManager.ReleaseReference(nodeRef.brushMeshHash);
 			nodeRef.brushMeshHash = brushMeshID;
-			nodeRef.flags |= NodeStatusFlags.ShapeModified | NodeStatusFlags.NeedAllTouchingUpdated;
+			nodeRef.flags |= onlySurfaces ? NodeStatusFlags.SurfaceModified
+										  : NodeStatusFlags.ShapeModified | NodeStatusFlags.NeedAllTouchingUpdated;
 			return true;
+		}
+
+		// Whether the mesh a brush is given (next) differs from the one it has (previous) only in how its surfaces are
+		// mapped (BrushMeshBlob.SameGeometry); not when either is not registered, or they are the same mesh
+		static bool SameGeometry([NoAlias, ReadOnly] in NativeParallelHashMap<int, RefCountedBrushMeshBlob> brushMeshBlobCache, Int32 previous, Int32 next)
+		{
+			if (previous == next || previous == 0 || next == 0 ||
+				!brushMeshBlobCache.TryGetValue(previous, out var previousMesh) || !previousMesh.brushMeshBlob.IsCreated ||
+				!brushMeshBlobCache.TryGetValue(next, out var nextMesh) || !nextMesh.brushMeshBlob.IsCreated)
+				return false;
+			return BrushMeshBlob.SameGeometry(ref previousMesh.brushMeshBlob.Value, ref nextMesh.brushMeshBlob.Value);
 		}
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -215,41 +215,65 @@ namespace Chisel.Components.Tests
 
         // Every face round such a point is flat, so its normal is the flat surface's: the walls between the pieces are
         // left out by the CSG, and must be by the smoothing as well
-        // A grid point's normal is made from the slopes to the points on either side of it: next to the bump's peak (0.5
-        // up, half a metre away) the slope is 0.5 down over a metre, whichever way the cells round it are cut
+        // A grid point's normal is the CSG's: the faces of the surface round it added up, each once (one plane counts
+        // once, however it is cut into triangles), as the triangles drawn there have them. The bump's peak has its faces
+        // all round it alike, so it faces straight up
         [Test]
-        public void ABumpsNormals_AreTheHeightGridsSlopes()
+        public void ABumpsNormals_AreTheFacesRoundEachGridPoint()
         {
             var box = Box(out var model);
             box.SetSurfaceDisplacement(Bump());
             Update();
-            var expected = new Dictionary<Vector3, Vector3>
-            {
-                { new Vector3(1.5f, 1, 1), new Vector3( 0.5f, 1, 0).normalized },
-                { new Vector3(0.5f, 1, 1), new Vector3(-0.5f, 1, 0).normalized },
-                { new Vector3(1, 1, 1.5f), new Vector3(0, 1,  0.5f).normalized },
-                { new Vector3(1, 1, 0.5f), new Vector3(0, 1, -0.5f).normalized },
-                { new Vector3(1, 1.5f, 1), Vector3.up }
-            };
+            var points = new[] { new Vector3(1.5f, 1, 1), new Vector3(0.5f, 1, 1), new Vector3(1, 1, 1.5f), new Vector3(1, 1, 0.5f), new Vector3(1, 1.5f, 1) };
             var found = 0;
-            foreach (var renderable in model.generated.renderables)
+            foreach (var point in points)
             {
-                if (renderable == null || renderable.sharedMesh == null)
-                    continue;
-                var positions = renderable.sharedMesh.vertices;
-                var normals   = renderable.sharedMesh.normals;
-                for (int i = 0; i < positions.Length; i++)
+                var faces = new List<Vector3>();
+                var normals = new List<Vector3>();
+                foreach (var renderable in model.generated.renderables)
                 {
-                    foreach (var pair in expected)
+                    if (renderable == null || renderable.sharedMesh == null)
+                        continue;
+                    var mesh      = renderable.sharedMesh;
+                    var positions = mesh.vertices;
+                    var drawn     = mesh.normals;
+                    for (int i = 0; i < positions.Length; i++)
                     {
-                        if (Vector3.Distance(positions[i], pair.Key) > 1e-3f || normals[i].y < 0.5f)
-                            continue;
-                        found++;
-                        Assert.That(Vector3.Angle(normals[i], pair.Value), Is.LessThan(0.5f), $"at {pair.Key}: {normals[i]}, the slopes give {pair.Value}");
+                        if (Vector3.Distance(positions[i], point) <= 1e-3f && drawn[i].y >= 0.5f)
+                            normals.Add(drawn[i]);
+                    }
+                    for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                    {
+                        var triangles = mesh.GetTriangles(sub);
+                        for (int t = 0; t < triangles.Length; t += 3)
+                        {
+                            Vector3 a = positions[triangles[t]], b = positions[triangles[t + 1]], c = positions[triangles[t + 2]];
+                            if (Vector3.Distance(a, point) > 1e-3f && Vector3.Distance(b, point) > 1e-3f && Vector3.Distance(c, point) > 1e-3f)
+                                continue;
+                            var cross = Vector3.Cross(b - a, c - a);
+                            // the surface's top, not a sliver of no area
+                            if (cross.magnitude < 1e-6f || cross.normalized.y < 0.5f)
+                                continue;
+                            var face = cross.normalized;
+                            if (!faces.Exists(other => Vector3.Dot(other, face) > 0.99999f))
+                                faces.Add(face);
+                        }
                     }
                 }
+                Assert.That(faces, Is.Not.Empty, $"faces round {point}");
+                var expected = Vector3.zero;
+                foreach (var face in faces)
+                    expected += face;
+                expected.Normalize();
+                foreach (var normal in normals)
+                {
+                    found++;
+                    Assert.That(Vector3.Angle(normal, expected), Is.LessThan(0.5f), $"at {point}: {normal}, the {faces.Count} faces round it give {expected}");
+                    if (point.y > 1)
+                        Assert.That(Vector3.Angle(normal, Vector3.up), Is.LessThan(0.5f), $"the peak faces up: {normal}");
+                }
             }
-            Assert.That(found, Is.GreaterThanOrEqualTo(expected.Count), "the bump's grid points are drawn");
+            Assert.That(found, Is.GreaterThanOrEqualTo(points.Length), "the bump's grid points are drawn");
         }
 
         [Test]

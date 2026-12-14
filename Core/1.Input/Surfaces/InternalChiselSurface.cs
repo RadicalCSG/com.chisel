@@ -21,6 +21,9 @@ namespace Chisel.Core
 		public SurfaceDestinationParameters parameters;
 		public SurfaceDestinationFlags      destinationFlags;
 		public SurfaceOutputFlags           outputFlags;
+		// Which of its generator's brushes hides this face, as how many brushes after its own it is, 0 for none
+		// (GeneratedInsideFaces)
+		public int                          hiddenBy;
 		// The hotspot layout the surface's material has (ChiselHotspotStore), 0 for none
 		public int                          hotspotLayout;
 		// The scale of its material's texture along the texture's axes (ChiselTextureScale), 0 taken as 1

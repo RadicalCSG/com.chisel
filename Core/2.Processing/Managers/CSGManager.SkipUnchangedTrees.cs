@@ -176,10 +176,8 @@ namespace Chisel.Core
             AppendArray(ref buffer, ref brushMesh.localPlanes);
             buffer.Add(brushMesh.localPlaneCount);
             // only when given: nothing for the brushes without them
-            if (brushMesh.halfEdgeUVs.Length > 0)
-                AppendArray(ref buffer, ref brushMesh.halfEdgeUVs);
-            if (brushMesh.halfEdgeNormals.Length > 0)
-                AppendArray(ref buffer, ref brushMesh.halfEdgeNormals);
+            if (brushMesh.straightenings.Length > 0)
+                AppendArray(ref buffer, ref brushMesh.straightenings);
 
             ref var polygons = ref brushMesh.polygons;
             buffer.Add(polygons.Length);

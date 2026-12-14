@@ -108,7 +108,7 @@ namespace Chisel.Core.Tests
 		{
 			if (node.IsBrush)
 			{
-				var instance = node.localVertices != null ? CreateBrushMesh(node) : CreateBrushMesh(node.localPlanes, node.smoothingGroup);
+				var instance = node.localVertices != null ? CreateBrushMesh(node) : CreateBrushMesh(node.localPlanes, node.smoothingGroup, node.hiddenBy, node.uv0);
 				instances.Add(instance);
 
 				var brush = CSGTreeBrush.Create(UnityEngine.EntityId.FromULong(node.entityID), node.localToTree, instance, node.operation);
@@ -127,7 +127,8 @@ namespace Chisel.Core.Tests
 			return branch;
 		}
 
-		static BrushMeshInstance CreateBrushMesh(float4[] planes, uint smoothingGroup)
+		// meshID: registered under that id, which must be free, as a hash collision can give a mesh another mesh's id
+		static BrushMeshInstance CreateBrushMesh(float4[] planes, uint smoothingGroup, int[] hiddenBy, UVMatrix? uv0, int meshID = 0)
 		{
 			var surfaceArray = new ChiselSurfaceArray();
 			surfaceArray.EnsureSize(planes.Length);
@@ -135,11 +136,49 @@ namespace Chisel.Core.Tests
 			{
 				surfaceArray.surfaces[i] = new ChiselSurface();
 				surfaceArray.surfaces[i].surfaceDetails.smoothingGroup = smoothingGroup;
+				if (uv0.HasValue)
+					surfaceArray.surfaces[i].surfaceDetails.UV0 = uv0.Value;
 			}
 
 			if (!ExactBrushOutline.FromPlanes(planes, out var brushMesh, out _))
 				return BrushMeshInstance.InvalidInstance;
-			return BrushMeshInstance.Create(brushMesh, in surfaceArray);
+			if (hiddenBy == null && meshID == 0)
+				return BrushMeshInstance.Create(brushMesh, in surfaceArray);
+
+			// written into the mesh before it is registered, as a generator writes it (GeneratedInsideFaces)
+			var blob = BrushMeshManager.ConvertToBrushMeshBlob(brushMesh, in surfaceArray);
+			if (!blob.IsCreated)
+				return BrushMeshInstance.InvalidInstance;
+			if (meshID != 0)
+			{
+				if (hiddenBy != null)
+					throw new ArgumentException("a mesh id is only given to a mesh without hiddenBy");
+				if (BrushMeshManager.IsBrushMeshIDValid(meshID))
+				{
+					blob.Dispose();
+					throw new ArgumentException($"mesh id {meshID} is taken");
+				}
+				var registered = BrushMeshManager.FindOrAddBrushMesh(ref ChiselMeshLookup.Value.brushMeshBlobCache, blob, avoid: 0, hash: meshID);
+				if (registered != meshID)
+					throw new InvalidOperationException($"the mesh got id {registered}, not {meshID}");
+				return new BrushMeshInstance { brushMeshHash = registered };
+			}
+			ref var mesh = ref blob.Value;
+			if (mesh.polygons.Length != hiddenBy.Length || mesh.localPlaneCount != planes.Length)
+			{
+				blob.Dispose();
+				throw new ArgumentException($"hiddenBy has {hiddenBy.Length} faces, the mesh {mesh.polygons.Length}");
+			}
+			for (int p = 0; p < planes.Length; p++)
+			{
+				if (math.dot(mesh.localPlanes[p].xyz, planes[p].xyz) < 0.999f)
+				{
+					blob.Dispose();
+					throw new ArgumentException($"face {p} of the mesh is not on plane {p}, so hiddenBy can't be given by plane");
+				}
+				mesh.polygons[p].surface.hiddenBy = hiddenBy[p];
+			}
+			return new BrushMeshInstance { brushMeshHash = BrushMeshManager.RegisterBrushMesh(blob) };
 		}
 
 		BrushMeshInstance CreateBrushMesh(ContentsSceneNode node)
@@ -274,7 +313,23 @@ namespace Chisel.Core.Tests
 		{
 			if (!brush.IsBrush || brush.localVertices != null)
 				throw new ArgumentException($"{NameOf(brush)} is not a brush made from planes");
-			var instance = CreateBrushMesh(planes, brush.smoothingGroup);
+			ReplaceMesh(brush, CreateBrushMesh(planes, brush.smoothingGroup, brush.hiddenBy, brush.uv0));
+			brush.localPlanes = planes;
+		}
+
+		// Gives a brush the same mesh with another texture mapping on all its surfaces, as editing its uvs does; meshID:
+		// registered under that id, which must be free (0 for its own)
+		public void SetUV0(ContentsSceneNode brush, UVMatrix uv0, int meshID = 0)
+		{
+			if (!brush.IsBrush || brush.localVertices != null)
+				throw new ArgumentException($"{NameOf(brush)} is not a brush made from planes");
+			ReplaceMesh(brush, CreateBrushMesh(brush.localPlanes, brush.smoothingGroup, brush.hiddenBy, uv0, meshID));
+			brush.uv0 = uv0;
+		}
+
+		// the mesh the brush had is let go
+		void ReplaceMesh(ContentsSceneNode brush, BrushMeshInstance instance)
+		{
 			var treeBrush = (CSGTreeBrush)treeNodes[brush];
 			var previous = treeBrush.BrushMesh;
 			treeBrush.BrushMesh = instance;
@@ -285,7 +340,6 @@ namespace Chisel.Core.Tests
 				instances[index].Destroy();
 				instances.RemoveAt(index);
 			}
-			brush.localPlanes = planes;
 		}
 
 		public void SetContents(ContentsSceneNode brush, int contents)

@@ -18,6 +18,7 @@ namespace Chisel.Core
 
 		[NoAlias, ReadOnly] public NativeList<BlobAssetReference<BasePolygonsBlob>> basePolygonCache;
 		[NoAlias, ReadOnly] public NativeList<NodeTransformations> transformationCache;
+		[NoAlias, ReadOnly] public NativeList<MinMaxAABB> brushTreeSpaceBounds;    // by node order
 
 		[NoAlias, ReadOnly] public NativeStream.Reader input;
 		[NoAlias, ReadOnly] public NativeArray<MeshQuery> meshQueries;
@@ -70,6 +71,16 @@ namespace Chisel.Core
 			return -faceNormal;
 		}
 
+		// How a surface's mapping straightens it, in the tree
+		FaceStraightening StraighteningOf(int surf, int brushNodeOrder)
+		{
+			ref var straightenings = ref basePolygonCache[brushNodeOrder].Value.straightenings;
+			if (surf >= straightenings.Length || straightenings[surf].IsNone)
+				return default;
+			var transform = transformationCache[brushNodeOrder];
+			return straightenings[surf].Transformed(transform.nodeToTree, transform.treeToNode);
+		}
+
 		// After a surface's triangles have been registered: normal smoothing, UVs, tangents, lightmap coordinates, the decals on
 		// it and its render buffer.
 		unsafe void FinishSurface(int surf, int brushNodeOrder, ulong entityID, ref BlobArray<BaseSurface> baseSurfaces, float4x4 treeToPlane, float4x4 nodeToTree, float3 finalFaceNormal,
@@ -87,8 +98,6 @@ namespace Chisel.Core
 				PaintSubdivision.Subdivide(surfaceIndexList, ref uniqueVertexMapper, finalFaceNormal, paint, subdivision);
 			using var surfaceCorners = CornersOf(surf, brushNodeOrder, entityID, ref baseSurfaces, finalFaceNormal);
 			surfaceCorners.ApplyNormals(uniqueVertexMapper.surfaceRenderVertices);
-			// the generator's uvs, unless a hotspot tile maps the surface
-			var cornerUVs = surfaceCorners.hasUVs;
 
 			var flags = baseSurfaces[surf].destinationFlags;
 			var outputFlags = baseSurfaces[surf].outputFlags;
@@ -166,7 +175,6 @@ namespace Chisel.Core
 					var onOtherSheet = hotspotTiles[choice.tile].sheet > 0;
 					layout = sheet;
 					uvMat = HotspotMatcher.Mapping(hotspotTiles[choice.tile], layout, shape, choice, hotspotRight, hotspotUp);
-					cornerUVs = false;
 					hotspotMapped = true;
 					// a tile that repeats, has a border, or whose repeats are moved along (a cap is mapped whole): what is drawn is cut
 					// where its sections meet, after the model's weld (OutputHotspotSections)
@@ -194,14 +202,9 @@ namespace Chisel.Core
 			var frontNormal = subtractiveWorkflow ? -finalFaceNormal : finalFaceNormal;
 			var turnUVs     = !hotspotMapped;
 			var turnedUVMat = turnUVs ? MeshAlgorithms.TurnedUVMatrix(uvMat) : uvMat;
-
-			MeshAlgorithms.ComputeUVs(uniqueVertexMapper.surfaceRenderVertices, uvMat);
-			if (cornerUVs)
-				surfaceCorners.ApplyUVs(uniqueVertexMapper.surfaceRenderVertices);
-			if (turnUVs)
-				MeshAlgorithms.TurnUVs(uniqueVertexMapper.surfaceRenderVertices, frontNormal);
-			MeshAlgorithms.ComputeTangents(uniqueVertexMapper.surfaceRenderVertices, finalFaceNormal, uvMat, turnedUVMat, frontNormal);
-			MeshAlgorithms.ComputeLightmapCoordinates(uniqueVertexMapper.surfaceRenderVertices, finalFaceNormal);
+			// its uvs, tangents and lightmap coordinates, worked out from its vertices' positions each time it is stored
+			var texturing   = SurfaceTexturing.Of(uvMat, turnUVs, finalFaceNormal, frontNormal,
+												  hotspotMapped ? default : StraighteningOf(surf, brushNodeOrder));
 
 			// Decals on this surface, each in its own slot
 			var candidateStart = decalCandidateStart[surf];
@@ -247,13 +250,8 @@ namespace Chisel.Core
 					// what is left of the surface, with its attributes before the decals next to it are cleaned against it
 					var remaining = decalBuilder.surface;
 					surfaceCorners.ApplyNormals(remaining.renderVertices);
-					MeshAlgorithms.ComputeUVs(remaining.renderVertices, uvMat);
-					if (cornerUVs)
-						surfaceCorners.ApplyUVs(remaining.renderVertices);
-					if (turnUVs)
-						MeshAlgorithms.TurnUVs(remaining.renderVertices, frontNormal);
-					MeshAlgorithms.ComputeTangents(remaining.renderVertices, finalFaceNormal, uvMat, turnedUVMat, frontNormal);
-					MeshAlgorithms.ComputeLightmapCoordinates(remaining.renderVertices, finalFaceNormal);
+					// before the decals' pieces are cleaned against it
+					texturing.Apply(remaining.renderVertices);
 				}
 				for (int k = 0; k < candidateCount; k++)
 				{
@@ -266,16 +264,11 @@ namespace Chisel.Core
 					if (volume.IsTransparent)
 						decalParms.parameter2 = 0;
 					surfaceCorners.ApplyNormals(decalOutput.renderVertices);
-					if (volume.UsesSurfaceUVs)
-					{
-						MeshAlgorithms.ComputeUVs(decalOutput.renderVertices, uvMat);
-						if (cornerUVs)
-							surfaceCorners.ApplyUVs(decalOutput.renderVertices);
-						if (turnUVs)
-							MeshAlgorithms.TurnUVs(decalOutput.renderVertices, frontNormal);
-					}
-					MeshAlgorithms.ComputeTangents(decalOutput.indices, decalOutput.renderVertices);
-					MeshAlgorithms.ComputeLightmapCoordinates(decalOutput.renderVertices, finalFaceNormal);
+					// the surface's uvs, or the decal's own projection as the builder gave it (perspective: no one mapping)
+					var pieceTexturing = volume.UsesSurfaceUVs ? texturing : texturing.WithOwnUVs();
+					if (!volume.UsesSurfaceUVs)
+						MeshAlgorithms.ComputeTangents(decalOutput.indices, decalOutput.renderVertices);
+					pieceTexturing.Apply(decalOutput.renderVertices);
 					// where the surface's triangles crossed the decal's outline, both have corners that change nothing
 					if (decalCut && !volume.IsTransparent)
 					{
@@ -286,7 +279,7 @@ namespace Chisel.Core
 					var slot = baseSurfaceCount + candidateStart + k;
 					surfaceBuffers[slot].Construct(builder, decalOutput.indices, decalOutput.colliderVertices,
 												   decalOutput.selectVertices, decalOutput.renderVertices,
-												   slot, surf, volume.GetDestinationFlags(flags), decalParms, outputFlags);
+												   slot, surf, volume.GetDestinationFlags(flags), decalParms, outputFlags, pieceTexturing);
 					surfaceBuffers[slot].decalEntityID = volume.entityID;
 						surfaceBuffers[slot].smoothingGroup = baseSurfaces[surf].smoothingGroup;
 						surfaceBuffers[slot].smoothingKey   = baseSurfaces[surf].smoothingKey;
@@ -305,7 +298,7 @@ namespace Chisel.Core
 				var remaining = decalBuilder.surface;
 				buf.Construct(builder, remaining.indices, remaining.colliderVertices,
 							  remaining.selectVertices, remaining.renderVertices,
-							  surf, surf, flags & ~SurfaceDestinationFlags.Collidable, parms, outputFlags);
+							  surf, surf, flags & ~SurfaceDestinationFlags.Collidable, parms, outputFlags, texturing);
 
 				// and the collider keeps the whole surface, which the weld moves as it moves a decal's pieces
 				if ((flags & SurfaceDestinationFlags.Collidable) != 0)
@@ -316,7 +309,7 @@ namespace Chisel.Core
 								   uniqueVertexMapper.surfaceColliderVertices,
 								   uniqueVertexMapper.surfaceSelectVertices,
 								   uniqueVertexMapper.surfaceRenderVertices,
-								   copySlot, surf, SurfaceDestinationFlags.Collidable, parms, outputFlags);
+								   copySlot, surf, SurfaceDestinationFlags.Collidable, parms, outputFlags, texturing);
 					copy.decalEntityID = CuttingDecal(decalCandidates, candidateStart, candidateCount);
 				}
 			} else
@@ -324,7 +317,7 @@ namespace Chisel.Core
 						uniqueVertexMapper.surfaceColliderVertices,
 						uniqueVertexMapper.surfaceSelectVertices,
 						uniqueVertexMapper.surfaceRenderVertices,
-						surf, surf, flags, parms, outputFlags);
+						surf, surf, flags, parms, outputFlags, texturing);
 			buf.smoothingGroup = baseSurfaces[surf].smoothingGroup;
 			buf.smoothingKey   = baseSurfaces[surf].smoothingKey;
 			buf.sectionInput = sectionInput;
@@ -344,7 +337,7 @@ namespace Chisel.Core
 			}
 
 			if (HasBackFace(flags, outputFlags))
-				FinishBackFace(surf, entityID, flags, parms, outputFlags, surfaceIndexList, ref uniqueVertexMapper, builder, surfaceBuffers, slots);
+				FinishBackFace(surf, entityID, flags, parms, outputFlags, texturing.Back(), surfaceIndexList, ref uniqueVertexMapper, builder, surfaceBuffers, slots);
 		}
 
 		static float2 TextureScaleOf(ref BlobArray<BaseSurface> baseSurfaces, int surf)
@@ -379,23 +372,18 @@ namespace Chisel.Core
 			return polygons.Length > 0 ? entityIDLookup.SafeGetNodeEntityID(polygons[0].nodeIndexOrder.compactNodeID) : 0;
 		}
 
-		// A surface's normals and uvs as a function of where on it they are: their values at its brush polygon's corners,
-		// in between them over the polygon. Whatever adds vertices to the surface (the CSG, paint, decals) takes them from
-		// it, so the surface is shaded and textured the same however it is cut, and two surfaces that share an edge agree
-		// along it.
+		// A surface's normals as a function of where on it they are: their values at its brush polygon's corners, in
+		// between them over the polygon. Whatever adds vertices to the surface (the CSG, paint, decals) takes them from it,
+		// so the surface is shaded the same however it is cut, and two surfaces that share an edge agree along it.
 		struct SurfaceCorners : System.IDisposable
 		{
-			// the normals are smoothed (else the face's), and the uvs given by the generator (else the surface's mapping)
+			// the normals are smoothed (else the face's)
 			public bool        smooth;
-			public bool        hasUVs;
 			public float3      faceNormal;
 			// the polygon's normal, the way its corners go round counterclockwise
 			public float3      areaNormal;
 			public NativeList<float3> corners;
 			public NativeList<float3> normals;
-			public NativeList<float2> uvs;
-			// the texture's scale on the uvs, as the surface's mapping has it (UVMatrix.Scaled)
-			public float2      uvScale;
 			// how much each corner counts at a position
 			public NativeList<float>  weights;
 
@@ -472,27 +460,10 @@ namespace Chisel.Core
 				}
 			}
 
-			public void ApplyUVs(NativeList<RenderVertex> vertices)
-			{
-				if (!hasUVs)
-					return;
-				for (int v = 0; v < vertices.Length; v++)
-				{
-					var vertex = vertices[v];
-					Weigh(vertex.position);
-					var uv = float2.zero;
-					for (int i = 0; i < weights.Length; i++)
-						uv += uvs[i] * weights[i];
-					vertex.uv0 = uv * uvScale;
-					vertices[v] = vertex;
-				}
-			}
-
 			public void Dispose()
 			{
 				if (corners.IsCreated) corners.Dispose();
 				if (normals.IsCreated) normals.Dispose();
-				if (uvs.IsCreated)     uvs.Dispose();
 				if (weights.IsCreated) weights.Dispose();
 			}
 		}
@@ -508,10 +479,8 @@ namespace Chisel.Core
 			var smoothingKey   = baseSurfaces[surf].smoothingKey;
 			var byAngle        = normalSmoothingAngle > 0.0001f;
 			ref var blob = ref basePolygonCache[brushNodeOrder].Value;
-			var givenNormals   = baseSurfaces[surf].cornerNormals && blob.edgeNormals.Length == blob.edges.Length;
-			var wantsNormals   = byAngle || smoothingGroup != 0 || smoothingKey != 0 || givenNormals;
-			var wantsUVs       = baseSurfaces[surf].cornerUVs && blob.edgeUVs.Length == blob.edges.Length;
-			if (!wantsNormals && !wantsUVs)
+			var wantsNormals   = byAngle || smoothingGroup != 0 || smoothingKey != 0;
+			if (!wantsNormals)
 				return result;
 
 			ref var polygon = ref blob.polygons[surf];
@@ -520,35 +489,14 @@ namespace Chisel.Core
 				return result;
 			result.corners = new NativeList<float3>(cornerCount, Allocator.Temp);
 			result.weights = new NativeList<float>(cornerCount, Allocator.Temp);
-			if (wantsUVs)
-				result.uvs = new NativeList<float2>(cornerCount, Allocator.Temp);
 			var newell = float3.zero;
 			for (int e = polygon.startEdgeIndex; e < polygon.endEdgeIndex; e++)
 			{
 				result.corners.Add(blob.vertices[blob.edges[e].index1]);
 				newell += math.cross(blob.vertices[blob.edges[e].index1], blob.vertices[blob.edges[e].index2]);
-				if (wantsUVs)
-					result.uvs.Add(blob.edgeUVs[e]);
 			}
 			result.areaNormal = math.normalizesafe(newell, finalFaceNormal);
-			result.hasUVs = wantsUVs;
-			result.uvScale  = TextureScaleOf(ref baseSurfaces, surf);
-			if (!wantsNormals)
-				return result;
 			result.normals = new NativeList<float3>(cornerCount, Allocator.Temp);
-			if (givenNormals)
-			{
-				// the generator's own, from the brush's space into the tree's (by the inverse transpose of the brush's
-				// transformation), turned with the face where the workflow turns it
-				var nodeToTreeInvTrans = math.transpose(new float3x3(transformationCache[brushNodeOrder].treeToNode));
-				for (int e = polygon.startEdgeIndex; e < polygon.endEdgeIndex; e++)
-				{
-					var normal = math.normalizesafe(math.mul(nodeToTreeInvTrans, blob.edgeNormals[e]), finalFaceNormal);
-					result.normals.Add(subtractiveWorkflow ? -normal : normal);
-				}
-				result.smooth = true;
-				return result;
-			}
 			var positions = result.corners;
 			var smoothingCos   = byAngle ? math.cos(math.radians(normalSmoothingAngle)) : 2.0f;
 
@@ -557,11 +505,14 @@ namespace Chisel.Core
 			for (int v = 1; v < positions.Length; v++) { min = math.min(min, positions[v]); max = math.max(max, positions[v]); }
 			var centre  = (min + max) * 0.5f;
 			var extents = (max - min) * 0.5f + kSmoothingDistance;
+			float3 reachMin = min - kSmoothingDistance, reachMax = max + kSmoothingDistance;
 			using var nearby = new NativeList<int2>(64, Allocator.Temp);
 			using var planes = new NativeList<float4>(64, Allocator.Temp);
 			for (int otherBrushIdx = 0; otherBrushIdx < basePolygonCache.Length; otherBrushIdx++)
 			{
 				if (!basePolygonCache[otherBrushIdx].IsCreated) continue;
+				var otherBounds = brushTreeSpaceBounds[otherBrushIdx];
+				if (math.any(otherBounds.Min > reachMax) || math.any(otherBounds.Max < reachMin)) continue;
 				// only the brush's own surfaces can be in its smoothing group
 				if (!byAngle && otherBrushIdx != brushNodeOrder && (entityID == 0 || EntityOf(otherBrushIdx) != entityID)) continue;
 				ref var otherSurfaces = ref basePolygonCache[otherBrushIdx].Value.surfaces;
@@ -569,6 +520,7 @@ namespace Chisel.Core
 				for (int otherSurf = 0; otherSurf < otherSurfaces.Length; otherSurf++)
 				{
 					if (otherBrushIdx == brushNodeOrder && otherSurf == surf) continue;
+					if (otherSurfaces[otherSurf].hidden) continue;
 					var plane  = math.mul(otherNodeToTreeInvTrans, otherSurfaces[otherSurf].localPlane);
 					var length = math.length(plane.xyz);
 					if (!(length > 0)) continue;
@@ -692,7 +644,7 @@ namespace Chisel.Core
 		// The back of a double sided surface, in its own slot: its triangles turned over, normal and tangent the other way.
 		// It is only drawn, never collides. Marked with the brush's entity: like a decal's pieces it follows the surface
 		// through the weld, and picking it picks the brush. It is drawn with the surface's own uvs (no decals, no hotspot).
-		void FinishBackFace(int surf, ulong entityID, SurfaceDestinationFlags flags, SurfaceDestinationParameters parms, SurfaceOutputFlags outputFlags,
+		void FinishBackFace(int surf, ulong entityID, SurfaceDestinationFlags flags, SurfaceDestinationParameters parms, SurfaceOutputFlags outputFlags, in SurfaceTexturing texturing,
 							NativeList<int> surfaceIndexList, ref UniqueVertexMapper uniqueVertexMapper, BlobBuilder builder,
 							BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers, SlotLayout layout)
 		{
@@ -720,7 +672,7 @@ namespace Chisel.Core
 			var slot = layout.FirstBackSlot + surf;
 			ref var back = ref surfaceBuffers[slot];
 			back.Construct(builder, indices, colliderVertices, selectVertices, renderVertices,
-						   slot, surf, flags & ~SurfaceDestinationFlags.Collidable, parms, outputFlags & ~SurfaceOutputFlags.DoubleSided);
+						   slot, surf, flags & ~SurfaceDestinationFlags.Collidable, parms, outputFlags & ~SurfaceOutputFlags.DoubleSided, texturing);
 			back.decalEntityID = entityID;
 		}
 

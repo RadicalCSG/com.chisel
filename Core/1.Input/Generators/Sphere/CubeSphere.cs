@@ -139,7 +139,7 @@ namespace Chisel.Core
 
             if (cube.dome)
             {
-                // round its rim; its uvs are its surface's own
+                // round its rim; its mapping is its surface's own
                 faces.Add(new CubeSphereFace { side = CubeSphere.kBottom, firstCorner = 0 });
                 for (int i = 0; i < segments * 4; i++)
                     corners.Add(new CubeSphereCorner { vertex = i });
@@ -201,7 +201,8 @@ namespace Chisel.Core
 
             var polygons  = builder.Allocate(ref root.polygons, faces.Length);
             var halfEdges = builder.Allocate(ref root.halfEdges, corners.Length);
-            var uvs       = builder.Allocate(ref root.halfEdgeUVs, corners.Length);
+            using var uvs = new NativeArray<float2>(corners.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            var cornerUVs = uvs;
             // the edge from one vertex to another, to find the one going back
             using var edges = new NativeHashMap<int2, int>(corners.Length, Allocator.Temp);
             for (int f = 0; f < faces.Length; f++)
@@ -215,7 +216,7 @@ namespace Chisel.Core
                     // upside down, they go round the other way
                     var corner = corners[down ? lastEdge - (e - firstEdge) : e];
                     halfEdges[e] = new BrushMeshBlob.HalfEdge { vertexIndex = corner.vertex, twinIndex = -1 };
-                    uvs[e]       = corner.uv;
+                    cornerUVs[e] = corner.uv;
                 }
                 // an edge ends in its vertex
                 for (int e = firstEdge, previous = lastEdge; e <= lastEdge; previous = e, e++)
@@ -237,16 +238,17 @@ namespace Chisel.Core
             root.localPlaneCount = polygons.Length;
             var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
             CalculatePlanes(localPlanes, in polygons, in halfEdges, in vertices);
+            var straightenings = builder.Allocate(ref root.straightenings, polygons.Length);
             for (int p = 0; p < polygons.Length; p++)
             {
+                straightenings[p] = default;
+                // a dome's base keeps its surface's own mapping
                 if (cube.dome && p == 0)
-                {
-                    MapFlatFace(ref polygons[p], in halfEdges, in vertices, localPlanes[p], uvs);
                     continue;
-                }
                 if (fitTexture)
                     IgnoreTextureScale(ref polygons[p]);
-                ApplyCornerMap(ref polygons[p], in halfEdges, in vertices, localPlanes[p], uvs);
+                straightenings[p] = MapStraightened(ref polygons[p], in halfEdges, in vertices, localPlanes[p],
+                                                    cornerUVs.AsReadOnlySpan().Slice(polygons[p].firstEdge, polygons[p].edgeCount));
             }
             UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
             root.localBounds = CalculateBounds(in vertices);
@@ -280,16 +282,21 @@ namespace Chisel.Core
         }
 
         // The uvs of a place on a side of a cube sphere, (0, 0) to (1, 1): fitted, a whole number of repeats of the texture,
-        // else in units. A dome's sides are half as high as they are wide: a square texture fits them twice
+        // else in units. A dome's sides are half as high as a sphere's, and have the half of the texture a sphere's have there
         static float2 CubeSphereUV(in CubeSphere cube, int side, float2 place, float3 radius, bool fit, int2 repeats)
         {
             var halfSide = cube.dome && side > CubeSphere.kTop;
             // downwards the dome's top is seen from below, and its sides' texture still goes up
-            if (cube.dome && radius.y < 0)
+            var down = cube.dome && radius.y < 0;
+            if (down)
                 place.y = 1 - place.y;
             radius = math.abs(radius);
             if (fit)
-                return place * new float2(halfSide ? repeats.x * 2 : repeats.x, repeats.y) + SphereMap.kFitStart;
+            {
+                if (halfSide)
+                    place.y = (place.y + (down ? 0 : 1)) * 0.5f;
+                return place * repeats + SphereMap.kFitStart;
+            }
             // how far it is along the sphere over the middle of the side
             var across = side == CubeSphere.kLeft || side == CubeSphere.kRight ? radius.z : radius.x;
             var depth  = side <= CubeSphere.kTop ? radius.y : side <= CubeSphere.kRight ? radius.x : radius.z;

@@ -34,6 +34,16 @@ namespace Chisel.Core.Tests
 		// The same, its surfaces going into the meshes `flags` say
 		static BlobAssetReference<ChiselBrushRenderBuffer> Brush(SurfaceDestinationFlags flags, params float3[][] surfaces)
 		{
+			return Brush(false, flags, surfaces);
+		}
+
+		// Render's uv0 as a mapping: u = x / 2, v = y + z
+		static readonly float4x4 kRenderMapping = math.transpose(new float4x4(new float4(0.5f, 0, 0, 0), new float4(0, 1, 1, 0), float4.zero, float4.zero));
+
+		// The same; mapped, its surfaces' uvs are worked out from their vertices' positions as Render has them
+		// (SurfaceTexturing)
+		static BlobAssetReference<ChiselBrushRenderBuffer> Brush(bool mapped, SurfaceDestinationFlags flags, params float3[][] surfaces)
+		{
 			var builder = new BlobBuilder(Allocator.Temp);
 			try
 			{
@@ -52,7 +62,9 @@ namespace Chisel.Core.Tests
 						select.Add(new SelectVertex { position = p, entityID = new Vector4(1, 0, 0, 0) });
 						render.Add(Render(p));
 					}
-					buffers[s].Construct(builder, indices, collider, select, render, s, s, flags, default, default);
+					var normal = math.normalize(math.cross(surfaces[s][1] - surfaces[s][0], surfaces[s][2] - surfaces[s][0]));
+					buffers[s].Construct(builder, indices, collider, select, render, s, s, flags, default, default,
+										 mapped ? SurfaceTexturing.Of(kRenderMapping, false, normal, normal) : default);
 				}
 				var queries = builder.Allocate(ref root.querySurfaces, 1);
 				using var list = new NativeList<ChiselQuerySurface>(Allocator.Temp);
@@ -397,6 +409,30 @@ namespace Chisel.Core.Tests
 				foreach (var p in new[] { a, b, c })
 					Assert.That(p.Equals(onTop), Is.False, "the point on the top stayed");
 			}
+		}
+
+		// The point the collapse moves onto the corner has the uvs of the corner, not of where it was
+		[Test]
+		public void ACornerTheWeldMoves_HasTheUVsOfWhereItGoes()
+		{
+			var corner = new float3(0, 1, 0);
+			var onTop  = new float3(-0.0005f, 1, 0.0002f);
+			float3 s0 = new float3(0, 0, 0), s1 = new float3(0, 0, 1), s2 = new float3(0, 1, 1);
+			float3 t0 = new float3(-1, 1, 1), t1 = new float3(-1, 1, 0);
+			var side = new[] { corner, s0, s1,  corner, s1, s2 };
+			var top  = new[] { corner, s2, onTop,  onTop, s2, t0,  onTop, t0, t1 };
+			using var model = new Model(Brush(true, SurfaceDestinationFlags.Renderable | SurfaceDestinationFlags.Collidable, side, top));
+
+			ref var surface = ref model[0].Value.surfaces[1];
+			var atCorner = false;
+			for (int v = 0; v < surface.renderVertices.Length; v++)
+			{
+				var vertex = surface.renderVertices[v];
+				atCorner |= vertex.position.Equals(corner);
+				var uv0 = new float2(vertex.position.x * 0.5f, vertex.position.y + vertex.position.z);
+				Assert.That(math.distance(vertex.uv0, uv0), Is.LessThan(1e-6f), $"uv0 at {vertex.position}: {vertex.uv0}");
+			}
+			Assert.That(atCorner, Is.True, "the point on the top moved onto the corner");
 		}
 
 		[Test]

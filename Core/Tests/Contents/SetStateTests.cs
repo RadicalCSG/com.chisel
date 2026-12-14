@@ -74,7 +74,7 @@ namespace Chisel.Core.Tests
 			}
 		}
 
-		// Surfaces built again without a change of shape (paint): the brush alone, not what it touches
+		// Surfaces made again without a change of shape (paint): the brush's surfaces alone, not its shape or what it touches
 		[Test]
 		public void SetSurfacesDirty_FlagsTheBrushOnly()
 		{
@@ -86,7 +86,7 @@ namespace Chisel.Core.Tests
 
 				((CSGTreeNode)brush).SetSurfacesDirty();
 
-				Assert.That(hierarchy.IsStatusFlagSet(brushID, NodeStatusFlags.OutlineModified), Is.True);
+				Assert.That(hierarchy.IsStatusFlagSet(brushID, NodeStatusFlags.SurfaceModified), Is.True);
 				Assert.That(hierarchy.IsStatusFlagSet(brushID, NodeStatusFlags.NeedAllTouchingUpdated), Is.False);
 				Assert.That(hierarchy.IsStatusFlagSet(brushID, NodeStatusFlags.ShapeModified), Is.False);
 				Assert.That(harness.Update(), Is.True, "the CSG update did not run");

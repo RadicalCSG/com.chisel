@@ -9,6 +9,74 @@ using Debug = UnityEngine.Debug;
 
 namespace Chisel.Core
 {
+    // How a surface's texture coordinates, tangents and lightmap coordinates follow from where its vertices are. They are
+    // worked out whenever its buffer is stored (ChiselSurfaceRenderBuffer.Store), after the CSG, the weld, the hotspot cut
+    // and the cleanup have put its vertices where they are, so what moves or adds a vertex only deals with positions.
+    internal struct SurfaceTexturing
+    {
+        [Flags]
+        enum Kind : int
+        {
+            OwnUVs  = 0,    // its uvs and tangents are as given: a hotspot tile's cells, a decal's own projection
+            Mapped  = 1,    // its uvs are its mapping's
+            Turns   = 2,    // a vertex drawn turned round has its u negated (MeshAlgorithms.TurnUVs)
+        }
+
+        // uv0 = (dot(u, (p, 1)), dot(v, (p, 1))) at a position p in the tree, the texture's scale in it
+        public float4 u, v;
+        // its plane's normal, which its lightmap coordinates and tangents lie along; zero leaves its lightmap coordinates
+        // as given
+        public float3 planeNormal;
+        // the side its texture is seen from: a vertex whose normal faces away from it is drawn turned round
+        public float3 frontNormal;
+        Kind kind;
+        // what its mapping does to a position before it is mapped, in the tree; none for most
+        FaceStraightening straightening;
+
+        public static SurfaceTexturing Of(float4x4 uvMatrix, bool turns, float3 planeNormal, float3 frontNormal, FaceStraightening straightening = default)
+        {
+            var rows = math.transpose(uvMatrix);
+            return new SurfaceTexturing { u = rows.c0, v = rows.c1, planeNormal = planeNormal, frontNormal = frontNormal,
+                                          kind = Kind.Mapped | (turns ? Kind.Turns : 0), straightening = straightening };
+        }
+
+        public static SurfaceTexturing OwnUVs(float3 planeNormal)
+        {
+            return new SurfaceTexturing { planeNormal = planeNormal, frontNormal = planeNormal, kind = Kind.OwnUVs };
+        }
+
+        // the same with its own uvs and tangents, its lightmap still following its plane
+        public readonly SurfaceTexturing WithOwnUVs() => OwnUVs(planeNormal);
+
+        // the back of a double sided surface: drawn with the front's uvs, seen from the other side
+        public readonly SurfaceTexturing Back()
+        {
+            var back = this;
+            back.frontNormal = -frontNormal;
+            return back;
+        }
+
+        public readonly float4x4 Matrix => math.transpose(new float4x4(u, v, float4.zero, float4.zero));
+
+        public readonly void Apply(NativeList<RenderVertex> vertices)
+        {
+            if ((kind & Kind.Mapped) != 0)
+            {
+                var matrix = Matrix;
+                var turns  = (kind & Kind.Turns) != 0;
+                if (straightening.IsNone)
+                    MeshAlgorithms.ComputeUVs(vertices, matrix);
+                else
+                    MeshAlgorithms.ComputeUVs(vertices, matrix, in straightening);
+                if (turns)
+                    MeshAlgorithms.TurnUVs(vertices, frontNormal);
+                MeshAlgorithms.ComputeTangents(vertices, planeNormal, matrix, turns ? MeshAlgorithms.TurnedUVMatrix(matrix) : matrix, frontNormal);
+            }
+            if (math.any(planeNormal != 0))
+                MeshAlgorithms.ComputeLightmapCoordinates(vertices, planeNormal);
+        }
+    }
+
     internal struct ChiselSurfaceRenderBuffer
     {
         public int                          surfaceIndex;
@@ -31,6 +99,8 @@ namespace Chisel.Core
 		public SurfaceDestinationParameters destinationParameters;
 		// How many lightmap texels the surface gets (SurfaceOutputFlags.NoLightmap, SingleLightmapTexel)
 		public SurfaceOutputFlags           outputFlags;
+        // How its uvs, tangents and lightmap coordinates follow from its vertices' positions (Store)
+        public SurfaceTexturing             texturing;
 
         public int    vertexCount;
         public int    indexCount;
@@ -61,6 +131,24 @@ namespace Chisel.Core
 		public HotspotSurfaceInfo      hotspot;
 		// What matching it again together with its coplanar neighbours takes (HotspotGroups)
 		public HotspotSurfaceSource    hotspotSource;
+
+		// What the surface is, as opposed to its triangles and vertices
+		public void CopyDescription(ref ChiselSurfaceRenderBuffer from)
+		{
+			surfaceIndex          = from.surfaceIndex;
+			baseSurfaceIndex      = from.baseSurfaceIndex;
+			decalEntityID         = from.decalEntityID;
+			decalStack            = from.decalStack;
+			decalFades            = from.decalFades;
+			decalHidesBorder      = from.decalHidesBorder;
+			paintSurface          = from.paintSurface;
+			smoothingGroup        = from.smoothingGroup;
+			smoothingKey          = from.smoothingKey;
+			destinationFlags      = from.destinationFlags;
+			destinationParameters = from.destinationParameters;
+			outputFlags           = from.outputFlags;
+			texturing             = from.texturing;
+		}
 
 		public void CopySections(BlobBuilder builder, ref ChiselSurfaceRenderBuffer from)
 		{
@@ -194,8 +282,10 @@ namespace Chisel.Core
 							  int							baseSurfaceIndex,
                               SurfaceDestinationFlags		destinationFlags,
 							  SurfaceDestinationParameters	destinationParameters,
-							  SurfaceOutputFlags				outputFlags)
+							  SurfaceOutputFlags				outputFlags,
+							  in SurfaceTexturing			texturing = default)
 		{
+			this.texturing = texturing;
 			int colliderCount = colliderVertices.Length, selectCount = selectVertices.Length, renderCount = renderVertices.Length, indexCount = indices.Length;
 			if (colliderCount != renderCount || colliderCount != selectCount)
 			{
@@ -255,6 +345,8 @@ namespace Chisel.Core
 						  NativeList<SelectVertex>		selectVertices,
 						  NativeList<RenderVertex>		renderVertices)
 		{
+			texturing.Apply(renderVertices);
+
 			var vertexHashValue   = colliderVertices.Hash();
 			var indicesHashValue  = indices.Hash();
 			var geometryHashValue = math.hash(new uint2(vertexHashValue, indicesHashValue));

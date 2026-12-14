@@ -72,8 +72,10 @@ namespace Chisel.Core
             {
                 if ((value & ~s_DebugVisualizations) != 0)
                     s_RemakeMeshes = true;
-                // what the CSG removed is only kept while it is shown: every brush is built again
-                if (((value ^ s_DebugVisualizations) & (1 << AssignMeshesJob.kDiscardedVisualization)) != 0)
+                // what the CSG removed, and the surfaces the user hid, are only built while they are shown: every brush is
+                // built again
+                const int kBuiltWhileShown = (1 << AssignMeshesJob.kDiscardedVisualization) | (1 << AssignMeshesJob.kUserHiddenVisualization);
+                if (((value ^ s_DebugVisualizations) & kBuiltWhileShown) != 0)
                     s_RebuildBrushes = s_RemakeMeshes = true;
                 s_DebugVisualizations = value;
             }
@@ -84,6 +86,8 @@ namespace Chisel.Core
 
         // the Discarded debug visualization is shown (ExactCSGJob.collectDiscarded)
         static bool CollectDiscarded => (s_DebugVisualizations & (1 << AssignMeshesJob.kDiscardedVisualization)) != 0;
+        // the User Hidden debug visualization is shown (ExactCSGJob.collectHidden)
+        static bool CollectHidden => (s_DebugVisualizations & (1 << AssignMeshesJob.kUserHiddenVisualization)) != 0;
 
         // ExactCSGJob builds every face, rather than writing a face from the last update when nothing that can reach it
         // changed (ExactFaceCache)
@@ -230,6 +234,8 @@ namespace Chisel.Core
 
                 public NativeList<IndexOrder>               allTreeBrushIndexOrders;
                 public NativeList<IndexOrder>               rebuildTreeBrushIndexOrders;
+                // the brushes that only map their surfaces another way (FindModifiedBrushesJob)
+                public NativeList<IndexOrder>               surfaceOnlyBrushIndexOrders;
                 public NativeList<IndexOrder>               allUpdateBrushIndexOrders;
                 public NativeArray<int>                     allBrushMeshIDs;
             
@@ -334,6 +340,7 @@ namespace Chisel.Core
                     if (t.compactTreeRef.IsCreated)                 t.compactTreeRef.Dispose();
                     if (t.needRemappingRef.IsCreated)               t.needRemappingRef.Dispose();
                     if (t.rebuildTreeBrushIndexOrders.IsCreated)    t.rebuildTreeBrushIndexOrders.Dispose();
+                    if (t.surfaceOnlyBrushIndexOrders.IsCreated)    t.surfaceOnlyBrushIndexOrders.Dispose();
                     if (t.allUpdateBrushIndexOrders.IsCreated)      t.allUpdateBrushIndexOrders.Dispose();
                     if (t.allBrushMeshIDs.IsCreated)                t.allBrushMeshIDs.Dispose();
                     if (t.brushRenderData.IsCreated)                t.brushRenderData.Dispose();
@@ -472,6 +479,7 @@ namespace Chisel.Core
                 nodeIDValueToNodeOrderArrayJobHandle,
                 routingTableCacheJobHandle,
                 rebuildTreeBrushIndexOrdersJobHandle,
+                surfaceOnlyBrushIndexOrdersJobHandle,
                 sectionsJobHandle,
                 surfaceCountRefJobHandle,
                 compactTreeRefJobHandle,
@@ -667,6 +675,7 @@ namespace Chisel.Core
                 NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.needRemappingRef, keptAllocator);
 
                 NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.rebuildTreeBrushIndexOrders, brushCount, keptAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.surfaceOnlyBrushIndexOrders, brushCount, keptAllocator);
                 NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.allUpdateBrushIndexOrders, brushCount, keptAllocator);
                 NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.allBrushMeshIDs, brushCount, keptAllocator);
                 NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushRenderData, brushCount, keptAllocator);
@@ -984,8 +993,10 @@ namespace Chisel.Core
                                     ref var treeUpdate = ref treeUpdates[t];
                                     treeUpdate.JobHandles[JobHandleType.transformTreeBrushIndicesListJobHandle].readWriteBarrier.Complete();
                                     treeUpdate.JobHandles[JobHandleType.rebuildTreeBrushIndexOrdersJobHandle].writeBarrier.Complete();
+                                    treeUpdate.JobHandles[JobHandleType.surfaceOnlyBrushIndexOrdersJobHandle].writeBarrier.Complete();
                                     treeUpdate.JobHandles[JobHandleType.needRemappingRefJobHandle].writeBarrier.Complete();
-                                    treeUpdate.updateCount = treeUpdate.Temporaries.rebuildTreeBrushIndexOrders.Length;
+                                    treeUpdate.updateCount = treeUpdate.Temporaries.rebuildTreeBrushIndexOrders.Length +
+                                                             treeUpdate.Temporaries.surfaceOnlyBrushIndexOrders.Length;
                                     // An empty tree has nothing to rebuild, and gets its meshes cleared below
                                     treeUpdate.brushListChanged = treeUpdate.brushCount > 0 && treeUpdate.Temporaries.needRemappingRef.Value;
 
@@ -1289,6 +1300,7 @@ namespace Chisel.Core
 
                             // Read/Write
                             rebuildTreeBrushIndexOrders   = Temporaries.rebuildTreeBrushIndexOrders,
+                            surfaceOnlyBrushIndexOrders   = Temporaries.surfaceOnlyBrushIndexOrders,
 
                             // Write
                             transformTreeBrushIndicesList = Temporaries.transformTreeBrushIndicesList.AsParallelWriter()
@@ -1300,6 +1312,7 @@ namespace Chisel.Core
                             JobHandles.Write(
                                 JobHandleType.compactHierarchyJobHandle,
                                 JobHandleType.rebuildTreeBrushIndexOrdersJobHandle,
+                                JobHandleType.surfaceOnlyBrushIndexOrdersJobHandle,
                                 JobHandleType.transformTreeBrushIndicesListJobHandle));
                         //handle.Complete();
                     }
@@ -1492,6 +1505,7 @@ namespace Chisel.Core
                         allTreeBrushIndexOrders     = Temporaries.allTreeBrushIndexOrders,
                         allBrushMeshIDs             = Temporaries.allBrushMeshIDs,
                         rebuildTreeBrushIndexOrders = Temporaries.rebuildTreeBrushIndexOrders,
+                        surfaceOnlyBrushIndexOrders = Temporaries.surfaceOnlyBrushIndexOrders,
                         brushListChanged            = this.brushListChanged,
 
                         // Read / Write
@@ -1508,7 +1522,8 @@ namespace Chisel.Core
                             JobHandleType.brushMeshBlobsLookupJobHandle,
                             JobHandleType.allTreeBrushIndexOrdersJobHandle,
                             JobHandleType.allBrushMeshIDsJobHandle,
-                            JobHandleType.rebuildTreeBrushIndexOrdersJobHandle),
+                            JobHandleType.rebuildTreeBrushIndexOrdersJobHandle,
+                            JobHandleType.surfaceOnlyBrushIndexOrdersJobHandle),
                         JobHandles.Write(
                             JobHandleType.brushMeshLookupJobHandle,
                             JobHandleType.surfaceCountRefJobHandle));
@@ -1801,13 +1816,18 @@ namespace Chisel.Core
                     {
                         // Read
                         brushesThatNeedIndirectUpdateHashMap = Temporaries.brushesThatNeedIndirectUpdateHashMap,
+                        allTreeBrushIndexOrders              = Temporaries.allTreeBrushIndexOrders,
+                        rebuildTreeBrushIndexOrders          = Temporaries.rebuildTreeBrushIndexOrders,
 
                         // Read / Write
-                        brushesThatNeedIndirectUpdate = Temporaries.brushesThatNeedIndirectUpdate
+                        brushesThatNeedIndirectUpdate = Temporaries.brushesThatNeedIndirectUpdate,
+                        stats                         = Temporaries.exactCSGStats
                     };
                     findUniqueIndirectBrushIntersectionsJob.Schedule(runInParallel,
                         JobHandles.Read(
                             JobHandleType.brushesThatNeedIndirectUpdateHashMapJobHandle,
+                            JobHandleType.allTreeBrushIndexOrdersJobHandle,
+                            JobHandleType.rebuildTreeBrushIndexOrdersJobHandle,
                             JobHandleType.brushesThatNeedIndirectUpdateJobHandle),
                         JobHandles.Write(
                             JobHandleType.brushesThatNeedIndirectUpdateJobHandle));
@@ -1933,6 +1953,11 @@ namespace Chisel.Core
                         allTreeBrushIndexOrders         = Temporaries.allTreeBrushIndexOrders,
                         brushesThatNeedIndirectUpdate   = Temporaries.brushesThatNeedIndirectUpdate,
                         rebuildTreeBrushIndexOrders     = Temporaries.rebuildTreeBrushIndexOrders,
+                        surfaceOnlyBrushIndexOrders     = Temporaries.surfaceOnlyBrushIndexOrders,
+
+                        // Read/Write
+                        basePolygonCache                = chiselLookupValues.basePolygonCache,
+                        brushRenderBufferCache          = chiselLookupValues.brushRenderBufferCache,
 
                         // Write
                         allUpdateBrushIndexOrders       = Temporaries.allUpdateBrushIndexOrders.AsParallelWriter(),
@@ -1941,8 +1966,11 @@ namespace Chisel.Core
                         JobHandles.Read(
                             JobHandleType.allTreeBrushIndexOrdersJobHandle,
                             JobHandleType.brushesThatNeedIndirectUpdateJobHandle,
-                            JobHandleType.rebuildTreeBrushIndexOrdersJobHandle),
+                            JobHandleType.rebuildTreeBrushIndexOrdersJobHandle,
+                            JobHandleType.surfaceOnlyBrushIndexOrdersJobHandle),
                         JobHandles.Write(
+                            JobHandleType.basePolygonCacheJobHandle,
+                            JobHandleType.brushRenderBufferCacheJobHandle,
                             JobHandleType.allUpdateBrushIndexOrdersJobHandle));
                 }
                 #endregion
@@ -2116,6 +2144,7 @@ namespace Chisel.Core
                         compactTreeRef              = Temporaries.compactTreeRef,
                         captureExact                = captureExact,
                         collectDiscarded            = CollectDiscarded,
+                        collectHidden               = CollectHidden,
                         replayFaces                 = !BuildEveryFace,
                         verifyReplayedFaces         = VerifyReplayedFaces,
 
@@ -2154,6 +2183,7 @@ namespace Chisel.Core
                         allUpdateBrushIndexOrders = Temporaries.allUpdateBrushIndexOrders,
                         basePolygonCache          = chiselLookupValues.basePolygonCache,
                         transformationCache       = chiselLookupValues.transformationCache,
+                        brushTreeSpaceBounds      = chiselLookupValues.brushTreeSpaceBoundCache,
                         input                     = dataStream2.AsReader(),
                         meshQueries               = Temporaries.meshQueries,
 						entityIDLookup            = GetReadOnlyEntityIDLookup(),
@@ -2174,6 +2204,7 @@ namespace Chisel.Core
                             JobHandleType.allUpdateBrushIndexOrdersJobHandle,
                             JobHandleType.basePolygonCacheJobHandle,
                             JobHandleType.transformationCacheJobHandle,
+                            JobHandleType.brushTreeSpaceBoundCacheJobHandle,
                             JobHandleType.dataStream2JobHandle,
                             JobHandleType.meshQueriesJobHandle,
                             JobHandleType.decalVolumesJobHandle,

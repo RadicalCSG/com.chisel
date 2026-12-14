@@ -63,6 +63,41 @@ namespace Chisel.Core
 
 		public readonly float3 PlaneNormal { get { return math.normalizesafe(math.cross(((float4)U).xyz, ((float4)V).xyz)); } }
 
+		/// <summary>The mapping, in a plane's space, that gives points of the plane (onPlane: their x and y there) their
+		/// uvs: exact at three of them far apart (the first, the one furthest from it, and the one furthest from the line
+		/// through those two), worked out in doubles so a sliver is mapped as exactly as a wide face; the others are where
+		/// that mapping puts them. False when they are all on one line</summary>
+		internal static bool Through(ReadOnlySpan<double2> onPlane, ReadOnlySpan<double2> uvs, out UVMatrix mapping)
+		{
+			mapping = kIdentity;
+			int far = 0, wide = 0;
+			double farthest = 0, widest = 0;
+			for (int i = 1; i < onPlane.Length; i++)
+			{
+				var distance = math.distancesq(onPlane[i], onPlane[0]);
+				if (distance > farthest) { farthest = distance; far = i; }
+			}
+			var along = onPlane[far] - onPlane[0];
+			for (int i = 1; i < onPlane.Length; i++)
+			{
+				var offset = onPlane[i] - onPlane[0];
+				var width  = math.abs(along.x * offset.y - along.y * offset.x);
+				if (width > widest) { widest = width; wide = i; }
+			}
+			var across      = onPlane[wide] - onPlane[0];
+			var determinant = along.x * across.y - along.y * across.x;
+			if (far == 0 || wide == 0 || !(math.abs(determinant) > 1e-12 * farthest))
+				return false;
+			var du1 = uvs[far]  - uvs[0];
+			var du2 = uvs[wide] - uvs[0];
+			// the gradients of u and v in the plane: along . g = du1, across . g = du2
+			var gradientU = new double2(du1.x * across.y - du2.x * along.y, du2.x * along.x - du1.x * across.x) / determinant;
+			var gradientV = new double2(du1.y * across.y - du2.y * along.y, du2.y * along.x - du1.y * across.x) / determinant;
+			mapping = new UVMatrix(new float4((float2)gradientU, 0, (float)(uvs[0].x - math.dot(gradientU, onPlane[0]))),
+								   new float4((float2)gradientV, 0, (float)(uvs[0].y - math.dot(gradientV, onPlane[0]))));
+			return true;
+		}
+
 		/// <summary>The mapping with a texture's scale (ChiselTextureScale) on the uvs it gives</summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public readonly UVMatrix Scaled(float2 scale)

@@ -10,6 +10,8 @@ namespace Chisel.Core
     {
         public int refCount;
         public BlobAssetReference<BrushMeshBlob> brushMeshBlob;
+        // the mesh's BrushMeshBlob.CalculateHashCodes geometryHash
+        public int geometryHash;
 
 		public void Dispose()
 		{

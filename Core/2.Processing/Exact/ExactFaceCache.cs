@@ -49,6 +49,8 @@ namespace Chisel.Core
         public UnsafeList<ushort>      routingRows;     // its routing table as level 0 of ExactRouting has it
         public UnsafeList<int2>        routingLookups;  // each lookup's rows, start and end
         public UnsafeList<ExactFaceRecord> faces;       // by surface
+        // by surface: the generation of the brush it was found hidden by (ExactCSGJob.HiddenWith), 0 when it was not
+        public UnsafeList<ulong>       hiddenWith;
         public UnsafeList<ExactFaceKey> keys;
         public UnsafeList<int>         data;
 
@@ -61,6 +63,7 @@ namespace Chisel.Core
                 routingRows    = new UnsafeList<ushort>(64, allocator),
                 routingLookups = new UnsafeList<int2>(16, allocator),
                 faces          = new UnsafeList<ExactFaceRecord>(8, allocator),
+                hiddenWith     = new UnsafeList<ulong>(8, allocator),
                 keys           = new UnsafeList<ExactFaceKey>(32, allocator),
                 data           = new UnsafeList<int>(256, allocator),
             };
@@ -77,12 +80,14 @@ namespace Chisel.Core
                 routingRows      = new UnsafeList<ushort>(math.max(1, routingRows.Length), allocator),
                 routingLookups   = new UnsafeList<int2>(math.max(1, routingLookups.Length), allocator),
                 faces            = new UnsafeList<ExactFaceRecord>(math.max(1, faces.Length), allocator),
+                hiddenWith       = new UnsafeList<ulong>(math.max(1, hiddenWith.Length), allocator),
                 keys             = new UnsafeList<ExactFaceKey>(math.max(1, keys.Length), allocator),
                 data             = new UnsafeList<int>(math.max(1, data.Length), allocator),
             };
             copy.routingRows.AddRange(routingRows);
             copy.routingLookups.AddRange(routingLookups);
             copy.faces.AddRange(faces);
+            copy.hiddenWith.AddRange(hiddenWith);
             copy.keys.AddRange(keys);
             copy.data.AddRange(data);
             return copy;
@@ -93,6 +98,7 @@ namespace Chisel.Core
             if (routingRows.IsCreated)    routingRows.Dispose();
             if (routingLookups.IsCreated) routingLookups.Dispose();
             if (faces.IsCreated)          faces.Dispose();
+            if (hiddenWith.IsCreated)     hiddenWith.Dispose();
             if (keys.IsCreated)           keys.Dispose();
             if (data.IsCreated)           data.Dispose();
             this = default;

@@ -18,7 +18,7 @@ namespace Chisel.Core.Tests
             public bool     shown;
             public float4   plane;
             public UVMatrix uv;        // in the plane's space
-            public float2[] cornerUVs; // null when the generator gave its corners none
+            public float2[] cornerUVs; // where its mapping puts its corners
             public float2   textureScale;
         }
 
@@ -99,12 +99,14 @@ namespace Chisel.Core.Tests
                 var corners = new float3[polygon.edgeCount];
                 for (int e = 0; e < polygon.edgeCount; e++)
                     corners[e] = mesh.localVertices[mesh.halfEdges[polygon.firstEdge + e].vertexIndex];
-                float2[] cornerUVs = null;
-                if (mesh.halfEdgeUVs.Length > 0)
+                float4 mapU = polygon.surface.details.UV0.U, mapV = polygon.surface.details.UV0.V;
+                var toPlane = MathExtensions.GenerateLocalToPlaneSpaceMatrix(mesh.localPlanes[p]);
+                var straightening = mesh.straightenings.Length > 0 ? mesh.straightenings[p] : default;
+                var cornerUVs = new float2[polygon.edgeCount];
+                for (int e = 0; e < polygon.edgeCount; e++)
                 {
-                    cornerUVs = new float2[polygon.edgeCount];
-                    for (int e = 0; e < polygon.edgeCount; e++)
-                        cornerUVs[e] = mesh.halfEdgeUVs[polygon.firstEdge + e];
+                    var onPlane = math.transform(toPlane, straightening.Straighten(corners[e])).xy;
+                    cornerUVs[e] = new float2(math.dot(mapU.xy, onPlane) + mapU.w, math.dot(mapV.xy, onPlane) + mapV.w);
                 }
                 faces.Add(new Face
                 {

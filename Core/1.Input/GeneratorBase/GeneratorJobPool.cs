@@ -25,6 +25,7 @@ namespace Chisel.Core
         public int              contents;               // the contents type of this node, when it is a brush
         public float4x4         transformation;         // the transformation of this node
         public int              brushMeshHash;          // the hash of the brush-mesh (which is also the ID we lookup meshes with) this node uses (if any)
+        public int              geometryHash;           // its BrushMeshBlob.CalculateHashCodes geometryHash, when brushMeshHash is known
     }
 
     [BurstCompile(CompileSynchronously = true)]
@@ -111,7 +112,7 @@ namespace Chisel.Core
             s_GeneratorJobs.Clear();
             foreach (var pool in allGeneratorPools)
             {
-                if (pool.HasJobs)
+                if (pool.PrepareJobs())
                     s_GeneratorJobs.Add(pool);
             }
             // Flat depth-1 combine of each pool's generate handle, instead of a Combine(Combine(...)) chain
@@ -371,7 +372,10 @@ namespace Chisel.Core
     public interface IGeneratorJobPool : System.IDisposable
     {
         void AllocateOrClear();
-        bool HasJobs { get; }
+        /// <summary>Completes what it scheduled before and drops the generators whose nodes are gone: true when it has any
+        /// left to build (ScheduleGenerateJob). Every pool does this before any schedules its jobs, which can read the
+        /// hierarchy this reads</summary>
+        bool PrepareJobs();
         JobHandle ScheduleGenerateJob(bool runInParallel, JobHandle dependsOn);
         JobHandle ScheduleUpdateHierarchyJob(bool runInParallel, JobHandle dependsOn, int index, NativeArray<int> totalCounts);
         JobHandle ScheduleInitializeArraysJob(bool runInParallel, 
@@ -517,15 +521,29 @@ namespace Chisel.Core
             generatorNodes = default;
         }
 
-        public bool HasJobs
+        public bool PrepareJobs()
         {
-            get
-            {
-                previousJobHandle.Complete(); // <- make sure we've completed the previous schedule
-                previousJobHandle = default;
+            previousJobHandle.Complete(); // <- make sure we've completed the previous schedule
+            previousJobHandle = default;
 
-                return generators.IsCreated && generators.Length > 0;
+            if (!generatorNodes.IsCreated)
+                return false;
+
+            for (int i = generatorNodes.Length - 1; i >= 0; i--)
+            {
+                var nodeID = generatorNodes[i];
+                if (surfaceArrays[i].IsCreated &&
+                    CompactHierarchyManager.IsValidNodeID(nodeID) &&
+                    CompactHierarchyManager.GetTypeOfNode(nodeID) == CSGNodeType.Brush)
+                    continue;
+
+                if (surfaceArrays[i].IsCreated)
+                    surfaceArrays[i].Dispose();
+                surfaceArrays.RemoveAt(i);
+                generators        .RemoveAt(i);
+                generatorNodes    .RemoveAt(i);
             }
+            return generatorNodes.Length > 0;
         }
 
         public void ScheduleUpdate(CSGTreeNode generatorNode, Generator settings, BlobAssetReference<InternalChiselSurfaceArray> surfaceArray)
@@ -559,23 +577,9 @@ namespace Chisel.Core
             previousJobHandle.Complete(); // <- make sure we've completed the previous schedule
             previousJobHandle = default;
 
+            // after PrepareJobs
             if (!generatorNodes.IsCreated)
                 return dependsOn;
-            
-            for (int i = generatorNodes.Length - 1; i >= 0; i--)
-            {
-                var nodeID = generatorNodes[i];
-                if (surfaceArrays[i].IsCreated &&
-                    CompactHierarchyManager.IsValidNodeID(nodeID) &&
-                    CompactHierarchyManager.GetTypeOfNode(nodeID) == CSGNodeType.Brush)
-                    continue;
-
-                if (surfaceArrays[i].IsCreated)
-                    surfaceArrays[i].Dispose();
-                surfaceArrays.RemoveAt(i);
-                generators        .RemoveAt(i);
-                generatorNodes    .RemoveAt(i);
-            }
 
             if (generatorNodes.Length == 0)
                 return dependsOn;
@@ -640,6 +644,8 @@ namespace Chisel.Core
         }
     }
     
+    // Makes each generator ready to build: in batches (IBranchGenerator.PrepareBatches), or all at once, its nodes counted.
+    // (how many batches, how many nodes when built at once)
     [BurstCompile(CompileSynchronously = true)]
     public unsafe struct BranchPrepareAndCountBrushesJob<Generator> : IJobParallelForDefer
         where Generator : unmanaged, IBranchGenerator
@@ -648,46 +654,169 @@ namespace Chisel.Core
         [NoAlias] public UnsafeList<Generator>*     settings;
         [NoAlias, ReadOnly] public NativeList<Generator>      generators; // required because it's used for the count of IJobParallelForDefer
         [NativeDisableParallelForRestriction]
-        [NoAlias] public NativeArray<int>           brushCounts;
+        [NoAlias, WriteOnly] public NativeArray<int2> prepared;
 
         public void Execute(int index)
         {
             ref var setting = ref settings->ElementAt(index);
-            brushCounts[index] = setting.PrepareAndCountRequiredBrushMeshes();
+            var batchCount = setting.PrepareBatches();
+            prepared[index] = new int2(batchCount, batchCount > 0 ? 0 : setting.PrepareAndCountRequiredBrushMeshes());
         }
     }
-         
+
+    // Lists the batches the generators are built in, (generator, batch), batch -1 for a generator built all at once, each
+    // with a list for the nodes it builds (BranchCreateBrushesJob); and for each generator its batches (first, how many)
     [BurstCompile(CompileSynchronously = true)]
-    public unsafe struct BranchAllocateBrushesJob<Generator> : IJob
-        where Generator : unmanaged, IBranchGenerator
+    struct BranchListBatchesJob : IJob
     {
-        [NoAlias, ReadOnly] public NativeArray<int>     brushCounts;
-        [NativeDisableUnsafePtrRestriction]
-        [NoAlias, WriteOnly] public UnsafeList<Range>*  ranges;
-        [NoAlias] public NativeList<GeneratedNode>      generatedNodes;
+        [NoAlias, ReadOnly] public NativeArray<int2>                    prepared;
+        [NoAlias, WriteOnly] public NativeArray<int2>                   generatorBatches;
+        [NoAlias] public NativeList<int2>                               batches;
+        [NoAlias] public NativeList<UnsafeList<GeneratedNode>>          batchNodes;
 
         public void Execute()
         {
-            var totalRequiredBrushCount = 0;
-            for (int i = 0; i < brushCounts.Length; i++)
+            batches.Clear();
+            for (int i = 0; i < prepared.Length; i++)
             {
-                var length = brushCounts[i];
-                var start = totalRequiredBrushCount;
-                var end = start + length;
-                (*ranges)[i] = new Range { start = start, end = end };
-                totalRequiredBrushCount += length;
+                var first = batches.Length;
+                if (prepared[i].x > 0)
+                {
+                    for (int b = 0; b < prepared[i].x; b++)
+                        batches.Add(new int2(i, b));
+                } else
+                if (prepared[i].y > 0)
+                    batches.Add(new int2(i, -1));
+                generatorBatches[i] = new int2(first, batches.Length - first);
             }
-            generatedNodes.Clear();
-            generatedNodes.Resize(totalRequiredBrushCount, NativeArrayOptions.ClearMemory);
+            batchNodes.Clear();
+            batchNodes.Resize(batches.Length, NativeArrayOptions.ClearMemory);
         }
     }
 
+    // Builds a batch of a generator's nodes (BranchListBatchesJob) into its own list, at the same time as the other batches.
+    // A batch that fails marks its generator failed; one that didn't finish has no list (BranchAllocateBrushesJob)
     [BurstCompile(CompileSynchronously = true)]
     unsafe struct BranchCreateBrushesJob<Generator> : IJobParallelForDefer
         where Generator : unmanaged, IBranchGenerator
     {
         [NoAlias, ReadOnly] public NativeList<BlobAssetReference<InternalChiselSurfaceArray>> surfaceArrays;
+        [NoAlias, ReadOnly] public NativeList<int2>     batches; // also the count of IJobParallelForDefer
+        [NoAlias, ReadOnly] public NativeArray<int2>    prepared;
+
+        [NativeDisableUnsafePtrRestriction]
+        [NoAlias, ReadOnly] public UnsafeList<Generator>* settings;
+
+        // each batch writes only its own
+        [NativeDisableParallelForRestriction]
+        [NoAlias] public NativeList<UnsafeList<GeneratedNode>> batchNodes;
+        [NativeDisableParallelForRestriction]
+        [NoAlias, WriteOnly] public NativeArray<int>    failed;
+
+        public void Execute(int index)
+        {
+            var batch     = batches[index];
+            var generator = batch.x;
+            var built     = false;
+            // what is built is kept to be let go of with the rest when the generator fails, but not what GenerateNodes
+            // made before it failed: that is its own
+            var keep      = false;
+            var nodes     = new NativeList<GeneratedNode>(Allocator.Temp);
+            if (surfaceArrays[generator].IsCreated)
+            {
+                ref var setting = ref settings->ElementAt(generator);
+                if (batch.y >= 0)
+                {
+                    keep  = true;
+                    built = setting.GenerateBatch(batch.y, surfaceArrays[generator], nodes);
+                } else
+                {
+                    var count = prepared[generator].y;
+                    nodes.Resize(count, NativeArrayOptions.ClearMemory);
+                    keep  = setting.GenerateNodes(surfaceArrays[generator], nodes);
+                    Debug.Assert(!keep || nodes.Length == count);
+                    built = keep && nodes.Length == count;
+                }
+            }
+            var list = new UnsafeList<GeneratedNode>(keep ? nodes.Length : 0, Allocator.Persistent);
+            if (keep)
+                list.AddRange(nodes.GetUnsafeReadOnlyPtr(), nodes.Length);
+            nodes.Dispose();
+            batchNodes[index] = list;
+            if (!built)
+                failed[generator] = 1;
+        }
+    }
+
+    // Gives each generator its range of the generated nodes, room for what all its batches built (BranchCreateBrushesJob),
+    // none when one of them failed
+    [BurstCompile(CompileSynchronously = true)]
+    unsafe struct BranchAllocateBrushesJob : IJob
+    {
+        [NoAlias, ReadOnly] public NativeArray<int2>                    generatorBatches;
+        [NoAlias, ReadOnly] public NativeList<UnsafeList<GeneratedNode>> batchNodes;
+        [NoAlias] public NativeArray<int>                               failed;
+        [NativeDisableUnsafePtrRestriction]
+        [NoAlias, WriteOnly] public UnsafeList<Range>*                  ranges;
+        [NoAlias] public NativeList<GeneratedNode>                      generatedNodes;
+        [NoAlias] public NativeList<int2>                               generatedHashes;
+
+        public void Execute()
+        {
+            var total = 0;
+            for (int i = 0; i < generatorBatches.Length; i++)
+            {
+                var length    = 0;
+                var batchesOf = generatorBatches[i];
+                for (int b = batchesOf.x; b < batchesOf.x + batchesOf.y; b++)
+                {
+                    if (!batchNodes[b].IsCreated)
+                        failed[i] = 1;
+                    length += batchNodes[b].Length;
+                }
+                if (failed[i] != 0)
+                    length = 0;
+                (*ranges)[i] = new Range { start = total, end = total + length };
+                total += length;
+            }
+            generatedNodes.Clear();
+            generatedNodes.Resize(total, NativeArrayOptions.ClearMemory);
+            generatedHashes.Clear();
+            generatedHashes.Resize(total, NativeArrayOptions.ClearMemory);
+        }
+    }
+
+    // Where a generator's branch is in the hierarchy
+    struct GeneratorBranch
+    {
+        public CompactNodeID    compactNodeID;
+        public int              hierarchyIndex;
+    }
+
+    // How many children a generator's branch had before it was built again, and which of them the meshes built for it
+    // keep (GeneratedNodeMatching): (index of the child, index of the mesh)
+    struct BranchMatches
+    {
+        public int              childCount;
+        public UnsafeList<int2> matches;
+    }
+
+    // After all batches of a generator are built (BranchCreateBrushesJob): puts their nodes in its range, hides the faces its
+    // brushes have against each other, hashes their meshes and matches them with the brushes its branch has
+    // (BranchMatches), or, when a batch failed, lets go of what they built. Disposes the generator and the batches' lists
+    // either way. The hierarchy isn't changed while this runs: it is changed after all generators are built
+    // (UpdateHierarchyJob)
+    [BurstCompile(CompileSynchronously = true)]
+    unsafe struct BranchFinishBrushesJob<Generator> : IJobParallelForDefer
+        where Generator : unmanaged, IBranchGenerator
+    {
         [NoAlias, ReadOnly] public NativeList<Generator> generators; // required because it's used for the count of IJobParallelForDefer
+
+        [NoAlias, ReadOnly] public NativeArray<GeneratorBranch>                         branches;
+        [NoAlias, ReadOnly] public NativeList<CompactHierarchy>                         hierarchyList;
+        [NoAlias, ReadOnly] public NativeParallelHashMap<int, RefCountedBrushMeshBlob>  brushMeshBlobCache;
+        [NativeDisableParallelForRestriction]
+        [NoAlias, WriteOnly] public NativeArray<BranchMatches>                          branchMatches;
 
         [NativeDisableUnsafePtrRestriction]
         [NoAlias] public UnsafeList<Generator>* settings;
@@ -695,40 +824,93 @@ namespace Chisel.Core
         [NativeDisableUnsafePtrRestriction]
         [NoAlias] public UnsafeList<Range>*     ranges;
 
+        [NoAlias, ReadOnly] public NativeArray<int> failed;
+        [NoAlias, ReadOnly] public NativeArray<int2> generatorBatches;
+        [NoAlias, ReadOnly] public NativeList<UnsafeList<GeneratedNode>> batchNodes;
+
         [NativeDisableParallelForRestriction]
-        [NoAlias, WriteOnly] public NativeList<GeneratedNode>   generatedNodes;
+        [NoAlias] public NativeList<GeneratedNode>   generatedNodes;
+        // the hashes of each generated node's mesh (0 without one): the one it is registered with and its geometry's
+        // (BrushMeshBlob.CalculateHashCodes)
+        [NativeDisableParallelForRestriction]
+        [NoAlias, WriteOnly] public NativeList<int2> generatedHashes;
 
         public void Execute(int index)
         {
+            var batchesOf = generatorBatches[index];
             try
             {
-                ref var range = ref ranges->ElementAt(index);
-                var requiredSubMeshCount = range.Length;
-                if (requiredSubMeshCount != 0)
+                if (failed[index] != 0)
                 {
-                    using var nodes = new NativeList<GeneratedNode>(requiredSubMeshCount, Allocator.Temp);
-                    nodes.Resize(requiredSubMeshCount, NativeArrayOptions.ClearMemory); //<- get rid of resize, use add below
-
-                    ref var setting = ref settings->ElementAt(index);
-                    if (!surfaceArrays[index].IsCreated ||
-                        !setting.GenerateNodes(surfaceArrays[index], nodes))
+                    for (int b = batchesOf.x; b < batchesOf.x + batchesOf.y; b++)
                     {
-                        range = new Range { start = 0, end = 0 };
-                        return;
+                        var built = batchNodes[b];
+                        for (int i = 0; i < built.Length; i++)
+                        {
+                            if (built[i].brushMesh.IsCreated)
+                                built[i].brushMesh.Dispose();
+                        }
                     }
-
-                    Debug.Assert(requiredSubMeshCount == nodes.Length);
-                    if (requiredSubMeshCount != nodes.Length)
-                        throw new InvalidOperationException();
-                    for (int i = range.start, m = 0; i < range.end; i++, m++)
-                        generatedNodes[i] = nodes[m];
+                    return;
                 }
+                ref var range = ref ranges->ElementAt(index);
+                if (range.Length == 0)
+                    return;
+                var nodes = generatedNodes.AsArray().GetSubArray(range.start, range.Length);
+                for (int b = batchesOf.x, at = 0; b < batchesOf.x + batchesOf.y; b++)
+                {
+                    var built = batchNodes[b];
+                    for (int i = 0; i < built.Length; i++, at++)
+                        nodes[at] = built[i];
+                }
+                GeneratedInsideFaces.Hide(nodes);
+                NativeArray<int> after;
+                using var _after = after = new NativeArray<int>(range.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                for (int i = range.start, m = 0; i < range.end; i++, m++)
+                {
+                    var hashes = int2.zero;
+                    if (nodes[m].brushMesh.IsCreated)
+                        BrushMeshBlob.CalculateHashCodes(ref nodes[m].brushMesh.Value, out hashes.x, out hashes.y);
+                    generatedHashes[i] = hashes;
+                    after[m] = hashes.y;
+                }
+                branchMatches[index] = Match(branches[index], in after);
             }
             finally
             {
+                for (int b = batchesOf.x; b < batchesOf.x + batchesOf.y; b++)
+                {
+                    var built = batchNodes[b];
+                    if (built.IsCreated)
+                        built.Dispose();
+                }
                 ref var setting = ref settings->ElementAt(index);
                 setting.Dispose();
             }
+        }
+
+        // the geometry hashes of the meshes of the branch's children (0 for one that isn't a brush or has no mesh), matched
+        // with those of the meshes built for it
+        BranchMatches Match(GeneratorBranch branch, in NativeArray<int> after)
+        {
+            var hierarchy  = hierarchyList[branch.hierarchyIndex];
+            var childCount = hierarchy.ChildCount(branch.compactNodeID);
+            NativeArray<int> before;
+            using var _before = before = new NativeArray<int>(childCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            for (int b = 0; b < childCount; b++)
+            {
+                var child = hierarchy.GetChildCompactNodeIDAt(branch.compactNodeID, b);
+                var key   = 0;
+                if (hierarchy.GetTypeOfNode(child) == CSGNodeType.Brush &&
+                    brushMeshBlobCache.TryGetValue(hierarchy.GetChildRef(child).brushMeshHash, out var entry))
+                    key = entry.geometryHash;
+                before[b] = key;
+            }
+            using var matches = new NativeList<int2>(math.min(childCount, after.Length), Allocator.Temp);
+            GeneratedNodeMatching.Match(in before, in after, matches);
+            var result = new BranchMatches { childCount = childCount, matches = new UnsafeList<int2>(matches.Length, Allocator.Persistent) };
+            result.matches.AddRange(matches.GetUnsafeReadOnlyPtr(), matches.Length);
+            return result;
         }
     }
 
@@ -742,10 +924,26 @@ namespace Chisel.Core
         NativeList<int>             generatorContents;      // the contents of every brush the generator emits
         NativeList<Range>           generatorNodeRanges;
         NativeList<GeneratedNode>   generatedNodes;
+        NativeList<int2>            generatedHashes;
+        // made by the generate job, used by UpdateHierarchyJob
+        NativeArray<BranchMatches>  branchMatches;
         
         JobHandle previousJobHandle = default;
 
         public GeneratorBranchJobPool() { GeneratorJobPoolManager.Register(this); }
+
+        void DisposeBranchMatches()
+        {
+            if (!branchMatches.IsCreated)
+                return;
+            for (int i = 0; i < branchMatches.Length; i++)
+            {
+                if (branchMatches[i].matches.IsCreated)
+                    branchMatches[i].matches.Dispose();
+            }
+            branchMatches.Dispose();
+            branchMatches = default;
+        }
 
 		public void AllocateOrClear()
         {
@@ -754,6 +952,7 @@ namespace Chisel.Core
 
             // Dispose generators that never reached a scheduled job.
             DisposeGenerators();
+            DisposeBranchMatches();
             if (surfaceArrays.IsCreated)
             {
                 for (int i = 0; i < surfaceArrays.Length; i++)
@@ -768,6 +967,7 @@ namespace Chisel.Core
 			if (generatorNodeRanges .IsCreated) generatorNodeRanges .Clear(); else generatorNodeRanges  = new NativeList<Range>(Allocator.Persistent); // Confirmed to be disposed
 			if (surfaceArrays       .IsCreated) surfaceArrays       .Clear(); else surfaceArrays        = new NativeList<BlobAssetReference<InternalChiselSurfaceArray>>(Allocator.Persistent); // Confirmed to be disposed
 			if (generatedNodes      .IsCreated) generatedNodes      .Clear(); else generatedNodes       = new NativeList<GeneratedNode>(Allocator.Persistent); // Confirmed to be disposed
+			if (generatedHashes     .IsCreated) generatedHashes     .Clear(); else generatedHashes      = new NativeList<int2>(Allocator.Persistent); // Confirmed to be disposed
 			if (generators          .IsCreated) generators          .Clear(); else generators           = new NativeList<Generator>(Allocator.Persistent); // Confirmed to be disposed
 		}
 
@@ -775,12 +975,16 @@ namespace Chisel.Core
         {
             // Confirmed to be called ChiselExtrudedShape
             GeneratorJobPoolManager.Unregister(this);
+            previousJobHandle.Complete();
+            previousJobHandle = default;
             DisposeGenerators();
+            DisposeBranchMatches();
             if (generatorRootNodeIDs.IsCreated) generatorRootNodeIDs.SafeDispose();
             if (generatorContents   .IsCreated) generatorContents   .SafeDispose();
             if (generatorNodeRanges .IsCreated) generatorNodeRanges .SafeDispose();
             if (surfaceArrays       .IsCreated) surfaceArrays       .DisposeDeep(); // Confirmed to be called on children
             if (generatedNodes      .IsCreated) generatedNodes      .SafeDispose();
+            if (generatedHashes     .IsCreated) generatedHashes     .SafeDispose();
             if (generators          .IsCreated) generators          .SafeDispose();
             
             generatorRootNodeIDs = default;
@@ -788,6 +992,7 @@ namespace Chisel.Core
             generatorNodeRanges = default;
             surfaceArrays = default;
             generatedNodes = default;
+            generatedHashes = default;
             generators = default;
         }
 
@@ -829,26 +1034,13 @@ namespace Chisel.Core
             }
         }
 
-        public bool HasJobs
-        {
-            get
-            {
-                previousJobHandle.Complete(); // <- make sure we've completed the previous schedule
-                previousJobHandle = default;
-
-                return generators.IsCreated && generators.Length > 0;
-            }
-        }
-
-        const Allocator defaultAllocator = Allocator.TempJob;
-
-        public unsafe JobHandle ScheduleGenerateJob(bool runInParallel, JobHandle dependsOn = default)
+        public bool PrepareJobs()
         {
             previousJobHandle.Complete(); // <- make sure we've completed the previous schedule
             previousJobHandle = default;
 
             if (!generatorRootNodeIDs.IsCreated)
-                return dependsOn;
+                return false;
 
             for (int i = generatorRootNodeIDs.Length - 1; i >= 0; i--)
             {
@@ -867,6 +1059,19 @@ namespace Chisel.Core
                 surfaceArrays  .RemoveAt(i);
                 generators          .RemoveAt(i);
             }
+            return generatorRootNodeIDs.Length > 0;
+        }
+
+        const Allocator defaultAllocator = Allocator.TempJob;
+
+        public unsafe JobHandle ScheduleGenerateJob(bool runInParallel, JobHandle dependsOn = default)
+        {
+            previousJobHandle.Complete(); // <- make sure we've completed the previous schedule
+            previousJobHandle = default;
+
+            // after PrepareJobs
+            if (!generatorRootNodeIDs.IsCreated)
+                return dependsOn;
 
             if (generatorRootNodeIDs.Length == 0)
                 return dependsOn;
@@ -874,36 +1079,94 @@ namespace Chisel.Core
             generatorNodeRanges.Clear();
             generatorNodeRanges.Resize(generators.Length, NativeArrayOptions.ClearMemory);
 
-            var brushCounts = new NativeArray<int>(generators.Length, defaultAllocator);
-            var countBrushesJob = new BranchPrepareAndCountBrushesJob<Generator>
+            // the branches (all valid: PrepareJobs) stay where they are until the generators are built: the hierarchy changes
+            // after (UpdateHierarchyJob)
+            var branches = new NativeArray<GeneratorBranch>(generators.Length, defaultAllocator, NativeArrayOptions.UninitializedMemory);
+            for (int i = 0; i < generatorRootNodeIDs.Length; i++)
+            {
+                var compactNodeID = CompactHierarchyManager.GetCompactNodeID(generatorRootNodeIDs[i]);
+                branches[i] = new GeneratorBranch
+                {
+                    compactNodeID  = compactNodeID,
+                    hierarchyIndex = CompactHierarchyManager.GetHierarchyIndexUnsafe(ref CompactHierarchyManager.HierarchyIDLookup, compactNodeID)
+                };
+            }
+            DisposeBranchMatches();
+            branchMatches = new NativeArray<BranchMatches>(generators.Length, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+
+            var prepared         = new NativeArray<int2>(generators.Length, defaultAllocator);
+            var failed           = new NativeArray<int>(generators.Length, defaultAllocator);
+            var generatorBatches = new NativeArray<int2>(generators.Length, defaultAllocator);
+            var batches          = new NativeList<int2>(generators.Length, defaultAllocator);
+            var batchNodes       = new NativeList<UnsafeList<GeneratedNode>>(generators.Length, defaultAllocator);
+            var prepareJob = new BranchPrepareAndCountBrushesJob<Generator>
             {
                 settings       = generators.GetUnsafeList(),
                 generators     = generators,// required because it's used for the count of IJobParallelForDefer
-                brushCounts    = brushCounts
+                prepared       = prepared
             };
-            var brushCountJobHandle = countBrushesJob.Schedule(runInParallel, generators, 8, dependsOn);
-            
-            var allocateBrushesJob = new BranchAllocateBrushesJob<Generator>
-            {
-                brushCounts    = brushCounts,
-                ranges         = generatorNodeRanges.GetUnsafeList(),
-                generatedNodes = generatedNodes
-            };
-            var allocateBrushesJobHandle = allocateBrushesJob.Schedule(runInParallel, brushCountJobHandle);
+            var prepareJobHandle = prepareJob.Schedule(runInParallel, generators, 8, dependsOn);
 
+            var listBatchesJob = new BranchListBatchesJob
+            {
+                prepared         = prepared,
+                generatorBatches = generatorBatches,
+                batches          = batches,
+                batchNodes       = batchNodes
+            };
+            var listBatchesJobHandle = listBatchesJob.Schedule(runInParallel, prepareJobHandle);
+
+            // one batch to a worker: a batch is a whole generator, or a step of a path
             var createJob = new BranchCreateBrushesJob<Generator>
             {
-                settings       = generators.GetUnsafeList(),
-                generators     = generators, // required because it's used for the count of IJobParallelForDefer
-                ranges         = generatorNodeRanges.GetUnsafeList(),
-                generatedNodes = generatedNodes,
-                surfaceArrays  = surfaceArrays
+                settings        = generators.GetUnsafeList(),
+                batches         = batches,
+                prepared        = prepared,
+                batchNodes      = batchNodes,
+                failed          = failed,
+                surfaceArrays   = surfaceArrays
             };
-            var createJobHandle = createJob.Schedule(runInParallel, generators, 8, allocateBrushesJobHandle);
+            var createJobHandle = createJob.Schedule(runInParallel, batches, 1, listBatchesJobHandle);
 
-            var surfaceDeepDisposeJobHandle = surfaceArrays.DisposeDeep(createJobHandle);
+            var allocateBrushesJob = new BranchAllocateBrushesJob
+            {
+                generatorBatches = generatorBatches,
+                batchNodes       = batchNodes,
+                failed           = failed,
+                ranges           = generatorNodeRanges.GetUnsafeList(),
+                generatedNodes   = generatedNodes,
+                generatedHashes  = generatedHashes
+            };
+            var allocateBrushesJobHandle = allocateBrushesJob.Schedule(runInParallel, createJobHandle);
+
+            var finishJob = new BranchFinishBrushesJob<Generator>
+            {
+                settings        = generators.GetUnsafeList(),
+                generators      = generators, // required because it's used for the count of IJobParallelForDefer
+                ranges          = generatorNodeRanges.GetUnsafeList(),
+                failed          = failed,
+                generatorBatches = generatorBatches,
+                batchNodes      = batchNodes,
+                generatedNodes  = generatedNodes,
+                generatedHashes = generatedHashes,
+                branches            = branches,
+                hierarchyList       = CompactHierarchyManager.HierarchyList,
+                brushMeshBlobCache  = ChiselMeshLookup.Value.brushMeshBlobCache,
+                branchMatches       = branchMatches
+            };
+            var finishJobHandle = finishJob.Schedule(runInParallel, generators, 1, allocateBrushesJobHandle);
+
+            var surfaceDeepDisposeJobHandle = surfaceArrays.DisposeDeep(finishJobHandle);
             surfaceArrays = default;
-            return brushCounts.Dispose(surfaceDeepDisposeJobHandle);
+            using var disposes = new JobHandleAccumulator(6, Allocator.Temp);
+            disposes.Add(prepared.Dispose(surfaceDeepDisposeJobHandle));
+            disposes.Add(failed.Dispose(surfaceDeepDisposeJobHandle));
+            disposes.Add(generatorBatches.Dispose(surfaceDeepDisposeJobHandle));
+            disposes.Add(batches.Dispose(surfaceDeepDisposeJobHandle));
+            disposes.Add(batchNodes.Dispose(surfaceDeepDisposeJobHandle));
+            disposes.Add(branches.Dispose(surfaceDeepDisposeJobHandle));
+            previousJobHandle = disposes.Combine();
+            return previousJobHandle;
         }
         
 
@@ -911,6 +1174,7 @@ namespace Chisel.Core
         {
             [NoAlias, ReadOnly] public NativeList<NodeID>   generatorRootNodeIDs;
             [NoAlias, ReadOnly] public NativeList<Range>    generatorNodeRanges;
+            [NoAlias, ReadOnly] public NativeArray<BranchMatches> branchMatches;
             
             [NoAlias] public NativeList<Generator>          generators;
 
@@ -924,28 +1188,54 @@ namespace Chisel.Core
                 branch.Clear();
             }
 
-            void BuildBrushes(CSGTreeBranch branch, int desiredBrushCount)
+            // Gives the branch a brush for each generated mesh in range, in build order (the brush at a place among the
+            // branch's children is the one built at that place). A brush whose mesh's geometry is generated again gets
+            // that mesh, where both keep their order: brushes are put in or taken out where meshes are added or gone, not
+            // at the end, so the brushes after them keep their geometry and their CSG isn't done again (a mesh that only
+            // maps its surfaces another way makes only its surfaces again, BrushMeshBlob.SameGeometry).
+            void BuildBrushes(CSGTreeBranch branch, Range range, in BranchMatches found)
             {
-                if (branch.Count < desiredBrushCount)
-                {
-                    var tree = branch.Tree;
-                    var newBrushCount = desiredBrushCount - branch.Count;
-                    NativeArray<CSGTreeNode> newRange;
-					using var _newRange = newRange = new NativeArray<CSGTreeNode>(newBrushCount, Allocator.Temp);
+                var count = branch.Count;
+                // matched before the hierarchy changed (BranchFinishBrushesJob), and nothing changes the branch until now
+                Debug.Assert(found.matches.IsCreated && found.childCount == count);
+                var matches = found.childCount == count ? found.matches : default;
 
-                    var entityId = branch.EntityId;
-                    for (int i = 0; i < newBrushCount; i++)
-                        newRange[i] = tree.CreateBrush(entityId: entityId, operation: CSGOperationType.Additive);
-                    branch.AddRange(newRange);
-                } else
+                // between two kept brushes (or the start or end) as many brushes as meshes generated there, by putting in
+                // or taking out brushes after those that are there; from the end, so the places of the brushes before stay
+                var next = new int2(count, range.Length);
+                for (int m = matches.Length; m >= 0; m--)
                 {
-                    for (int i = branch.Count - 1; i >= desiredBrushCount; i--)
-                    {
-                        var oldBrush = branch[i];
-                        branch.RemoveAt(i);
-                        oldBrush.Destroy();
-                    }
+                    var last   = m > 0 ? matches[m - 1] : new int2(-1, -1);
+                    var places = next - last - 1;
+                    var at     = last.x + 1 + math.min(places.x, places.y);
+                    if (places.x > places.y)
+                        RemoveBrushes(branch, at, places.x - places.y);
+                    else if (places.y > places.x)
+                        InsertBrushes(branch, at, places.y - places.x);
+                    next = last;
                 }
+            }
+
+            static void InsertBrushes(CSGTreeBranch branch, int at, int count)
+            {
+                var tree = branch.Tree;
+                NativeArray<CSGTreeNode> newRange;
+                using var _newRange = newRange = new NativeArray<CSGTreeNode>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                var entityId = branch.EntityId;
+                for (int i = 0; i < count; i++)
+                    newRange[i] = tree.CreateBrush(entityId: entityId, operation: CSGOperationType.Additive);
+                branch.InsertRange(at, newRange);
+            }
+
+            static void RemoveBrushes(CSGTreeBranch branch, int at, int count)
+            {
+                NativeArray<CSGTreeNode> oldRange;
+                using var _oldRange = oldRange = new NativeArray<CSGTreeNode>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                for (int i = 0; i < count; i++)
+                    oldRange[i] = branch[at + i];
+                branch.RemoveRange(at, count);
+                for (int i = 0; i < count; i++)
+                    oldRange[i].Destroy();
             }
         
             public void Execute()
@@ -965,9 +1255,7 @@ namespace Chisel.Core
                     }
 
                     count += range.Length;
-
-                    if (branch.Count != range.Length)
-                        BuildBrushes(branch, range.Length);
+                    BuildBrushes(branch, range, branchMatches[i]);
                 }
 
                 totalCounts[index] = count;
@@ -980,6 +1268,7 @@ namespace Chisel.Core
             {
                 generatorRootNodeIDs = generatorRootNodeIDs,
                 generatorNodeRanges  = generatorNodeRanges,
+                branchMatches        = branchMatches,
                 generators           = generators,
                 index                = index,
                 totalCounts          = totalCounts
@@ -988,6 +1277,7 @@ namespace Chisel.Core
 #if true
             dependsOn.Complete();
             updateHierarchyJob.Execute();
+            DisposeBranchMatches();
             return generators.Dispose((JobHandle)default);
 #else
             var updateHierarchyJobHandle = updateHierarchyJob.Schedule(runInParallel, dependsOn);
@@ -1015,6 +1305,7 @@ namespace Chisel.Core
             [NoAlias, ReadOnly] public NativeList<Range>                generatorNodeRanges;
             [NoAlias, ReadOnly] public NativeList<CompactHierarchy>     hierarchyList;
             [NoAlias, ReadOnly] public NativeList<GeneratedNode>        generatedNodes;
+            [NoAlias, ReadOnly] public NativeList<int2>                 generatedHashes;
 
             // Write
             [NoAlias, WriteOnly] public NativeList<GeneratedNodeDefinition>.ParallelWriter            generatedNodeDefinitions;
@@ -1063,7 +1354,9 @@ namespace Chisel.Core
                             siblingIndex        = siblingIndex,
                             operation           = operation,
                             contents            = generatorContents[i],
-                            transformation      = transformation
+                            transformation      = transformation,
+                            brushMeshHash       = generatedHashes[m].x,
+                            geometryHash        = generatedHashes[m].y
                         });
                         brushMeshBlobs.AddNoResize(brushMeshBlob);
                         siblingIndex++;
@@ -1085,6 +1378,7 @@ namespace Chisel.Core
                 generatorContents       = generatorContents,
                 generatorNodeRanges     = generatorNodeRanges,
                 generatedNodes          = generatedNodes,
+                generatedHashes         = generatedHashes,
                 hierarchyList           = hierarchyList,
 
                 // Write
@@ -1098,12 +1392,14 @@ namespace Chisel.Core
                                         generatorRootNodeIDs.Dispose(initializeArraysJobHandle),
                                         generatorContents.Dispose(initializeArraysJobHandle),
                                         generatorNodeRanges.Dispose(initializeArraysJobHandle),
-                                        generatedNodes.Dispose(initializeArraysJobHandle));
+                                        generatedNodes.Dispose(initializeArraysJobHandle),
+                                        generatedHashes.Dispose(initializeArraysJobHandle));
 
             generatorRootNodeIDs = default;
             generatorContents = default;
             generatorNodeRanges = default;
             generatedNodes = default;
+            generatedHashes = default;
             return combinedJobHandle;
         }
 	}

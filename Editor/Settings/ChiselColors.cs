@@ -57,6 +57,10 @@ namespace Chisel.Editors
             "Chisel's own handles, such as a generator's bounds and the placement tools' shapes.",
             new Color(Mathf.LinearToGammaSpace(61f / 255f), Mathf.LinearToGammaSpace(200f / 255f), Mathf.LinearToGammaSpace(255f / 255f), 0.89f));
 
+        public static readonly ChiselColorSetting Path = Setting(kHandles, "Path",
+            "An extruded shape's path: its line, points, tangents, end arrows and the points past its ends, told apart from the shape drawn along it.",
+            new Color(1.0f, 0.35f, 0.9f, 0.89f));
+
         public static readonly ChiselColorSetting HoveredHandle = Setting(kHandles, "Hovered Handle",
             "A handle under the mouse.", new Color(201f / 255, 200f / 255, 144f / 255, 0.89f));
 
@@ -103,7 +107,7 @@ namespace Chisel.Editors
         public static readonly IReadOnlyList<ChiselColorSetting> All = new[]
         {
             UnselectedOutline, PreSelectedOutline, SelectedOutline, SelectedHoverOutline, SubtractiveOutline, IntersectingOutline, LockedOutline,
-            Handles, HoveredHandle, Measurements, Invalid,
+            Handles, Path, HoveredHandle, Measurements, Invalid,
             BrushEditorEdges, BrushEditorPolygons,
             DecalHandles, TrimEdge,
             HotspotEdgeBorder, HotspotHiddenEdgeBorder, HotspotConnect, HotspotDisconnect,

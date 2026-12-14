@@ -32,6 +32,13 @@ namespace Chisel.Core.Tests
 		// Brush only: the smoothing group of all its surfaces (0: none)
 		public uint smoothingGroup;
 
+		// Brush only: per plane, the brush that hides its face, as a generator marks the faces its brushes have against
+		// each other (InternalChiselSurface.hiddenBy): that brush's offset in node order from this one, 0 for none
+		public int[] hiddenBy;
+
+		// Brush made from planes only: the texture mapping of all its surfaces (null for the surfaces' own)
+		public UVMatrix? uv0;
+
 		public float3[] localVertices;
 		public int[]    polygonLoops;
 

@@ -111,7 +111,7 @@ namespace Chisel.Core.Tests
             return settings;
         }
 
-        static readonly float3[] kDiameters = { new(1), new(3, 1, 2), new(2, -1, 2) };
+        static readonly float3[] kDiameters = { new(1), new(0.05f), new(3, 1, 2), new(2, -1, 2) };
 
         [Test]
         public void AFittedSphere_HasNoSeam([ValueSource(nameof(kDiameters))] float3 diameter, [Values(11, 12)] int segments, [Values(1, 3)] int repeats)
@@ -158,15 +158,17 @@ namespace Chisel.Core.Tests
                 Assert.That(face.textureScale.x, Is.EqualTo(4));
         }
 
+        // the texture is as large on it as on a sphere
         [Test]
-        public void AFittedHemisphere_HasNoSeam_AndTheWholeTextureFromBaseToTop([Values(1, 0.5f, -1)] float height)
+        public void AFittedHemisphere_HasNoSeam_AndTheHalfOfTheTextureASphereHasThere([Values(1, 0.5f, -1)] float height)
         {
             var dome = Dome(Hemisphere(height));
             AssertNoSeam(dome, cutsPole: true);
             AssertNotMirrored(dome);
             var (min, max) = Range(dome);
-            Assert.That(min.y, Is.EqualTo(0).Within(1e-4f));
-            Assert.That(max.y, Is.EqualTo(1).Within(1e-4f));
+            Assert.That(min.y, Is.EqualTo(height > 0 ? 0.5f : 0).Within(1e-4f));
+            Assert.That(max.y, Is.EqualTo(height > 0 ? 1 : 0.5f).Within(1e-4f));
+            Assert.That(max.x - min.x, Is.EqualTo(1).Within(1e-4f));
         }
 
         // without a cut anywhere, the top included

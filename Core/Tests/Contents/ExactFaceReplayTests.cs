@@ -18,7 +18,7 @@ namespace Chisel.Core.Tests
 
 		// A floor with posts standing on it and touching each other, walls along two sides, a hole cut in the floor, water in
 		// it, and a composite that keeps the part of a block inside another one
-		static ContentsScene Scene()
+		internal static ContentsScene Scene()
 		{
 			var scene = new ContentsScene().WithContentsList("Solid", "Glass", "Grate", "Water");
 			scene.Add(Box(new float3(-1, -1, -1), new float3(9, 0, 5), "floor"));
@@ -42,15 +42,17 @@ namespace Chisel.Core.Tests
 			public ContentsTreeHarness replayed;
 			public ContentsTreeHarness built;
 			public int replayedFaces;
+			public int keptHidden;
 
 			// One after the other: an update builds every tree that changed, and a harness only sees its own tree's meshes
-			public Pair()
+			public Pair(Func<ContentsScene> scene = null)
 			{
+				scene ??= Scene;
 				try
 				{
-					replayed = ContentsTreeHarness.Build(Scene(), captureExact: false);
+					replayed = ContentsTreeHarness.Build(scene(), captureExact: false);
 					Update(replayed, true, "first update");
-					built = ContentsTreeHarness.Build(Scene(), captureExact: false);
+					built = ContentsTreeHarness.Build(scene(), captureExact: false);
 					Update(built, false, "first update");
 					AssertSameTriangles("first update");
 				}
@@ -80,10 +82,16 @@ namespace Chisel.Core.Tests
 					CompactHierarchyManager.BuildEveryFace      = !replay;
 					CompactHierarchyManager.VerifyReplayedFaces = replay;
 					harness.Update();
+					var stats = CompactHierarchyManager.TreeUpdate.s_LastExactCSGStats;
 					if (replay)
-						replayedFaces += CompactHierarchyManager.TreeUpdate.s_LastExactCSGStats[(int)ExactCSGStat.FacesReplayed];
-					else
-						Assert.That(CompactHierarchyManager.TreeUpdate.s_LastExactCSGStats[(int)ExactCSGStat.FacesReplayed], Is.Zero, $"{what}: replayed while switched off");
+					{
+						replayedFaces += stats[(int)ExactCSGStat.FacesReplayed];
+						keptHidden    += stats[(int)ExactCSGStat.HiddenKept];
+					} else
+					{
+						Assert.That(stats[(int)ExactCSGStat.FacesReplayed], Is.Zero, $"{what}: replayed while switched off");
+						Assert.That(stats[(int)ExactCSGStat.HiddenKept], Is.Zero, $"{what}: hidden faces kept while switched off");
+					}
 				}
 				finally
 				{
@@ -109,7 +117,7 @@ namespace Chisel.Core.Tests
 		}
 
 		// Everything but the brush's node id, which is another in each tree
-		static bool Same(ContentsTreeHarness.CapturedTriangle p, ContentsTreeHarness.CapturedTriangle q)
+		internal static bool Same(ContentsTreeHarness.CapturedTriangle p, ContentsTreeHarness.CapturedTriangle q)
 		{
 			return math.all(p.a == q.a) && math.all(p.b == q.b) && math.all(p.c == q.c) &&
 				   math.all(p.surfaceNormal == q.surfaceNormal) && p.material == q.material &&
@@ -127,7 +135,7 @@ namespace Chisel.Core.Tests
 			return found;
 		}
 
-		static ContentsSceneNode Find(List<ContentsSceneNode> nodes, string name)
+		internal static ContentsSceneNode Find(List<ContentsSceneNode> nodes, string name)
 		{
 			foreach (var node in nodes)
 			{
@@ -146,6 +154,26 @@ namespace Chisel.Core.Tests
 		}
 
 		static Pair Start() => new Pair();
+
+		// ContentsScene.BoxPlanes: the faces on its -y and +y planes
+		const int kBottom = 2, kTop = 3;
+
+		static ContentsSceneNode HiddenBy(ContentsSceneNode box, int face, int by)
+		{
+			box.hiddenBy = new int[box.localPlanes.Length];
+			box.hiddenBy[face] = by;
+			return box;
+		}
+
+		// Two boxes stacked, each one's face against the other hidden by it as a generator hides them, and a box against
+		// the lower one's side
+		static ContentsScene StackedScene()
+		{
+			return new ContentsScene()
+				.Add(HiddenBy(Box(new float3(0, 0, 0), new float3(1, 1, 1), "lower"), kTop, 1))
+				.Add(HiddenBy(Box(new float3(0, 1, 0), new float3(1, 2, 1), "upper"), kBottom, -1))
+				.Add(Box(new float3(1, 0, 0), new float3(2, 1, 1), "beside"));
+		}
 
 		[Test]
 		public void MovingAPost_ReplaysTheFacesItCannotReach()
@@ -200,6 +228,26 @@ namespace Chisel.Core.Tests
 			pair.Edit(h => h.Remove(Named(h, "post 2 1"), destroy: true), "post 2 1 removed");
 			pair.Edit(h => h.Insert(null, 3, Box(new float3(2.5f, 0, 1), new float3(4.5f, 1, 2.5f), "added")), "a box added");
 			pair.Edit(h => Shift(h, "added", new float3(0, 0, 0.25f)), "the added box moved");
+		}
+
+		// Built again because the box beside it moved, the lower box keeps its top hidden without looking at it again
+		[Test]
+		public void AHiddenFace_IsNotLookedAtAgainWhileNeitherBrushChanges()
+		{
+			using var pair = new Pair(StackedScene);
+			pair.keptHidden = 0;
+			pair.Edit(h => Shift(h, "beside", new float3(0, 0.25f, 0)), "the box beside moved up");
+			Assert.That(pair.keptHidden, Is.GreaterThan(0), "the hidden faces were looked at again");
+		}
+
+		// Either box moved half off the other no longer hides the other's face, nor its own
+		[TestCase("upper")]
+		[TestCase("lower")]
+		public void AHiddenFace_IsLookedAtAgainWhenEitherBrushMoved(string moved)
+		{
+			using var pair = new Pair(StackedScene);
+			pair.Edit(h => Shift(h, moved, new float3(0.5f, 0, 0)), $"the {moved} box moved half off");
+			pair.Edit(h => Shift(h, moved, new float3(-0.5f, 0, 0)), "and back");
 		}
 
 		[Test]

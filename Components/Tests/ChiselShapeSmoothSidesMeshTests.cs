@@ -95,8 +95,9 @@ namespace Chisel.Components.Tests
             Update();
 
             // where the curve's two middle faces meet (half way along it), and its first corner, at the shape's start
-            var start  = extruded.definition.path.segments[0].ToMatrix();
-            var end    = extruded.definition.path.segments[1].ToMatrix();
+            var path   = ChiselPathBlob.Resolve(extruded.definition.path, withRoll: true);
+            var start  = (Matrix4x4)path[0].ToMatrix();
+            var end    = (Matrix4x4)path[1].ToMatrix();
             var along  = (end.MultiplyPoint(Vector3.zero) - start.MultiplyPoint(Vector3.zero)).normalized;
             var middle = start.MultiplyPoint(new Vector3(1.375f, 0, 0));
             var corner = start.MultiplyPoint(new Vector3(1, -1, 0));

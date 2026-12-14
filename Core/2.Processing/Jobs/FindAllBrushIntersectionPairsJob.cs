@@ -129,14 +129,34 @@ namespace Chisel.Core
     {
         // Read
         [NoAlias, ReadOnly] public NativeParallelHashSet<IndexOrder> brushesThatNeedIndirectUpdateHashMap;
+        [NoAlias, ReadOnly] public NativeList<IndexOrder>            allTreeBrushIndexOrders;
+        [NoAlias, ReadOnly] public NativeList<IndexOrder>            rebuildTreeBrushIndexOrders;
 
         // Read / Write
         [NoAlias] public NativeList<IndexOrder> brushesThatNeedIndirectUpdate;
+        [NoAlias] public NativeArray<int>       stats;
 
         public void Execute()
         {
+            // a brush that changed found its pairs itself (FindAllBrushIntersectionPairsJob), even when it touched or
+            // touches another that changed: only the brushes that didn't change are searched again
+            int count = allTreeBrushIndexOrders.Length;
+            using var rebuilt = new NativeBitArray(math.max(1, count), Allocator.Temp);
+            for (int r = 0; r < rebuildTreeBrushIndexOrders.Length; r++)
+            {
+                int nodeOrder = rebuildTreeBrushIndexOrders[r].nodeOrder;
+                if (nodeOrder >= 0 && nodeOrder < count)
+                    rebuilt.Set(nodeOrder, true);
+            }
             using var keys = brushesThatNeedIndirectUpdateHashMap.ToNativeArray(Allocator.Temp);
-            brushesThatNeedIndirectUpdate.AddRangeNoResize(keys, keys.Length);
+            for (int k = 0; k < keys.Length; k++)
+            {
+                int nodeOrder = keys[k].nodeOrder;
+                if (nodeOrder >= 0 && nodeOrder < count && rebuilt.IsSet(nodeOrder))
+                    continue;
+                brushesThatNeedIndirectUpdate.AddNoResize(keys[k]);
+            }
+            stats[(int)ExactCSGStat.IndirectBrushes] += brushesThatNeedIndirectUpdate.Length;
         }
     }
 
@@ -147,6 +167,11 @@ namespace Chisel.Core
         [NoAlias, ReadOnly] public NativeList<IndexOrder>                   allTreeBrushIndexOrders;
         [NoAlias, ReadOnly] public NativeList<IndexOrder>                   brushesThatNeedIndirectUpdate;
         [NoAlias, ReadOnly] public NativeList<IndexOrder>                   rebuildTreeBrushIndexOrders;
+        [NoAlias, ReadOnly] public NativeList<IndexOrder>                   surfaceOnlyBrushIndexOrders;
+
+        // Read/Write
+        [NoAlias] public NativeList<BlobAssetReference<BasePolygonsBlob>>         basePolygonCache;
+        [NoAlias] public NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>  brushRenderBufferCache;
 
         // Write
         [NoAlias, WriteOnly] public NativeList<IndexOrder>.ParallelWriter   allUpdateBrushIndexOrders;
@@ -177,6 +202,29 @@ namespace Chisel.Core
                     requiredTemporaryBullShitByDOTS.AddNoResize(indexOrder);
                     foundBrushes.Set(indexOrder.nodeOrder, true);
                 }
+            }
+            // A brush that only maps its surfaces another way, and isn't built again for another reason, keeps what the
+            // CSG made of it (its exact brush, tree space vertices and touching brushes); its surfaces are made again
+            for (int i = 0; i < surfaceOnlyBrushIndexOrders.Length; i++)
+            {
+                var indexOrder = surfaceOnlyBrushIndexOrders[i];
+                int nodeOrder  = indexOrder.nodeOrder;
+                if (foundBrushes.IsSet(nodeOrder))
+                    continue;
+                if (nodeOrder < basePolygonCache.Length)
+                {
+                    var original = basePolygonCache[nodeOrder];
+                    if (original.IsCreated) original.Dispose();
+                    basePolygonCache[nodeOrder] = default;
+                }
+                if (nodeOrder < brushRenderBufferCache.Length)
+                {
+                    var original = brushRenderBufferCache[nodeOrder];
+                    if (original.IsCreated) original.Dispose();
+                    brushRenderBufferCache[nodeOrder] = default;
+                }
+                requiredTemporaryBullShitByDOTS.AddNoResize(indexOrder);
+                foundBrushes.Set(nodeOrder, true);
             }
             requiredTemporaryBullShitByDOTS.Sort(new IntersectionUtility.IndexOrderComparer());
             allUpdateBrushIndexOrders.AddRangeNoResize(requiredTemporaryBullShitByDOTS);
@@ -494,6 +542,8 @@ namespace Chisel.Core
             }
         }
 
+        // Brushes that only have a corner or a whole edge in common count as not intersecting: neither covers any of the
+        // other's faces, and no line across a face gets a point there that the face's own corners don't give it
         public static IntersectionType FindIntersectionExact(BlobAssetReference<ExactBrush> brush0, BlobAssetReference<ExactBrush> brush1)
         {
             if (!brush0.IsCreated || !brush1.IsCreated)
@@ -508,23 +558,69 @@ namespace Chisel.Core
                   bounds0.Min.y <= bounds1.Max.y && bounds1.Min.y <= bounds0.Max.y &&
                   bounds0.Min.z <= bounds1.Max.z && bounds1.Min.z <= bounds0.Max.z))
                 return IntersectionType.NoIntersection;
-            if (Separates(ref exact0.planes, ref exact1.corners) ||
-                Separates(ref exact1.planes, ref exact0.corners))
+            if (Separates(ref exact0, ref exact1) ||
+                Separates(ref exact1, ref exact0))
                 return IntersectionType.NoIntersection;
             return IntersectionType.Intersection;
         }
 
-        // Whether one of the planes has every corner strictly on its outside, decided exactly.
-        static bool Separates(ref BlobArray<ExactPlane> planes, ref BlobArray<ExactVertex> corners)
+        // Whether the brush's planes show that it has nothing in common with the other, or only a corner or an edge of both,
+        // decided exactly. What they have in common lies on every plane that has none of the other's corners inside it, so
+        // it is the part of the other between the corners that lie on all of those.
+        static bool Separates(ref ExactBrush brush, ref ExactBrush other)
         {
-            for (int p = 0; p < planes.Length; p++)
+            const int kMostCorners = 64;
+            ulong common = ~0ul;
+            for (int p = 0; p < brush.planes.Length; p++)
             {
-                var plane = planes[p];
-                bool allOutside = true;
-                for (int c = 0; c < corners.Length && allOutside; c++)
-                    allOutside = ExactPredicates.Side(plane, corners[c]) > 0;
-                if (allOutside)
+                var plane = brush.planes[p];
+                // most planes have a corner well inside them, which is quicker to find than which lie exactly on it
+                bool outside = true;
+                for (int c = 0; c < other.corners.Length && outside; c++)
+                    outside = !ExactPredicates.IsClearlyInside(plane, other.corners[c]);
+                ulong on = 0;
+                for (int c = 0; c < other.corners.Length && outside; c++)
+                {
+                    int side = ExactPredicates.Side(plane, other.corners[c]);
+                    outside = side >= 0;
+                    if (side == 0)
+                        on |= c < kMostCorners ? 1ul << c : ~0ul;   // past those that fit it isn't known which
+                }
+                if (!outside)
+                    continue;
+                common &= on;
+                if (common == 0)
                     return true;
+            }
+            int count = math.countbits(common);
+            if (count > 2)
+                return false;
+            int first = math.tzcnt(common), last = kMostCorners - 1 - math.lzcnt(common);
+            return HasCorner(ref brush, other.corners[first]) &&
+                   (count == 1 || (HasCorner(ref brush, other.corners[last]) && HasEdge(ref brush, other.corners[first], other.corners[last])));
+        }
+
+        static bool HasCorner(ref ExactBrush brush, in ExactVertex point)
+        {
+            for (int c = 0; c < brush.corners.Length; c++)
+            {
+                if (ExactPredicates.SamePoint(brush.corners[c], point))
+                    return true;
+            }
+            return false;
+        }
+
+        // Whether the line between two of the brush's corners is an edge, not across a face: two of its planes go through both
+        static bool HasEdge(ref ExactBrush brush, in ExactVertex from, in ExactVertex to)
+        {
+            int found = -1;
+            for (int p = 0; p < brush.planes.Length; p++)
+            {
+                if (ExactPredicates.Side(brush.planes[p], from) != 0 || ExactPredicates.Side(brush.planes[p], to) != 0)
+                    continue;
+                if (found >= 0 && ExactPredicates.SamePlane(brush.planes[p], brush.planes[found]) == 0)
+                    return true;
+                found = p;
             }
             return false;
         }

@@ -195,16 +195,15 @@ namespace Chisel.Core
             }
 
             builder.Construct(ref root.halfEdgePolygonIndices, brushMesh.halfEdgePolygonIndices);
-            if (brushMesh.halfEdgeUVs != null && brushMesh.halfEdgeUVs.Length == brushMesh.halfEdges.Length)
-                builder.Construct(ref root.halfEdgeUVs, brushMesh.halfEdgeUVs);
-            if (brushMesh.halfEdgeNormals != null && brushMesh.halfEdgeNormals.Length == brushMesh.halfEdges.Length)
-                builder.Construct(ref root.halfEdgeNormals, brushMesh.halfEdgeNormals);
+            var faceMappings = brushMesh.faceMappings != null && brushMesh.faceMappings.Length == brushMesh.polygons.Length;
             var polygonArray = builder.Allocate(ref root.polygons, brushMesh.polygons.Length);
             for (int p = 0; p < brushMesh.polygons.Length; p++)
             {
                 ref var srcPolygon = ref brushMesh.polygons[p];
                 ref var dstPolygon = ref polygonArray[p];
                 Convert(in srcPolygon, in surfaceArray, ref dstPolygon);
+                if (faceMappings)
+                    dstPolygon.surface.details.UV0 = brushMesh.faceMappings[p];
             }
 
             return builder.CreateBlobAssetReference<BrushMeshBlob>(allocator);// Allocator.Persistent / Confirmed to be disposed
@@ -238,17 +237,11 @@ namespace Chisel.Core
             public int                  planesLength;
             public ulong                planesGCHandle;
 
-            // the uvs of the mesh's half edges; null (length 0) when its polygons are mapped flat
+            // each polygon's own mapping; null (length 0) when they take their surfaces'
             [NativeDisableUnsafePtrRestriction, NoAlias]
-            public float2*              halfEdgeUVs;
-            public int                  halfEdgeUVsLength;
-            public ulong                halfEdgeUVsGCHandle;
-
-            // the normals of the mesh's half edges; null (length 0) when they are smoothed
-            [NativeDisableUnsafePtrRestriction, NoAlias]
-            public float3*              halfEdgeNormals;
-            public int                  halfEdgeNormalsLength;
-            public ulong                halfEdgeNormalsGCHandle;
+            public UVMatrix*            faceMappings;
+            public int                  faceMappingsLength;
+            public ulong                faceMappingsGCHandle;
         }
 
         static void RegisterBrushMeshes(in NativeList<BrushMeshPointers> brushMeshPointers, in NativeArray<CSGTreeBrush> nativeTreeBrushes, in NativeArray<BlobAssetReference<BrushMeshBlob>> brushMeshBlobs)
@@ -368,30 +361,17 @@ namespace Chisel.Core
                             temp.planesGCHandle  = 0;
                         }
 
-                        if (brushMesh.halfEdgeUVs != null && brushMesh.halfEdgeUVs.Length == brushMesh.halfEdges.Length)
+                        if (brushMesh.faceMappings != null && brushMesh.faceMappings.Length == brushMesh.polygons.Length)
                         {
-                            var uvsHandle = GCHandle.Alloc(brushMesh.halfEdgeUVs, GCHandleType.Pinned);
-                            temp.halfEdgeUVs         = (float2*)uvsHandle.AddrOfPinnedObject();
-                            temp.halfEdgeUVsLength   = brushMesh.halfEdgeUVs.Length;
-                            temp.halfEdgeUVsGCHandle = (ulong)GCHandle.ToIntPtr(uvsHandle).ToInt64();
+                            var mappingsHandle = GCHandle.Alloc(brushMesh.faceMappings, GCHandleType.Pinned);
+                            temp.faceMappings         = (UVMatrix*)mappingsHandle.AddrOfPinnedObject();
+                            temp.faceMappingsLength   = brushMesh.faceMappings.Length;
+                            temp.faceMappingsGCHandle = (ulong)GCHandle.ToIntPtr(mappingsHandle).ToInt64();
                         } else
                         {
-                            temp.halfEdgeUVs         = null;
-                            temp.halfEdgeUVsLength   = 0;
-                            temp.halfEdgeUVsGCHandle = 0;
-                        }
-
-                        if (brushMesh.halfEdgeNormals != null && brushMesh.halfEdgeNormals.Length == brushMesh.halfEdges.Length)
-                        {
-                            var normalsHandle = GCHandle.Alloc(brushMesh.halfEdgeNormals, GCHandleType.Pinned);
-                            temp.halfEdgeNormals         = (float3*)normalsHandle.AddrOfPinnedObject();
-                            temp.halfEdgeNormalsLength   = brushMesh.halfEdgeNormals.Length;
-                            temp.halfEdgeNormalsGCHandle = (ulong)GCHandle.ToIntPtr(normalsHandle).ToInt64();
-                        } else
-                        {
-                            temp.halfEdgeNormals         = null;
-                            temp.halfEdgeNormalsLength   = 0;
-                            temp.halfEdgeNormalsGCHandle = 0;
+                            temp.faceMappings         = null;
+                            temp.faceMappingsLength   = 0;
+                            temp.faceMappingsGCHandle = 0;
                         }
 
                         brushMeshPointers[i] = temp;
@@ -464,10 +444,8 @@ namespace Chisel.Core
                             GCHandle.FromIntPtr(new IntPtr((long)brushMeshPointers[i].halfEdgesGCHandle)).Free();
                             if (brushMeshPointers[i].planesGCHandle != 0)
                                 GCHandle.FromIntPtr(new IntPtr((long)brushMeshPointers[i].planesGCHandle)).Free();
-                            if (brushMeshPointers[i].halfEdgeUVsGCHandle != 0)
-                                GCHandle.FromIntPtr(new IntPtr((long)brushMeshPointers[i].halfEdgeUVsGCHandle)).Free();
-                            if (brushMeshPointers[i].halfEdgeNormalsGCHandle != 0)
-                                GCHandle.FromIntPtr(new IntPtr((long)brushMeshPointers[i].halfEdgeNormalsGCHandle)).Free();
+                            if (brushMeshPointers[i].faceMappingsGCHandle != 0)
+                                GCHandle.FromIntPtr(new IntPtr((long)brushMeshPointers[i].faceMappingsGCHandle)).Free();
                         }
                     } finally { Profiler.EndSample(); }
                 }
@@ -562,6 +540,8 @@ namespace Chisel.Core
                     Debug.Assert(srcPolygon.descriptionIndex < brushMesh.surfacesLength);
                     var nativeChiselSurface = srcPolygon.descriptionIndex < brushMesh.surfacesLength ? surfaces[surfaceOffset + srcPolygon.descriptionIndex] : InternalChiselSurface.Default;
                     Convert(in srcPolygon, ref nativeChiselSurface, ref dstPolygon);
+                    if (brushMesh.faceMappingsLength == brushMesh.polygonsLength)
+                        dstPolygon.surface.details.UV0 = brushMesh.faceMappings[p];
                 }
 
                 root.localPlaneCount = brushMesh.polygonsLength;
@@ -577,19 +557,6 @@ namespace Chisel.Core
                         localPlanes[p] = CalculatePlane(dstPolygons[p], in dstVertices, in dstHalfEdges);
                 }
                 
-                if (brushMesh.halfEdgeUVsLength == brushMesh.halfEdgesLength && brushMesh.halfEdgeUVsLength > 0)
-                {
-                    var halfEdgeUVs = builder.Allocate(ref root.halfEdgeUVs, brushMesh.halfEdgeUVsLength);
-                    for (int e = 0; e < brushMesh.halfEdgeUVsLength; e++)
-                        halfEdgeUVs[e] = brushMesh.halfEdgeUVs[e];
-                }
-                if (brushMesh.halfEdgeNormalsLength == brushMesh.halfEdgesLength && brushMesh.halfEdgeNormalsLength > 0)
-                {
-                    var halfEdgeNormals = builder.Allocate(ref root.halfEdgeNormals, brushMesh.halfEdgeNormalsLength);
-                    for (int e = 0; e < brushMesh.halfEdgeNormalsLength; e++)
-                        halfEdgeNormals[e] = brushMesh.halfEdgeNormals[e];
-                }
-
                 var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, brushMesh.halfEdgesLength);
                 for (int p = 0; p < brushMesh.polygonsLength; p++)
                 {
@@ -690,6 +657,15 @@ namespace Chisel.Core
         */
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        // the BrushMeshBlob.CalculateHashCodes geometryHash of a registered mesh, 0 when it isn't registered
+        internal static Int32		GeometryHashOf			(Int32 brushMeshHash)
+        {
+            if (!ChiselMeshLookup.IsCreated || brushMeshHash == BrushMeshInstance.InvalidEntityID ||
+                !ChiselMeshLookup.Value.brushMeshBlobCache.TryGetValue(brushMeshHash, out var entry))
+                return 0;
+            return entry.geometryHash;
+        }
+
         internal static bool		IsBrushMeshIDValid		(Int32 brushMeshHash)
         {
             return IsBrushMeshIDValid(ChiselMeshLookup.Value.brushMeshBlobCache, brushMeshHash);
@@ -775,9 +751,17 @@ namespace Chisel.Core
             return RegisterBrushMesh(ref ChiselMeshLookup.Value.brushMeshBlobCache, brushMeshBlobRef, oldBrushMeshHash);
         }
 
-        internal static Int32 FindOrAddBrushMesh([NoAlias] ref NativeParallelHashMap<int, RefCountedBrushMeshBlob> brushMeshBlobCache, [NoAlias] in BlobAssetReference<BrushMeshBlob> brushMeshBlobRef, Int32 avoid)
+        // hash: the mesh's BrushMeshBlob.CalculateHashCode when it is known already, else 0
+        // hash, geometryHash: the mesh's BrushMeshBlob.CalculateHashCodes when they are known already, else 0
+        internal static Int32 FindOrAddBrushMesh([NoAlias] ref NativeParallelHashMap<int, RefCountedBrushMeshBlob> brushMeshBlobCache, [NoAlias] in BlobAssetReference<BrushMeshBlob> brushMeshBlobRef, Int32 avoid, Int32 hash = 0, Int32 geometryHash = 0)
         {
-            int brushMeshHash = BrushMeshBlob.CalculateHashCode(ref brushMeshBlobRef.Value);
+            if (hash == 0 || geometryHash == 0)
+            {
+                BrushMeshBlob.CalculateHashCodes(ref brushMeshBlobRef.Value, out var calculatedHash, out geometryHash);
+                if (hash == 0)
+                    hash = calculatedHash;
+            }
+            int brushMeshHash = hash;
             while (true)
             {
                 if (brushMeshHash == BrushMeshInstance.InvalidEntityID || brushMeshHash == avoid)
@@ -798,7 +782,7 @@ namespace Chisel.Core
                     unchecked { brushMeshHash++; }
                     continue;
                 }
-                brushMeshBlobCache[brushMeshHash] = new RefCountedBrushMeshBlob { refCount = 1, brushMeshBlob = brushMeshBlobRef };
+                brushMeshBlobCache[brushMeshHash] = new RefCountedBrushMeshBlob { refCount = 1, brushMeshBlob = brushMeshBlobRef, geometryHash = geometryHash };
                 return brushMeshHash;
             }
         }
@@ -917,7 +901,8 @@ namespace Chisel.Core
             [NoAlias] public NativeList<GeneratedNodeDefinition>                    generatedNodeDefinition;
             [NoAlias] public NativeParallelHashMap<int, RefCountedBrushMeshBlob>    brushMeshBlobCache;
 
-            internal Int32 RegisterBrushMesh([NoAlias] ref NativeParallelHashMap<int, RefCountedBrushMeshBlob> brushMeshBlobCache, [NoAlias] in BlobAssetReference<BrushMeshBlob> brushMeshBlobRef)
+            // hash, geometryHash: the mesh's BrushMeshBlob.CalculateHashCodes when they are known already, else 0
+            internal Int32 RegisterBrushMesh([NoAlias] ref NativeParallelHashMap<int, RefCountedBrushMeshBlob> brushMeshBlobCache, [NoAlias] in BlobAssetReference<BrushMeshBlob> brushMeshBlobRef, Int32 hash, Int32 geometryHash)
             {
                 if (brushMeshBlobRef == BlobAssetReference<BrushMeshBlob>.Null || !brushMeshBlobRef.IsCreated)
                 {
@@ -934,7 +919,7 @@ namespace Chisel.Core
 					return BrushMeshInstance.InvalidInstance.BrushMeshID;
                 }
 
-                return BrushMeshManager.FindOrAddBrushMesh(ref brushMeshBlobCache, brushMeshBlobRef, avoid: BrushMeshInstance.InvalidEntityID);
+                return BrushMeshManager.FindOrAddBrushMesh(ref brushMeshBlobCache, brushMeshBlobRef, avoid: BrushMeshInstance.InvalidEntityID, hash, geometryHash);
             }
 
             public void Execute()
@@ -942,8 +927,9 @@ namespace Chisel.Core
                 for (int i = 0; i < brushMeshBlobs.Length; i++)
                 {
                     var brushMeshBlobRef = brushMeshBlobs[i];
-                    var brushMeshHash = RegisterBrushMesh(ref brushMeshBlobCache, brushMeshBlobRef);
                     var definition = generatedNodeDefinition[i];
+                    // the definition has the hashes of its mesh when the generator worked them out
+                    var brushMeshHash = RegisterBrushMesh(ref brushMeshBlobCache, brushMeshBlobRef, definition.brushMeshHash, definition.geometryHash);
                     definition.brushMeshHash = brushMeshHash;
                     generatedNodeDefinition[i] = definition;
                 }

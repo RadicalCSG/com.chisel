@@ -35,7 +35,11 @@ namespace Chisel.Core
 
                 orderX = x.brushNodeOrder1;
                 orderY = y.brushNodeOrder1;
-                return orderX.CompareTo(orderY);
+                diff = orderX.CompareTo(orderY);
+                if (diff != 0)
+                    return diff;
+
+                return ((int)x.type).CompareTo((int)y.type);
             }
         }
 
@@ -73,35 +77,36 @@ namespace Chisel.Core
             if (brushIntersectionsWith.Capacity < intersections.Length)
                 brushIntersectionsWith.Capacity = intersections.Length;
 
-            intersections.Sort(new BrusPairListComparer());           
+            intersections.Sort(new BrusPairListComparer());
 
-            var currentPair = intersections[0];
-            int previousOrder = currentPair.brushNodeOrder0;
-            brushIntersectionsWith.AddNoResize(new BrushIntersectWith
+            // a pair is found from each brush that searched it (a brush that changed and the brush it touches that
+            // didn't, or two brushes that didn't): it is kept once, as building every brush gives it
+            int previousOrder = -1;
+            int2 range = default;
+            for (int i = 0; i < intersections.Length; i++)
             {
-                brushNodeOrder1 = currentPair.brushNodeOrder1,
-                type            = currentPair.type,
-            });
-
-            int2 range = new(0, 1);
-            for (int i = 1; i < intersections.Length; i++)
-            {
-                currentPair = intersections[i];
-                int currentOrder = currentPair.brushNodeOrder0;
+                var currentPair = intersections[i];
+                if (i > 0)
+                {
+                    var previousPair = intersections[i - 1];
+                    if (previousPair.brushNodeOrder0 == currentPair.brushNodeOrder0 &&
+                        previousPair.brushNodeOrder1 == currentPair.brushNodeOrder1 &&
+                        previousPair.type            == currentPair.type)
+                        continue;
+                }
+                if (currentPair.brushNodeOrder0 != previousOrder)
+                {
+                    if (previousOrder >= 0)
+                        brushIntersectionsWithRange[previousOrder] = range;
+                    previousOrder = currentPair.brushNodeOrder0;
+                    range = new int2(brushIntersectionsWith.Length, 0);
+                }
                 brushIntersectionsWith.AddNoResize(new BrushIntersectWith
                 {
                     brushNodeOrder1 = currentPair.brushNodeOrder1,
                     type            = currentPair.type,
                 });
-                if (currentOrder != previousOrder)
-                {
-                    //Debug.Log($"{previousOrder} {range}");
-                    brushIntersectionsWithRange[previousOrder] = range;
-                    previousOrder = currentOrder;
-                    range.x = i;
-                    range.y = 1;
-                } else
-                    range.y++;
+                range.y++;
             }
             brushIntersectionsWithRange[previousOrder] = range;
         }

@@ -60,6 +60,9 @@ namespace Chisel.Core.Tests
         }
         // where a 2D shape handle was put, if one was
         public Matrix4x4? shapeHandleTransformation;
+        // how many 2D shape handles were asked for, and how many of them before the path handle was
+        public int shapeHandleCount;
+        public int shapeHandlesBeforePathHandle = -1;
         public Vector3 dragAxis;
         // when set, only a handle facing this way takes the drag: a side's, not that of the side opposite it
         public Vector3 dragFacing;
@@ -81,6 +84,13 @@ namespace Chisel.Core.Tests
         public int             pathPointToMove = -1;
         public ChiselPathPoint pathPointMovedTo;
         int pathPointsAsked;
+        // the segment of a path a point is put into halfway, and the point of a path that is removed
+        public int pathSegmentToSplit = -1;
+        public int pathPointToRemove  = -1;
+        // the end of an open path (0: its start, 1: its end) a point is added on and dragged out from, a length along the
+        // way the path goes there
+        public int   pathEndToExtend    = -1;
+        public float pathExtendDistance = 1;
 
         // the first handle moving along the drag axis takes the drag
         bool TryDrag(Vector3 direction, out float along)
@@ -248,8 +258,8 @@ namespace Chisel.Core.Tests
             modified = true;
             return true;
         }
-        public bool DoShapeHandle(ref Curve2D shape, string undoMessage = null) { return false; }
-        public bool DoShapeHandle(ref Curve2D shape, Matrix4x4 transformation, string undoMessage = null) { shapeHandleTransformation = transformation; return false; }
+        public bool DoShapeHandle(ref Curve2D shape, string undoMessage = null) { shapeHandleCount++; return false; }
+        public bool DoShapeHandle(ref Curve2D shape, Matrix4x4 transformation, string undoMessage = null) { shapeHandleCount++; shapeHandleTransformation = transformation; return false; }
         public bool DoRadiusHandle(ref float outerRadius, Vector3 direction, Vector3 position, bool renderDisc = true, string undoMessage = null) { return false; }
         public bool DoRadius2DHandle(ref Vector3 radius1, ref Vector3 radius2, Vector3 center, Vector3 up, float minRadius1 = 0, float minRadius2 = 0, float maxRadius1 = float.PositiveInfinity, float maxRadius2 = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null) { return false; }
         public bool DoRadius2DHandle(ref Vector3 radius, Vector3 center, Vector3 up, float minRadius = 0, float maxRadius = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null) { return false; }
@@ -323,8 +333,52 @@ namespace Chisel.Core.Tests
             modified  = true;
             return true;
         }
+        // every point's handle, then the split or the removal asked for, once
+        public bool DoPathHandle(ref ChiselPath path, Curve2D endShape = null, string undoMessage = null)
+        {
+            shapeHandlesBeforePathHandle = shapeHandleCount;
+            var changed = false;
+            for (int i = 0; i < path.segments.Length; i++)
+            {
+                var point = path.segments[i];
+                if (!DoPathPointHandle(ref point))
+                    continue;
+                path = new ChiselPath(path);
+                path.segments[i] = point;
+                changed = true;
+            }
+            if (pathSegmentToSplit >= 0)
+            {
+                path = new ChiselPath(path);
+                path.InsertPoint(pathSegmentToSplit, 0.5f);
+                pathSegmentToSplit = -1;
+                changed = true;
+            }
+            if (pathEndToExtend >= 0)
+            {
+                path = new ChiselPath(path);
+                var atStart   = pathEndToExtend == 0;
+                var direction = path.EndDirection(atStart);
+                var added     = path.Extend(atStart);
+                if (added >= 0)
+                {
+                    var from = path.segments[added].position;
+                    path.segments[added].position = ChiselPath.ForwardOnly(from, direction, from + direction * pathExtendDistance);
+                    path.RemoveIfOnNeighbour(added);
+                    changed = true;
+                }
+                pathEndToExtend = -1;
+            }
+            if (pathPointToRemove >= 0)
+            {
+                path = new ChiselPath(path);
+                changed |= path.RemovePoint(pathPointToRemove);
+                pathPointToRemove = -1;
+            }
+            modified |= changed;
+            return changed;
+        }
         public bool DoPositionHandle(ref Vector3 position, Quaternion rotation, string undoMessage = null) { return false; }
-        public bool DoRotationHandle(ref Quaternion rotation, Vector3 position, string undoMessage = null) { return false; }
-        public bool DoPlanarScaleHandle(ref Vector2 scale2D, Vector3 position, Quaternion rotation, string undoMessage = null) { return false; }
+        public bool DoScaleHandle(ref float scale, Vector3 position, Quaternion rotation, string undoMessage = null) { return false; }
     }
 }

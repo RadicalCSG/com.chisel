@@ -96,6 +96,32 @@ namespace Chisel.Core.Tests
             Assert.That(cuts.Count, Is.LessThanOrEqualTo(1), "one line the texture is cut along");
         }
 
+        // however much shorter the ring is inside, a piece takes as much of the texture there: round the tube, nothing shifts
+        [Test]
+        public void APiece_TakesAsMuchOfTheTextureInsideAsOutside([Values] Shape shape)
+        {
+            var found = 0;
+            foreach (var face in Faces(Make(shape)))
+            {
+                if (face.surface < kCaps)
+                    continue;
+                for (int i = 0; i < face.corners.Length; i++)
+                {
+                    var next = (i + 1) % face.corners.Length;
+                    // one of its edges round the tube: at one end of the piece, a corner above, below or across the other
+                    if (math.length(face.corners[i].xz) < 0.01f || math.length(face.corners[next].xz) < 0.01f)
+                        continue;
+                    var alongV = math.abs(face.cornerUVs[i].y - face.cornerUVs[next].y) > 1e-3f;
+                    if (!alongV)
+                        continue;
+                    found++;
+                    Assert.That(face.cornerUVs[i].x, Is.EqualTo(face.cornerUVs[next].x).Within(1e-3f),
+                                $"from {face.corners[i]} to {face.corners[next]}");
+                }
+            }
+            Assert.That(found, Is.GreaterThan(0));
+        }
+
         // Twice a polygon's area, positive when its corners go round clockwise (as a face's do, seen from its front)
         static float Turning(float2[] uvs)
         {

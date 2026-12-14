@@ -11,13 +11,27 @@ namespace Chisel.Core
     [Serializable]
     public struct ChiselExtrudedShape : IBranchGenerator
     {
+        public const int kMinTwistedSidePieces     = 1;
+        public const int kMaxTwistedSidePieces     = 16;
+        public const int kDefaultTwistedSidePieces = 4;
+
         readonly static ChiselExtrudedShape kDefaultSettings = new()
         {
-            curveSegments = 8
+            curveSegments     = 8,
+            twistedSidePieces = kDefaultTwistedSidePieces
         };
 		public static ref readonly ChiselExtrudedShape DefaultSettings => ref kDefaultSettings;
 
 		public int curveSegments;
+        [Tooltip("Show the flat pieces the sides along a curve of the path are made of, instead of shading each side as one curved surface along it")]
+        public bool facetedCurves;
+        [Tooltip("The most pieces a side twisted along a step of the path is cut into across its width, so it follows the twist more closely; 1 keeps each side one piece. Not used when the curves are faceted")]
+        [UnityEngine.Range(kMinTwistedSidePieces, kMaxTwistedSidePieces)] public int twistedSidePieces;
+
+        // the most pieces a twisted side is cut into, whether validated yet or not (see Validate): none when faceted
+        internal readonly int MaxSidePieces => facetedCurves ? 1 : TwistedSidePieces;
+        readonly int TwistedSidePieces => twistedSidePieces == 0 ? kDefaultTwistedSidePieces
+                                                                 : math.clamp(twistedSidePieces, kMinTwistedSidePieces, kMaxTwistedSidePieces);
 
         [UnityEngine.HideInInspector, NonSerialized] public BlobAssetReference<ChiselPathBlob>     pathBlob;
         [UnityEngine.HideInInspector, NonSerialized] public BlobAssetReference<ChiselCurve2DBlob>  curveBlob;
@@ -25,24 +39,69 @@ namespace Chisel.Core
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<SegmentVertex>            polygonVerticesList;
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<int>                      polygonVerticesSegments;
         [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<float4x4>                 pathMatrices;
+        // for each step of the path, the curve it is part of (ChiselPathBlob.GetUnsafeMatrices); none when faceted
+        [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<ushort>                   pathCurves;
+        // for each segment of the path, the matrix it starts at (ChiselPathBlob.GetUnsafeMatrices)
+        [UnityEngine.HideInInspector, NonSerialized] internal UnsafeList<int>                      pathSegmentStarts;
+        // what PrepareAndCountRequiredBrushMeshes or PrepareBatches made ready to build
+        [UnityEngine.HideInInspector, NonSerialized] internal BrushMeshFactory.ExtrudedBrushes     brushes;
 
         // These settings as they are saved, without what building them makes
-        public readonly ChiselExtrudedShape Saved => new() { curveSegments = curveSegments };
+        public readonly ChiselExtrudedShape Saved => new() { curveSegments = curveSegments, facetedCurves = facetedCurves, twistedSidePieces = twistedSidePieces };
 
         #region Generate
-        // a brush for each piece of the shape along each step of the path, from one of its matrices to the next
-        public int PrepareAndCountRequiredBrushMeshes()
+        // a brush for each piece of the shape along each step of the path, from one of its matrices to the next (up to four
+        // where the path bends round a point inside the piece)
+        public int PrepareAndCountRequiredBrushMeshes() => Prepare(countSteps: true) ? brushes.count : 0;
+
+        // a step of a path that twists the shape is a batch; a shape it doesn't twist is built in one
+        public int PrepareBatches()
         {
+            if (!Prepare(countSteps: false))
+                return 0;
+            return brushes.Steps > 0 ? brushes.Steps : brushes.count > 0 ? 1 : 0;
+        }
+
+        bool Prepare(bool countSteps)
+        {
+            brushes.Dispose();
             if (!curveBlob.IsCreated || !pathBlob.IsCreated)
-                return 0; 
+                return false;
 
             ref var curve = ref curveBlob.Value;
             if (!curve.ConvexPartition(curveSegments, out polygonVerticesList, out polygonVerticesSegments))
-                return 0;
+                return false;
 
             if (pathMatrices.IsCreated) pathMatrices.Dispose();
-            pathMatrices = pathBlob.Value.GetUnsafeMatrices(Allocator.Persistent);
-            return polygonVerticesSegments.Length * math.max(0, pathMatrices.Length - 1);
+            if (!pathCurves.IsCreated)
+                pathCurves = new UnsafeList<ushort>(0, Allocator.Persistent);
+            if (!pathSegmentStarts.IsCreated)
+                pathSegmentStarts = new UnsafeList<int>(0, Allocator.Persistent);
+            pathMatrices = pathBlob.Value.GetUnsafeMatrices(ref pathCurves, ref pathSegmentStarts, Allocator.Persistent);
+            if (facetedCurves)
+                pathCurves.Clear();
+            brushes = BrushMeshFactory.ExtrudedBrushes.Prepare(in polygonVerticesList, in polygonVerticesSegments, in pathMatrices, in pathSegmentStarts,
+                                                               MaxSidePieces, true, countSteps, in curveBlob, Allocator.Persistent);
+            return true;
+        }
+
+        public readonly bool GenerateBatch(int batch, BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes,
+                                           Allocator allocator = Allocator.Persistent)// Indirect
+        {
+            NativeList<BlobAssetReference<BrushMeshBlob>> generatedBrushMeshes;
+            using var _generatedBrushMeshes = generatedBrushMeshes = new NativeList<BlobAssetReference<BrushMeshBlob>>(Allocator.Temp);
+            bool built;
+            if (brushes.Steps > 0)
+                built = brushes.BuildStep(batch, generatedBrushMeshes, in polygonVerticesList, in pathMatrices, in pathCurves, in curveBlob, in surfaceDefinitionBlob, allocator);
+            else
+            {
+                generatedBrushMeshes.Resize(brushes.count, NativeArrayOptions.ClearMemory);
+                built = brushes.Build(generatedBrushMeshes, in polygonVerticesList, in polygonVerticesSegments, in pathMatrices, in pathCurves, in curveBlob,
+                                      in surfaceDefinitionBlob, allocator);
+            }
+            for (int i = 0; i < generatedBrushMeshes.Length; i++)
+                nodes.Add(GeneratedNode.GenerateBrush(generatedBrushMeshes[i])); // Confirmed to dispose
+            return built;
         }
 
         public bool GenerateNodes(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, 
@@ -52,13 +111,8 @@ namespace Chisel.Core
 			using var _generatedBrushMeshes = generatedBrushMeshes = new NativeList<BlobAssetReference<BrushMeshBlob>>(nodes.Length, Allocator.Temp);
 			generatedBrushMeshes.Resize(nodes.Length, NativeArrayOptions.ClearMemory);
 
-			if (!BrushMeshFactory.GenerateExtrudedShape(generatedBrushMeshes,
-														in polygonVerticesList,
-														in polygonVerticesSegments,
-														in pathMatrices,
-														in curveBlob,
-														in surfaceDefinitionBlob,
-														allocator))// Indirect
+			if (!brushes.Build(generatedBrushMeshes, in polygonVerticesList, in polygonVerticesSegments, in pathMatrices, in pathCurves, in curveBlob,
+							   in surfaceDefinitionBlob, allocator))// Indirect
 			{
 				for (int i = 0; i < generatedBrushMeshes.Length; i++)
 				{
@@ -81,11 +135,16 @@ namespace Chisel.Core
             if (polygonVerticesList.IsCreated) polygonVerticesList.Dispose();
             if (polygonVerticesSegments.IsCreated) polygonVerticesSegments.Dispose();
             if (pathMatrices.IsCreated) pathMatrices.Dispose();
+            if (pathCurves.IsCreated) pathCurves.Dispose();
+            if (pathSegmentStarts.IsCreated) pathSegmentStarts.Dispose();
+            brushes.Dispose();
             pathBlob = default;
             curveBlob = default;
             polygonVerticesList = default;
             polygonVerticesSegments = default;
             pathMatrices = default;
+            pathCurves = default;
+            pathSegmentStarts = default;
         }
         #endregion
         
@@ -98,7 +157,12 @@ namespace Chisel.Core
         #endregion
         
         #region Validation
-        public bool Validate() { return true; }
+        public bool Validate()
+        {
+            // shapes saved before their sides could be cut have none set: they get the default
+            twistedSidePieces = TwistedSidePieces;
+            return true;
+        }
 
         [BurstDiscard]
         public void GetWarningMessages(IChiselMessageHandler messages) { }
@@ -121,7 +185,7 @@ namespace Chisel.Core
         // a copy: a shape is changed where it is, by the curve handles too
         public static Curve2D           DefaultShape            => new(kDefaultShape);
 
-        public Curve2D                  shape;
+        [ClosedShape] public Curve2D    shape;
         public ChiselPath               path;
 
         //[NamedItems(overflow = "Surface {0}")]
@@ -152,23 +216,25 @@ namespace Chisel.Core
         {
             shape ??= DefaultShape;
             path  ??= new ChiselPath(ChiselPath.Default);
-            // never flat: a point of the path on the one before it is moved out by the smallest size, the way it faces
+            // its sides go all the way round, as its handles show them
+            shape.closed = true;
+            // below nothing the shape would be turned inside out
+            for (int i = 0; path.segments != null && i < path.segments.Length; i++)
+                path.segments[i].scale = Mathf.Max(0, path.segments[i].scale);
+            // never flat: a point of the path on the one before it is moved out by the smallest size, the way the path
+            // goes on there (up at its start)
             for (int i = 1; path.segments != null && i < path.segments.Length; i++)
             {
                 var point = path.segments[i];
                 if (Vector3.Distance(point.position, path.segments[i - 1].position) >= ChiselGeneratorLimits.kMinSize)
                     continue;
-                point.position = path.segments[i - 1].position + (point.rotation * Vector3.forward) * ChiselGeneratorLimits.kMinSize;
+                var along = i > 1 ? (path.segments[i - 1].position - path.segments[i - 2].position).normalized : Vector3.zero;
+                if (along.sqrMagnitude == 0)
+                    along = ChiselPathPoint.DefaultDirection;
+                point.position = path.segments[i - 1].position + along * ChiselGeneratorLimits.kMinSize;
                 path.segments[i] = point;
             }
             return base.Validate();
-        }
-
-        // Whether a point of the path moved to position would be on the one next to it
-        bool OnItsNeighbour(int i, Vector3 position)
-        {
-            return (i > 0 && Vector3.Distance(position, path.segments[i - 1].position) < ChiselGeneratorLimits.kMinSize) ||
-                   (i + 1 < path.segments.Length && Vector3.Distance(position, path.segments[i + 1].position) < ChiselGeneratorLimits.kMinSize);
         }
 
         const Allocator defaultAllocator = Allocator.TempJob;
@@ -205,81 +271,56 @@ namespace Chisel.Core
 
             path.UpgradeIfNecessary();
 
-            for (int i = 0; i < path.segments.Length; i++)
+            // first: its controls are known from one event to the next by the order they're made in, and a point it adds
+            // adds a shape handle below
+            handles.color = baseColor;
+            handles.DoPathHandle(ref path, shape);
+
+            var pathBlob = ChiselPathBlob.Convert(path, Allocator.Temp);
+            var matrices = pathBlob.Value.GetUnsafeMatrices(Allocator.Temp);
+            try
             {
-                var pathPoint	= path.segments[i];
-                var currMatrix	= pathPoint.ToMatrix();
-
-                handles.color = baseColor;
-                handles.DoShapeHandle(ref shape, currMatrix);
-
-                if (i == 0)
+                // the shape at each point of the path, as the path has it there
+                for (int i = 0, step = 0; i < path.segments.Length; i++)
                 {
-                    if (handles.DoDirectionHandle(ref pathPoint.position, -(pathPoint.rotation * Vector3.forward)) &&
-                        !OnItsNeighbour(i, pathPoint.position))   // a drag that would make it flat isn't taken
-                    {
-                        path.segments[i] = pathPoint;
-                        path = new ChiselPath(path);
-                    }
-                } else
-                if (i == path.segments.Length - 1)
-                {
-                    if (handles.DoDirectionHandle(ref pathPoint.position, (pathPoint.rotation * Vector3.forward)) &&
-                        !OnItsNeighbour(i, pathPoint.position))
-                    {
-                        path.segments[i] = pathPoint;
-                        path = new ChiselPath(path);
-                    }
-                }
-
-
-                // Draw lines between different segments
-                if (i + 1 < path.segments.Length)
-                {
-                    var nextPoint		= path.segments[i + 1];
-                    var nextMatrix		= nextPoint.ToMatrix();
-                    var controlPoints	= shape.controlPoints;
-
-                    for (int c = 0; c < controlPoints.Length; c++)
-                    {
-                        var controlPoint = controlPoints[c].position;
-                        var pointA		 = currMatrix.MultiplyPoint(controlPoint);
-                        var pointB		 = nextMatrix.MultiplyPoint(controlPoint);
-                        handles.color = noZTestcolor;
-                        handles.DrawLine(pointA, pointB, lineMode: LineMode.NoZTest, thickness: kCapLineThickness, dashSize: kLineDash);
-
-                        handles.color = zTestcolor;
-                        handles.DrawLine(pointA, pointB, lineMode: LineMode.ZTest,   thickness: kCapLineThickness, dashSize: kLineDash);
-                    }
-
-                    {
-                        var pointA = currMatrix.MultiplyPoint(Vector3.zero);
-                        var pointB = nextMatrix.MultiplyPoint(Vector3.zero);
-                        handles.color = zTestcolor;
-                        handles.DrawLine(pointA, pointB, lineMode: LineMode.NoZTest, thickness: kCapLineThickness, dashSize: kLineDash);
-
-                        handles.color = zTestcolor;
-                        handles.DrawLine(pointA, pointB, lineMode: LineMode.ZTest,   thickness: kCapLineThickness, dashSize: kLineDash);
-                    }
-
                     handles.color = baseColor;
+                    handles.DoShapeHandle(ref shape, (Matrix4x4)matrices[step]);
+                    if (i < pathBlob.Value.SegmentCount)
+                        step += pathBlob.Value.StepCount(i);
                 }
 
-            }
-
-            for (int i = 0; i < path.segments.Length; i++)
-            {
-                var pathPoint = path.segments[i];
-                if (handles.DoPathPointHandle(ref pathPoint))
+                // the shape's corners along every step of the path
+                var controlPoints = shape.controlPoints;
+                var cornerLine    = new Vector3[matrices.Length];
+                for (int c = 0; c < controlPoints.Length; c++)
                 {
-                    var originalSegments = path.segments;
-                    var newPath = new ChiselPath(new ChiselPathPoint[originalSegments.Length]);
-                    System.Array.Copy(originalSegments, newPath.segments, originalSegments.Length);
-                    newPath.segments[i] = pathPoint;
-                    path = newPath;
+                    var corner = new float3(controlPoints[c].position, 0);
+                    for (int n = 0; n < matrices.Length; n++)
+                        cornerLine[n] = math.transform(matrices[n], corner);
+                    handles.color = noZTestcolor;
+                    handles.DrawContinuousLines(cornerLine, lineMode: LineMode.NoZTest, thickness: kCapLineThickness, dashSize: kLineDash);
+                    handles.color = zTestcolor;
+                    handles.DrawContinuousLines(cornerLine, lineMode: LineMode.ZTest,   thickness: kCapLineThickness, dashSize: kLineDash);
+                }
+
+                // the shape's outline at every step, where one ends and the next starts
+                var outline = new Vector3[controlPoints.Length];
+                for (int n = 0; n < matrices.Length; n++)
+                {
+                    for (int c = 0; c < controlPoints.Length; c++)
+                        outline[c] = math.transform(matrices[n], new float3(controlPoints[c].position, 0));
+                    handles.color = noZTestcolor;
+                    handles.DrawLineLoop(outline, lineMode: LineMode.NoZTest, thickness: kCapLineThickness, dashSize: kLineDash);
+                    handles.color = zTestcolor;
+                    handles.DrawLineLoop(outline, lineMode: LineMode.ZTest,   thickness: kCapLineThickness, dashSize: kLineDash);
                 }
             }
-
+            finally
+            {
+                matrices.Dispose();
+                pathBlob.Dispose();
+            }
+            handles.color = baseColor;
         }
         #endregion
     }

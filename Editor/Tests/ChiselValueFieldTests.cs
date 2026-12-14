@@ -44,12 +44,13 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselValueFieldGUI.FromShown(ChiselValueKind.Angle, 45f), Is.EqualTo(45f));
         }
 
+        // as a transform's scale is: the factor itself, 1 unchanged
         [Test]
-        public void AScale_IsShownAsAPercentage()
+        public void AScale_IsShownAsItsFactor()
         {
-            Assert.That(ChiselValueFieldGUI.Suffix(ChiselValueKind.Scale), Is.EqualTo("%"));
-            Assert.That(ChiselValueFieldGUI.ToShown(ChiselValueKind.Scale, 0.5f), Is.EqualTo(50f).Within(1e-4f));
-            Assert.That(ChiselValueFieldGUI.FromShown(ChiselValueKind.Scale, 50f), Is.EqualTo(0.5f).Within(1e-6f));
+            Assert.That(ChiselValueFieldGUI.Suffix(ChiselValueKind.Scale), Is.Empty);
+            Assert.That(ChiselValueFieldGUI.ToShown(ChiselValueKind.Scale, 0.5f), Is.EqualTo(0.5f));
+            Assert.That(ChiselValueFieldGUI.FromShown(ChiselValueKind.Scale, 0.5f), Is.EqualTo(0.5f));
         }
 
         // Changing one component writes only that one back: the others keep their exact values, whatever the unit's rounding

@@ -52,22 +52,30 @@ namespace Chisel.Core
         public BlobArray<Polygon>   polygons;
         public BlobArray<float4>    localPlanes;        // surface planes + edge planes (to reject vertices at sharp plane intersections)
         public int                  localPlaneCount;    // number of surface planes
-        // By half edge, the uv its polygon has at its vertex, when the generator gives them (empty otherwise): the polygon's
-        // uvs in between are interpolated from these, so faces meet exactly where a flat mapping can't make them
-        public BlobArray<float2>    halfEdgeUVs;
-        // By half edge, the normal its polygon has at its vertex, facing as its plane does, when the generator gives them
-        // (empty otherwise): used in place of the smoothing's, interpolated in between
-        public BlobArray<float3>    halfEdgeNormals;
+        // By polygon, how its texture's mapping straightens it, when the generator gives them (empty otherwise)
+        public BlobArray<FaceStraightening> straightenings;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int CalculateHashCode([NoAlias, ReadOnly] ref BrushMeshBlob blob)
         {
+            CalculateHashCodes(ref blob, out var hash, out _);
+            return hash;
+        }
+
+        /// <summary>
+        /// hash: <see cref="CalculateHashCode"/>. geometryHash: of the vertices and half edges only, so the same for meshes
+        /// that only map their surfaces another way (<see cref="SameGeometry"/>); a key to find a mesh's brush again by,
+        /// meshes with the same key need not be the same geometry.
+        /// </summary>
+        public static void CalculateHashCodes([NoAlias, ReadOnly] ref BrushMeshBlob blob, out int hash, out int geometryHash)
+        {
             unchecked
             {
-                return (int)math.hash(
-                            new uint3(blob.polygons.Length      == 0 ? 0 : blob.polygons.Hash(),
-                                      blob.localVertices.Length == 0 ? 0 : blob.localVertices.Hash(),
-                                      blob.halfEdges.Length     == 0 ? 0 : blob.halfEdges.Hash()));
+                var polygonsHash  = blob.polygons.Length      == 0 ? 0 : blob.polygons.Hash();
+                var verticesHash  = blob.localVertices.Length == 0 ? 0 : blob.localVertices.Hash();
+                var halfEdgesHash = blob.halfEdges.Length     == 0 ? 0 : blob.halfEdges.Hash();
+                hash         = (int)math.hash(new uint3(polygonsHash, verticesHash, halfEdgesHash));
+                geometryHash = (int)math.hash(new uint2(verticesHash, halfEdgesHash));
             }
         }
 
@@ -82,8 +90,46 @@ namespace Chisel.Core
                    SameBits(ref a.halfEdgePolygonIndices, ref b.halfEdgePolygonIndices) &&
                    SameBits(ref a.polygons, ref b.polygons) &&
                    SameBits(ref a.localPlanes, ref b.localPlanes) &&
-                   SameBits(ref a.halfEdgeUVs, ref b.halfEdgeUVs) &&
-                   SameBits(ref a.halfEdgeNormals, ref b.halfEdgeNormals);
+                   SameBits(ref a.straightenings, ref b.straightenings);
+        }
+
+        /// <summary>
+        /// Whether two meshes have the same shape and the CSG takes them the same way: everything the same but the texture
+        /// mapping (UV0, textureScale) of surfaces not on a hotspot layout, which maps the faces the CSG makes, and how
+        /// the textures straighten (straightenings). A brush given one for the other keeps what the CSG made of it and of
+        /// the brushes it touches; only its surfaces are made again.
+        /// </summary>
+        public static bool SameGeometry([NoAlias, ReadOnly] ref BrushMeshBlob a, [NoAlias, ReadOnly] ref BrushMeshBlob b)
+        {
+            if (a.localPlaneCount != b.localPlaneCount ||
+                a.polygons.Length != b.polygons.Length ||
+                !SameBits(ref a.localVertices, ref b.localVertices) ||
+                !SameBits(ref a.halfEdges, ref b.halfEdges) ||
+                !SameBits(ref a.halfEdgePolygonIndices, ref b.halfEdgePolygonIndices) ||
+                !SameBits(ref a.localPlanes, ref b.localPlanes))
+                return false;
+            for (int p = 0; p < a.polygons.Length; p++)
+            {
+                ref var polygonA = ref a.polygons[p];
+                ref var polygonB = ref b.polygons[p];
+                if (polygonA.firstEdge        != polygonB.firstEdge ||
+                    polygonA.edgeCount        != polygonB.edgeCount ||
+                    polygonA.descriptionIndex != polygonB.descriptionIndex ||
+                    !SameButMapping(polygonA.surface, polygonB.surface))
+                    return false;
+            }
+            return true;
+        }
+
+        // every field, so one added later counts too
+        static unsafe bool SameButMapping(InternalChiselSurface a, InternalChiselSurface b)
+        {
+            if (a.hotspotLayout == 0 && b.hotspotLayout == 0)
+            {
+                b.details.UV0  = a.details.UV0;
+                b.textureScale = a.textureScale;
+            }
+            return UnsafeUtility.MemCmp(&a, &b, UnsafeUtility.SizeOf<InternalChiselSurface>()) == 0;
         }
 
         static unsafe bool SameBits<T>(ref BlobArray<T> a, ref BlobArray<T> b) where T : unmanaged

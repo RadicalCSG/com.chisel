@@ -52,8 +52,7 @@ namespace Chisel.Core
             halfEdgePolygonIndices = clipped.halfEdgePolygonIndices;
             polygons               = clipped.polygons;
             planes                 = clipped.planes;
-            halfEdgeUVs            = null;
-            halfEdgeNormals        = null;
+            faceMappings           = null;
             UpdateHalfEdgePolygonIndices();
             return true;
         }

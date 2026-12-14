@@ -1598,10 +1598,651 @@ namespace Chisel.Editors
 			switch (Tools.current)
             {
                 default:
-                case Tool.Move:     return DoPositionHandle(ref pathPoint.position, pathPoint.rotation, undoMessage);
-                case Tool.Rotate:   return DoRotationHandle(ref pathPoint.rotation, pathPoint.position, undoMessage);
-                case Tool.Scale:    return DoPlanarScaleHandle(ref pathPoint.scale, pathPoint.position, pathPoint.rotation, undoMessage);
+                case Tool.Move:     return DoPositionHandle(ref pathPoint.position, Quaternion.identity, undoMessage);
+                case Tool.Scale:    return DoScaleHandle(ref pathPoint.scale, pathPoint.position, Quaternion.identity, undoMessage);
             }
+        }
+
+        readonly static int kPathCurveHash   = "PathCurve".GetHashCode();
+        readonly static int kPathCapHash     = "PathCap".GetHashCode();
+        readonly static int kPathPointHash   = "PathPoint".GetHashCode();
+        readonly static int kPathTangentHash = "PathTangent".GetHashCode();
+        readonly static int kPathPastEndHash = "PathPastEnd".GetHashCode();
+        const float kPathPointSize      = 0.05f;
+        const float kPathTangentSize    = 0.04f;
+        const float kPathCurveThickness = 2.0f;
+        const float kPathHoverThickness = 4.0f;
+        const float kPathTangentDots    = 4.0f;
+        // the arrows out of a path's ends, as long as a move gizmo's
+        const float kPathArrowSize      = 1.0f;
+        // the samples along a segment it is picked by
+        const int   kPathPickSamples    = 16;
+        // in pixels: a segment is picked this close to it, as a 2D shape's side is
+        const float kPathSegmentPickDistance = 6.0f;
+        // in pixels: the mouse over an end's shape picks it, unless a point or a side of that shape is closer than this
+        const float kPathCapInsideDistance   = 4.0f;
+
+        // the path being edited: the generator it belongs to, its selected points, and what a press on it started
+        ChiselNodeComponent pathOwner;
+        bool[]      pathSelection = Array.Empty<bool>();
+        int[]       pathPointIds  = Array.Empty<int>();
+        int[]       pathTangentIds = Array.Empty<int>();
+        readonly int[] pathPastEndIds = new int[2];
+        readonly List<int> pathDragged = new();
+        Vector3     pathDragOrigin;
+        Vector3     pathCapDirection;
+        int         pathPressedPoint = -1;
+        bool        pathPressMoved;
+        int         pathAddedPoint   = -1;
+        // what the mouse is over on the curve, as the last layout found
+        int         pathHoverSegment = -1;
+        float       pathHoverT;
+        Vector3     pathHoverPosition;
+        Vector3[]   pathCurvePoints;
+        int         pathCurvePointCount;
+        Matrix4x4   pathStartMatrix, pathEndMatrix;
+        Vector3[]   pathCapOutline;
+        SceneHandles.PositionHandleIDs pathPositionHandleIDs;
+
+        public bool DoPathHandle(ref ChiselPath path, Curve2D endShape = null, string undoMessage = null)
+        {
+            if (path?.segments == null || path.segments.Length < 2)
+                return false;
+            var count = path.segments.Length;
+            if (pathOwner != generator || pathSelection.Length != count)
+            {
+                pathOwner     = generator;
+                pathSelection = new bool[count];
+            }
+            if (pathPointIds.Length != count)
+            {
+                pathPointIds   = new int[count];
+                pathTangentIds = new int[count * 2];
+            }
+
+            // drawn in a color of its own, to tell it apart from the shape drawn along it
+            var callerColor = color;
+            color = ChiselColors.Path.Value;
+
+            var evt     = Event.current;
+            var hasCaps = !path.closed && endShape?.controlPoints != null && endShape.controlPoints.Length >= 3;
+            var curveId    = GUIUtility.GetControlID(kPathCurveHash, FocusType.Passive);
+            var startCapId = GUIUtility.GetControlID(kPathCapHash, FocusType.Passive);
+            var endCapId   = GUIUtility.GetControlID(kPathCapHash, FocusType.Passive);
+            for (int i = 0; i < count; i++)
+                pathPointIds[i] = GUIUtility.GetControlID(kPathPointHash, FocusType.Passive);
+            for (int i = 0; i < count * 2; i++)
+                pathTangentIds[i] = GUIUtility.GetControlID(kPathTangentHash, FocusType.Passive);
+            for (int i = 0; i < pathPastEndIds.Length; i++)
+                pathPastEndIds[i] = GUIUtility.GetControlID(kPathPastEndHash, FocusType.Passive);
+
+            if (evt.type == EventType.Layout || evt.type == EventType.Repaint)
+                SamplePath(path);
+
+            var changed = false;
+            switch (evt.type)
+            {
+                case EventType.Layout:
+                {
+                    if (SceneHandles.InCameraOrbitMode)
+                        break;
+                    var overCap = false;
+                    if (hasCaps)
+                    {
+                        UnityEditor.HandleUtility.AddControl(startCapId, CapDistance(endShape, pathStartMatrix, ref overCap));
+                        UnityEditor.HandleUtility.AddControl(endCapId,   CapDistance(endShape, pathEndMatrix, ref overCap));
+                    }
+                    if (!path.closed)
+                    {
+                        EndArrow(path, atStart: true,  startCapId, EventType.Layout);
+                        EndArrow(path, atStart: false, endCapId,   EventType.Layout);
+                    }
+                    // the line along the path runs on behind an end's shape: over the shape, the end is picked, not the line
+                    var segmentDistance = PickSegment(path);
+                    if (segmentDistance < kPathSegmentPickDistance && !overCap)
+                        UnityEditor.HandleUtility.AddControl(curveId, segmentDistance);
+                    break;
+                }
+                case EventType.MouseDown:
+                {
+                    if (evt.button != 0 || evt.alt || GUIUtility.hotControl != 0 || SceneHandles.InCameraOrbitMode)
+                        break;
+                    changed |= PressPath(ref path, UnityEditor.HandleUtility.nearestControl, curveId, startCapId, endCapId, evt, undoMessage);
+                    break;
+                }
+                case EventType.MouseDrag:
+                {
+                    if (IsPathControl(GUIUtility.hotControl, curveId, startCapId, endCapId))
+                        pathPressMoved = true;
+                    break;
+                }
+                case EventType.MouseUp:
+                {
+                    if (evt.button != 0)
+                        break;
+                    var hot = GUIUtility.hotControl;
+                    // an end Shift-dragged, but left on the end it was added at (or not dragged at all): no point is added
+                    // after all, as points on top of each other can't be told apart
+                    if (pathAddedPoint >= 0 && (hot == startCapId || hot == endCapId))
+                    {
+                        var withoutIt = new ChiselPath(path);
+                        if (withoutIt.RemoveIfOnNeighbour(pathAddedPoint) && RecordUndo(undoMessage ?? "Extended a path"))
+                        {
+                            path = withoutIt;
+                            pathSelection = new bool[path.segments.Length];
+                            changed = true;
+                        }
+                        pathAddedPoint = -1;
+                        break;
+                    }
+                    if (pathPressMoved)
+                        break;
+                    // clicked, not dragged: a point is selected on its own and its tangent mode cycled, as a 2D shape's is
+                    if (pathPressedPoint >= 0 && pathPressedPoint < count && hot == pathPointIds[pathPressedPoint] &&
+                        SelectionUtility.GetCurrentSelectionType(evt) == SelectionType.Replace)
+                    {
+                        Array.Clear(pathSelection, 0, pathSelection.Length);
+                        pathSelection[pathPressedPoint] = true;
+                        if (evt.modifiers == EventModifiers.None && RecordUndo(undoMessage ?? "Changed a path point's tangent mode"))
+                        {
+                            path = new ChiselPath(path);
+                            path.CycleTangentMode(pathPressedPoint);
+                            changed = true;
+                        }
+                    }
+                    break;
+                }
+                case EventType.ValidateCommand:
+                case EventType.ExecuteCommand:
+                {
+                    // Delete removes the selected points, while two are left
+                    if (evt.commandName != PointDrawing.kSoftDeleteCommand || !CanRemoveSelectedPoints(count))
+                        break;
+                    if (evt.type == EventType.ExecuteCommand && RecordUndo(undoMessage ?? "Removed path points"))
+                    {
+                        path = new ChiselPath(path);
+                        path.RemovePoints(SelectedPathPoints());
+                        pathSelection = new bool[path.segments.Length];
+                        changed = true;
+                    }
+                    evt.Use();
+                    break;
+                }
+            }
+
+            changed |= DragPath(ref path, curveId, startCapId, endCapId, undoMessage);
+            changed |= DoPathTangentHandles(ref path, undoMessage);
+            changed |= DoPathPastEndHandles(ref path, undoMessage);
+
+            if (evt.type == EventType.Repaint)
+                PaintPath(path, endShape, hasCaps, curveId, startCapId, endCapId);
+
+            changed |= DoPathSelectionGizmo(ref path, undoMessage);
+
+            // the points last, so one under the move gizmo's middle is picked before it: a click on it still cycles its mode
+            if (evt.type == EventType.Layout && !SceneHandles.InCameraOrbitMode)
+            {
+                for (int i = 0; i < path.segments.Length && i < pathPointIds.Length; i++)
+                {
+                    var position = path.segments[i].position;
+                    UnityEditor.HandleUtility.AddControl(pathPointIds[i], UnityEditor.HandleUtility.DistanceToCircle(position, UnityEditor.HandleUtility.GetHandleSize(position) * kPathPointSize));
+                }
+            }
+
+            color = callerColor;
+            if (changed)
+                this.modified = true;
+            return changed;
+        }
+
+        bool IsPathControl(int id, int curveId, int startCapId, int endCapId)
+        {
+            if (id == 0)
+                return false;
+            if (id == curveId || id == startCapId || id == endCapId)
+                return true;
+            return Array.IndexOf(pathPointIds, id) >= 0;
+        }
+
+        List<int> SelectedPathPoints()
+        {
+            var selected = new List<int>();
+            for (int i = 0; i < pathSelection.Length; i++)
+            {
+                if (pathSelection[i])
+                    selected.Add(i);
+            }
+            return selected;
+        }
+
+        bool CanRemoveSelectedPoints(int count)
+        {
+            var selected = 0;
+            foreach (var isSelected in pathSelection)
+                selected += isSelected ? 1 : 0;
+            return selected > 0 && count - selected >= 2;
+        }
+
+        void SelectPathPoint(int index, SelectionType selectionType)
+        {
+            switch (selectionType)
+            {
+                case SelectionType.Replace:     if (!pathSelection[index]) { Array.Clear(pathSelection, 0, pathSelection.Length); pathSelection[index] = true; } break;
+                case SelectionType.Additive:    pathSelection[index] = true;  break;
+                case SelectionType.Subtractive: pathSelection[index] = false; break;
+            }
+        }
+
+        // a press on the path: what it selects, and what a drag from it moves
+        bool PressPath(ref ChiselPath path, int nearest, int curveId, int startCapId, int endCapId, Event evt, string undoMessage)
+        {
+            if (!IsPathControl(nearest, curveId, startCapId, endCapId))
+                return false;
+
+            var changed = false;
+            var selectionType = SelectionUtility.GetCurrentSelectionType(evt);
+            pathDragged.Clear();
+            pathPressedPoint = -1;
+            pathAddedPoint   = -1;
+            pathPressMoved   = false;
+
+            if (nearest == startCapId || nearest == endCapId)
+            {
+                // an end pushed along the way the path goes there; with Shift, a point added on it and dragged out
+                var atStart = nearest == startCapId;
+                var index   = atStart ? 0 : path.segments.Length - 1;
+                pathCapDirection = path.EndDirection(atStart);
+                if (evt.shift)
+                {
+                    if (!RecordUndo(undoMessage ?? "Extended a path"))
+                        return false;
+                    path  = new ChiselPath(path);
+                    index = pathAddedPoint = path.Extend(atStart);
+                    pathSelection = new bool[path.segments.Length];
+                    pathSelection[index] = true;
+                    changed = true;
+                }
+                pathDragged.Add(index);
+                pathDragOrigin = path.segments[index].position;
+                return changed;
+            }
+
+            if (nearest == curveId)
+            {
+                if (pathHoverSegment < 0)
+                    return false;
+                if (evt.shift)
+                {
+                    // a point put on the segment under the mouse, and dragged
+                    if (!RecordUndo(undoMessage ?? "Inserted a path point"))
+                        return false;
+                    path = new ChiselPath(path);
+                    var inserted = path.InsertPoint(pathHoverSegment, pathHoverT);
+                    pathSelection = new bool[path.segments.Length];
+                    pathSelection[inserted] = true;
+                    pathDragged.Add(inserted);
+                    pathDragOrigin = path.segments[inserted].position;
+                    return true;
+                }
+                var a = pathHoverSegment;
+                var b = (pathHoverSegment + 1) % path.segments.Length;
+                if (selectionType == SelectionType.Replace && !(pathSelection[a] && pathSelection[b]))
+                    Array.Clear(pathSelection, 0, pathSelection.Length);
+                pathSelection[a] = pathSelection[b] = selectionType != SelectionType.Subtractive;
+                pathDragOrigin = pathHoverPosition;
+            } else
+            {
+                var index = Array.IndexOf(pathPointIds, nearest);
+                SelectPathPoint(index, selectionType);
+                pathPressedPoint = index;
+                pathDragOrigin   = path.segments[index].position;
+            }
+
+            if (selectionType != SelectionType.Subtractive)
+                pathDragged.AddRange(SelectedPathPoints());
+            else
+                evt.Use();  // only deselected: nothing is dragged, and the click isn't the scene's
+            return changed;
+        }
+
+        // the dragged points moved: on the grid, or an end along the way the path goes there
+        bool DragPath(ref ChiselPath path, int curveId, int startCapId, int endCapId, string undoMessage)
+        {
+            var evt = Event.current;
+            var id  = GUIUtility.hotControl;
+            if (id == 0 && evt.type == EventType.MouseDown)
+                id = UnityEditor.HandleUtility.nearestControl;
+            if (!IsPathControl(id, curveId, startCapId, endCapId) || pathDragged.Count == 0)
+                return false;
+            // repainted while dragged, for the snapping it shows
+            var isMouse = evt.type == EventType.MouseDown || evt.type == EventType.MouseDrag || evt.type == EventType.MouseUp;
+            if (!isMouse && !(evt.type == EventType.Repaint && GUIUtility.hotControl == id))
+                return false;
+
+            var points = new Vector3[pathDragged.Count];
+            for (int i = 0; i < points.Length; i++)
+                points[i] = path.segments[pathDragged[i]].position;
+
+            EditorGUI.BeginChangeCheck();
+            if (id == startCapId || id == endCapId)
+            {
+                var axis = Grid.ActiveGrid.GetClosestAxis(UnityEditor.Handles.matrix.MultiplyVector(pathCapDirection));
+                points = SceneHandles.Slider1D.Do(id, axis, points, points.Length, pathDragOrigin, pathCapDirection, pathCapDirection, handleSize: -1);
+                // an extrusion only goes forward
+                if (pathAddedPoint >= 0)
+                    points[0] = ChiselPath.ForwardOnly(pathDragOrigin, pathCapDirection, points[0]);
+            } else
+            {
+                GridPlane(out var normal, out var slideDir1, out var slideDir2);
+                points = SceneHandles.Slider2D.Do(id, points, points.Length, pathDragOrigin, Vector3.zero, normal, slideDir1, slideDir2, handleSize: -1, capFunction: null);
+            }
+            if (!EditorGUI.EndChangeCheck())
+                return false;
+
+            if (!RecordUndo(undoMessage ?? "Moved path points"))
+                return false;
+            path = new ChiselPath(path);
+            for (int i = 0; i < points.Length; i++)
+                path.segments[pathDragged[i]].position = points[i];
+            return true;
+        }
+
+        // the plane of the grid, in the space handles are in: points slide on it, at their own height
+        void GridPlane(out Vector3 normal, out Vector3 slideDir1, out Vector3 slideDir2)
+        {
+            var grid = Grid.ActiveGrid;
+            var toLocal = UnityEditor.Handles.inverseMatrix;
+            normal    = toLocal.MultiplyVector(grid.Up).normalized;
+            slideDir1 = toLocal.MultiplyVector(grid.Right).normalized;
+            slideDir2 = toLocal.MultiplyVector(grid.Forward).normalized;
+        }
+
+        // the tangents of every point that has its own, each a handle at its end slid on the grid
+        bool DoPathTangentHandles(ref ChiselPath path, string undoMessage)
+        {
+            var changed = false;
+            GridPlane(out var normal, out var slideDir1, out var slideDir2);
+            for (int index = 0; index < path.segments.Length; index++)
+            {
+                var mode = path.segments[index].tangentMode;
+                if (mode == ChiselPathTangentMode.Linear || mode == ChiselPathTangentMode.AutoSmooth)
+                    continue;
+                for (int side = 0; side < 2; side++)
+                {
+                    if (side == 0 ? !path.HasSegmentIn(index) : !path.HasSegmentOut(index))
+                        continue;
+                    var origin   = path.segments[index].position;
+                    var tangent  = side == 0 ? path.segments[index].tangentIn : path.segments[index].tangentOut;
+                    var position = origin + tangent;
+                    if (Event.current.type == EventType.Repaint)
+                        SceneHandles.DrawDottedLine(origin, position, kPathTangentDots);
+
+                    var id   = pathTangentIds[index * 2 + side];
+                    var size = UnityEditor.HandleUtility.GetHandleSize(position) * kPathTangentSize;
+                    EditorGUI.BeginChangeCheck();
+                    var moved = SceneHandles.Slider2D.Do(id, position, position, Vector3.zero, normal, slideDir1, slideDir2, size, TangentCap);
+                    if (!EditorGUI.EndChangeCheck())
+                        continue;
+
+                    if (!RecordUndo(undoMessage ?? "Moved a path tangent"))
+                        continue;
+                    path = new ChiselPath(path);
+                    path.SetTangent(index, side, moved - origin);
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+
+        // an open path's points before its start and after its end, each a handle at the end of a dotted line from its
+        // end, slid on the grid: the shape's plane at that end is halfway between the end's segment and it
+        bool DoPathPastEndHandles(ref ChiselPath path, string undoMessage)
+        {
+            if (path.closed)
+                return false;
+            var changed = false;
+            GridPlane(out var normal, out var slideDir1, out var slideDir2);
+            for (int end = 0; end < pathPastEndIds.Length; end++)
+            {
+                var atStart  = end == 0;
+                var origin   = path.segments[atStart ? 0 : path.segments.Length - 1].position;
+                var position = path.PointPastEnd(atStart);
+                if (Event.current.type == EventType.Repaint)
+                    SceneHandles.DrawDottedLine(origin, position, kPathTangentDots);
+
+                var size = UnityEditor.HandleUtility.GetHandleSize(position) * kPathPointSize;
+                EditorGUI.BeginChangeCheck();
+                var moved = SceneHandles.Slider2D.Do(pathPastEndIds[end], position, position, Vector3.zero, normal, slideDir1, slideDir2, size, PastEndCap);
+                if (!EditorGUI.EndChangeCheck())
+                    continue;
+
+                if (!RecordUndo(undoMessage ?? "Moved a path's point past its end"))
+                    continue;
+                path = new ChiselPath(path);
+                path.SetPointPastEnd(atStart, moved);
+                changed = true;
+            }
+            return changed;
+        }
+
+        static void PastEndCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
+        {
+            switch (eventType)
+            {
+                case EventType.Layout:
+                case EventType.MouseMove:  UnityEditor.HandleUtility.AddControl(controlID, UnityEditor.HandleUtility.DistanceToCircle(position, size)); break;
+                case EventType.Repaint:    SceneHandles.RenderBordererdTriangle(position, size); break;
+            }
+        }
+
+        static void TangentCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
+        {
+            switch (eventType)
+            {
+                case EventType.Layout:
+                case EventType.MouseMove:  UnityEditor.HandleUtility.AddControl(controlID, UnityEditor.HandleUtility.DistanceToCircle(position, size)); break;
+                case EventType.Repaint:    SceneHandles.RenderBordererdDiamond(position, size); break;
+            }
+        }
+
+        // the selected points' gizmo: with the move tool, at their middle, moving them all (its up arrow lifts them off the
+        // grid); with the rotate or scale tool, a single selected point's
+        bool DoPathSelectionGizmo(ref ChiselPath path, string undoMessage)
+        {
+            var selected = SelectedPathPoints();
+            if (selected.Count == 0)
+                return false;
+
+            if (Tools.current == Tool.Move)
+            {
+                var center = Vector3.zero;
+                foreach (var index in selected)
+                    center += path.segments[index].position;
+                center /= selected.Count;
+                SceneHandles.Initialize(ref pathPositionHandleIDs);
+                EditorGUI.BeginChangeCheck();
+                var offset = SceneHandles.PositionHandleOffset(ref pathPositionHandleIDs, center);
+                if (!EditorGUI.EndChangeCheck())
+                    return false;
+                if (!RecordUndo(undoMessage ?? "Moved path points"))
+                    return false;
+                path = new ChiselPath(path);
+                foreach (var index in selected)
+                    path.segments[index].position += offset;
+                return true;
+            }
+
+            if (selected.Count != 1)
+                return false;
+            var only = selected[0];
+            var position = path.segments[only].position;
+            switch (Tools.current)
+            {
+                case Tool.Scale:
+                {
+                    var scale = path.segments[only].scale;
+                    if (!DoScaleHandle(ref scale, position, path.OrientationAt(only), undoMessage ?? "Scaled a path point"))
+                        return false;
+                    path = new ChiselPath(path);
+                    path.segments[only].scale = scale;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // the path cut into its steps (drawn), and the matrices at its ends (where its end shapes are)
+        void SamplePath(ChiselPath path)
+        {
+            var pathBlob = ChiselPathBlob.Convert(path, Unity.Collections.Allocator.Temp);
+            var matrices = pathBlob.Value.GetUnsafeMatrices(Unity.Collections.Allocator.Temp);
+            try
+            {
+                if (pathCurvePoints == null || pathCurvePoints.Length < matrices.Length)
+                    pathCurvePoints = new Vector3[matrices.Length];
+                for (int n = 0; n < matrices.Length; n++)
+                    pathCurvePoints[n] = matrices[n].c3.xyz;
+                pathCurvePointCount = matrices.Length;
+                pathStartMatrix = matrices[0];
+                pathEndMatrix   = matrices[matrices.Length - 1];
+            }
+            finally
+            {
+                matrices.Dispose();
+                pathBlob.Dispose();
+            }
+        }
+
+        // how far the mouse is from the path's nearest segment, in pixels, and where on it it is
+        float PickSegment(ChiselPath path)
+        {
+            pathHoverSegment = -1;
+            var closest = float.PositiveInfinity;
+            for (int s = 0; s < path.SegmentCount; s++)
+            {
+                var from = path.PositionOn(s, 0);
+                for (int k = 1; k <= kPathPickSamples; k++)
+                {
+                    var to = path.PositionOn(s, k / (float)kPathPickSamples);
+                    var distance = UnityEditor.HandleUtility.DistanceToLine(from, to);
+                    if (distance < closest)
+                    {
+                        closest = distance;
+                        var onLine = UnityEditor.HandleUtility.ClosestPointToPolyLine(from, to);
+                        var length = Vector3.Distance(from, to);
+                        var along  = length > 0 ? Vector3.Distance(from, onLine) / length : 0;
+                        pathHoverSegment  = s;
+                        pathHoverT        = Mathf.Clamp01((k - 1 + along) / kPathPickSamples);
+                        pathHoverPosition = path.PositionOn(s, pathHoverT);
+                    }
+                    from = to;
+                }
+            }
+            return closest;
+        }
+
+        // how far the mouse is from an end's shape, in pixels: just under the pick distance when over it, so its points
+        // and sides, and the path's end point, are picked before it
+        float CapDistance(Curve2D shape, Matrix4x4 matrix, ref bool overCap)
+        {
+            var controlPoints = shape.controlPoints;
+            if (pathCapOutline == null || pathCapOutline.Length < controlPoints.Length + 1)
+                pathCapOutline = new Vector3[controlPoints.Length + 1];
+            for (int c = 0; c < controlPoints.Length; c++)
+                pathCapOutline[c] = matrix.MultiplyPoint(controlPoints[c].position);
+            pathCapOutline[controlPoints.Length] = pathCapOutline[0];
+
+            var closest = float.PositiveInfinity;
+            for (int c = 0; c < controlPoints.Length; c++)
+                closest = Mathf.Min(closest, UnityEditor.HandleUtility.DistanceToLine(pathCapOutline[c], pathCapOutline[c + 1]));
+
+            var ray   = mouseRay;
+            var plane = new Plane(matrix.MultiplyVector(Vector3.forward), matrix.MultiplyPoint(Vector3.zero));
+            if (!plane.Raycast(ray, out var enter))
+                return closest;
+            Vector2 local = matrix.inverse.MultiplyPoint(ray.GetPoint(enter));
+            var inside = false;
+            for (int c = 0, p = controlPoints.Length - 1; c < controlPoints.Length; p = c, c++)
+            {
+                var a = controlPoints[c].position;
+                var b = controlPoints[p].position;
+                if ((a.y > local.y) != (b.y > local.y) &&
+                    local.x < (b.x - a.x) * (local.y - a.y) / (b.y - a.y) + a.x)
+                    inside = !inside;
+            }
+            overCap |= inside;
+            return inside ? Mathf.Min(closest, kPathCapInsideDistance) : closest;
+        }
+
+        // an arrow out of an open path's end, the way its shape faces: dragged (as its shape is) to push that end along,
+        // or with Shift to add a point past it
+        void EndArrow(ChiselPath path, bool atStart, int id, EventType eventType)
+        {
+            var position = path.segments[atStart ? 0 : path.segments.Length - 1].position;
+            var size     = UnityEditor.HandleUtility.GetHandleSize(position) * kPathArrowSize;
+            SceneHandles.ArrowHandleCap(id, position, Quaternion.LookRotation(path.EndDirection(atStart)), size, eventType);
+        }
+
+        void PaintPath(ChiselPath path, Curve2D endShape, bool hasCaps, int curveId, int startCapId, int endCapId)
+        {
+            var baseColor = color;
+            var hot       = GUIUtility.hotControl;
+            var nearest   = UnityEditor.HandleUtility.nearestControl;
+            bool Focused(int id) => hot == id || (hot == 0 && nearest == id);
+
+            // the line along the path, through each step it's cut into
+            color = GetStateColor(baseColor, false, true);
+            DrawContinuousLines(pathCurvePoints, 0, pathCurvePointCount, LineMode.NoZTest, kPathCurveThickness);
+            color = GetStateColor(baseColor, false, false);
+            DrawContinuousLines(pathCurvePoints, 0, pathCurvePointCount, LineMode.ZTest, kPathCurveThickness);
+
+            // the segment under the mouse, and with Shift, where a point would be put on it
+            if (Focused(curveId) && pathHoverSegment >= 0 && pathHoverSegment < path.SegmentCount)
+            {
+                var samples = new Vector3[kPathPickSamples + 1];
+                for (int k = 0; k <= kPathPickSamples; k++)
+                    samples[k] = path.PositionOn(pathHoverSegment, k / (float)kPathPickSamples);
+                SceneHandles.Color = SceneHandles.StateColor(baseColor, disabled, false, true);
+                SceneHandles.DrawAAPolyLine(kPathHoverThickness, samples);
+                if (Event.current.shift && hot == 0)
+                    SceneHandles.RenderBorderedSquareFrame(pathHoverPosition, UnityEditor.HandleUtility.GetHandleSize(pathHoverPosition) * kPathPointSize);
+            }
+
+            if (!path.closed)
+            {
+                SceneHandles.Color = SceneHandles.StateColor(baseColor, disabled, false, Focused(startCapId));
+                EndArrow(path, atStart: true, startCapId, EventType.Repaint);
+                SceneHandles.Color = SceneHandles.StateColor(baseColor, disabled, false, Focused(endCapId));
+                EndArrow(path, atStart: false, endCapId, EventType.Repaint);
+            }
+
+            // an end's shape under the mouse
+            if (hasCaps)
+            {
+                for (int end = 0; end < 2; end++)
+                {
+                    if (!Focused(end == 0 ? startCapId : endCapId))
+                        continue;
+                    var matrix = end == 0 ? pathStartMatrix : pathEndMatrix;
+                    var controlPoints = endShape.controlPoints;
+                    var outline = new Vector3[controlPoints.Length + 1];
+                    for (int c = 0; c < controlPoints.Length; c++)
+                        outline[c] = matrix.MultiplyPoint(controlPoints[c].position);
+                    outline[controlPoints.Length] = outline[0];
+                    SceneHandles.Color = SceneHandles.StateColor(baseColor, disabled, false, true);
+                    SceneHandles.DrawAAPolyLine(kPathHoverThickness, outline);
+                }
+            }
+
+            // hollow squares, told apart from the shape's points
+            for (int i = 0; i < path.segments.Length; i++)
+            {
+                var position = path.segments[i].position;
+                var size     = UnityEditor.HandleUtility.GetHandleSize(position) * kPathPointSize;
+                SceneHandles.Color = SceneHandles.StateColor(baseColor, disabled, pathSelection[i], Focused(pathPointIds[i]));
+                SceneHandles.RenderBorderedSquareFrame(position, size);
+            }
+            color = baseColor;
         }
 
         public bool DoPositionHandle(ref Vector3 position, Quaternion rotation, string undoMessage = null)
@@ -1610,7 +2251,7 @@ namespace Chisel.Editors
             var newPosition = Chisel.Editors.SceneHandles.PositionHandle(position, rotation);
             if (!EditorGUI.EndChangeCheck())
                 return false;
-            
+
             if (!RecordUndo(undoMessage))
                 return false;
             position = newPosition;
@@ -1618,32 +2259,17 @@ namespace Chisel.Editors
             return true;
         }
 
-        public bool DoRotationHandle(ref Quaternion rotation, Vector3 position, string undoMessage = null)
+        public bool DoScaleHandle(ref float scale, Vector3 position, Quaternion rotation, string undoMessage = null)
         {
             EditorGUI.BeginChangeCheck();
-            if (Event.current.type == EventType.Repaint)
-				Chisel.Editors.SceneHandles.OutlinedDotHandleCap(0, position, rotation, UnityEditor.HandleUtility.GetHandleSize(position) * 0.05f, Event.current.type);
-            var newRotation = Handles.RotationHandle(rotation, position);
+            var size     = UnityEditor.HandleUtility.GetHandleSize(position);
+            var newScale = UnityEditor.Handles.ScaleValueHandle(scale, position, rotation, size, UnityEditor.Handles.CubeHandleCap, 0);
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
             if (!RecordUndo(undoMessage))
                 return false;
-            rotation = newRotation;
-            this.modified = true;
-            return true;
-        }
-
-        public bool DoPlanarScaleHandle(ref Vector2 scale2D, Vector3 position, Quaternion rotation, string undoMessage = null)
-        {
-            EditorGUI.BeginChangeCheck();
-            var scale3D = UnityEditor.Handles.ScaleHandle(new Vector3(scale2D.x, 1, scale2D.y), position, rotation, UnityEditor.HandleUtility.GetHandleSize(position));
-            if (!EditorGUI.EndChangeCheck())
-                return false;
-
-            if (!RecordUndo(undoMessage))
-                return false;
-            scale2D = new Vector2(scale3D.x, scale3D.z);
+            scale = newScale;
             this.modified = true;
             return true;
         }

@@ -407,8 +407,8 @@ namespace Chisel.Core
 				root.localPlaneCount = polygons.Length;
 				var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
 				CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
-				var halfEdgeUVs = builder.Allocate(ref root.halfEdgeUVs, halfEdges.Length);
-				MapTorusSegment(in settings, in ring, n0, sideV, polygons, in halfEdges, in localVertices, in localPlanes, halfEdgeUVs);
+				var straightenings = builder.Allocate(ref root.straightenings, polygons.Length);
+				MapTorusSegment(in settings, in ring, n0, sideV, polygons, in halfEdges, in localVertices, in localPlanes, straightenings);
 				UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
 				root.localBounds = CalculateBounds(in localVertices);
 				brushMeshes[n0] = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose
@@ -492,21 +492,28 @@ namespace Chisel.Core
                                       : ((quarter + 1) * quarterLength) - Along(kQuarter - rest, radiusX, radiusZ);
         }
 
-        // The uvs of a piece as a part of one map of the torus, in units: u along the ring, at the middle of the tube, and v
-        // round the tube (MapTorusTube). Its two ends are flat, from the middle of the tube.
+        // A piece as a part of one map of the torus, in units: u along the ring, at the middle of the tube, and v round the
+        // tube (MapTorusTube). It's shorter inside the ring than outside, so its sides narrow: straightened, they have the
+        // same u all the way round the tube. Its two ends are flat, from the middle of the tube.
         static void MapTorusSegment(in ChiselTorus settings, in TorusRing ring, int segment, NativeArray<float2> sideV,
                                     BlobBuilderArray<BrushMeshBlob.Polygon> polygons, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
-                                    in BlobBuilderArray<float3> localVertices, in BlobBuilderArray<float4> localPlanes, BlobBuilderArray<float2> halfEdgeUVs)
+                                    in BlobBuilderArray<float3> localVertices, in BlobBuilderArray<float4> localPlanes,
+                                    BlobBuilderArray<FaceStraightening> straightenings)
         {
             var sides = sideV.Length;
             // against the angle, so the texture isn't mirrored seen from outside
             var fromU = ring.along[segment];
             var toU   = ring.along[segment + 1];
+            var most  = 0;
+            for (int p = 0; p < polygons.Length; p++)
+                most = math.max(most, polygons[p].edgeCount);
+            System.Span<float2> map = stackalloc float2[most];
 
             for (int p = 0; p < polygons.Length; p++)
             {
                 ref var polygon = ref polygons[p];
-                var lastEdge = polygon.firstEdge + polygon.edgeCount;
+                var count = polygon.edgeCount;
+                straightenings[p] = default;
                 if (p < 2)
                 {
                     // both ends are upright; which of the two it is shows in the way it faces
@@ -514,33 +521,36 @@ namespace Chisel.Core
                     var right  = math.normalizesafe(new float2(-normal.z, normal.x));
                     var corner = halfEdges[polygon.firstEdge].vertexIndex < sides ? segment : segment + 1;
                     var middle = (ring.inner[corner] + ring.outer[corner]) * 0.5f;
-                    for (int e = polygon.firstEdge; e < lastEdge; e++)
+                    for (int e = 0; e < count; e++)
                     {
-                        var vertex = localVertices[halfEdges[e].vertexIndex];
-                        halfEdgeUVs[e] = new float2(math.dot(vertex.xz - middle, right), vertex.y - settings.offsetY);
+                        var vertex = localVertices[halfEdges[polygon.firstEdge + e].vertexIndex];
+                        map[e] = new float2(math.dot(vertex.xz - middle, right), vertex.y - settings.offsetY);
                     }
                 } else
                 {
                     // the side of the tube it is on goes from one of its vertices to the next
                     int low = sides, high = 0;
-                    for (int e = polygon.firstEdge; e < lastEdge; e++)
+                    for (int e = 0; e < count; e++)
                     {
-                        var index = halfEdges[e].vertexIndex % sides;
+                        var index = halfEdges[polygon.firstEdge + e].vertexIndex % sides;
                         low  = math.min(low, index);
                         high = math.max(high, index);
                     }
                     var side = (high - low) == 1 ? low : high;
-                    for (int e = polygon.firstEdge; e < lastEdge; e++)
+                    var next = (side + 1) % sides;
+                    if ((polygon.surface.details.detailFlags & SurfaceDetailFlags.TextureIsInWorldSpace) == 0)
+                        straightenings[p] = FaceStraightening.Between(localVertices[side], localVertices[side + sides], localVertices[next], localVertices[next + sides]);
+                    for (int e = 0; e < count; e++)
                     {
-                        var vertexIndex = halfEdges[e].vertexIndex;
+                        var vertexIndex = halfEdges[polygon.firstEdge + e].vertexIndex;
                         var index       = vertexIndex % sides;
                         // without a hole the segment's two ends meet at the middle of the torus, between both
                         var meets = math.lengthsq(localVertices[index] - localVertices[index + sides]) < 0.0001f;
                         var u     = meets ? (fromU + toU) * 0.5f : (vertexIndex < sides ? fromU : toU);
-                        halfEdgeUVs[e] = new float2(u, index == side ? sideV[side].x : sideV[side].y);
+                        map[e] = new float2(u, index == side ? sideV[side].x : sideV[side].y);
                     }
                 }
-                ApplyCornerMap(ref polygon, in halfEdges, in localVertices, localPlanes[p], halfEdgeUVs);
+                MapFaceThrough(ref polygon, in halfEdges, in localVertices, localPlanes[p], map.Slice(0, count), straightenings[p]);
             }
         }
 

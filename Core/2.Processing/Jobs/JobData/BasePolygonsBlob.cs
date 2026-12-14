@@ -30,6 +30,8 @@ namespace Chisel.Core
 		public SurfaceDestinationFlags      destinationFlags;
 		public SurfaceDestinationParameters destinationParameters;
 		public SurfaceOutputFlags           outputFlags;
+		// Another of its generator's brushes hides it (InternalChiselSurface.hiddenBy)
+		public bool                         hidden;
         public UVMatrix UV0;
         // its material's texture scale (InternalChiselSurface.textureScale), 0 taken as 1
         public float2   textureScale;
@@ -54,10 +56,6 @@ namespace Chisel.Core
         // the texture is not locked to the object (SurfaceDetailFlags.TextureIsInWorldSpace): a hotspot surface's frame
         // comes from the tree's axes and its repeats lie on a grid fixed in the tree
         public bool     textureInWorld;
-        // its uvs are interpolated from the ones its generator gave its corners (BasePolygonsBlob.edgeUVs)
-        public bool     cornerUVs;
-        // its normals are interpolated from the ones its generator gave its corners (BasePolygonsBlob.edgeNormals), not smoothed
-        public bool     cornerNormals;
     }
 
     struct BasePolygonsBlob
@@ -66,10 +64,7 @@ namespace Chisel.Core
         public BlobArray<Edge>        edges;
         public BlobArray<float3>      vertices;
         public BlobArray<BaseSurface> surfaces;
-        // By edge, the uv its polygon has at the edge's first vertex, when the brush's generator gave them (empty otherwise)
-        public BlobArray<float2>      edgeUVs;
-        // By edge, the normal its polygon has at the edge's first vertex, in the brush's own space, when the brush's generator
-        // gave them (empty otherwise)
-        public BlobArray<float3>      edgeNormals;
+        // By surface, how its texture's mapping straightens it, in the brush's own space (BrushMeshBlob.straightenings)
+        public BlobArray<FaceStraightening> straightenings;
     }
 }
