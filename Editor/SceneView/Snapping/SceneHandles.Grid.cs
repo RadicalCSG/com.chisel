@@ -365,6 +365,37 @@ namespace Chisel.Editors
             return new Grid(activeGrid.GridToWorldSpace * matrix, activeGrid.Spacing);
         }
 
+        /// <summary>This grid turned onto a surface's plane, its up along the plane's normal. Its center goes to where one
+        /// of its axes through its center meets the plane, the nearest such point; its up axis only when no other meets it.</summary>
+        public Matrix4x4 SurfaceGridToWorld(Plane surface)
+        {
+            var gridUp        = Up;
+            var gridCenter    = Center;
+            var fromWorld     = Quaternion.Inverse(Quaternion.LookRotation(gridUp, Forward));
+            var turnToSurface = ChiselPlacementTurn.SurfaceTurn(gridUp, Right, surface.normal);
+
+            var surfaceCenter = gridCenter;
+            var bestDistance  = float.PositiveInfinity;
+            void Nearest(Vector3 direction)
+            {
+                var ray = new Ray(gridCenter, fromWorld * direction);
+                if (!surface.SignedRaycast(ray, out var distance) || Mathf.Abs(distance) >= bestDistance)
+                    return;
+                bestDistance  = Mathf.Abs(distance);
+                surfaceCenter = ray.GetPoint(distance);
+            }
+            Nearest(Vector3.up);
+            Nearest(Vector3.down);
+            Nearest(Vector3.left);
+            Nearest(Vector3.right);
+            if (bestDistance > 100000)
+            {
+                Nearest(Vector3.forward);
+                Nearest(Vector3.back);
+            }
+            return Matrix4x4.TRS(surfaceCenter - gridCenter, turnToSurface, Vector3.one) * GridToWorldSpace;
+        }
+
         public Extents3D GetGridExtentsOfPointArray(Matrix4x4 localToWorldMatrix, Vector3[] points)
         {
             var toMatrix = worldToGridSpace * localToWorldMatrix;

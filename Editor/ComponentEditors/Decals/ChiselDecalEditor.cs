@@ -48,7 +48,7 @@ namespace Chisel.Editors
         static readonly GUIContent kShapeContent           = new GUIContent("Shape", "Box: the image is projected through the box. Trim: the image lies on the edge between two surfaces, its lower half on the first, its upper half on the second.");
         static readonly GUIContent kImageContent         = new GUIContent("Image", "The whole texture, or a tile of the material's hotspot layout (an image in a trim sheet). A tile can't repeat by wrapping, so it is a piece of its own for every image it repeats.");
         static readonly GUIContent kWholeTextureContent  = new GUIContent("Whole Texture", "The image is the whole texture");
-        static readonly GUIContent kRepeatContent        = new GUIContent("Repeat", "How many times the image repeats across the box, in x and y. A perspective decal shows a trim sheet's image once.");
+        static readonly GUIContent kRepeatContent        = new GUIContent("Repeat", "How many times the image repeats across the box, along U and V (x and y). A perspective decal shows a trim sheet's image once.");
         static readonly GUIContent kTrimMirrorContent     = new GUIContent("Mirror", "The image's lower half on both surfaces, mirrored across the edge, so the trim is the same on either side of it.");
         static readonly GUIContent kTrimFillContent       = new GUIContent("Fill", "Stretch: one image over the whole edge. Repeat: the image repeated at its length, the last one cut short. Fit: the whole number of images nearest to what fits, stretched to fill the edge. Single: one image at its length, round the decal's position (move the decal along the edge to place it).");
         static readonly GUIContent kTrimLengthContent    = new GUIContent("Edge Length", "The image's length along the edge.");
@@ -188,26 +188,42 @@ namespace Chisel.Editors
                 else
                     EditorGUILayout.Slider(settings.FindPropertyRelative(nameof(ChiselDecalSettings.maxAngle)), 0, 180, kMaxAngleContent);
 
-                EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.center)), kCenterContent);
-                EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.size)), omni ? kOmniSizeContent : kSizeContent);
+                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.center)), kCenterContent);
+                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.size)), omni ? kOmniSizeContent : kSizeContent);
                 if (!omni)
                 {
-                    EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.skew)), kSkewContent);
-                    EditorGUILayout.PropertyField(serializedObject.FindProperty(ChiselDecalComponent.kRepeatName), kRepeatContent);
+                    ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.skew)), kSkewContent);
+                    RepeatField(serializedObject.FindProperty(ChiselDecalComponent.kRepeatName));
                 }
             }
             ImageField(material, serializedObject.FindProperty(ChiselDecalComponent.kImageTileName));
 
 
+            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), kUVScaleContent);
+            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), kUVOffsetContent);
             RotateButtons(serializedObject, swapSize: !trim);
-            EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), kUVScaleContent);
-            EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), kUVOffsetContent);
 
             if (trim && !serializedObject.isEditingMultipleObjects && ((ChiselDecalComponent)target).Targets.Count < 2)
                 EditorGUILayout.HelpBox(kTrimNeedsTwoMessage, MessageType.Info);
 
             ChiselEditability.TryApply(serializedObject);
         }
+
+        // The image's repeats along U and V, in each Unity version's look of a vector: Unity 7's can't name its numbers
+        // otherwise than x and y
+        static void RepeatField(SerializedProperty repeat)
+        {
+#if UNITY_7000_0_OR_NEWER
+            ChiselVectorFields.Layout(repeat, kRepeatContent);
+#else
+            var rect = EditorGUILayout.GetControlRect();
+            using (new EditorGUI.PropertyScope(rect, kRepeatContent, repeat))
+                EditorGUI.MultiPropertyField(rect, kUVLabels, repeat.FindPropertyRelative("x"), kRepeatContent);
+#endif
+        }
+#if !UNITY_7000_0_OR_NEWER
+        static readonly GUIContent[] kUVLabels = { new GUIContent("U"), new GUIContent("V") };
+#endif
 
         // A box decal's projections; a polygon decal (ChiselPolygonDecalComponent) has its own
         static void ProjectionField(SerializedProperty projection)
@@ -288,7 +304,7 @@ namespace Chisel.Editors
             MaterialToggles(transparent, mirror);
             // opaque decals replace the surface below, so only transparent ones fade
             if (transparent.boolValue || transparent.hasMultipleDifferentValues)
-                EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.fadeDistance)), kFadeDistanceContent);
+                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.fadeDistance)), kFadeDistanceContent);
             // an opaque decal cuts its surface: a hotspot mapped one could draw its border round it
             if (!transparent.boolValue || transparent.hasMultipleDifferentValues)
                 EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.hotspotBorder)), kHotspotBorderContent);
@@ -355,6 +371,7 @@ namespace Chisel.Editors
             // a locked decal shows where it lies, without a handle that could change it
             if (ChiselEditability.IsLocked(decal))
             {
+                ChiselDecalMoveGizmo.RestoreUnityHandle();
                 if (decal.Shape == ChiselDecalShape.Trim)
                     DrawTrimOutline(decal);
                 if (Event.current.type == EventType.Repaint)
@@ -365,28 +382,54 @@ namespace Chisel.Editors
             // a trim decal follows its edge, not its transform: its outline shows where it lies
             if (decal.Shape == ChiselDecalShape.Trim)
             {
+                ChiselDecalMoveGizmo.RestoreUnityHandle();
                 if (s_PickingFor == decal)
                     PickEdge(decal);
                 DrawTrimOutline(decal);
                 return;
             }
             var settings = decal.Settings;
+            var controlPoints = ChiselDecalSlide.ShowsControlPoints(Event.current);
+            // with the Move tool Unity's move handle, unless shift hides it
+            ChiselDecalMoveGizmo.HideUnityHandle(!controlPoints);
             // the box handle in the decal's unsheared space, so a skewed decal's handle is its parallelogram
             var skew = settings.projection == ChiselDecalProjection.Omni ? Unity.Mathematics.float2.zero : settings.skew;
             using (new Handles.DrawingScope(ChiselColors.DecalHandles.Value, decal.transform.localToWorldMatrix * (Matrix4x4)ChiselDecalSettings.SkewMatrix(skew)))
             {
                 s_BoxHandle.center = settings.center;
                 s_BoxHandle.size   = settings.size;
-                EditorGUI.BeginChangeCheck();
-                s_BoxHandle.DrawHandle();
-                if (EditorGUI.EndChangeCheck() && ChiselLockGUI.TryRecord(decal, "Resize Decal"))
+                if (controlPoints)
                 {
-                    settings.center = s_BoxHandle.center;
-                    settings.size   = s_BoxHandle.size;
-                    decal.Settings  = settings;
+                    EditorGUI.BeginChangeCheck();
+                    s_BoxHandle.DrawHandle();
+                    if (EditorGUI.EndChangeCheck() && ChiselLockGUI.TryRecord(decal, "Resize Decal"))
+                    {
+                        settings.center = s_BoxHandle.center;
+                        settings.size   = s_BoxHandle.size;
+                        decal.Settings  = settings;
+                    }
+                } else
+                {
+                    // its outline only, as the box handle draws it, so it is seen which decal is selected (the handle
+                    // with its axes turned off draws no outline either)
+                    using (new Handles.DrawingScope(Handles.color * s_BoxHandle.wireframeColor))
+                        Handles.DrawWireCube(settings.center, settings.size);
                 }
             }
+            ChiselDecalSlide.Handle(decal);
+            if (controlPoints)
+                ChiselDecalMoveGizmo.DrawWhileEditing(decal.transform);
         }
+
+        void OnEnable()  => EditorApplication.modifierKeysChanged += RepaintSceneViews;
+        void OnDisable()
+        {
+            EditorApplication.modifierKeysChanged -= RepaintSceneViews;
+            ChiselDecalMoveGizmo.RestoreUnityHandle();
+        }
+
+        // shift shows and hides the control points
+        static void RepaintSceneViews() => SceneView.RepaintAll();
 
         // Picking a trim decal's edge in the scene view (the surface browser's Pick Edge)
         static ChiselDecalComponent s_PickingFor;

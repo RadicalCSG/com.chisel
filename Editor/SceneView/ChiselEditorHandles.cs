@@ -1455,14 +1455,21 @@ namespace Chisel.Editors
             moveGizmoShown = true;
             if (!generatorTransform || !ChiselEditorSettings.ShowMoveGizmo)
                 return false;
-            var rotation = Tools.pivotRotation == PivotRotation.Local ? Quaternion.identity : Quaternion.Inverse(generatorTransform.rotation);
+            return MoveGizmo(generatorTransform, point, "Move Generator");
+        }
+
+        /// <summary>A move gizmo at a point, in the space of the handles' matrix, which is transform's: dragged, it moves
+        /// transform as far. True when it was moved.</summary>
+        internal static bool MoveGizmo(Transform transform, Vector3 point, string undoName)
+        {
+            var rotation = Tools.pivotRotation == PivotRotation.Local ? Quaternion.identity : Quaternion.Inverse(transform.rotation);
             EditorGUI.BeginChangeCheck();
             var moved = UnityEditor.Handles.PositionHandle(point, rotation);
             if (!EditorGUI.EndChangeCheck())
                 return false;
-            if (!ChiselEditability.TryRecord(generatorTransform, "Move Generator"))
+            if (!ChiselEditability.TryRecord(transform, undoName))
                 return false;
-            generatorTransform.position += UnityEditor.Handles.matrix.MultiplyVector(moved - point);
+            transform.position += UnityEditor.Handles.matrix.MultiplyVector(moved - point);
             return true;
         }
 

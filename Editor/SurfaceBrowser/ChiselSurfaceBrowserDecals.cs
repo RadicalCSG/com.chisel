@@ -39,7 +39,7 @@ namespace Chisel.Editors
         }
 
         // the brush surface under a point of the scene view
-        static bool PickSurface(Vector2 mousePosition, out ChiselIntersection hit)
+        internal static bool PickSurface(Vector2 mousePosition, out ChiselIntersection hit)
         {
             hit = default;
             var intersections = new List<ChiselIntersection>();

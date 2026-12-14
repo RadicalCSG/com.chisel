@@ -50,9 +50,9 @@ namespace Chisel.Editors
 
             SurfaceFields(settings);
 
+            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), ChiselDecalEditor.kUVScaleContent);
+            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), ChiselDecalEditor.kUVOffsetContent);
             ChiselDecalEditor.RotateButtons(serializedObject, swapSize: false);
-            EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), ChiselDecalEditor.kUVScaleContent);
-            EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), ChiselDecalEditor.kUVOffsetContent);
 
             ExtrudeButtons();
 
@@ -124,26 +124,7 @@ namespace Chisel.Editors
             return extruded;
         }
 
-        // Unity's move handle, hidden while the decal shows its own
-        static bool s_HidTools;
-
-        static void HideTools()
-        {
-            if (Tools.hidden)
-                return;
-            Tools.hidden = true;
-            s_HidTools = true;
-        }
-
-        static void RestoreTools()
-        {
-            if (!s_HidTools)
-                return;
-            Tools.hidden = false;
-            s_HidTools = false;
-        }
-
-        void OnDisable() => RestoreTools();
+        void OnDisable() => ChiselDecalMoveGizmo.RestoreUnityHandle();
 
         static readonly int kExtrudeHandleHash = "ChiselDecalExtrude".GetHashCode();
         // how far the extrude arrow is dragged out of the surface (into it: below zero)
@@ -152,6 +133,37 @@ namespace Chisel.Editors
         // Arrows along the surface, in the surface's space whatever the handle rotation, and a square to slide it in the
         // surface's plane; the arrow out of the surface extrudes the shape when let go, out of it or into it
         static void SurfaceHandles(ChiselPolygonDecalComponent decal)
+        {
+            var transform = decal.transform;
+            var position  = transform.position;
+            var normal    = -transform.forward;
+            var size      = HandleUtility.GetHandleSize(position);
+            var snap      = EditorSnapSettings.move;
+
+            MoveHandles(decal);
+            CornerHandles(decal);
+
+            var id = GUIUtility.GetControlID(kExtrudeHandleHash, FocusType.Passive);
+            var wasDragging = GUIUtility.hotControl == id;
+            Handles.color = ChiselColors.DecalHandles.Value;
+            // while dragged the arrow is where it was dragged to: the slider only moves it on drag events
+            var at  = wasDragging ? position + normal * s_DragHeight : position;
+            var tip = Handles.Slider(id, at, Vector3.zero, normal, size, Handles.ArrowHandleCap, snap.y);
+            if (GUIUtility.hotControl == id)
+            {
+                s_DragHeight = Vector3.Dot(tip - position, normal);
+                DragExtrusion(decal, s_DragHeight);
+                DrawExtrusion(decal, normal * s_DragHeight);
+            } else if (wasDragging)
+            {
+                s_DragHeight = 0;
+                if (FinishExtrusion(decal))
+                    GUIUtility.ExitGUI();
+            }
+        }
+
+        // Its move gizmo: arrows along the surface and a square to slide it in the surface's plane
+        static void MoveHandles(ChiselPolygonDecalComponent decal)
         {
             var transform = decal.transform;
             var position  = transform.position;
@@ -173,26 +185,6 @@ namespace Chisel.Editors
             if (EditorGUI.EndChangeCheck() && ChiselLockGUI.TryRecord(transform, "Move Polygon Decal"))
             {
                 transform.position = position + (alongRight - position) + (alongUp - position) + (inPlane - position);
-            }
-
-            CornerHandles(decal);
-
-            var id = GUIUtility.GetControlID(kExtrudeHandleHash, FocusType.Passive);
-            var wasDragging = GUIUtility.hotControl == id;
-            Handles.color = ChiselColors.DecalHandles.Value;
-            // while dragged the arrow is where it was dragged to: the slider only moves it on drag events
-            var at  = wasDragging ? position + normal * s_DragHeight : position;
-            var tip = Handles.Slider(id, at, Vector3.zero, normal, size, Handles.ArrowHandleCap, snap.y);
-            if (GUIUtility.hotControl == id)
-            {
-                s_DragHeight = Vector3.Dot(tip - position, normal);
-                DragExtrusion(decal, s_DragHeight);
-                DrawExtrusion(decal, normal * s_DragHeight);
-            } else if (wasDragging)
-            {
-                s_DragHeight = 0;
-                if (FinishExtrusion(decal))
-                    GUIUtility.ExitGUI();
             }
         }
 
@@ -370,18 +362,19 @@ namespace Chisel.Editors
             // a locked decal shows where it lies, without a handle that could change it
             if (ChiselEditability.IsLocked(decal))
             {
-                RestoreTools();
+                ChiselDecalMoveGizmo.RestoreUnityHandle();
                 if (Event.current.type == EventType.Repaint)
                     ChiselLockGUI.SceneLabel(decal.transform.position);
                 return;
             }
 
+            // with the Move tool its own handles stand in for Unity's; while editing only its move gizmo, as the Chisel
+            // Global toggle says
+            ChiselDecalMoveGizmo.HideUnityHandle(Tools.current == Tool.Move);
             if (Tools.current == Tool.Move)
-            {
-                HideTools();
                 SurfaceHandles(decal);
-            } else
-                RestoreTools();
+            else if (ChiselDecalMoveGizmo.Shown(Tools.current, ChiselEditGeneratorTool.IsActive()))
+                MoveHandles(decal);
         }
     }
 }

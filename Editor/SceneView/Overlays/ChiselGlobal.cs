@@ -372,12 +372,12 @@ namespace Chisel.Editors
         public ChiselSetIntersectingOperationToggle() : base(CSGOperationType.Intersecting, ChiselIcon.Intersecting) { }
     }
 
-    // on, a generator being edited shows no move gizmo
+    // on, a generator or decal being edited shows no move gizmo
     [EditorToolbarElement(id, typeof(SceneView))]
     class MoveGizmoToggle : EditorToolbarToggle
     {
         public const string id       = nameof(ChiselGlobalToolbar) + "/" + nameof(MoveGizmoToggle);
-        public const string kTooltip = "Hide the move gizmo on a generator while editing it";
+        public const string kTooltip = "Hide the move gizmo on a generator or decal while editing it";
 
         public MoveGizmoToggle()
         {

@@ -219,20 +219,10 @@ namespace Chisel.Editors
             }
 
             IsGenerating = false;
-            UnityEditor.Selection.selectionChanged -= OnDelayedSelectionChanged;
-            UnityEditor.Selection.selectionChanged += OnDelayedSelectionChanged;
-            UnityEditor.Selection.activeGameObject = newGameObject;
+            ChiselSelectToEdit.Select(newGameObject);
             Undo.IncrementCurrentGroup();
             Reset();
         } 
-
-        // Unity bug workaround
-        void OnDelayedSelectionChanged()
-        {
-            UnityEditor.Selection.selectionChanged -= OnDelayedSelectionChanged;
-
-            ToolManager.SetActiveTool(typeof(ChiselEditGeneratorTool));
-        }
 
         /// <summary>Focus has moved to focused (null: away from the editor) while drawing, or not, in drawnIn: away from
         /// it, the drawing stops</summary>

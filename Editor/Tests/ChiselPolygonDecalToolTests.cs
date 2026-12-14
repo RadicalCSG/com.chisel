@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using System.Reflection;
 using Chisel.Components;
 using Chisel.Core;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.EditorTools;
 using UnityEngine;
 
 namespace Chisel.Editors.Tests
@@ -209,6 +211,39 @@ namespace Chisel.Editors.Tests
             Assert.That(decal, Is.Not.Null, "redo brings it back");
             Assert.That(decal.Targets[0].brush, Is.EqualTo(floor), "with its target");
             Assert.That(decal.Polygon.Count, Is.EqualTo(kSquare.Count), "and its outline");
+        }
+
+        // A drawn shape is selected, so it can be seen even with the material of the surface under it, and edited as a
+        // placed generator is: with the Edit Generator tool, once Unity tells of the selection change
+        [Test]
+        public void DrawnShape_IsSelected_ToBeEdited()
+        {
+            var floor     = Floor();
+            var selection = Selection.objects;
+            var context   = ToolManager.activeContextType;
+            var tool      = ToolManager.activeToolType;
+            try
+            {
+                Selection.activeObject = null;
+                ToolManager.SetActiveTool<ChiselPolygonDecalTool>();
+                var decal = ChiselPolygonDecalTool.Draw(floor, 0, null, Vector3.up, kSquare);
+                Assume.That(decal, Is.Not.Null);
+                Assert.That(Selection.activeGameObject, Is.SameAs(decal.gameObject));
+
+                // tests get no selection change events, so it is told as Unity would
+                var selectionChanged = typeof(Selection).GetField(nameof(Selection.selectionChanged), BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                Assume.That(selectionChanged, Is.Not.Null, "Selection.selectionChanged is no longer a field-like event");
+                (selectionChanged.GetValue(null) as System.Action)?.Invoke();
+                Assert.That(ToolManager.activeToolType, Is.EqualTo(typeof(ChiselEditGeneratorTool)));
+            }
+            finally
+            {
+                Selection.objects = selection;
+                if (ToolManager.activeContextType != context)
+                    ToolManager.SetActiveContext(context);
+                if (ToolManager.activeToolType != tool && tool != null)
+                    ToolManager.SetActiveTool(tool);
+            }
         }
     }
 }
