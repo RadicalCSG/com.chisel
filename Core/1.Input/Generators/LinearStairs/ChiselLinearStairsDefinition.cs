@@ -152,24 +152,58 @@ namespace Chisel.Core
         public float	AbsHeight { get { return math.abs(BoundsSize.y); } }
         public float	AbsDepth  { get { return math.abs(BoundsSize.z); } }
 
-        public int StepCount
+        // The steps as they are built from the values set: as many as fit both above the base and in the depth, the base
+        // taking up the rest of the height (stairs taller than their steps fit in start higher up, rather than every step
+        // getting shallower), and no step deeper than its share of the depth. Worked out each time and never stored, so the
+        // values set stay as they are and setting one back gives the same stairs back
+        readonly void BuiltSteps(out int stepCount, out float baseHeight, out float builtStepDepth)
+        {
+            var size            = math.abs(bounds.Max - bounds.Min);
+            var height          = math.max(stepHeight, size.y);
+            var lowestBase      = math.clamp(plateauHeight, 0, height - stepHeight);
+            stepCount           = math.max(1, (int)math.floor((height - lowestBase + kStepSmudgeValue) / stepHeight));
+            var stepsThatFit    = math.max(1, (int)math.floor((size.z + kStepSmudgeValue) / stepDepth));
+            stepCount           = math.min(stepCount, stepsThatFit);
+            baseHeight          = math.max(0, height - stepCount * stepHeight);
+            builtStepDepth      = math.clamp(stepDepth, kMinStepDepth, size.z / stepCount);
+        }
+
+        /// <summary>These stairs with the base height and step depth they are built with (see BuiltSteps)</summary>
+        public readonly ChiselLinearStairs AsBuilt
         {
             get
             {
-                return math.max(1,
-                            (int)math.floor((AbsHeight - plateauHeight + kStepSmudgeValue) / stepHeight));
+                BuiltSteps(out _, out var baseHeight, out var builtStepDepth);
+                var built = this;
+                built.plateauHeight = baseHeight;
+                built.stepDepth     = builtStepDepth;
+                return built;
             }
         }
 
-        public float StepDepthOffset
+        public readonly int StepCount
         {
-            get { return math.max(0, AbsDepth - (StepCount * stepDepth)); }
+            get
+            {
+                BuiltSteps(out var stepCount, out _, out _);
+                return stepCount;
+            }
+        }
+
+        public readonly float StepDepthOffset
+        {
+            get
+            {
+                BuiltSteps(out var stepCount, out _, out var builtStepDepth);
+                return math.max(0, math.abs(bounds.Max.z - bounds.Min.z) - (stepCount * builtStepDepth));
+            }
         }
 
         // How deep the flat part at the top is, from the back to where the steps start: the back moves, the steps stay as they are
         public void SetTopDepth(float topDepth)
         {
-            var depth = StepCount * stepDepth + math.max(0, topDepth);
+            BuiltSteps(out var stepCount, out _, out var builtStepDepth);
+            var depth = stepCount * builtStepDepth + math.max(0, topDepth);
             var min   = bounds.Min;
             var max   = bounds.Max;
             if (min.z <= max.z) min.z = max.z - depth;
@@ -191,15 +225,22 @@ namespace Chisel.Core
         [BurstDiscard]
         public readonly int GetPartRole(int brushIndex)
         {
-            var description = new BrushMeshFactory.LineairStairsData(SortedBounds,
-                                                                    stepHeight, stepDepth,
-                                                                    treadHeight,
-                                                                    nosingDepth, nosingWidth,
-                                                                    plateauHeight,
-                                                                    riserType, riserDepth,
-                                                                    leftSide, rightSide,
-                                                                    sideWidth, sideHeight, sideDepth, sideFrontOffset: sideFrontOffset, topSideLength: TopSideLength);
+            var description = Description();
             return (int)PartOf(in description, brushIndex);
+        }
+
+        // what the brushes are built from: the stairs as built
+        readonly BrushMeshFactory.LineairStairsData Description()
+        {
+            var built = AsBuilt;
+            return new BrushMeshFactory.LineairStairsData(built.SortedBounds,
+                                                          built.stepHeight, built.stepDepth,
+                                                          built.treadHeight,
+                                                          built.nosingDepth, built.nosingWidth,
+                                                          built.plateauHeight,
+                                                          built.riserType, built.riserDepth,
+                                                          built.leftSide, built.rightSide,
+                                                          built.sideWidth, built.sideHeight, built.sideDepth, sideFrontOffset: built.sideFrontOffset, topSideLength: built.TopSideLength);
         }
 
         /// <summary>The part the brush at this place of stairs built from a description is</summary>
@@ -221,15 +262,7 @@ namespace Chisel.Core
             if (math.any(size == 0))
                 return 0;
 
-            var description = new BrushMeshFactory.LineairStairsData(SortedBounds,
-                                                                        stepHeight, stepDepth,
-                                                                        treadHeight,
-                                                                        nosingDepth, nosingWidth,
-                                                                        plateauHeight,
-                                                                        riserType, riserDepth,
-                                                                        leftSide, rightSide,
-                                                                        sideWidth, sideHeight, sideDepth, sideFrontOffset: sideFrontOffset, topSideLength: TopSideLength);
-            return description.subMeshCount;
+            return Description().subMeshCount;
         }
 
         // built all at once, by GenerateNodes
@@ -243,14 +276,7 @@ namespace Chisel.Core
 			using var _generatedBrushMeshes = generatedBrushMeshes = new NativeList<BlobAssetReference<BrushMeshBlob>>(nodes.Length, Allocator.Temp);
 
             generatedBrushMeshes.Resize(nodes.Length, NativeArrayOptions.ClearMemory);
-            var description = new BrushMeshFactory.LineairStairsData(SortedBounds,
-                                                                    stepHeight, stepDepth,
-                                                                    treadHeight,
-                                                                    nosingDepth, nosingWidth,
-                                                                    plateauHeight,
-                                                                    riserType, riserDepth,
-                                                                    leftSide, rightSide,
-                                                                    sideWidth, sideHeight, sideDepth, sideFrontOffset: sideFrontOffset, topSideLength: TopSideLength);
+            var description = Description();
             const int subMeshOffset = 0;
             if (!BrushMeshFactory.GenerateLinearStairsSubMeshes(generatedBrushMeshes,
                                                                 subMeshOffset,
@@ -289,7 +315,7 @@ namespace Chisel.Core
         {
             return StairsSurfaces.IsUsed(index, haveTread: treadHeight >= 0.0001f, haveRiser: riserType != StairsRiserType.None,
                                          haveWall: leftSide != StairsSideType.None || rightSide != StairsSideType.None, haveColumn: false,
-                                         haveBase: riserType != StairsRiserType.None && riserType != StairsRiserType.FillDown && plateauHeight > 0.001f);
+                                         haveBase: riserType != StairsRiserType.None && riserType != StairsRiserType.FillDown && AsBuilt.plateauHeight > 0.001f);
         }
 
         [BurstDiscard]
@@ -306,20 +332,24 @@ namespace Chisel.Core
         public const float  kMinSideWidth			= 0.01f;
         public const float	kMinWidth				= 0.0001f;
 
+        // Each value is only kept within its own limits: how the values fit together (the base, the step depth) is worked
+        // out when building (BuiltSteps). Changing a value here because of another would keep it changed once the other is
+        // set back
         public bool Validate()
         {
             stepHeight		= math.max(kMinStepHeight, stepHeight);
-            stepDepth		= math.clamp(stepDepth, kMinStepDepth, AbsDepth);
+            stepDepth		= math.max(kMinStepDepth, stepDepth);
             treadHeight	    = math.max(0, treadHeight);
             nosingDepth	    = math.max(0, nosingDepth);
             nosingWidth	    = math.max(0, nosingWidth);
+            plateauHeight	= math.max(0, plateauHeight);
 
-            // a negative size stays as given, and a size is changed by moving its far side only (the side being dragged),
-            // never 0
+            // a negative width or depth stays as given, and a size is changed by moving its far side only (the side being
+            // dragged), never 0. The stairs go up from their bottom: a top below it is the smallest height
             var max         = bounds.Max;
             max.x           = bounds.Min.x + ChiselGeneratorLimits.NotZero(Width, kMinWidth);
-            max.y           = bounds.Min.y + ChiselGeneratorLimits.NotZero(Height);
-            max.z           = bounds.Min.z + math.max(stepDepth, AbsDepth) * (Depth < 0 ? -1 : 1);
+            max.y           = bounds.Min.y + math.max(ChiselGeneratorLimits.kMinSize, Height);
+            max.z           = bounds.Min.z + ChiselGeneratorLimits.NotZero(Depth, kMinStepDepth);
             bounds.Max      = max;
 
             riserDepth		= math.max(kMinRiserDepth, riserDepth);
@@ -327,21 +357,6 @@ namespace Chisel.Core
             sideFrontOffset	= math.max(0, sideFrontOffset);
             sideWidth		= math.max(kMinSideWidth, sideWidth);
             sideHeight		= math.max(0, sideHeight);
-
-            var realHeight          = math.max(stepHeight, AbsHeight);
-            var maxPlateauHeight    = realHeight - stepHeight;
-
-            plateauHeight	= math.clamp(plateauHeight, 0, maxPlateauHeight);
-
-            var totalSteps          = math.max(1, (int)math.floor((realHeight - plateauHeight + ChiselLinearStairs.kStepSmudgeValue) / stepHeight));
-            // no more steps than fit in the depth at their depth: taller than that, the steps keep their size and start
-            // higher up (the base under the lowest step grows), rather than every step getting shallower
-            var stepsThatFit        = math.max(1, (int)math.floor((AbsDepth + ChiselLinearStairs.kStepSmudgeValue) / stepDepth));
-            totalSteps              = math.min(totalSteps, stepsThatFit);
-            var totalStepHeight     = totalSteps * stepHeight;
-
-            plateauHeight	= math.max(0, realHeight - totalStepHeight);
-            stepDepth		= math.clamp(stepDepth, kMinStepDepth, AbsDepth / totalSteps);
             return true;
         }
 
@@ -372,6 +387,16 @@ namespace Chisel.Core
 
         // the lines dragged to change the base, the steps and the top: thicker than the others
         const float kThickLine = 5.0f;
+        // how far in front of the stairs the base's line is, as part of a handle's size: without a base it would be on
+        // the bottom front edge, where other handles are
+        internal const float kBaseLineOffset = 0.25f;
+
+        // stairs that aren't flat, and go up from their bottom
+        static bool Buildable(MinMaxAABB bounds)
+        {
+            return !math.any(math.abs(bounds.Max - bounds.Min) < ChiselLinearStairs.kMinWidth) &&
+                   bounds.Max.y - bounds.Min.y >= ChiselGeneratorLimits.kMinSize;
+        }
 
         public override void OnEdit(IChiselHandles handles)
         {
@@ -384,12 +409,11 @@ namespace Chisel.Core
                 var steps		    = handles.moveSnappingSteps;
                 steps.y			    = stepHeight;
 
-                // the bottom stays: moving the stairs is the transform's, with the move gizmo there. A drag that would make them
-                // flat isn't taken
+                // a drag that would make them flat or upside down isn't taken
                 var boundsBefore = bounds;
-                if (handles.DoBoundsHandle(ref bounds, snappingSteps: steps, fixedBottom: true))
+                if (handles.DoBoundsHandle(ref bounds, snappingSteps: steps))
                 {
-                    if (math.any(math.abs(bounds.Max - bounds.Min) < ChiselLinearStairs.kMinWidth))
+                    if (!Buildable(bounds))
                         bounds = boundsBefore;
                     settings.bounds = bounds;
                 }
@@ -440,14 +464,17 @@ namespace Chisel.Core
                     handles.color = color;
                 }
 
-                if (handles.DoEdgeHandle1D(out edgeHeight, Axis.Y, pHeight0, pHeight1, snappingStep: stepHeight, thickness: kThickLine))
+                var baseLineOut = handles.GetHandleSize((pHeight0 + pHeight1) * 0.5f) * kBaseLineOffset;
+                var baseLine0   = pHeight0 + Vector3.forward * baseLineOut;
+                var baseLine1   = pHeight1 + Vector3.forward * baseLineOut;
+                if (handles.DoEdgeHandle1D(out edgeHeight, Axis.Y, baseLine0, baseLine1, snappingStep: stepHeight, thickness: kThickLine))
                 {
                     var totalStepHeight = math.clamp((heightStart - edgeHeight), size.y % stepHeight, size.y);
                     const float kSmudgeValue = 0.0001f;
                     var oldStepCount = settings.StepCount;
                     var newStepCount = math.max(1, (int)math.floor((math.abs(totalStepHeight) + kSmudgeValue) / stepHeight));
 
-                    settings.stepDepth     = (oldStepCount * settings.stepDepth) / newStepCount;
+                    settings.stepDepth     = (oldStepCount * settings.AsBuilt.stepDepth) / newStepCount;
                     settings.plateauHeight = size.y - (stepHeight * newStepCount);
                 }
                 var baseFocused = handles.lastHandleHadFocus;
@@ -473,7 +500,7 @@ namespace Chisel.Core
                 if (prevModified != handles.modified)
                 {
                     // direction points away from where the diagonal is dragged
-                    settings.plateauHeight -= heightOffset;
+                    settings.plateauHeight = settings.AsBuilt.plateauHeight - heightOffset;
                 }
                 var sorted = settings.SortedBounds;
                 handles.DoMoveGizmo(new Vector3((sorted.Min.x + sorted.Max.x) * 0.5f, sorted.Min.y, (sorted.Min.z + sorted.Max.z) * 0.5f));
@@ -482,7 +509,7 @@ namespace Chisel.Core
                 var editing = handles.isEditingMeasurement;
                 if (baseFocused && !editing)
                 {
-                    var typed = settings.plateauHeight;
+                    var typed = settings.AsBuilt.plateauHeight;
                     if (handles.DoDistanceMeasurement(ref typed, new Vector3(min.x, min.y, max.z), pHeight0, name: "Base Height"))
                         settings.plateauHeight = math.clamp(typed, 0, size.y - stepHeight);
                     return;
@@ -496,8 +523,7 @@ namespace Chisel.Core
                 }
 
                 boundsBefore = settings.bounds;
-                if (handles.DoBoxMeasurements(ref settings.bounds) &&
-                    math.any(math.abs(settings.bounds.Max - settings.bounds.Min) < ChiselLinearStairs.kMinWidth))
+                if (handles.DoBoxMeasurements(ref settings.bounds) && !Buildable(settings.bounds))
                     settings.bounds = boundsBefore;
             }
         }

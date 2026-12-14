@@ -467,6 +467,8 @@ namespace Chisel.Core
         bool TryGetClosestPoint(IChiselHandle handle, out Vector3 closestPoint, bool interpolate = true);
         // the ray under the mouse, in the space handles are in
         Ray mouseRay { get; }
+        // how big a handle at this point is, in the space handles are in: the same on screen however far away it is
+        float GetHandleSize(Vector3 position);
         // a measurement is being typed in: measurements aren't hidden then, so it isn't either
         bool isEditingMeasurement { get; }
         void DoRenderHandles(IChiselHandle[] handles);

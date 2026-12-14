@@ -76,6 +76,7 @@ namespace Chisel.Editors
 
         static Ray s_InternalMouseRay;
         public Ray mouseRay => MouseRay;
+        public float GetHandleSize(Vector3 position) => UnityEditor.HandleUtility.GetHandleSize(position);
         public bool isEditingMeasurement => Measurements.IsEditing;
 
         static Ray MouseRay

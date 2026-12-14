@@ -16,7 +16,7 @@ namespace Chisel.Core.Tests
             settings.stepHeight = 0.2f;
             settings.height     = height;
             Assert.That(settings.Validate(), Is.True);
-            Assert.That(settings.height, Is.EqualTo(expected));
+            Assert.That(settings.AsBuilt.height, Is.EqualTo(expected));
         }
 
         // a step has a height, however little
