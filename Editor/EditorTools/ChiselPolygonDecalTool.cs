@@ -153,7 +153,17 @@ namespace Chisel.Editors
 
         static void CreateShape(Hit surface, List<Vector3> outline, Vector3 right)
         {
-            Create(surface.brush, surface.surfaceIndex, ChiselMatchSurface.DecalMaterial(surface.material), surface.normal, outline, right);
+            Draw(surface.brush, surface.surfaceIndex, ChiselMatchSurface.DecalMaterial(surface.material), surface.normal, outline, right);
+        }
+
+        /// <summary>A drawn shape: created, then selected to be edited, as a placed generator is</summary>
+        internal static ChiselPolygonDecalComponent Draw(ChiselNodeComponent brush, int surfaceIndex, Material material, Vector3 normal,
+                                                         List<Vector3> outline, Vector3 right = default)
+        {
+            var decal = Create(brush, surfaceIndex, material, normal, outline, right);
+            if (decal != null)
+                ChiselSelectToEdit.Select(decal.gameObject);
+            return decal;
         }
 
         /// <summary>The material of the surface a shape is drawn on, or would start on under the mouse; false when there

@@ -109,42 +109,7 @@ namespace Chisel.Editors
                 if (s_StartIntersection != null &&
                     s_StartIntersection.plane.normal.sqrMagnitude > 0)
                 {
-                    var activeGridUp					= Chisel.Editors.Grid.ActiveGrid.Up;
-                    var activeGridForward				= Chisel.Editors.Grid.ActiveGrid.Forward;
-                    var activeGridCenter				= Chisel.Editors.Grid.ActiveGrid.Center;
-                    var surfaceGridPlane				= s_StartIntersection.plane;
-                    var surfaceGridUp					= surfaceGridPlane.normal;
-
-                    var activeGridFromWorldRotation		= Quaternion.LookRotation(activeGridUp, activeGridForward);
-                    var worldFromActiveGridRotation		= Quaternion.Inverse(activeGridFromWorldRotation);
-                    var activeGridToSurfaceGridRotation	= ChiselPlacementTurn.SurfaceTurn(activeGridUp, Chisel.Editors.Grid.ActiveGrid.Right, surfaceGridUp);
-
-
-                    // Make sure the center of the new grid is as close to the active grid center as possible
-                    Vector3 surfaceGridCenter = activeGridCenter;
-                    var forwardRay	= new Ray(activeGridCenter, worldFromActiveGridRotation * Vector3.up);
-                    var backRay		= new Ray(activeGridCenter, worldFromActiveGridRotation * Vector3.down);
-                    var leftRay		= new Ray(activeGridCenter, worldFromActiveGridRotation * Vector3.left);
-                    var rightRay	= new Ray(activeGridCenter, worldFromActiveGridRotation * Vector3.right);
-                    var upRay		= new Ray(activeGridCenter, worldFromActiveGridRotation * Vector3.forward);
-                    var downRay		= new Ray(activeGridCenter, worldFromActiveGridRotation * Vector3.back);
-
-                    var bestDist = float.PositiveInfinity;
-                    float dist;
-
-                    if (surfaceGridPlane.SignedRaycast(forwardRay, out dist)) { var abs_dist = Mathf.Abs(dist); if (abs_dist < bestDist) { bestDist = abs_dist; surfaceGridCenter = forwardRay.GetPoint(dist); } }
-                    if (surfaceGridPlane.SignedRaycast(backRay,    out dist)) { var abs_dist = Mathf.Abs(dist); if (abs_dist < bestDist) { bestDist = abs_dist; surfaceGridCenter = backRay   .GetPoint(dist); } }
-                    if (surfaceGridPlane.SignedRaycast(leftRay,    out dist)) { var abs_dist = Mathf.Abs(dist); if (abs_dist < bestDist) { bestDist = abs_dist; surfaceGridCenter = leftRay   .GetPoint(dist); } }
-                    if (surfaceGridPlane.SignedRaycast(rightRay,   out dist)) { var abs_dist = Mathf.Abs(dist); if (abs_dist < bestDist) { bestDist = abs_dist; surfaceGridCenter = rightRay  .GetPoint(dist); } }
-                    if (bestDist > 100000) // prefer rays on the active-grid, only go up/down from the active-grid when we have no other choice
-                    {
-                        if (surfaceGridPlane.SignedRaycast(upRay,   out dist)) { var abs_dist = Mathf.Abs(dist); if (abs_dist < bestDist) { bestDist = abs_dist; surfaceGridCenter = upRay     .GetPoint(dist); } }
-                        if (surfaceGridPlane.SignedRaycast(downRay, out dist)) { var abs_dist = Mathf.Abs(dist); if (abs_dist < bestDist) { bestDist = abs_dist; surfaceGridCenter = downRay   .GetPoint(dist); } }
-                    }
-
-                    var center = surfaceGridCenter - activeGridCenter;
-                    s_Transform = Matrix4x4.TRS(center, activeGridToSurfaceGridRotation, Vector3.one) *
-												Chisel.Editors.Grid.ActiveGrid.GridToWorldSpace;
+                    s_Transform = Chisel.Editors.Grid.ActiveGrid.SurfaceGridToWorld(s_StartIntersection.plane);
                     s_InvTransform = s_Transform.inverse;
                     s_Snapping2D.Initialize(new Chisel.Editors.Grid(s_Transform), mousePosition, s_StartIntersection.point, UnityEditor.Handles.matrix);
                 }
