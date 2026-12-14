@@ -5,6 +5,7 @@ using Chisel.Components.Tests;
 using Chisel.Core;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.EditorTools;
 using UnityEngine;
 
 namespace Chisel.Editors.Tests
@@ -16,6 +17,8 @@ namespace Chisel.Editors.Tests
 #endif
     public class ChiselExtrudeToolTests
     {
+        const string kFolder = "Assets/__ChiselExtrudeToolTests";
+
         GameObject root;
         ChiselModelComponent model;
         Material faceMaterial;
@@ -44,6 +47,7 @@ namespace Chisel.Editors.Tests
                 Object.DestroyImmediate(faceMaterial);
             ChiselEditorSettings.MatchSurface = savedMatchSurface;
             Selection.objects = savedSelection;
+            AssetDatabase.DeleteAsset(kFolder);
             Update();
         }
 
@@ -135,6 +139,130 @@ namespace Chisel.Editors.Tests
             Undo.PerformUndo();
             Assert.That(Extruded(), Is.Empty, "one undo step takes it away");
             Assert.That(box != null, Is.True, "the box stays");
+        }
+
+        // the active material is remembered by its asset, so it has to be one
+        static Material MaterialAsset(string name)
+        {
+            if (!AssetDatabase.IsValidFolder(kFolder))
+                AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
+            var material = new Material(ChiselProjectSettings.DefaultWallMaterial);
+            AssetDatabase.CreateAsset(material, kFolder + "/" + name + ".mat");
+            return material;
+        }
+
+        static Vector2 ScaleOf(ChiselSurface surface)
+        {
+            surface.surfaceDetails.UV0.Decompose(out _, out _, out var scale);
+            return scale;
+        }
+
+        // the box's surfaces with a uv scale of 3 by 4
+        static void ScaleUVs(ChiselBoxComponent box)
+        {
+            foreach (var surface in box.SurfaceDefinition.surfaces)
+            {
+                var uv0 = surface.surfaceDetails.UV0;
+                uv0.Decompose(out var translation, out var rotation, out _);
+                surface.surfaceDetails.UV0 = UVMatrix.TRS(translation, uv0.PlaneNormal, rotation, new Vector2(3, 4));
+            }
+        }
+
+        ChiselExtrudedShapeComponent ExtrudeTheTop(ChiselBoxComponent box)
+        {
+            ChiselExtrudeTool.BeginDrag(new List<ChiselExtrudeTool.Face> { FaceFacing(box, Vector3.up) });
+            ChiselExtrudeTool.DragTo(0.5f);
+            ChiselExtrudeTool.FinishDrag();
+            Update();
+            return Extruded().Single();
+        }
+
+        // Match Surface on: the extruded sides take the material and UV scale of the face they come from
+        [Test]
+        public void MatchSurfaceOn_TheExtrudedBrushTakesTheFacesMaterialAndUVScale()
+        {
+            var box = Box();
+            ScaleUVs(box);
+            var extruded = ExtrudeTheTop(box);
+            foreach (var surface in extruded.SurfaceDefinition.surfaces)
+            {
+                Assert.That(surface.RenderMaterial, Is.EqualTo(faceMaterial));
+                Assert.That(Vector2.Distance(ScaleOf(surface), new Vector2(3, 4)), Is.LessThan(1e-4f), $"its uv scale {ScaleOf(surface)}");
+            }
+        }
+
+        // Match Surface off: the active material and the default UV scale, what the overlay shows
+        [Test]
+        public void MatchSurfaceOff_TheExtrudedBrushGetsTheActiveMaterialAndTheDefaultUVScale()
+        {
+            using var preferences = new TestPreferences();
+            var defaultUVScale = ChiselEditorSettings.DefaultUVScale;
+            var active = MaterialAsset("Active");
+            try
+            {
+                ChiselEditorSettings.MatchSurface   = false;
+                ChiselEditorSettings.DefaultUVScale = 2;
+                ChiselSurfaceBrowserPrefs.ActiveMaterial = active;
+                var box = Box();
+                ScaleUVs(box);
+                Assert.That(ChiselExtrudeOverlay.ShownMaterial, Is.EqualTo(active), "the overlay shows the active material");
+
+                var extruded = ExtrudeTheTop(box);
+                foreach (var surface in extruded.SurfaceDefinition.surfaces)
+                {
+                    Assert.That(surface.RenderMaterial, Is.EqualTo(active));
+                    Assert.That(Vector2.Distance(ScaleOf(surface), new Vector2(2, 2)), Is.LessThan(1e-4f), $"its uv scale {ScaleOf(surface)}");
+                }
+            }
+            finally
+            {
+                ChiselEditorSettings.DefaultUVScale = defaultUVScale;
+            }
+        }
+
+        // Without an active material the overlay shows the default wall material, the one an extruded brush keeps
+        [Test]
+        public void WithoutAnActiveMaterial_TheOverlayShowsTheMaterialTheBrushKeeps()
+        {
+            using var preferences = new TestPreferences();
+            ChiselEditorSettings.MatchSurface = false;
+            ChiselSurfaceBrowserPrefs.ActiveMaterial = null;
+            var extruded = ExtrudeTheTop(Box());
+            Assert.That(ChiselExtrudeOverlay.ShownMaterial, Is.EqualTo(ChiselProjectSettings.DefaultWallMaterial));
+            foreach (var surface in extruded.SurfaceDefinition.surfaces)
+                Assert.That(surface.RenderMaterial, Is.EqualTo(ChiselExtrudeOverlay.ShownMaterial));
+        }
+
+        // A material picked in the overlay becomes the active one
+        [Test]
+        public void AMaterialPickedInTheOverlay_IsTheActiveOne()
+        {
+            using var preferences = new TestPreferences();
+            var picked = MaterialAsset("Picked");
+            ChiselExtrudeOverlay.Pick(picked);
+            Assert.That(ChiselSurfaceBrowserPrefs.ActiveMaterial, Is.EqualTo(picked));
+        }
+
+        // The overlay is shown while the Extrude tool is in use, and only then
+        [Test]
+        public void TheOverlay_IsShownWithTheTool()
+        {
+            var overlay = new ChiselExtrudeOverlay();
+            var context = ToolManager.activeContextType;
+            var tool    = ToolManager.activeToolType;
+            try
+            {
+                ToolManager.SetActiveContext<GameObjectToolContext>();
+                ToolManager.SetActiveTool<ChiselMovePivotTool>();
+                Assert.That(overlay.visible, Is.False, "another tool");
+                ToolManager.SetActiveTool<ChiselExtrudeTool>();
+                Assert.That(overlay.visible, Is.True, "the Extrude tool");
+            }
+            finally
+            {
+                ToolManager.SetActiveContext(context);
+                ToolManager.SetActiveTool(tool);
+            }
         }
 
         // Let go on the surface, or cancelled: nothing is made
