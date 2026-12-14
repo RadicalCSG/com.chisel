@@ -63,11 +63,12 @@ namespace Chisel.Core
         {
             if (!shapeVertices.IsCreated)
                 return 0;
-            return BrushMeshFactory.PathedStairsPartOf(brushIndex, shapeVertices, closed, stairs.bounds,
-                                                       stairs.stepHeight, stairs.stepDepth, stairs.treadHeight, stairs.nosingDepth,
-                                                       stairs.plateauHeight, stairs.riserType, stairs.riserDepth,
-                                                       stairs.leftSide, stairs.rightSide, cornerSide,
-                                                       stairs.sideWidth, stairs.sideHeight, stairs.sideDepth, stairs.sideFrontOffset, stairs.TopSideLength, CornerTopSideLength);
+            var built = stairs.AsBuilt;
+            return BrushMeshFactory.PathedStairsPartOf(brushIndex, shapeVertices, closed, built.bounds,
+                                                       built.stepHeight, built.stepDepth, built.treadHeight, built.nosingDepth,
+                                                       built.plateauHeight, built.riserType, built.riserDepth,
+                                                       built.leftSide, built.rightSide, cornerSide,
+                                                       built.sideWidth, built.sideHeight, built.sideDepth, built.sideFrontOffset, built.TopSideLength, CornerTopSideLength);
         }
         #endregion
 
@@ -81,11 +82,12 @@ namespace Chisel.Core
             if (shapeVertices.Length < 2)
                 return 0;
 
+            var built = stairs.AsBuilt;
             return BrushMeshFactory.CountPathedStairBrushes(shapeVertices, closed, bounds,
-                                                            stairs.stepHeight, stairs.stepDepth, stairs.treadHeight, stairs.nosingDepth,
-                                                            stairs.plateauHeight, stairs.riserType, stairs.riserDepth,
-                                                            stairs.leftSide, stairs.rightSide, cornerSide,
-                                                            stairs.sideWidth, stairs.sideHeight, stairs.sideDepth, stairs.sideFrontOffset, stairs.TopSideLength, CornerTopSideLength);
+                                                            built.stepHeight, built.stepDepth, built.treadHeight, built.nosingDepth,
+                                                            built.plateauHeight, built.riserType, built.riserDepth,
+                                                            built.leftSide, built.rightSide, cornerSide,
+                                                            built.sideWidth, built.sideHeight, built.sideDepth, built.sideFrontOffset, built.TopSideLength, CornerTopSideLength);
         }
 
         // built all at once, by GenerateNodes
@@ -103,15 +105,16 @@ namespace Chisel.Core
                 
             ref var curve = ref curveBlob.Value;
             var bounds = stairs.bounds;
+            var built  = stairs.AsBuilt;
 
             using var brushTransformations = new NativeList<float4x4>(nodes.Length, Allocator.Temp);
             brushTransformations.Resize(nodes.Length, NativeArrayOptions.ClearMemory);
             if (!BrushMeshFactory.GeneratePathedStairs(generatedBrushMeshes, brushTransformations,
                                                         shapeVertices, closed, bounds,
-                                                        stairs.stepHeight, stairs.stepDepth, stairs.treadHeight, stairs.nosingDepth, stairs.nosingWidth,
-                                                        stairs.plateauHeight, stairs.riserType, stairs.riserDepth,
-                                                        stairs.leftSide, stairs.rightSide, cornerSide,
-                                                        stairs.sideWidth, stairs.sideHeight, stairs.sideDepth, stairs.sideFrontOffset, stairs.TopSideLength, CornerTopSideLength,
+                                                        built.stepHeight, built.stepDepth, built.treadHeight, built.nosingDepth, built.nosingWidth,
+                                                        built.plateauHeight, built.riserType, built.riserDepth,
+                                                        built.leftSide, built.rightSide, cornerSide,
+                                                        built.sideWidth, built.sideHeight, built.sideDepth, built.sideFrontOffset, built.TopSideLength, CornerTopSideLength,
                                                         in surfaceDefinitionBlob, allocator)) // Indirect
 			{
                 for (int i = 0; i < generatedBrushMeshes.Length; i++)
@@ -243,12 +246,15 @@ namespace Chisel.Core
             // front, the back on the floor (the depth) and where the steps end at the top (how deep, so how steep, they are). The
             // lowest step is at the path, the floor at the top furthest from it
             ref var stairs   = ref settings.stairs;
+            var built        = stairs.AsBuilt;
             var stepHeight   = stairs.stepHeight;
             var stepCount    = stairs.StepCount;
             var height       = stairs.AbsHeight;
             var depth        = stairs.AbsDepth;
-            var baseHeight   = stairs.plateauHeight;
-            var run          = stepCount * stairs.stepDepth;
+            var baseHeight   = built.plateauHeight;
+            var stepDepth    = built.stepDepth;
+            var run          = stepCount * stepDepth;
+            var floor        = math.min(stairs.bounds.Min.y, stairs.bounds.Max.y);
 
             // the path as the stairs are built along it, curves cut into their parts
             Vector2[] points;
@@ -270,8 +276,8 @@ namespace Chisel.Core
             var parts  = closed ? count : count - 1;
             var up     = Vector3.up;
 
-            // the stairs stand at the object's position; moving that is the transform's
-            Vector3 Point(int i) { var p = points[(i + count) % count]; return new Vector3(p.x, 0, p.y); }
+            // the stairs stand on the bottom of their box
+            Vector3 Point(int i) { var p = points[(i + count) % count]; return new Vector3(p.x, floor, p.y); }
             Vector3 Inward(int part) { var along = (Point(part + 1) - Point(part)).normalized; return new Vector3(-along.z, 0, along.x); }
             // a point on the cutting plane at a corner (square to the path at an open end), at a distance from the path
             Vector3 Offset(int i, float distance)
@@ -285,6 +291,14 @@ namespace Chisel.Core
                 var miter     = (before + after).normalized;
                 var cos       = Vector3.Dot(miter, after);
                 return Point(i) + miter * (cos > 0.01f ? distance / cos : distance);
+            }
+
+            // the base's line along a part, at a point of it: in front of the path by a part of a handle's size there
+            Vector3 BaseLine(int i, int part = -1)
+            {
+                if (part < 0) part = i;
+                var at = Point(i) + up * baseHeight;
+                return at - Inward(part) * (handles.GetHandleSize(at) * ChiselLinearStairsDefinition.kBaseLineOffset);
             }
 
             // whole where nothing is in front, dashed where something is
@@ -354,12 +368,13 @@ namespace Chisel.Core
                     handles.color = color;
                 }
 
-                // the base alone: the steps share what's left of the height, so they change height, not number
-                if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.Y, Point(i) + up * baseHeight, Point(j) + up * baseHeight, up, renderLine: withPoint, undoMessage: "Change Base Height", thickness: kThickLine))
+                // the base alone: the steps share what's left of the height, so they change height, not number. Its line
+                // is a little in front of the path, which it would be on without a base
+                if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.Y, BaseLine(i), BaseLine(j, i), up, renderLine: withPoint, undoMessage: "Change Base Height", thickness: kThickLine))
                     SetBaseHeight(baseHeight + moved.y);
                 baseFocused |= handles.lastHandleHadFocus;
-                if (handles.DoEdgeHandle1DOffset(out moved, Axis.Z, Offset(i, depth), Offset(j, depth), inward, snappingStep: stairs.stepDepth, renderLine: withPoint, undoMessage: "Change Depth"))
-                    SetSize(ref stairs.bounds, 2, math.max(stairs.stepDepth, depth + Vector3.Dot(moved, inward)));
+                if (handles.DoEdgeHandle1DOffset(out moved, Axis.Z, Offset(i, depth), Offset(j, depth), inward, snappingStep: stepDepth, renderLine: withPoint, undoMessage: "Change Depth"))
+                    SetSize(ref stairs.bounds, 2, math.max(stepDepth, depth + Vector3.Dot(moved, inward)));
                 if (handles.DoEdgeHandle1DOffset(out moved, Axis.Z, Offset(i, run) + up * height, Offset(j, run) + up * height, inward, renderLine: withPoint, undoMessage: "Change Step Depth", thickness: kThickLine))
                     stairs.stepDepth = math.clamp(run + Vector3.Dot(moved, inward), ChiselLinearStairs.kMinStepDepth * stepCount, depth) / stepCount;
                 topFocused |= handles.lastHandleHadFocus;
@@ -373,29 +388,33 @@ namespace Chisel.Core
                 {
                     var j = i + 1;
                     if (baseFocused)
-                        handles.DrawLine(Point(i) + up * baseHeight, Point(j) + up * baseHeight, lineMode: LineMode.NoZTest, thickness: 3.0f);
+                        handles.DrawLine(BaseLine(i), BaseLine(j, i), lineMode: LineMode.NoZTest, thickness: 3.0f);
                     else
                         handles.DrawLine(Offset(i, run) + up * height, Offset(j, run) + up * height, lineMode: LineMode.NoZTest, thickness: 3.0f);
                 }
             }
             handles.color = color;
 
-            // the height: a point at the top in the middle of the path, dashed down to the floor, as a cylinder's
-            // from the control points, so it doesn't move when a curve is cut into more parts
-            var center = Vector3.zero;
-            foreach (var controlPoint in shape.controlPoints)
-                center += new Vector3(controlPoint.position.x, 0, controlPoint.position.y);
-            center /= shape.controlPoints.Length;
-            if (handles.generatorState is not IChiselNormalHandle topHandle)
-                handles.generatorState = topHandle = handles.CreateNormalHandle(Vector3.zero, Vector3.up);
-            topHandle.Origin = center + up * height;
-            topHandle.Normal = up;
+            // the height: a point at the top in the middle of the path, dashed down to a point on the floor, as a
+            // cylinder's from the control points, so it doesn't move when a curve is cut into more parts. Each point
+            // leaves the other where it is
+            var center = PathCenter;
+            if (handles.generatorState is not IChiselNormalHandle[] endHandles)
+                handles.generatorState = endHandles = new[] { handles.CreateNormalHandle(Vector3.zero, Vector3.up),
+                                                              handles.CreateNormalHandle(Vector3.zero, Vector3.down) };
+            endHandles[0].Origin = center + up * height;
+            endHandles[0].Normal = up;
+            endHandles[1].Origin = center;
+            endHandles[1].Normal = -up;
             handles.color = hidden;
             handles.DrawLine(center, center + up * height, lineMode: LineMode.NoZTest, thickness: 1.0f, dashSize: 2.0f);
             handles.color = color;
             var topPoint = center + up * height;
-            if (handles.DoSlider1DHandle(ref topPoint, up, topHandle, snappingStep: stepHeight, undoMessage: "Change Height"))
-                SetSize(ref stairs.bounds, 1, math.max(stepHeight, topPoint.y));
+            if (handles.DoSlider1DHandle(ref topPoint, up, endHandles[0], snappingStep: stepHeight, undoMessage: "Change Height"))
+                SetSize(ref stairs.bounds, 1, math.max(stepHeight, topPoint.y - floor));
+            var floorPoint = center;
+            if (handles.DoSlider1DHandle(ref floorPoint, -up, endHandles[1], snappingStep: stepHeight, undoMessage: "Change Height"))
+                SetFloor(math.min(floorPoint.y, floor + height - stepHeight));
 
             // how high, how deep and how high the base is, where the first part of the path starts; with the base or the
             // top's line hovered, only what it changes
@@ -408,7 +427,7 @@ namespace Chisel.Core
             {
                 typed = depth;
                 if (showAll && handles.DoDistanceMeasurement(ref typed, Point(0), Offset(0, depth), name: "Depth"))
-                    SetSize(ref stairs.bounds, 2, math.max(stairs.stepDepth, typed));
+                    SetSize(ref stairs.bounds, 2, math.max(stepDepth, typed));
                 // the flat part at the top, from the back to where the steps start
                 typed = depth - run;
                 if ((editing || !baseFocused) && typed > 0 && handles.DoDistanceMeasurement(ref typed, Offset(0, run) + up * height, Offset(0, depth) + up * height, name: "Top Depth"))
@@ -435,13 +454,23 @@ namespace Chisel.Core
         {
             get
             {
-                var center = Vector3.zero;
+                var bounds = settings.stairs.bounds;
+                var center = new Vector3(0, math.min(bounds.Min.y, bounds.Max.y), 0);
                 if (shape == null || shape.controlPoints == null || shape.controlPoints.Length == 0)
                     return center;
                 foreach (var point in shape.controlPoints)
-                    center += new Vector3(point.position.x, 0, point.position.y);
-                return center / shape.controlPoints.Length;
+                    center += new Vector3(point.position.x, 0, point.position.y) / shape.controlPoints.Length;
+                return center;
             }
+        }
+
+        // the floor moved, the top staying where it is (validated, the top is above the bottom)
+        void SetFloor(float floor)
+        {
+            ref var bounds = ref settings.stairs.bounds;
+            var min = bounds.Min;
+            min.y = floor;
+            bounds.Min = min;
         }
 
         // a size is changed by moving its far side only, keeping its sign

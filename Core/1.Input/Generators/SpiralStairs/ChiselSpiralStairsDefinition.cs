@@ -325,7 +325,9 @@ namespace Chisel.Core
         public readonly int PartRoleCount => kPartNames.Length;
         public readonly string GetPartRoleName(int role) { return role >= 0 && role < kPartNames.Length ? kPartNames[role] : null; }
 
-        public int GetPartRole(int brushIndex)
+        public readonly int GetPartRole(int brushIndex) { return AsBuilt.BuiltPartRole(brushIndex); }
+
+        int BuiltPartRole(int brushIndex)
         {
             var at = brushIndex;
             if (HaveRiser)
@@ -354,14 +356,20 @@ namespace Chisel.Core
         #region Generate
         public int PrepareAndCountRequiredBrushMeshes()
         {
-            return RequiredSubMeshCount;
+            return AsBuilt.RequiredSubMeshCount;
         }
 
         // built all at once, by GenerateNodes
         public readonly int PrepareBatches() => 0;
         public readonly bool GenerateBatch(int batch, BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes, Allocator allocator = Allocator.Persistent) => false;
 
-        public bool GenerateNodes(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes, Allocator allocator = Allocator.Persistent)// Indirect
+        public readonly bool GenerateNodes(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes, Allocator allocator = Allocator.Persistent)// Indirect
+        {
+            var built = AsBuilt;
+            return built.GenerateBuiltNodes(surfaceDefinitionBlob, nodes, allocator);
+        }
+
+        bool GenerateBuiltNodes(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes, Allocator allocator)// Indirect
 		{
             NativeList<BlobAssetReference<BrushMeshBlob>> generatedBrushMeshes;
 			using var _generatedBrushMeshes = generatedBrushMeshes = new NativeList<BlobAssetReference<BrushMeshBlob>>(nodes.Length, Allocator.Temp);
@@ -426,10 +434,11 @@ namespace Chisel.Core
         public readonly bool IsSurfaceAlwaysListed(int index) { return StairsSurfaces.IsAlwaysAPart(index); }
 
         [BurstDiscard]
-        public bool IsSurfaceUsed(int index)
+        public readonly bool IsSurfaceUsed(int index)
         {
-            return StairsSurfaces.IsUsed(index, haveTread: treadHeight >= 0.0001f, haveRiser: HaveRiser,
-                                         haveWall: HaveOuterSide || HaveInnerSide, haveColumn: HaveColumn, haveBase: HaveBase);
+            var built = AsBuilt;
+            return StairsSurfaces.IsUsed(index, haveTread: built.treadHeight >= 0.0001f, haveRiser: built.HaveRiser,
+                                         haveWall: built.HaveOuterSide || built.HaveInnerSide, haveColumn: built.HaveColumn, haveBase: built.HaveBase);
         }
 
         [BurstDiscard]
@@ -489,6 +498,8 @@ namespace Chisel.Core
         public const float	kMinOuterDiameter		= 0.01f;
         public const float  kMinSideWidth           = 0.01f;
 
+        // Each value is only kept within its own limits: how the values fit together is worked out when building (AsBuilt).
+        // Changing a value here because of another would keep it changed once the other is set back
         public bool Validate()
         {
             // only the height of the origin is used: moving the stairs sideways is what their transform is for, and the
@@ -497,13 +508,10 @@ namespace Chisel.Core
             origin.z        = 0;
             stepHeight      = math.max(kMinStepHeight, stepHeight);
 
-            innerDiameter   = math.min(outerDiameter - kMinStairsDepth, innerDiameter);
             innerDiameter   = math.max(kMinInnerDiameter, innerDiameter);
-            outerDiameter   = math.max(innerDiameter + kMinStairsDepth, outerDiameter);
             outerDiameter   = math.max(kMinOuterDiameter, outerDiameter);
-            height          = math.max(stepHeight, height);
-            // a tread is the top of its step, and no thicker
-            treadHeight     = math.clamp(treadHeight, 0, stepHeight);
+            height          = math.max(kMinStepHeight, height);
+            treadHeight     = math.max(0, treadHeight);
             nosingDepth     = math.max(0, nosingDepth);
             nosingWidth     = math.max(0, nosingWidth);
 
@@ -519,7 +527,7 @@ namespace Chisel.Core
             // stairs saved before the column existed have none set: they get the default
             if (columnThickness == 0)
                 columnThickness = kDefaultSettings.columnThickness;
-            columnThickness = math.clamp(columnThickness, kMinSideWidth, math.max(kMinSideWidth, innerDiameter * 0.5f));
+            columnThickness = math.max(kMinSideWidth, columnThickness);
             if (sideWidth == 0)
                 sideWidth = kDefaultSettings.sideWidth;
             sideWidth       = math.max(kMinSideWidth, sideWidth);
@@ -527,6 +535,25 @@ namespace Chisel.Core
             sideDepth       = math.max(0, sideDepth);
             sideFrontOffset = math.max(0, sideFrontOffset);
             return true;
+        }
+
+        /// <summary>These stairs as they are built from the values set: each value made to fit with the others. Worked out
+        /// each time and never stored, so the values set stay as they are and setting one back gives the same stairs back</summary>
+        public readonly ChiselSpiralStairs AsBuilt
+        {
+            get
+            {
+                var built = this;
+                // the inner cylinder inside the outer one, with room for the steps between them
+                built.innerDiameter   = math.max(kMinInnerDiameter, math.min(outerDiameter - kMinStairsDepth, innerDiameter));
+                built.outerDiameter   = math.max(built.innerDiameter + kMinStairsDepth, outerDiameter);
+                // at least a step high
+                built.height          = math.max(stepHeight, height);
+                // a tread is the top of its step, and no thicker
+                built.treadHeight     = math.min(treadHeight, stepHeight);
+                built.columnThickness = math.min(columnThickness, math.max(kMinSideWidth, built.innerDiameter * 0.5f));
+                return built;
+            }
         }
 
         [BurstDiscard]
@@ -674,12 +701,12 @@ namespace Chisel.Core
         }
 
         // A guard rail's top and bottom, as it is built: from the line through the treads' fronts, its bottom never below the floor
-        void DrawRailSpirals(IChiselHandles handles, Color color, StairsSideType side, float apothem, int sides)
+        void DrawRailSpirals(IChiselHandles handles, Color color, StairsSideType side, float apothem, int sides, in ChiselSpiralStairs built)
         {
             var low   = settings.origin.y;
             var line  = low + settings.stepHeight;
             var above = (side == StairsSideType.Up   || side == StairsSideType.DownAndUp) ? settings.sideHeight : 0;
-            var below = settings.SideBelowSteps(side);
+            var below = built.SideBelowSteps(side);
             DrawSpiral(handles, color, apothem, sides, line + above);
             DrawSpiral(handles, color, apothem, sides, line - below, math.min(0, low));
 
@@ -689,7 +716,7 @@ namespace Chisel.Core
             var start     = math.radians(settings.startAngle);
             var perStep   = math.radians(settings.AnglePerStep);
             var end       = start + perStep * settings.StepCount;
-            var split     = settings.SideFloorAngle(start, perStep, side);
+            var split     = built.SideFloorAngle(start, perStep, side);
             var firstStep = start + perStep;
             var angle     = start;
 
@@ -741,19 +768,19 @@ namespace Chisel.Core
         }
 
         // The line up the outer cylinder through the bottom of each step's front, and the guard rails' tops and bottoms
-        void DrawSpirals(IChiselHandles handles, Color color)
+        void DrawSpirals(IChiselHandles handles, Color color, in ChiselSpiralStairs built)
         {
-            var low         = settings.origin.y;
-            var outerSides  = settings.outerSegments;
-            var innerSides  = settings.innerSegments;
-            var outer       = settings.outerDiameter * 0.5f * math.cos(math.PI / outerSides);
-            var inner       = settings.innerDiameter * 0.5f * math.cos(math.PI / innerSides);
+            var low         = built.origin.y;
+            var outerSides  = built.outerSegments;
+            var innerSides  = built.innerSegments;
+            var outer       = built.outerDiameter * 0.5f * math.cos(math.PI / outerSides);
+            var inner       = built.innerDiameter * 0.5f * math.cos(math.PI / innerSides);
 
             DrawSpiral(handles, color, outer, outerSides, low);
-            if (settings.HaveOuterSide)
-                DrawRailSpirals(handles, color, settings.outerSide, outer, outerSides);
-            if (settings.HaveInnerSide)
-                DrawRailSpirals(handles, color, settings.innerSide, settings.HaveColumn ? inner + settings.sideWidth : math.max(0, inner - settings.sideWidth), innerSides);
+            if (built.HaveOuterSide)
+                DrawRailSpirals(handles, color, built.outerSide, outer, outerSides, in built);
+            if (built.HaveInnerSide)
+                DrawRailSpirals(handles, color, built.innerSide, built.HaveColumn ? inner + built.sideWidth : math.max(0, inner - built.sideWidth), innerSides, in built);
         }
 
         // Around the sides at this distance from the middle, starting at this height, a step up per step, never below the floor
@@ -799,12 +826,14 @@ namespace Chisel.Core
             var topDirection = Vector3.forward;
             var lowDirection = Vector3.forward;
                                      
-            var originalOuterDiameter = settings.outerDiameter;
-            var originalInnerDiameter = settings.innerDiameter;
+            // the handles show the stairs as they are built
+            var built                 = settings.AsBuilt;
+            var originalOuterDiameter = built.outerDiameter;
+            var originalInnerDiameter = built.innerDiameter;
             var originalStartAngle	  = settings.startAngle;
             var originalStepHeight	  = settings.stepHeight;
             var originalRotation	  = settings.rotation;
-            var originalHeight		  = settings.height;
+            var originalHeight		  = built.height;
             var originalOrigin		  = settings.origin;
             var cylinderTop			  = new BrushMeshFactory.ChiselCircleDefinition { diameterX = 1, diameterZ = 1, height = originalOrigin.y + originalHeight };
             var cylinderLow			  = new BrushMeshFactory.ChiselCircleDefinition { diameterX = 1, diameterZ = 1, height = originalOrigin.y };
@@ -982,8 +1011,8 @@ namespace Chisel.Core
                         topPoint.y = math.max(lowPoint.y + originalStepHeight, ground + typedTotal);
                     handles.color = originalColor;
                 }
-                DrawSpirals(handles, color);
-                var innerHorizon = DrawCylinder(handles, s_InnerVertices, settings.innerSegments, settings.origin, inward: true,  color, outlineColor, uprights: settings.HaveColumn);
+                DrawSpirals(handles, color, in built);
+                var innerHorizon = DrawCylinder(handles, s_InnerVertices, settings.innerSegments, settings.origin, inward: true,  color, outlineColor, uprights: built.HaveColumn);
                 handles.color = originalColor;
 
                 // a button to wind the other way, an arrow turning that way: outside the stairs, half way up, across from the
@@ -1001,8 +1030,9 @@ namespace Chisel.Core
             }
             if (handles.modified)
             {
-                settings.outerDiameter = outerDiameter;
-                settings.innerDiameter = innerDiameter;
+                // only what was changed: the others keep the values set, which the stairs may not be built with
+                if (outerDiameter != originalOuterDiameter) settings.outerDiameter = outerDiameter;
+                if (innerDiameter != originalInnerDiameter) settings.innerDiameter = innerDiameter;
                 settings.startAngle    = startAngle;
                 settings.rotation	   = rotation;
                 if (otherWinding)

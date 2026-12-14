@@ -31,7 +31,7 @@ namespace Chisel.Core.Tests
             settings.stepHeight  = stepHeight;
             settings.treadHeight = treadHeight;
             Assert.That(settings.Validate(), Is.True);
-            Assert.That(settings.treadHeight, Is.EqualTo(expected));
+            Assert.That(settings.AsBuilt.treadHeight, Is.EqualTo(expected));
         }
     }
 }
