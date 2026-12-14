@@ -715,6 +715,13 @@ namespace Chisel.Editors
         internal static readonly int kEdgeHash = "Edge".GetHashCode();
         internal static readonly int kSoftEdgeHash = "SoftEdge".GetHashCode();
 
+        // the control of a face, vertex or edge (0 for one of each edge's two halves) and whether a control is the move
+        // gizmo's, as given out in the latest event
+        internal static int  PolygonControlID(int polygon) => s_TempPolygonsIDs[polygon];
+        internal static int  VertexControlID(int vertex)   => s_TempVerticesIDs[vertex];
+        internal static int  EdgeControlID(int halfEdge)   => s_TempEdgesIDs[halfEdge];
+        internal static bool IsMoveGizmoControl(int id)    => id != 0 && s_TempPositionHandleIDs.Contains(id);
+
         void UpdateControlIDs()
         {
             var polygons = brushMesh.polygons;
@@ -1082,10 +1089,13 @@ namespace Chisel.Editors
             Array.Clear(edgeShown, 0, edgeShown.Length);
             Array.Clear(vertexShown, 0, vertexShown.Length);
 
-            var all = ChiselEditorSettings.SelectBackFaces || IsPointInsideOutline(cameraLocalPosition);
+            // what is held stays shown, so its handle keeps the drag as it turns away from the camera
+            var held = GUIUtility.hotControl;
+            var all  = ChiselEditorSettings.SelectBackFaces || IsPointInsideOutline(cameraLocalPosition);
             for (int p = 0; p < polygons.Length; p++)
             {
-                var shown = all || IsPolygonFrontfacing(polygonCenters[p], planes[p], cameraLocalPosition, cameraLocalForward, false, orthographic);
+                var shown = all || IsHeld(s_TempPolygonsIDs, s_TempPolygonsIDCount, p, held) ||
+                            IsPolygonFrontfacing(polygonCenters[p], planes[p], cameraLocalPosition, cameraLocalForward, false, orthographic);
                 polygonShown[p] = shown;
                 if (!shown)
                     continue;
@@ -1098,6 +1108,27 @@ namespace Chisel.Editors
                     vertexShown[halfEdges[e].vertexIndex] = true;
                 }
             }
+
+            if (held == 0)
+                return;
+            for (int e = 0; e < halfEdges.Length; e++)
+            {
+                if (!IsHeld(s_TempEdgesIDs, s_TempEdgesIDCount, e, held))
+                    continue;
+                edgeShown[e] = true;
+                edgeShown[halfEdges[e].twinIndex] = true;
+            }
+            for (int v = 0; v < vertexShown.Length; v++)
+            {
+                if (IsHeld(s_TempVerticesIDs, s_TempVerticesIDCount, v, held))
+                    vertexShown[v] = true;
+            }
+        }
+
+        // the control of an item, given out in this event, is the one held
+        static bool IsHeld(int[] ids, int idCount, int index, int hotControl)
+        {
+            return hotControl != 0 && ids != null && index < idCount && ids[index] == hotControl;
         }
 
         // Vertices, edges and faces exactly behind each other on screen, as in an axis aligned orthographic view, are at
@@ -1365,6 +1396,18 @@ namespace Chisel.Editors
                 }
                 return false;
             }
+        }
+
+        // a face, vertex or edge of the outline is held, which moves the selection itself
+        static bool IsOwnHandleHeld(int hotControl)
+        {
+            if (hotControl == 0)
+                return false;
+            for (int p = 0; p < s_TempPolygonsIDCount; p++)   { if (s_TempPolygonsIDs[p]   == hotControl) return true; }
+            for (int v = 0; v < s_TempVerticesIDCount; v++)   { if (s_TempVerticesIDs[v]   == hotControl) return true; }
+            for (int e = 0; e < s_TempEdgesIDCount; e++)      { if (s_TempEdgesIDs[e]      == hotControl) return true; }
+            for (int e = 0; e < s_TempSoftEdgesIDCount; e++)  { if (s_TempSoftEdgesIDs[e]  == hotControl) return true; }
+            return false;
         }
 
         // Do not use polygons when they are camera aligned, or when their normal is zero (zero area)
@@ -2024,9 +2067,20 @@ namespace Chisel.Editors
                 {
                     case Tool.Rotate: if (HandleVertexRotation()) return true; break;
                     case Tool.Scale:  if (HandleVertexScale())    return true; break;
-                    default:          if (HandleVertexMovementWithPositionHandle()) return true; break;
+                    // the move gizmo as the Chisel Global toggle says, out of the way of the outline's own handles
+                    default:
+                    {
+                        if (ChiselEditorSettings.ShowMoveGizmo && !IsOwnHandleHeld(GUIUtility.hotControl) &&
+                            HandleVertexMovementWithPositionHandle())
+                            return true;
+                        break;
+                    }
                 }
             }
+
+            // with nothing selected, the move gizmo is the brush's own, as other generators have
+            if (selection.selectedVertices.Count == 0)
+                handles.DoMoveGizmo(Vector3.zero);
 
             RenderOutline(cameraDirection, isCameraOrtho, isOutlineInsideOut);
             return false;
