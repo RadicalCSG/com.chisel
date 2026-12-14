@@ -289,6 +289,25 @@ namespace Chisel.Editors.Tests
             Assert.That(position.z, Is.EqualTo(1.1f).Within(1e-5f), "on the surface, between grid lines");
         }
 
+        // The surface a slide goes to is the nearest the mouse's ray meets, facing it, found from the brushes
+        [Test]
+        public void TheSurfaceUnderTheMouse_IsTheNearestFacingTheRay()
+        {
+            var model = Model();
+            var near  = Node<ChiselBoxComponent>(model, "Near");
+            var far   = Node<ChiselBoxComponent>(model, "Far");
+            near.transform.localPosition = new Vector3(0, 0, 0);
+            far.transform.localPosition  = new Vector3(0, -3, 0);
+            UpdateModels();
+
+            Assert.That(ChiselDecalSlide.SurfaceAlong(new Ray(new Vector3(0.1f, 5, 0.2f), Vector3.down), out var hit), Is.True);
+            Assert.That(hit.treeNode, Is.EqualTo(near), "the nearer box");
+            Assert.That(Vector3.Distance(hit.worldPlaneIntersection, new Vector3(0.1f, 1, 0.2f)), Is.LessThan(1e-4f), "on its top");
+            Assert.That(Vector3.Dot(hit.worldPlane.normal, Vector3.up), Is.GreaterThan(0.9999f), "facing the ray");
+
+            Assert.That(ChiselDecalSlide.SurfaceAlong(new Ray(new Vector3(5, 5, 5), Vector3.up), out _), Is.False, "nothing there");
+        }
+
         [Test]
         public void ADecal_IsUnderARayThroughItsBox_NotBesideIt()
         {

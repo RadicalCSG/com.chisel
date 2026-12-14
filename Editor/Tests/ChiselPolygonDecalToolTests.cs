@@ -27,8 +27,96 @@ namespace Chisel.Editors.Tests
         [TearDown]
         public void TearDown()
         {
+            ChiselDecalSlide.Cancel();
             if (root)
                 Object.DestroyImmediate(root);
+        }
+
+        // The Edit Generator tool shows its corners, edges and extrude arrow, and its move gizmo as the Chisel Global
+        // toggle says; other tools, the Move tool too, show nothing of it
+        [TestCase(true,  true,  true,  true)]
+        [TestCase(true,  false, true,  false)]
+        [TestCase(false, true,  false, false)]
+        [TestCase(false, false, false, false)]
+        public void APolygonDecalsHandles_AreShownWhileEditing(bool editing, bool showMoveGizmo, bool shape, bool moveGizmo)
+        {
+            var shown = ChiselPolygonDecalEditor.HandlesFor(editing, showMoveGizmo);
+            Assert.That((shown & ChiselPolygonDecalEditor.ShownHandles.Shape) != 0, Is.EqualTo(shape));
+            Assert.That((shown & ChiselPolygonDecalEditor.ShownHandles.MoveGizmo) != 0, Is.EqualTo(moveGizmo));
+        }
+
+        // Shift-clicking an edge adds a corner where it was clicked, on the edge
+        [TestCase(0.25f, 0.1f,  0.25f, 0f)]
+        [TestCase(-1f,   0f,    0f,    0f)]
+        [TestCase(2f,    -1f,   1f,    0f)]
+        public void ShiftClickingAnEdge_AddsACornerOnIt(float x, float y, float expectedX, float expectedY)
+        {
+            var corners = new List<Vector2> { new(0, 0), new(1, 0), new(1, 1) };
+            ChiselPolygonDecalEditor.AddCorner(corners, 0, new Vector2(x, y));
+            Assert.That(corners.Count, Is.EqualTo(4));
+            Assert.That(corners[1], Is.EqualTo(new Vector2(expectedX, expectedY)));
+            Assert.That(corners[2], Is.EqualTo(new Vector2(1, 0)));
+        }
+
+        // Slid onto another brush's side, a polygon decal lies on that side, facing into it, with the same shape, and
+        // takes that surface as its own
+        [Test]
+        public void SlidOntoAnotherSurface_APolygonDecalTakesIt_KeepingItsShape()
+        {
+            var floor = Floor();
+            var wall  = Floor();
+            wall.transform.localPosition = new Vector3(3, 0, 0);
+            var decal = ChiselPolygonDecalTool.Create(floor, 0, null, Vector3.up, kSquare);
+            Assume.That(decal, Is.Not.Null);
+            UpdateModels();
+            var brushes = new List<CSGTreeBrush>();
+            ChiselGeneratorParts.BrushesOf(wall, brushes);
+            Assume.That(brushes.Count, Is.EqualTo(1));
+            var before = new List<Vector2>(decal.Polygon);
+
+            Assert.That(ChiselDecalSlide.Begin(decal, floor), Is.True);
+            ChiselDecalSlide.To(new ChiselIntersection
+            {
+                treeNode               = wall,
+                worldPlane             = new Plane(Vector3.right, new Vector3(3.5f, 0, 0)),
+                worldPlaneIntersection = new Vector3(3.5f, 0, 0),
+                brushIntersection      = { brush = brushes[0], surfaceIndex = 2 }
+            });
+            ChiselDecalSlide.End();
+
+            Assert.That(decal.transform.parent, Is.EqualTo(wall.transform));
+            Assert.That(Vector3.Distance(decal.transform.position, new Vector3(3.5f, 0, 0)), Is.LessThan(1e-5f));
+            Assert.That(Vector3.Dot(decal.transform.forward, Vector3.left), Is.GreaterThan(0.99999f), "facing into the side");
+            var side = ChiselGeneratorParts.TargetOfPolygon(wall, brushes[0], 2);
+            Assert.That(decal.TryGetSurface(out var surface), Is.True);
+            Assert.That(surface.brush, Is.EqualTo(wall), "the brush it is on");
+            Assert.That((surface.surfaceIndex, surface.polygon), Is.EqualTo((side.surfaceIndex, side.polygon)), "the side it is on");
+            Assert.That(decal.Polygon.Count, Is.EqualTo(before.Count));
+            for (int i = 0; i < before.Count; i++)
+                Assert.That(Vector2.Distance(decal.Polygon[i], before[i]), Is.LessThan(1e-4f), "the same shape");
+        }
+
+        // A ray grabs a polygon decal through its shape, not through the corners of the square round it
+        [Test]
+        public void APolygonDecal_IsUnderARayThroughItsShape()
+        {
+            var floor = Floor();
+            var triangle = new List<Vector3> { new(-0.25f, 0, -0.25f), new(0.25f, 0, -0.25f), new(0.25f, 0, 0.25f) };
+            var decal = ChiselPolygonDecalTool.Create(floor, 0, null, Vector3.up, triangle);
+            Assume.That(decal, Is.Not.Null);
+
+            Assert.That(ChiselDecalSlide.IsUnder(decal, new Ray(new Vector3(0.15f, 5, -0.1f), Vector3.down)), Is.True, "inside");
+            Assert.That(ChiselDecalSlide.IsUnder(decal, new Ray(new Vector3(-0.15f, 5, 0.1f), Vector3.down)), Is.False, "the other half of its square");
+            Assert.That(ChiselDecalSlide.IsUnder(decal, new Ray(new Vector3(0.15f, -5, -0.1f), Vector3.down)), Is.False, "pointing away from it");
+        }
+
+        static void UpdateModels()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                ChiselNodeHierarchyManager.Update();
+                ChiselModelManager.Instance.UpdateModels();
+            }
         }
 
         // Nothing is drawn on a locked generator, and a locked shape isn't made into a brush (ChiselEditability)
