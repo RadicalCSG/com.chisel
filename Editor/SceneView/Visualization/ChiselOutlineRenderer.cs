@@ -141,6 +141,22 @@ namespace Chisel.Editors
         readonly HashSet<CSGTreeBrush>		                 brushLocked		    = new();
         int                                                  locksVersion;
         readonly Dictionary<CSGTreeBrush, CSGOperationType>  brushCarving		    = new();
+        // the brushes of generators with a problem (ChiselGeneratorComponent.Problem), drawn always, in its color
+        readonly Dictionary<CSGTreeBrush, ChiselShapeProblem> brushProblems	    = new();
+        // generators whose settings make no shape: drawn as their last good shape, or as a box without one
+        readonly List<ChiselGeneratorComponent>              shapelessGenerators    = new();
+        // the selected generators with a shape, whose outlines are kept as their last good shape
+        readonly List<ChiselGeneratorComponent>              selectedGenerators     = new();
+        readonly List<ChiselGeneratorComponent>              unusedLastGoodShapes   = new();
+
+        // What a generator's outline was while it had a shape, in its own space
+        sealed class LastGoodShape
+        {
+            public readonly List<ChiselWireframe> wireframes  = new();
+            public readonly List<Matrix4x4>       toGenerator = new();
+        }
+        readonly Dictionary<ChiselGeneratorComponent, LastGoodShape> lastGoodShapes = new();
+
         // kept from one update to the next, so they're not made again every time
         readonly Dictionary<CSGTreeBrush, BrushOutline>      carvingOutlines	    = new();
         readonly HashSet<CSGTreeBrush>		                 generatorBrushes	    = new();
@@ -161,6 +177,7 @@ namespace Chisel.Editors
             public bool             selected;
             public bool             locked;
             public CSGOperationType carving;
+            public ChiselShapeProblem problem;
             public bool             found;
         }
         readonly Dictionary<CSGTreeNode, ShapeOutline>       shapeOutlines	        = new();
@@ -171,14 +188,16 @@ namespace Chisel.Editors
             return !ChiselCarvingOutlines.BrushPiecesShown && generator.TopTreeNode.Valid && generator.TopTreeNode.Type == CSGNodeType.Branch;
         }
 
-        void MarkShape(ChiselGeneratorComponent generator, Transform modelTransform, bool selected, bool locked, CSGOperationType carving)
+        void MarkShape(ChiselGeneratorComponent generator, Transform modelTransform, bool selected, bool locked, CSGOperationType carving,
+                       ChiselShapeProblem problem = ChiselShapeProblem.None)
         {
             var node = generator.TopTreeNode;
             if (!shapeOutlines.TryGetValue(node, out var shape))
                 shapeOutlines[node] = shape = new ShapeOutline { node = node, keepBrushEdges = generator.OutlinesBrushEdges };
             shape.modelTransform = modelTransform;
             shape.found          = true;
-            if (selected) { shape.selected = true; shape.locked = locked; }
+            if (problem != ChiselShapeProblem.None) shape.problem = problem;
+            else if (selected) { shape.selected = true; shape.locked = locked; }
             else          shape.carving  = carving;
         }
 
@@ -288,9 +307,8 @@ namespace Chisel.Editors
             s_UpdateBrushWireframe = true;
             s_UpdateSurfaceWireframe = true;
             s_ClearSurfaceCache = true;
-            // a brush made again, or its operation changed; a generator made again from other nodes
-            if (ChiselCarvingOutlines.AnyShown || shapeOutlines.Count > 0)
-                s_UpdateBrushSelection = true;
+            // a brush made again, or its operation changed; a generator made again from other nodes; a problem found or gone
+            s_UpdateBrushSelection = true;
         }
 
         internal static void OnOutlineOptionsChanged()
@@ -330,6 +348,10 @@ namespace Chisel.Editors
             brushCarving.Clear();
             carvingOutlines.Clear();
             shapeOutlines.Clear();
+            brushProblems.Clear();
+            shapelessGenerators.Clear();
+            selectedGenerators.Clear();
+            lastGoodShapes.Clear();
 
             s_UpdateBrushSelection = true;
             s_UpdateBrushWireframe = false;
@@ -346,6 +368,7 @@ namespace Chisel.Editors
             brushDirectlySelected.Clear();
             brushSelected.Clear();
             brushLocked.Clear();
+            selectedGenerators.Clear();
             locksVersion = ChiselEditability.LocksVersion;
             foreach (var shape in shapeOutlines.Values)
             {
@@ -353,6 +376,7 @@ namespace Chisel.Editors
                 shape.selected = false;
                 shape.locked   = false;
                 shape.carving  = CSGOperationType.Additive;
+                shape.problem  = ChiselShapeProblem.None;
             }
             var objects = Selection.objects;
             if (objects.Length > 0)
@@ -397,6 +421,8 @@ namespace Chisel.Editors
                                 var transform = ChiselNodeHierarchyManager.FindModelTransformOfTransform(node.hierarchyItem.Transform);
                                 var asAShape  = IsOutlinedAsAShape(node);
                                 var locked    = ChiselEditability.IsLocked(node);
+                                if (!selectedGenerators.Contains(node))
+                                    selectedGenerators.Add(node);
                                 if (asAShape)
                                     MarkShape(node, transform, selected: true, locked, CSGOperationType.Additive);
                                 foreach (var treeBrush in foundTreeBrushes)
@@ -426,6 +452,15 @@ namespace Chisel.Editors
                         FindCarvingBrushes(item, CSGOperationType.Additive);
                 }
             }
+            brushProblems.Clear();
+            shapelessGenerators.Clear();
+            foreach (var sceneHierarchy in ChiselNodeHierarchyManager.sceneHierarchies.Values)
+            {
+                foreach (var item in sceneHierarchy.RootItems)
+                    FindProblems(item);
+            }
+            ForgetUnusedLastGoodShapes();
+
             // the outlines of brushes no longer shown aren't kept
             if (carvingOutlines.Count > brushCarving.Count)
             {
@@ -538,6 +573,114 @@ namespace Chisel.Editors
                 foundBrushOutlines.Add(outline);
             }
             generatorBrushes.Clear();
+        }
+
+        // The generators under item with a problem (ChiselGeneratorComponent.Problem): those that made no shape are drawn
+        // as their last good shape, the others as their brushes or shape
+        void FindProblems(ChiselHierarchyItem item)
+        {
+            var component = item.Component;
+            if (!component || !component.isActiveAndEnabled)
+                return;
+            if (component is ChiselGeneratorComponent generator)
+            {
+                var problem = generator.Problem;
+                if (problem == ChiselShapeProblem.NoShape)
+                    shapelessGenerators.Add(generator);
+                else if (problem != ChiselShapeProblem.None)
+                    AddProblemOutlines(generator, problem);
+            }
+            for (int c = 0; c < item.Children.Count; c++)
+                FindProblems(item.Children[c]);
+        }
+
+        void AddProblemOutlines(ChiselGeneratorComponent generator, ChiselShapeProblem problem)
+        {
+            generatorBrushes.Clear();
+            ChiselModelManager.Instance.GetAllTreeBrushes(generator, generatorBrushes);
+            if (generatorBrushes.Count == 0)
+                return;
+            var transform = ChiselNodeHierarchyManager.FindModelTransformOfTransform(generator.hierarchyItem.Transform);
+            var asAShape  = IsOutlinedAsAShape(generator);
+            if (asAShape)
+                MarkShape(generator, transform, selected: false, locked: false, CSGOperationType.Additive, problem);
+            foreach (var brush in generatorBrushes)
+            {
+                brushProblems[brush] = problem;
+                if (!asAShape)
+                    foundBrushOutlines.Add(new BrushOutline(transform, brush));
+            }
+            generatorBrushes.Clear();
+        }
+
+        // a last good shape is kept while its generator is selected or has none
+        void ForgetUnusedLastGoodShapes()
+        {
+            foreach (var generator in lastGoodShapes.Keys)
+            {
+                if (!generator || (!selectedGenerators.Contains(generator) && !shapelessGenerators.Contains(generator)))
+                    unusedLastGoodShapes.Add(generator);
+            }
+            foreach (var generator in unusedLastGoodShapes)
+                lastGoodShapes.Remove(generator);
+            unusedLastGoodShapes.Clear();
+        }
+
+        // The outlines of the selected generators that have a shape, as they are now, in each generator's own space
+        void KeepLastGoodShapes()
+        {
+            foreach (var generator in selectedGenerators)
+            {
+                if (!generator || !generator.BuiltAShape)
+                    continue;
+                if (!lastGoodShapes.TryGetValue(generator, out var lastGood))
+                    lastGoodShapes[generator] = lastGood = new LastGoodShape();
+                lastGood.wireframes.Clear();
+                lastGood.toGenerator.Clear();
+                var modelTransform  = ChiselNodeHierarchyManager.FindModelTransformOfTransform(generator.hierarchyItem.Transform);
+                var modelToWorld    = modelTransform ? modelTransform.localToWorldMatrix : Matrix4x4.identity;
+                var worldToGenerator = generator.transform.worldToLocalMatrix;
+                if (shapeOutlines.TryGetValue(generator.TopTreeNode, out var shape) && shape.wireframe != null)
+                {
+                    lastGood.wireframes.Add(shape.wireframe);
+                    lastGood.toGenerator.Add(worldToGenerator * modelToWorld * (Matrix4x4)shape.node.NodeToTreeSpaceMatrix);
+                    continue;
+                }
+                generatorBrushes.Clear();
+                ChiselModelManager.Instance.GetAllTreeBrushes(generator, generatorBrushes);
+                foreach (var brush in generatorBrushes)
+                {
+                    if (!brushOutlines.TryGetValue(new BrushOutline(null, brush), out var wireframe) || wireframe == null)
+                        continue;
+                    lastGood.wireframes.Add(wireframe);
+                    lastGood.toGenerator.Add(worldToGenerator * modelToWorld * (Matrix4x4)brush.NodeToTreeSpaceMatrix);
+                }
+                generatorBrushes.Clear();
+            }
+        }
+
+        static readonly Vector3[] kBoxCorners =
+        {
+            new(0, 0, 0), new(1, 0, 0), new(1, 0, 1), new(0, 0, 1),
+            new(0, 1, 0), new(1, 1, 0), new(1, 1, 1), new(0, 1, 1)
+        };
+
+        // A generator that made no shape: its last good shape, or a box of one unit in its own space without one
+        void DrawShapeless(ChiselGeneratorComponent generator, Color color)
+        {
+            var toWorld = generator.transform.localToWorldMatrix;
+            if (lastGoodShapes.TryGetValue(generator, out var lastGood) && lastGood.wireframes.Count > 0)
+            {
+                for (int i = 0; i < lastGood.wireframes.Count; i++)
+                    brushOutlineRenderer.DrawOutlines(toWorld * lastGood.toGenerator[i], lastGood.wireframes[i], color, thickness: 1.0f, onlyInnerLines: false);
+                return;
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                brushOutlineRenderer.DrawLine(toWorld, kBoxCorners[i],     kBoxCorners[(i + 1) % 4],     color);
+                brushOutlineRenderer.DrawLine(toWorld, kBoxCorners[i + 4], kBoxCorners[(i + 1) % 4 + 4], color);
+                brushOutlineRenderer.DrawLine(toWorld, kBoxCorners[i],     kBoxCorners[i + 4],           color);
+            }
         }
 
         void UpdateSurfaceSelection()
@@ -719,6 +862,7 @@ namespace Chisel.Editors
                 else if (shape.wireframe.Dirty)
                     shape.wireframe.UpdateWireframe();
             }
+            KeepLastGoodShapes();
             s_UpdateBrushLineCache = true;
         }
 
@@ -737,16 +881,29 @@ namespace Chisel.Editors
         // operation's color; false when it isn't drawn
         internal bool TryGetOutlineColor(CSGTreeBrush brush, out Color color, out float thickness)
         {
+            brushProblems.TryGetValue(brush, out var problem);
             if (brushSelected.Contains(brush))
-                return OutlineColor(true, brushLocked.Contains(brush), CSGOperationType.Additive, out color, out thickness);
+                return OutlineColor(problem, true, brushLocked.Contains(brush), CSGOperationType.Additive, out color, out thickness);
             if (!brushCarving.TryGetValue(brush, out var carving))
                 carving = CSGOperationType.Additive;
-            return OutlineColor(false, false, carving, out color, out thickness);
+            return OutlineColor(problem, false, false, carving, out color, out thickness);
+        }
+
+        // the color of a problem, which is drawn in it whether it is selected or not, so it is always found
+        static Color ProblemColor(ChiselShapeProblem problem)
+        {
+            return problem == ChiselShapeProblem.NothingLeft ? ColorManager.RemovedOutlineColor : ColorManager.ProblemOutlineColor;
         }
 
         // the same for a generator's shape, as for all of its brushes
-        static bool OutlineColor(bool selected, bool locked, CSGOperationType carving, out Color color, out float thickness)
+        static bool OutlineColor(ChiselShapeProblem problem, bool selected, bool locked, CSGOperationType carving, out Color color, out float thickness)
         {
+            if (problem != ChiselShapeProblem.None)
+            {
+                color     = ProblemColor(problem);
+                thickness = selected && ChiselUVTool.IsActive() ? 3.0f : 1.0f;
+                return true;
+            }
             if (selected)
             {
                 var uvTool = ChiselUVTool.IsActive();
@@ -763,6 +920,13 @@ namespace Chisel.Editors
             color     = default;
             thickness = 0;
             return false;
+        }
+
+        // a generator that made no shape is drawn: as its last good shape (true), or as a box
+        internal bool IsDrawnShapeless(ChiselGeneratorComponent generator, out bool asItsLastGoodShape)
+        {
+            asItsLastGoodShape = lastGoodShapes.TryGetValue(generator, out var lastGood) && lastGood.wireframes.Count > 0;
+            return shapelessGenerators.Contains(generator);
         }
 
         internal bool HasOutline(CSGTreeBrush brush)
@@ -819,10 +983,10 @@ namespace Chisel.Editors
                 s_UpdateBrushLineCache = false;
                 brushOutlineRenderer.Begin();
                 GetOutlineStates();
-                OutlineColor(true, false, CSGOperationType.Additive, out var selectedColor, out var selectedThickness);
+                OutlineColor(ChiselShapeProblem.None, true, false, CSGOperationType.Additive, out var selectedColor, out var selectedThickness);
                 var lockedColor = ColorManager.LockedOutlineColor;
 
-                // the carving brushes first, so the selected ones are drawn over them
+                // the carving brushes first, so the selected ones and those with a problem are drawn over them
                 for (int pass = 0; pass < 2; pass++)
                 {
                     var index = 0;
@@ -840,11 +1004,14 @@ namespace Chisel.Editors
                         var outline  = pair.Key;
                         var brush    = outline.brush;
                         var selected = brushSelected.Contains(brush);
-                        if (selected != (pass == 1))
+                        var hasProblem = brushProblems.TryGetValue(brush, out var problem);
+                        if ((selected || hasProblem) != (pass == 1))
                             continue;
                         Color color;
                         float thickness;
-                        if (selected)
+                        if (hasProblem)
+                            OutlineColor(problem, selected, false, CSGOperationType.Additive, out color, out thickness);
+                        else if (selected)
                         {
                             color     = brushLocked.Contains(brush) ? lockedColor : selectedColor;
                             thickness = selectedThickness;
@@ -852,7 +1019,7 @@ namespace Chisel.Editors
                         {
                             if (!brushCarving.TryGetValue(brush, out var carving))
                                 carving = CSGOperationType.Additive;
-                            if (!OutlineColor(false, false, carving, out color, out thickness))
+                            if (!OutlineColor(ChiselShapeProblem.None, false, false, carving, out color, out thickness))
                                 continue;
                         }
 
@@ -865,7 +1032,7 @@ namespace Chisel.Editors
 
                         var drawOutline       = (VisualizationMode & VisualizationMode.Outline) == VisualizationMode.Outline;
                         var drawSimpleOutline = (VisualizationMode & VisualizationMode.SimpleOutline) == VisualizationMode.SimpleOutline;
-                        var simpleColor       = selected ? ColorManager.UnselectedOutlineColor : color;
+                        var simpleColor       = selected && !hasProblem ? ColorManager.UnselectedOutlineColor : color;
 
                         // the wireframe is a copy of the brush's outline, unless it's out of date
                         if (state.hasOutline && wireframe.outlineHash == state.outlineHash)
@@ -888,9 +1055,10 @@ namespace Chisel.Editors
 
                     foreach (var shape in shapeOutlines.Values)
                     {
-                        if (shape.wireframe == null || !shape.node.Valid || shape.selected != (pass == 1))
+                        var shapeProblem = shape.problem != ChiselShapeProblem.None;
+                        if (shape.wireframe == null || !shape.node.Valid || (shape.selected || shapeProblem) != (pass == 1))
                             continue;
-                        if (!OutlineColor(shape.selected, shape.locked, shape.carving, out var color, out var thickness))
+                        if (!OutlineColor(shape.problem, shape.selected, shape.locked, shape.carving, out var color, out var thickness))
                             continue;
                         Matrix4x4 transformation = shape.node.NodeToTreeSpaceMatrix;
                         if (shape.modelTransform)
@@ -900,8 +1068,13 @@ namespace Chisel.Editors
                             brushOutlineRenderer.DrawOutlines(transformation, shape.wireframe, color, thickness: thickness, onlyInnerLines: false);
 
                         if ((VisualizationMode & VisualizationMode.SimpleOutline) == VisualizationMode.SimpleOutline)
-                            brushOutlineRenderer.DrawSimpleOutlines(transformation, shape.wireframe, shape.selected ? ColorManager.UnselectedOutlineColor : color);
+                            brushOutlineRenderer.DrawSimpleOutlines(transformation, shape.wireframe, shape.selected && !shapeProblem ? ColorManager.UnselectedOutlineColor : color);
                     }
+                }
+                foreach (var generator in shapelessGenerators)
+                {
+                    if (generator)
+                        DrawShapeless(generator, ColorManager.ProblemOutlineColor);
                 }
                 brushOutlineRenderer.End();
             }
@@ -988,6 +1161,7 @@ namespace Chisel.Editors
                 {
                     UpdateBrushState();
                     brushOutlineRenderer.RenderAll(camera);
+                    ChiselDecalGizmos.DrawDecalsDrawingNothing();
                 }
                 // the selected surfaces shown in any tool while asked (a part picked in the Surface Browser), and the
                 // highlighted ones (a part under the mouse there)

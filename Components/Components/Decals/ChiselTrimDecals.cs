@@ -69,7 +69,7 @@ namespace Chisel.Components
                 return false;
             var settings = decal.Settings;
             var size = math.abs((float3)settings.size);
-            if (!(size.x > kEpsilon) || !(size.y > kEpsilon))
+            if (!HasSize(size))
                 return false;
             var fill = decal.TrimFill;
             // one image is on the first edge only
@@ -304,6 +304,37 @@ namespace Chisel.Components
             public float  length;
             public float3 acrossA, acrossB;
             public float  slantStartA, slantEndA, slantStartB, slantEndB;
+        }
+
+        /// <summary>Whether a trim of this size has an image: a length along its edge and a height across it (its depth
+        /// comes from its height)</summary>
+        public static bool HasSize(float3 size)
+        {
+            size = math.abs(size);
+            return size.x > kEpsilon && size.y > kEpsilon;
+        }
+
+        /// <summary>
+        /// The first edge a trim decal's targets lie on, as <see cref="TryDescribe"/> finds it, whatever the decal's size
+        /// or material: in the space of the returned model. False when its first pair isn't in a model or shares no edge.
+        /// </summary>
+        public static bool TryFindEdge(ChiselDecalComponent decal, out ChiselModelComponent model, out float3 edgeFrom, out float3 edgeTo)
+        {
+            edgeFrom = edgeTo = float3.zero;
+            model = null;
+            var lookup  = new ChiselGeneratorParts.Lookup();
+            var targets = new List<ChiselDecalSurfaceTarget>();
+            var pairs   = new List<int>();
+            EveryPart(decal.Targets, targets, pairs, lookup);
+            if (targets.Count < 2)
+                return false;
+            var edgeIndex = decal.TrimEdgeOf(pairs[0], out var edgeOnSecond);
+            if (!TryEdge(targets[0], targets[1], edgeIndex, edgeOnSecond, decal.transform.position, decal.hasTrimLine, decal.trimLinePoint,
+                         decal.trimLineDirection, out model, out var edge, lookup))
+                return false;
+            edgeFrom = edge.start;
+            edgeTo   = edge.start + edge.direction * edge.length;
+            return true;
         }
 
         static bool TryEdge(ChiselDecalSurfaceTarget a, ChiselDecalSurfaceTarget b, int edgeIndex, bool edgeOfB, float3 worldReference, bool keep,

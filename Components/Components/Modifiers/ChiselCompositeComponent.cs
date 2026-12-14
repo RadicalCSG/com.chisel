@@ -25,8 +25,8 @@ namespace Chisel.Components
         [SerializeField,HideInInspector] CSGOperationType operation; // NOTE: name is used in ChiselCompositeEditor
         public CSGOperationType Operation { get { return operation; } set { if (value == operation) return; operation = value; if (Node.Valid) Node.Operation = operation; } }
 
-        const string kModelHasNoChildrenMessage = kNodeTypeName + " has no children and will not have an effect";
-        const string kFailedToGenerateNodeMessage = "Failed to generate internal representation of " + kNodeTypeName + " (this should never happen)";
+        const string kModelHasNoChildrenMessage = "This composite has no children, so it has no effect";
+        const string kFailedToGenerateNodeMessage = "This composite could not be added to the CSG tree";
 
         // Will show a warning icon in hierarchy when a generator has a problem (do not make this method slow, it is called a lot!)
         public override void GetMessages(IChiselMessageHandler messages)

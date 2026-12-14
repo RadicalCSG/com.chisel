@@ -287,8 +287,8 @@ namespace Chisel.Components
         // Will show a warning icon in hierarchy when generator has a problem (do not make this method slow, it is called a lot!)
         public override void GetMessages(IChiselMessageHandler messages)
         {
-            const string kModelHasNoChildrenMessage   = kNodeTypeName + " has no children and will not have an effect";
-            const string kFailedToGenerateNodeMessage = "Failed to generate internal representation of " + kNodeTypeName + " (this should never happen)";
+            const string kModelHasNoChildrenMessage   = "This model has no children, so it has no effect";
+            const string kFailedToGenerateNodeMessage = "This model could not be added to the CSG tree";
 		    //const string kChildNodesWithProblems    = kNodeTypeName + " has children with errors";
 
             if (!Node.Valid)

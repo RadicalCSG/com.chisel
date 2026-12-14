@@ -17,13 +17,15 @@ namespace Chisel.Editors
 		protected const string kGameObjectMenuPath              = "GameObject/Chisel/";
 		protected const int    kGameObjectMenuPriority          = 1;
 
-		protected const string kGameObjectMenuModelPath         = kGameObjectMenuPath + "Create ";
+		// named as Unity's own GameObject menu names what it makes: by what is made, without "Create"
+		protected const string kGameObjectMenuModelPath         = kGameObjectMenuPath;
 		protected const int    kGameObjectMenuModelPriority     = -5;
-		protected const string kGameObjectMenuCompositePath     = kGameObjectMenuPath + "Create Composites/";
+		protected const string kGameObjectMenuCompositePath     = kGameObjectMenuPath + "Composite/";
 		protected const int    kGameObjectMenuCompositePriority = -4;
-		protected const string kGameObjectMenuNodePath          = kGameObjectMenuPath + "Create Generators/";
+		protected const string kGameObjectMenuNodePath          = kGameObjectMenuPath + "Generator/";
 		protected const int    kGameObjectMenuNodePriority      = -3;
-		protected const string kGameObjectMenuOperationPath     = kGameObjectMenuPath + "Set Operation To/";
+		internal  const int    kGameObjectMenuDecalPriority     = -2;
+		protected const string kGameObjectMenuOperationPath     = kGameObjectMenuPath + "Set Operation/";
 		protected const int    kGameObjectMenuOperationPriority = -1;
 
 		const string kDefaultCompositeName = "Composite";
@@ -93,24 +95,68 @@ namespace Chisel.Editors
 
 
 
+        // A node made from the GameObject menu: under the object the menu was used on (a generator's parent, as nothing
+        // goes in a generator), else under the active model. A node that ends up outside any model is given a model of its
+        // own, which becomes the active one; null when it can't be made
+        internal static T MenuCreate<T>(MenuCommand menuCommand, string name) where T : ChiselNodeComponent
+        {
+            var context         = menuCommand.context as GameObject;
+            var typeIsModel     = typeof(T) == typeof(ChiselModelComponent);
+            var activeModel     = typeIsModel ? null : ChiselModelManager.Instance.ActiveModel;
+            var parentTransform = context ? context.transform : activeModel ? activeModel.transform : null;
+            if (parentTransform && parentTransform.GetComponent<ChiselGeneratorComponent>())
+                parentTransform = parentTransform.parent;
+
+            var component = parentTransform ? ChiselComponentFactory.Create<T>(name, parentTransform) : ChiselComponentFactory.Create<T>(name);
+            if (!component)
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parentTransform));
+                return null;
+            }
+
+            if (component is ChiselGeneratorComponent generator)
+            {
+                ChiselActiveMaterial.GiveTo(generator);
+                ChiselDefaultUVScale.GiveTo(generator);
+            }
+
+            var gameObject = component.gameObject;
+            GameObjectUtility.SetParentAndAlign(gameObject, parentTransform ? parentTransform.gameObject : null);
+
+            ChiselModelComponent model;
+            if (!typeIsModel)
+            {
+                model = gameObject.GetComponentInParent<ChiselModelComponent>();
+                if (!model)
+                {
+                    // made where the node was just made, so it isn't locked, and in its place
+                    var siblingIndex = gameObject.transform.GetSiblingIndex();
+                    model = ChiselModelManager.Instance.CreateNewModel(gameObject.transform.parent);
+                    if (model)
+                    {
+                        model.transform.SetSiblingIndex(siblingIndex);
+                        MoveTargetsUnderModel(new UnityEngine.Object[] { component }, model);
+                    }
+                }
+            } else
+                model = component as ChiselModelComponent;
+
+            // the active model is set before the node is selected, as selecting it would select the model instead
+            ChiselModelManager.Instance.ActiveModel = model;
+            Selection.activeObject = gameObject;
+            return component;
+        }
+
 		internal static ChiselCompositeComponent MenuCreateComposite(MenuCommand menuCommand, CSGOperationType operationType)
 		{
-			var context   = menuCommand.context as GameObject;
-			var parent    = context ? context.transform : null;
-			var composite = ChiselComponentFactory.Create<ChiselCompositeComponent>($"{operationType} Composite", parent);
-			if (!composite)
-			{
-				ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parent));
-				return null;
-			}
-			GameObjectUtility.SetParentAndAlign(composite.gameObject, context);
-			composite.Operation = operationType;
-			Selection.activeObject = composite.gameObject;
+			var composite = MenuCreate<ChiselCompositeComponent>(menuCommand, $"{operationType} Composite");
+			if (composite)
+				composite.Operation = operationType;
 			return composite;
 		}
 
 		[MenuItem(kGameObjectMenuCompositePath + nameof(CSGOperationType.Additive), false, kGameObjectMenuCompositePriority)] protected static void CreateAdditiveComposite(MenuCommand menuCommand) { MenuCreateComposite(menuCommand, CSGOperationType.Additive); }
-        [MenuItem(kGameObjectMenuCompositePath + nameof(CSGOperationType.Subtractive), false, kGameObjectMenuCompositePriority)] protected static void CreatSubtractiveComposite(MenuCommand menuCommand) { MenuCreateComposite(menuCommand, CSGOperationType.Subtractive); }
+        [MenuItem(kGameObjectMenuCompositePath + nameof(CSGOperationType.Subtractive), false, kGameObjectMenuCompositePriority)] protected static void CreateSubtractiveComposite(MenuCommand menuCommand) { MenuCreateComposite(menuCommand, CSGOperationType.Subtractive); }
         [MenuItem(kGameObjectMenuCompositePath + nameof(CSGOperationType.Intersecting), false, kGameObjectMenuCompositePriority)] protected static void CreateIntersectingComposite(MenuCommand menuCommand) { MenuCreateComposite(menuCommand, CSGOperationType.Intersecting); }
 
 
@@ -128,7 +174,9 @@ namespace Chisel.Editors
 
 
 
-        [MenuItem(ChiselNodeEditorBase.kGameObjectMenuPath + "Encapsulate selection in Composite", false, kGameObjectMenuPriority)]
+        const string kEncapsulateMenuPath = kGameObjectMenuPath + "Encapsulate Selection in Composite";
+
+        [MenuItem(kEncapsulateMenuPath, false, kGameObjectMenuPriority)]
         protected static void EncapsulateInComposite(MenuCommand menuCommand)
         {
             var gameObjects = Selection.gameObjects;
@@ -270,7 +318,7 @@ namespace Chisel.Editors
                 EditorGUIUtility.PingObject(targetObjects[t]);
         }
 
-        [MenuItem(ChiselNodeEditorBase.kGameObjectMenuPath + "Encapsulate selection in Composite", true)]
+        [MenuItem(kEncapsulateMenuPath, true)]
         protected static bool ValidateEncapsulateInComposite(MenuCommand menuCommand)
         {
             var gameObjects = Selection.gameObjects;
@@ -400,69 +448,7 @@ namespace Chisel.Editors
         // we can only do this from place where we specifically know which component the menu is for.
         protected static void CreateAsGameObjectMenuCommand(MenuCommand menuCommand, string name)
         {
-            T component;
-            // If we use the command object on a gameobject in the hierarchy, choose that gameobject
-            // Otherwise: choose the activeModel (if available)
-            var context             = (menuCommand.context as GameObject);
-            var typeIsModel         = (typeof(T) == typeof(ChiselModelComponent));
-			var defaultParent       = typeIsModel ? null : ((ChiselModelManager.Instance.ActiveModel != null) ? ChiselModelManager.Instance.ActiveModel.gameObject : null);
-            var parentGameObject    = (context != null) ? context : defaultParent;
-            var parentTransform     = (parentGameObject == null) ? null : parentGameObject.transform;
-
-            // If we used the command object on a generator, choose it's parent to prevent us from 
-            // adding a generator as a child to a generator
-            if (parentTransform &&
-                parentTransform.GetComponent<ChiselGeneratorComponent>())
-            {
-                parentTransform = parentTransform.parent;
-                parentGameObject = (parentTransform == null) ? null : parentTransform.gameObject;
-            }
-
-            // Create the gameobject
-            if (parentTransform)
-                component = ChiselComponentFactory.Create<T>(name, parentTransform);
-            else
-                component = ChiselComponentFactory.Create<T>(name);
-            if (!component)
-            {
-                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parentTransform));
-                return;
-            }
-
-            if (component is ChiselGeneratorComponent generator)
-            {
-                ChiselActiveMaterial.GiveTo(generator);
-                ChiselDefaultUVScale.GiveTo(generator);
-            }
-
-            var gameObject  = component.gameObject;
-            GameObjectUtility.SetParentAndAlign(gameObject, parentGameObject);
-
-            // Find the appropriate model to make active after we created the generator
-            ChiselModelComponent model;
-            if (!typeIsModel)
-            {
-                model = gameObject.GetComponentInParent<ChiselModelComponent>();
-                // If we don't have a parent model, create one and put the generator underneath it
-                if (!model)
-                {
-                    // made where the generator was just made, so it isn't locked
-                    model = ChiselModelManager.Instance.CreateNewModel(gameObject.transform.parent);
-                    if (model)
-                    {
-                        // Make sure we create the model at the exact same location as the generator
-                        var modelTransform      = model.transform;
-                        var childSiblingIndex   = modelTransform.GetSiblingIndex();
-                        modelTransform.SetSiblingIndex(childSiblingIndex);
-                        MoveTargetsUnderModel(new[] { component }, model);
-                    }
-                }
-            } else
-                model = component as ChiselModelComponent;
-
-            // Set the active model before we select the gameobject, otherwise we'll be selecting the model instead
-            ChiselModelManager.Instance.ActiveModel = model;
-            Selection.activeObject = gameObject;
+            MenuCreate<T>(menuCommand, name);
         }
 
         public static bool IsPartOfDefaultModel(UnityEngine.Object[] targetObjects)

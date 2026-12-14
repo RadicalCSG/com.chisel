@@ -64,21 +64,23 @@ namespace Chisel.Editors
 #if UNITY_6000_7_OR_NEWER
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
-        class HierarchyMessageHandler : IChiselMessageHandler
+        internal sealed class HierarchyMessageHandler : IChiselMessageHandler
 		{
 			public MessageDestination Destination
 			{
 				get { return MessageDestination.Hierarchy; }
 			}
 
-			static System.Text.StringBuilder warningStringBuilder = new System.Text.StringBuilder();
+			readonly System.Text.StringBuilder warningStringBuilder = new();
 
 			public void SetTitle(string name, UnityEngine.Object reference)
 			{
 			}
 
+			// a row has no room for the button, so the message is shown without it
 			public void Warning(string message, Action buttonAction, string buttonText)
             {
+                Warning(message);
             }
 
             public void Warning(string message)
@@ -95,23 +97,18 @@ namespace Chisel.Editors
 
         static HierarchyMessageHandler hierarchyMessageHandler = new HierarchyMessageHandler();
 
-        public static GUIContent GetHierarchyIcon(ChiselNodeComponent node, out bool hasValidState)
+        // The icons are shared by every node of a type and operation, so a node's warnings are asked for apart from them
+        public static bool HasHierarchyWarning(IChiselMessageProvider node)
         {
             hierarchyMessageHandler.Clear();
             node.GetMessages(hierarchyMessageHandler);
-            string nodeMessage;
-            if (hierarchyMessageHandler.Length != 0)
-            {
-                hasValidState = false;
-                nodeMessage = hierarchyMessageHandler.ToString();
-            } else
-            {
-                hasValidState = true;
-                nodeMessage = string.Empty;
-            }
-            var hierarchyIcon = GetHierarchyIcon(node);
-            hierarchyIcon.tooltip = nodeMessage;
-            return hierarchyIcon;
+            return hierarchyMessageHandler.Length != 0;
+        }
+
+        // The node's warnings, one per line, empty without any
+        public static string HierarchyWarning(IChiselMessageProvider node)
+        {
+            return HasHierarchyWarning(node) ? hierarchyMessageHandler.ToString() : string.Empty;
         }
     }
 }

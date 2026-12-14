@@ -29,7 +29,7 @@ tool's options are shown in an overlay in the scene view:
 
 The create tool draws boxes, cylinders, capsules, hemispheres, spheres, linear and spiral stairs, and free drawn
 shapes. Every generator, including the stadium, torus, revolved shape and pathed stairs, can also be created with
-**GameObject > Chisel > Create Generators**.
+**GameObject > Chisel > Generator**.
 
 ### Generators
 ![Stairs Generator](Documentation~/Images/stairs_generator.gif)
@@ -61,7 +61,7 @@ Every generator, brush and composite has an operation:
 
 ![CSG Operations](Documentation~/Images/csg_operations.gif)
 
-You can also set the operation of the selection with **GameObject > Chisel > Set Operation To**.
+You can also set the operation of the selection with **GameObject > Chisel > Set Operation**.
 
 See [Operations](https://github.com/RadicalCSG/com.chisel/wiki/Operations) on the wiki.
 
@@ -71,7 +71,7 @@ Put generators and brushes under a **Composite** to combine them into one shape 
 intersect the whole shape, with the composite's own operation, with the shapes above it. This lets you build more
 complicated shapes, such as a window frame with its hole, and use them as one.
 
-Create one with **GameObject > Chisel > Create Composites**, or put the selection in one with
-**GameObject > Chisel > Encapsulate selection in Composite**.
+Create one with **GameObject > Chisel > Composite**, or put the selection in one with
+**GameObject > Chisel > Encapsulate Selection in Composite**.
 
 See [Hierarchical CSG](https://github.com/RadicalCSG/com.chisel/wiki/Hierarchical-CSG) on the wiki.

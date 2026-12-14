@@ -19,6 +19,7 @@ namespace Chisel.Core
 		[NoAlias, ReadOnly] public NativeList<BlobAssetReference<BasePolygonsBlob>> basePolygonCache;
 		[NoAlias, ReadOnly] public NativeList<NodeTransformations> transformationCache;
 		[NoAlias, ReadOnly] public NativeList<MinMaxAABB> brushTreeSpaceBounds;    // by node order
+		[NoAlias, ReadOnly] public NativeList<BlobAssetReference<BrushesTouchedByBrush>> brushesTouchedByBrushCache;
 
 		[NoAlias, ReadOnly] public NativeStream.Reader input;
 		[NoAlias, ReadOnly] public NativeArray<MeshQuery> meshQueries;
@@ -856,6 +857,20 @@ namespace Chisel.Core
 				finalFaceNormal = -finalFaceNormal;   // lighting for the "inside"
 		}
 
+		// Whether none of the brushes it touches comes before it in the tree: false when that isn't known
+		bool TouchesNoEarlierBrush(int brushNodeOrder)
+		{
+			if (brushNodeOrder >= brushesTouchedByBrushCache.Length || !brushesTouchedByBrushCache[brushNodeOrder].IsCreated)
+				return false;
+			ref var touching = ref brushesTouchedByBrushCache[brushNodeOrder].Value.brushIntersections;
+			for (int i = 0; i < touching.Length; i++)
+			{
+				if (touching[i].nodeIndexOrder.nodeOrder < brushNodeOrder)
+					return false;
+			}
+			return true;
+		}
+
 		public unsafe void Execute(int index)
 		{
 			var count = input.BeginForEachIndex(index);
@@ -953,6 +968,7 @@ namespace Chisel.Core
 				for (int surf = 0; surf < baseSurfaceCount; surf++)
 					noSmoothingGroups &= baseSurfaces[surf].smoothingGroup == 0 && baseSurfaces[surf].smoothingKey == 0;
 				root.noSmoothingGroups = noSmoothingGroups;
+				root.touchesNoEarlierBrush = TouchesNoEarlierBrush(brushNodeOrder);
 				var anyDiscarded = false;
 				for (int p = 0; p < parts.Length && !anyDiscarded; p++)
 					anyDiscarded = parts[p].y == (int)kDiscardedPart;

@@ -5,6 +5,7 @@ namespace Chisel.Components
 {
     [ExecuteInEditMode, HelpURL(kDocumentationBaseURL + kNodeTypeName + kDocumentationExtension)]
     [DisallowMultipleComponent, AddComponentMenu("Chisel/" + kNodeTypeName)]
+    [Icon(kIconBasePath + "stadium" + kIconExtension)]
     public sealed class ChiselStadiumComponent : ChiselBrushGeneratorComponent<ChiselStadiumDefinition, Core.ChiselStadium>
     {
         public const string kNodeTypeName = Core.ChiselStadiumDefinition.kNodeTypeName;

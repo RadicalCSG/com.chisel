@@ -14,8 +14,37 @@ namespace Chisel.Components
     /// </remarks>
     // one decal of any kind to a game object
     [DisallowMultipleComponent]
-    public abstract class ChiselDecalBaseComponent : MonoBehaviour
+    public abstract class ChiselDecalBaseComponent : MonoBehaviour, IChiselMessageProvider
     {
+        public const string kNoMaterialMessage = "A decal without a material draws nothing";
+        public const string kNoSizeMessage     = "The decal has no size, so it covers nothing";
+
+        /// <summary>Why the decal draws nothing, shown in its inspector and in the hierarchy</summary>
+        public virtual void GetMessages(IChiselMessageHandler messages)
+        {
+            if (material == null)
+                messages.Warning(kNoMaterialMessage);
+            if (HasNoSize)
+                messages.Warning(kNoSizeMessage);
+        }
+
+        /// <summary>It draws nothing as it is set, so its outline is always drawn, in the problem outline color</summary>
+        public virtual bool DrawsNothing => material == null || HasNoSize;
+
+        /// <summary>Its box is too small to draw: as the CSG decides it (DecalVolume), each of its sides must be larger
+        /// than <see cref="DecalVolume.kMinSize"/></summary>
+        public virtual bool HasNoSize
+        {
+            get
+            {
+                var size = settings.size;
+                return !IsASize(size.x) || !IsASize(size.y) || !IsASize(size.z);
+            }
+        }
+
+        /// <summary>Larger than the CSG's smallest decal side either way, and not infinite or NaN</summary>
+        protected static bool IsASize(float side) => float.IsFinite(side) && Mathf.Abs(side) > DecalVolume.kMinSize;
+
         [SerializeField] Material material;
         [SerializeField] ChiselDecalSettings settings = ChiselDecalSettings.Default;
         // Empty: every surface the decal reaches. Otherwise only these, and nothing when none of them exists.

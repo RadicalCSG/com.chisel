@@ -20,7 +20,6 @@ namespace Chisel.Editors
         static readonly GUIContent kExtrudeHeightContent = new GUIContent("Extrude Height", "How far Extrude Out and Push In take the shape out of or into its surface.");
         static readonly GUIContent kExtrudeOutContent    = new GUIContent("Extrude Out", "The shape becomes a brush on its surface, Extrude Height tall, that adds to its brush.");
         static readonly GUIContent kPushInContent        = new GUIContent("Push In", "The shape becomes a brush, Extrude Height deep, that cuts into its brush.");
-        const string kNoTargetMessage = "The shape isn't on a surface: set the brush it is drawn on.";
 
         /// <summary>Whether a polygon decal takes a material: a surface's, never a decal's</summary>
         internal static bool TakesMaterial(Material material) => ChiselMaterialField.Takes(material, decals: false);
@@ -43,10 +42,9 @@ namespace Chisel.Editors
 
             var settings = serializedObject.FindProperty(ChiselDecalBaseComponent.kSettingsName);
             var material = serializedObject.FindProperty(ChiselDecalBaseComponent.kMaterialName);
+            ChiselDecalEditor.ShowMessages(targets);
             MaterialField(material);
             ChiselDecalEditor.TransparencyFields(settings, null);
-            if (material.objectReferenceValue == null && !material.hasMultipleDifferentValues)
-                EditorGUILayout.HelpBox(ChiselDecalEditor.kNoMaterialMessage, MessageType.Info);
 
             SurfaceFields(settings);
 
@@ -74,8 +72,6 @@ namespace Chisel.Editors
                 var brush = first.FindPropertyRelative(nameof(ChiselDecalSurfaceTarget.brush));
                 EditorGUILayout.PropertyField(brush, kTargetBrushContent);
                 EditorGUILayout.PropertyField(first.FindPropertyRelative(nameof(ChiselDecalSurfaceTarget.surfaceIndex)), kTargetSurfaceContent);
-                if (brush.objectReferenceValue == null)
-                    EditorGUILayout.HelpBox(kNoTargetMessage, MessageType.Warning);
             }
             var depth = settings.FindPropertyRelative(nameof(ChiselDecalSettings.size)).FindPropertyRelative("z");
             ChiselValueFieldGUI.Layout(depth, kDepthContent, ChiselValueKind.Distance);

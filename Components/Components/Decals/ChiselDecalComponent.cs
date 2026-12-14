@@ -43,6 +43,7 @@ namespace Chisel.Components
     /// </summary>
     [ExecuteAlways, DisallowMultipleComponent]
     [AddComponentMenu("Chisel/Decal")]
+    [Icon(ChiselNodeComponent.kIconBasePath + "decal" + ChiselNodeComponent.kIconExtension)]
     public sealed class ChiselDecalComponent : ChiselDecalBaseComponent
     {
         public const string kNodeTypeName = "Decal";
@@ -67,6 +68,30 @@ namespace Chisel.Components
         public const string kTrimMirrorName = nameof(trimMirror);
         public const string kImageTileName  = nameof(imageTile);
         public const string kRepeatName     = nameof(repeat);
+
+        public const string kTrimNeedsTwoMessage = "A trim decal lies on the edge between two surfaces: place it on one from the surface browser";
+        public const string kTrimNoEdgeMessage   = "The trim's surfaces don't meet in an edge, so it draws nothing";
+
+        // the last update found its surfaces share no edge (ChiselDecalManager); false when it didn't look
+        [NonSerialized] internal bool trimEdgeMissing;
+
+        public override void GetMessages(IChiselMessageHandler messages)
+        {
+            base.GetMessages(messages);
+            // its edges are its targets in pairs
+            if (shape == ChiselDecalShape.Trim && TargetList.Count < 2)
+                messages.Warning(kTrimNeedsTwoMessage);
+            if (TrimEdgeMissing)
+                messages.Warning(kTrimNoEdgeMessage);
+        }
+
+        public override bool DrawsNothing => base.DrawsNothing || (shape == ChiselDecalShape.Trim && (TargetList.Count < 2 || TrimEdgeMissing));
+
+        /// <summary>A trim decal on two surfaces that, in the model's last update, shared no edge</summary>
+        public bool TrimEdgeMissing => shape == ChiselDecalShape.Trim && TargetList.Count >= 2 && !HasNoSize && trimEdgeMissing;
+
+        /// <summary>A trim's image has no length or height (its depth comes from its height); a box decal, any side</summary>
+        public override bool HasNoSize => shape == ChiselDecalShape.Trim ? !ChiselTrimDecals.HasSize(Settings.size) : base.HasNoSize;
 
         /// <summary>A box decal projects through its box; a trim decal lies on the edge between its first two targets
         /// (size.x: the image's length along the edge, size.y: its height across both surfaces), and its transform isn't used.</summary>

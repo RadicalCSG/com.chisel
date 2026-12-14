@@ -2014,6 +2014,34 @@ namespace Chisel.Components.Tests
             Assert.That(drawn, Is.Zero, "something was drawn");
         }
 
+        sealed class Warnings : IChiselMessageHandler
+        {
+            public readonly List<string> messages = new();
+            public MessageDestination Destination => MessageDestination.Inspector;
+            public void SetTitle(string name, UnityEngine.Object reference) { }
+            public void Warning(string message, Action buttonAction, string buttonText) { messages.Add(message); }
+            public void Warning(string message) { messages.Add(message); }
+        }
+
+        // A generator of several brushes whose settings make no shape says so, as one brush that makes none does
+        [Test]
+        public void AnExtrudedShapeWithoutArea_SaysItMakesNoShape()
+        {
+            var shape = Generator<ChiselExtrudedShapeComponent>(out _);
+            var warnings = new Warnings();
+            shape.GetMessages(warnings);
+            Assert.That(shape.BuiltAShape, Is.True);
+            Assert.That(warnings.messages, Is.Empty, "a shape with area");
+
+            shape.definition.shape = new Curve2D(new CurveControlPoint2D(0, 0), new CurveControlPoint2D(1, 0), new CurveControlPoint2D(2, 0));
+            shape.OnValidate();
+            Update();
+            Assert.That(shape.BuiltAShape, Is.False);
+            shape.GetMessages(warnings);
+            Assert.That(warnings.messages, Has.Count.EqualTo(1));
+            Assert.That(warnings.messages[0], Does.Contain("no shape"));
+        }
+
         // An extruded shape whose outline crosses itself, like a bow tie, is built as both its halves, each filled, closed
         [Test]
         public void AnExtrudedShapeThatCrossesItself_FillsBothHalves()

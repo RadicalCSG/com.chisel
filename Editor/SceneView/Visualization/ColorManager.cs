@@ -12,5 +12,7 @@ namespace Chisel.Editors
         public static Color SubtractiveOutlineColor   => ChiselColors.SubtractiveOutline.Value;
         public static Color IntersectingOutlineColor  => ChiselColors.IntersectingOutline.Value;
         public static Color LockedOutlineColor        => ChiselColors.LockedOutline.Value;
+        public static Color ProblemOutlineColor       => ChiselColors.ProblemOutline.Value;
+        public static Color RemovedOutlineColor       => ChiselColors.RemovedOutline.Value;
     }
 }

@@ -42,13 +42,15 @@ namespace Chisel.Editors.Tests
 
             model = new GameObject("Model").AddComponent<ChiselModelComponent>();
             created.Add(model.gameObject);
-            additive     = Box("Additive",     model.transform, CSGOperationType.Additive,     0);
-            subtractive  = Box("Subtractive",  model.transform, CSGOperationType.Subtractive,  2);
-            intersecting = Box("Intersecting", model.transform, CSGOperationType.Intersecting, 4);
+            // each cuts some of the additive box, which is left in part, so none has a problem, which would be drawn
+            // in its own color
+            additive     = Box("Additive",     model.transform, CSGOperationType.Additive,     Vector3.zero,                  Vector3.one * 4);
+            subtractive  = Box("Subtractive",  model.transform, CSGOperationType.Subtractive,  new Vector3(0.5f, 3.5f, 0.5f), Vector3.one);
+            intersecting = Box("Intersecting", model.transform, CSGOperationType.Intersecting, new Vector3(-1, -1, -1),       new Vector3(4.5f, 6, 6));
             var composite = new GameObject("Subtractive Composite").AddComponent<ChiselCompositeComponent>();
             composite.transform.SetParent(model.transform, false);
             composite.Operation = CSGOperationType.Subtractive;
-            inSubtractiveComposite = Box("In Subtractive Composite", composite.transform, CSGOperationType.Additive, 6);
+            inSubtractiveComposite = Box("In Subtractive Composite", composite.transform, CSGOperationType.Additive, new Vector3(2, 3.5f, 0.5f), Vector3.one);
             Update();
         }
 
@@ -83,11 +85,12 @@ namespace Chisel.Editors.Tests
             }
         }
 
-        static ChiselBoxComponent Box(string name, Transform parent, CSGOperationType operation, float x)
+        static ChiselBoxComponent Box(string name, Transform parent, CSGOperationType operation, Vector3 position, Vector3 size)
         {
             var box = new GameObject(name).AddComponent<ChiselBoxComponent>();
             box.transform.SetParent(parent, false);
-            box.transform.localPosition = new Vector3(x, 0, 0);
+            box.transform.localPosition = position;
+            box.transform.localScale    = size;
             box.Operation = operation;
             return box;
         }
@@ -178,15 +181,18 @@ namespace Chisel.Editors.Tests
         [Test]
         public void ABrushMadeSubtractive_IsShownOnceTheModelIsUpdated()
         {
+            // after the additive box, so made subtractive it cuts it
+            var later = Box("Later", model.transform, CSGOperationType.Additive, new Vector3(3, 3.5f, 0.5f), Vector3.one);
+            Update();
             Show(true, true);
-            AssertNotDrawn(additive);
+            AssertNotDrawn(later);
 
-            additive.Operation = CSGOperationType.Subtractive;
+            later.Operation = CSGOperationType.Subtractive;
             Update();
             // as the scene view would, after the models were updated
             ChiselOutlineRenderer.Instance.UpdateBrushOutlinesNow(all: false);
 
-            AssertDrawn(additive, ColorManager.SubtractiveOutlineColor);
+            AssertDrawn(later, ColorManager.SubtractiveOutlineColor);
         }
 
         [Test]

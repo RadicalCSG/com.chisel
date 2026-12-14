@@ -257,6 +257,27 @@ namespace Chisel.Editors.Tests
             Assert.That(HorizontalOffCenter(pixels, width, 2), Is.EqualTo(expected));
         }
 
+        // A component without an [Icon] shows Unity's script icon in its inspector header and the Add Component menu
+        [Test]
+        public void EveryComponentInTheAddComponentMenu_HasItsOwnIcon()
+        {
+            var checkedAny = false;
+            var missing = new List<string>();
+            foreach (var type in TypeCache.GetTypesDerivedFrom<MonoBehaviour>())
+            {
+                if (type.IsAbstract || !IsChisels(type))
+                    continue;
+                var menu = type.GetCustomAttribute<AddComponentMenu>(inherit: false);
+                if (menu == null || string.IsNullOrEmpty(menu.componentMenu))
+                    continue;
+                checkedAny = true;
+                if (type.GetCustomAttribute<IconAttribute>(inherit: false) == null)
+                    missing.Add(type.Name);
+            }
+            Assert.That(checkedAny, Is.True, "no Chisel component in the Add Component menu");
+            Assert.That(missing, Is.Empty, "without an icon of their own");
+        }
+
         // Unity loads a component's [Icon] by the path given, which on Linux must name the file exactly
         [Test]
         public void EveryIconAttribute_NamesItsFileExactly()

@@ -13,6 +13,7 @@ namespace Chisel.Components
     /// </summary>
     [ExecuteAlways, DisallowMultipleComponent]
     [AddComponentMenu("Chisel/Polygon Decal")]
+    [Icon(ChiselNodeComponent.kIconBasePath + "polygon_decal" + ChiselNodeComponent.kIconExtension)]
     public sealed class ChiselPolygonDecalComponent : ChiselDecalBaseComponent
     {
         public const string kNodeTypeName = "Polygon Decal";
@@ -25,6 +26,72 @@ namespace Chisel.Components
         [SerializeField] List<ChiselDecalCornerAnchor> anchors = new();
 
         public const string kPolygonName = nameof(polygon);
+
+        public const string kNoSurfaceMessage     = "The shape isn't on a surface: set the brush it is drawn on";
+        public const string kNoPolygonMessage     = "The shape has fewer than three corners, so it covers nothing";
+        public const string kNoAreaMessage        = "The shape's corners lie on one line, so it covers nothing";
+        public const string kCrossesItselfMessage = "The shape's outline crosses itself";
+
+        public override void GetMessages(IChiselMessageHandler messages)
+        {
+            base.GetMessages(messages);
+            if (!TryGetSurface(out _))
+                messages.Warning(kNoSurfaceMessage);
+            switch (Shape)
+            {
+                case ChiselPolygonShape.TooFewCorners: messages.Warning(kNoPolygonMessage); break;
+                case ChiselPolygonShape.NoArea:        messages.Warning(kNoAreaMessage); break;
+                case ChiselPolygonShape.CrossesItself: messages.Warning(kCrossesItselfMessage); break;
+            }
+        }
+
+        public override bool DrawsNothing => base.DrawsNothing || !TryGetSurface(out _) || Shape != ChiselPolygonShape.Valid;
+
+        /// <summary>It reaches no depth into its surface, or its outline, which is its box, is too small (a bad shape is
+        /// warned about as that)</summary>
+        public override bool HasNoSize
+        {
+            get
+            {
+                if (!IsASize(Settings.size.z))
+                    return true;
+                if (Shape != ChiselPolygonShape.Valid)
+                    return false;
+                var min = polygon[0];
+                var max = min;
+                foreach (var corner in polygon)
+                {
+                    min = Vector2.Min(min, corner);
+                    max = Vector2.Max(max, corner);
+                }
+                return !IsASize(max.x - min.x) || !IsASize(max.y - min.y);
+            }
+        }
+
+        // what Shape found, until the polygon changes
+        [System.NonSerialized] ChiselPolygonShape shapeFound;
+        [System.NonSerialized] bool               shapeKnown;
+
+        /// <summary>Whether its polygon covers anything, and has an outline that doesn't cross itself</summary>
+        public ChiselPolygonShape Shape
+        {
+            get
+            {
+                if (!shapeKnown)
+                {
+                    shapeFound = ChiselPolygonShapes.Check(polygon);
+                    shapeKnown = true;
+                }
+                return shapeFound;
+            }
+        }
+
+        // the polygon may have been changed in the inspector, or by an undo
+        protected override void OnValidate()
+        {
+            shapeKnown = false;
+            base.OnValidate();
+        }
 
         protected override ChiselDecalSettings DefaultSettings
         {
@@ -46,6 +113,7 @@ namespace Chisel.Components
             polygon.Clear();
             if (points != null)
                 polygon.AddRange(points);
+            shapeKnown = false;
             AnchorCorners();
             ChiselDecalManager.SetDirty();
         }
