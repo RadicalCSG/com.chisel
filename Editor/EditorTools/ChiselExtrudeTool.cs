@@ -355,18 +355,35 @@ namespace Chisel.Editors
         #endregion
     }
 
-    /// <summary>What the Extrude tool does, while it is the active tool</summary>
+    /// <summary>What the Extrude tool does, while it is the active tool, and what an extruded brush gets: the active
+    /// material, or with Match Surface on the material and UV scale of the face it comes from</summary>
     [UnityEditor.Overlays.Overlay(typeof(SceneView), kOverlayTitle)]
     [Icon(ChiselNodeComponent.kIconBasePath + "drag_to_height" + ChiselNodeComponent.kIconExtension)]
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     sealed class ChiselExtrudeOverlay : UnityEditor.Overlays.IMGUIOverlay, UnityEditor.Overlays.ITransientOverlay
     {
         const string kOverlayTitle = "Chisel Extrude";
 
         public bool visible => ChiselExtrudeTool.IsActive();
 
+        static readonly GUIContent kMatchSurface = new("Match Surface", "An extruded brush takes the material and UV scale " +
+                                                       "of the face it comes from; off, it gets the active material and the default UV scale");
+
+        // beside the material's thumbnail, above its field
+        static readonly System.Action<Rect>[] kRows = { rect => ChiselMatchSurface.ToggleGUI(rect, kMatchSurface) };
+
+        /// <summary>The material shown: the one an extruded brush gets with Match Surface off</summary>
+        internal static Material ShownMaterial => ChiselActiveMaterial.ForNewBrushes;
+
+        /// <summary>A material picked in the overlay is the active one</summary>
+        internal static void Pick(Material material) => ChiselSurfaceBrowserPrefs.ActiveMaterial = material;
+
         public override void OnGUI()
         {
-            EditorGUILayout.HelpBox("Drag a face out of its brush to add, or into it to cut. Faces selected on their own are extruded together. Escape lets go.", MessageType.None);
+            EditorGUILayout.HelpBox("Drag selected faces out of its brush to add, or into to cut. Escape cancels.", MessageType.None);
+            ChiselActiveMaterial.RowGUI(ShownMaterial, GUIContent.none, Pick, kRows);
         }
     }
 }
