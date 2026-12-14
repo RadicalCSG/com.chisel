@@ -107,6 +107,14 @@ namespace Chisel.Editors
             return changed;
         }
 
+        /// <summary>The part of a vector's numbers rect that two numbers take, as wide as two of three, so a vector of
+        /// two lines up with the vectors of three on the rows around it</summary>
+        internal static Rect TwoOfThree(Rect numbers)
+        {
+            numbers.xMax -= (numbers.width - 2 * kSpacing) / 3 + kSpacing;
+            return numbers;
+        }
+
         // Where the numbers go, laid out as Unity lays out its own vector fields: after the label in wide mode, otherwise
         // on the line below it, indented; two numbers as wide as two of three, so they line up with vectors of three
         static Rect NumbersRect(Rect position, GUIContent label, int count)
@@ -122,7 +130,7 @@ namespace Chisel.Editors
                 {
                     numbers = EditorGUI.PrefixLabel(position, id, label);
                     if (count == 2)
-                        numbers.xMax -= (numbers.width - 2 * kSpacing) / 3 + kSpacing;
+                        numbers = TwoOfThree(numbers);
                 } else
                 {
                     var labelRect = EditorGUI.IndentedRect(new Rect(position.x, position.y, position.width, EditorGUIUtility.singleLineHeight));
