@@ -57,30 +57,31 @@ namespace Chisel.Core
 
         // the height of its middle, so its top or bottom can be moved without the other
         [Tooltip("How far above the object's position the middle of the tube is; dragging the top or bottom handle changes it")]
-        public float    offsetY;
+        [DistanceValue] public float    offsetY;
 
-        // Shown as "Outer Diameter X" when elliptical, else "Outer Diameter"
-        [ConditionalNamePart("{ellipsoid}", " X", "", nameof(isElliptical)), ConditionalName("Outer Diameter{ellipsoid}"), Tooltip("How wide the whole torus is, across its outside")]
-		public float    outerDiameter;
-
-        // Only shown when elliptical
-        [ConditionalHide(nameof(isElliptical)), Tooltip("How deep the whole torus is, across its outside")]
-		public float    outerDiameterZ;
+        // its width and, when elliptical, its depth on the same row
+        [ConditionalName("Outer Diameter"), ConditionalPair(nameof(outerDiameterZ), nameof(isElliptical)),
+            Tooltip("How wide the whole torus is across its outside; when elliptical, X is its width and Z its depth")]
+		[DistanceValue] public float    outerDiameter;
+        [HideInInspector]
+		[DistanceValue] public float    outerDiameterZ;
         // added to its width and depth: it is split at every 90 degrees a straight side is at, with the side in between
-        [Tooltip("How long its straight sides along x are, at its front and back, between its round ends; 0 for none")]
-        public float    straightLengthX;
-        [Tooltip("How long its straight sides along z are, at its left and right, between its round ends; 0 for none")]
-        public float    straightLengthZ;
-        // Shown as "Tube Width X" when elliptical, else "Tube Width"
-        [ConditionalNamePart("{ellipsoid}", " X", "", nameof(isElliptical)), ConditionalName("Tube Width{ellipsoid}"), Tooltip("How wide the tube is, from the hole to the outside")]
-        public float    tubeWidth;
-        // Only shown when elliptical; 0 when saved before there was one
-        [ConditionalHide(nameof(isElliptical)), Tooltip("How wide the tube is at the front and back, from the hole to the outside")]
-        public float    tubeWidthZ;
+        [ConditionalName("Straight Length"), ConditionalPair(nameof(straightLengthZ)),
+            Tooltip("How long its straight sides are between its round ends, 0 for none: X along x at its front and back, Z along z at its left and right")]
+        [DistanceValue] public float    straightLengthX;
+        [HideInInspector]
+        [DistanceValue] public float    straightLengthZ;
+        // its width and, when elliptical, its width at the front and back on the same row
+        [ConditionalName("Tube Width"), ConditionalPair(nameof(tubeWidthZ), nameof(isElliptical)),
+            Tooltip("How wide the tube is, from the hole to the outside; when elliptical, X at its left and right and Z at its front and back")]
+        [DistanceValue] public float    tubeWidth;
+        // 0 when saved before there was one
+        [HideInInspector]
+        [DistanceValue] public float    tubeWidthZ;
         [Tooltip("How high the tube is")]
-        public float    tubeHeight;
+        [DistanceValue] public float    tubeHeight;
         [Tooltip("How far the tube's sides are turned around it, in degrees")]
-        public float    tubeRotation;
+        [AngleValue] public float    tubeRotation;
         // Where it starts and where it ends, as positions on its outline (RingOutline): one on a straight side stays at its
         // part of that side, one on a round part at its angle, whatever the lengths of its sides. Shown as a part of the
         // way round. Ending where it starts, it goes all the way round; ending before, it goes on round past 0

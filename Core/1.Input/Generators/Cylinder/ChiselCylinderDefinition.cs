@@ -42,30 +42,20 @@ namespace Chisel.Core
         public bool     fitToBounds;
         public int      sides;
 
-        // Show the name for the top Diameter X as "Top Diameter X" or "Top Diameter" depending on isElliptical being true or false
-        [ConditionalNamePart("{ellipsoid}", " X", "", nameof(isElliptical)),
-            ConditionalName("Top Diameter{ellipsoid}"),
-            // Show this field depending on the type being a ConicalFrustum
-            ConditionalHide(nameof(type), CylinderShapeType.Cone, CylinderShapeType.Cylinder), DistanceValue] 
+        // a conical frustum's top: its width and, when elliptical, its depth on the same row
+        [ConditionalName("Top Diameter"),
+            ConditionalHide(nameof(type), CylinderShapeType.Cone, CylinderShapeType.Cylinder),
+            ConditionalPair(nameof(topDiameterZ), nameof(isElliptical)), DistanceValue]
         public float    topDiameterX;
-
-        // Only show this field if it's a ConicalFrustum and isElliptical is true
-        [ConditionalHide(nameof(type), CylinderShapeType.Cone, CylinderShapeType.Cylinder),
-            ConditionalHide(nameof(isElliptical)), DistanceValue] // (z-diameter is only used for ellipsoids)
+        [HideInInspector, DistanceValue]
         public float    topDiameterZ;
 
-        // Show the name for the bottom Diameter X as "Bottom Diameter X", "Bottom Diameter" or "Diameter" depending on isElliptical being true or false 
-        // and if the type is a ConicalFrustum or not
+        // "Bottom Diameter" for a conical frustum, else "Diameter": its width and, when elliptical, its depth on the same row
         [ConditionalNamePart("{bottom}", "Bottom ", "", nameof(type), CylinderShapeType.Cone, CylinderShapeType.Cylinder),
-            ConditionalNamePart("{ellipsoid}", " X", "", nameof(isElliptical)),
-            ConditionalName("{bottom}Diameter{ellipsoid}"), DistanceValue] 
+            ConditionalName("{bottom}Diameter"),
+            ConditionalPair(nameof(bottomDiameterZ), nameof(isElliptical)), DistanceValue]
         public float    bottomDiameterX;
-
-        // Show the name for the bottom Diameter Z as "Bottom Diameter X" or "Diameter Z" depending on if the type is a ConicalFrustum or not
-        [ConditionalNamePart("{bottom}", "Bottom ", "", nameof(type), CylinderShapeType.Cone, CylinderShapeType.Cylinder),
-            ConditionalName("{bottom}Diameter Z"),
-            // Only show this field if isElliptical is true
-            ConditionalHide(nameof(isElliptical)), DistanceValue] // (z-diameter is only used for ellipsoids)
+        [HideInInspector, DistanceValue]
         public float    bottomDiameterZ;
 
         [DistanceValue] public float height;

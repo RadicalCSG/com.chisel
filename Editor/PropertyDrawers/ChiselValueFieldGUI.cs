@@ -21,7 +21,6 @@ namespace Chisel.Editors
         const string kPercentSuffix = "%";
         const float  kSuffixPadding = 4;
 
-        readonly static GUIContent[] kComponentLabels = { new("X"), new("Y"), new("Z") };
         readonly static GUIContent   kSuffixContent   = new();
         static GUIStyle s_SuffixStyle;
 
@@ -93,21 +92,41 @@ namespace Chisel.Editors
                     return;
                 }
                 case SerializedPropertyType.Vector2:
-                {
-                    var newValue = VectorField(position, label, property.vector2Value, 2, kind, property.hasMultipleDifferentValues);
-                    if (newValue.HasValue)
-                        property.vector2Value = newValue.Value;
-                    return;
-                }
                 case SerializedPropertyType.Vector3:
-                {
-                    var newValue = VectorField(position, label, property.vector3Value, 3, kind, property.hasMultipleDifferentValues);
-                    if (newValue.HasValue)
-                        property.vector3Value = newValue.Value;
+                    ChiselVectorFields.Field(position, property, label, null, kind);
                     return;
-                }
+                case SerializedPropertyType.Generic:
+                    // a Unity.Mathematics float2 or float3
+                    if (property.FindPropertyRelative("x")?.propertyType == SerializedPropertyType.Float &&
+                        property.FindPropertyRelative("y")?.propertyType == SerializedPropertyType.Float)
+                    {
+                        ChiselVectorFields.Field(position, property, label, null, kind);
+                        return;
+                    }
+                    break;
             }
             EditorGUI.PropertyField(position, property, label);
+        }
+
+        /// <summary>A float property on its own line, shown in kind's unit</summary>
+        internal static void Layout(SerializedProperty property, GUIContent label, ChiselValueKind kind)
+        {
+            PropertyField(EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight), property, label, kind);
+        }
+
+        /// <summary>A float on its own line, shown in kind's unit; the value, changed or not</summary>
+        internal static float Layout(GUIContent label, float value, ChiselValueKind kind)
+        {
+            return FloatField(EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight), label, value, kind) ?? value;
+        }
+
+        /// <summary>An angle property as a slider on its own line, the degree sign after its number</summary>
+        internal static void AngleSliderLayout(SerializedProperty property, float min, float max, GUIContent label)
+        {
+            var rect = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
+            EditorGUI.Slider(rect, property, min, max, label);
+            // the slider's number is at its right end
+            DrawSuffix(rect, ChiselValueKind.Angle);
         }
 
         // The new value when it was changed
@@ -125,53 +144,30 @@ namespace Chisel.Editors
             return FromShown(kind, newShown);
         }
 
-        // The new value when it was changed; a vector of count components, each in its own field with the unit after it
+        // the numbers being edited, reused so drawing allocates nothing
+        static readonly float[] s_Shown2 = new float[2];
+        static readonly float[] s_Shown3 = new float[3];
+
+        // The new value when it was changed; a vector of count components, drawn as Unity draws its vectors, with the
+        // unit at the right of each number
         public static Vector3? VectorField(Rect position, GUIContent label, Vector3 value, int count, ChiselValueKind kind, bool mixed)
         {
-            var shown = ToShown(kind, value);
+            var shown  = ToShown(kind, value);
+            var values = count == 3 ? s_Shown3 : s_Shown2;
+            for (int i = 0; i < count; i++)
+                values[i] = shown[i];
+            if (!ChiselVectorFields.Numbers(position, label, null, values, kind, mixed))
+                return null;
             var newShown = shown;
-
-            EditorGUI.BeginChangeCheck();
-            var fieldsRect = EditorGUI.PrefixLabel(position, GUIUtility.GetControlID(FocusType.Passive), label);
-            if (!EditorGUIUtility.wideMode)
-            {
-                fieldsRect = position;
-                fieldsRect.y += EditorGUIUtility.singleLineHeight;
-                fieldsRect.height = EditorGUIUtility.singleLineHeight;
-                fieldsRect = EditorGUI.IndentedRect(fieldsRect);
-            }
-
-            var prevIndent      = EditorGUI.indentLevel;
-            var prevLabelWidth  = EditorGUIUtility.labelWidth;
-            var prevMixed       = EditorGUI.showMixedValue;
-            EditorGUI.indentLevel = 0;
-            EditorGUI.showMixedValue = mixed;
-            try
-            {
-                const float kSpacing = 2;
-                var width = (fieldsRect.width - (kSpacing * (count - 1))) / count;
-                for (int i = 0; i < count; i++)
-                {
-                    var componentRect = new Rect(fieldsRect.x + (i * (width + kSpacing)), fieldsRect.y, width, fieldsRect.height);
-                    EditorGUIUtility.labelWidth = 13;
-                    newShown[i] = EditorGUI.FloatField(componentRect, kComponentLabels[i], shown[i]);
-                    componentRect.xMin += EditorGUIUtility.labelWidth;
-                    DrawSuffix(componentRect, kind);
-                }
-            }
-            finally
-            {
-                EditorGUI.indentLevel = prevIndent;
-                EditorGUIUtility.labelWidth = prevLabelWidth;
-                EditorGUI.showMixedValue = prevMixed;
-            }
-            if (!EditorGUI.EndChangeCheck() || newShown == shown)
+            for (int i = 0; i < count; i++)
+                newShown[i] = values[i];
+            if (newShown == shown)
                 return null;
             return Edited(kind, value, shown, newShown);
         }
 
         // The unit, dimmed at the right end of a number field
-        static void DrawSuffix(Rect fieldRect, ChiselValueKind kind)
+        internal static void DrawSuffix(Rect fieldRect, ChiselValueKind kind)
         {
             if (Event.current.type != EventType.Repaint)
                 return;

@@ -29,19 +29,19 @@ namespace Chisel.Core
         };
 		public static ChiselCapsule DefaultSettings { get { return kDefaultSettings; } }
 
-		public float    height;
-        public float    topHeight;
-        public float    bottomHeight;
-        public float    offsetY;
+		[DistanceValue] public float    height;
+        [DistanceValue] public float    topHeight;
+        [DistanceValue] public float    bottomHeight;
+        [DistanceValue] public float    offsetY;
 
         // across, as wide in both directions, or with a width and a depth of its own
         [Tooltip("Whether it can be wider one way than the other; otherwise its diameter is the same all round")]
         public bool     isElliptical;
 
-        [ConditionalNamePart("{elliptical}", " X", "", nameof(isElliptical)),
-            ConditionalName("Diameter{elliptical}"), DistanceValue]
+        // its width and, when elliptical, its depth on the same row
+        [ConditionalName("Diameter"), ConditionalPair(nameof(diameterZ), nameof(isElliptical)), DistanceValue]
         public float    diameterX;
-        [ConditionalName("Diameter Z"), ConditionalHide(nameof(isElliptical)), DistanceValue]
+        [HideInInspector, DistanceValue]
         public float    diameterZ;
 
         public int      sides;

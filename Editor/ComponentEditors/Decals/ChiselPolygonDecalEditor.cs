@@ -50,8 +50,8 @@ namespace Chisel.Editors
 
             SurfaceFields(settings);
 
-            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), ChiselDecalEditor.kUVScaleContent);
-            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), ChiselDecalEditor.kUVOffsetContent);
+            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), ChiselDecalEditor.kUVScaleContent, ChiselVectorFields.kUV);
+            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), ChiselDecalEditor.kUVOffsetContent, ChiselVectorFields.kUV);
             ChiselDecalEditor.RotateButtons(serializedObject, swapSize: false);
 
             ExtrudeButtons();
@@ -78,8 +78,8 @@ namespace Chisel.Editors
                     EditorGUILayout.HelpBox(kNoTargetMessage, MessageType.Warning);
             }
             var depth = settings.FindPropertyRelative(nameof(ChiselDecalSettings.size)).FindPropertyRelative("z");
-            EditorGUILayout.PropertyField(depth, kDepthContent);
-            EditorGUILayout.Slider(settings.FindPropertyRelative(nameof(ChiselDecalSettings.maxAngle)), 0, 180, ChiselDecalEditor.kMaxAngleContent);
+            ChiselValueFieldGUI.Layout(depth, kDepthContent, ChiselValueKind.Distance);
+            ChiselValueFieldGUI.AngleSliderLayout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.maxAngle)), 0, 180, ChiselDecalEditor.kMaxAngleContent);
             EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.surfaceUVs)), kSurfaceUVsContent);
         }
 
@@ -87,7 +87,7 @@ namespace Chisel.Editors
         {
             if (serializedObject.isEditingMultipleObjects)
                 return;
-            s_ExtrudeHeight = Mathf.Max(0.001f, EditorGUILayout.FloatField(kExtrudeHeightContent, s_ExtrudeHeight));
+            s_ExtrudeHeight = Mathf.Max(0.001f, ChiselValueFieldGUI.Layout(kExtrudeHeightContent, s_ExtrudeHeight, ChiselValueKind.Distance));
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.PrefixLabel(GUIContent.none);
