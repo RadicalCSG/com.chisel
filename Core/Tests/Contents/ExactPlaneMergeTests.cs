@@ -137,6 +137,76 @@ namespace Chisel.Core.Tests
 						$"step 32 ({step32.a}, {step32.b}, {step32.c}, {step32.w.ToDouble()}) and step 41 ({step41.a}, {step41.b}, {step41.c}, {step41.w.ToDouble()}) are not one plane");
 		}
 
+		// A convex brush with these corners, its faces wound either way
+		static ContentsSceneNode Solid(string name, float3[] vertices, params int[][] faces)
+		{
+			var middle = float3.zero;
+			foreach (var vertex in vertices)
+				middle += vertex / vertices.Length;
+			var planes = new float4[faces.Length];
+			var loops  = new System.Collections.Generic.List<int>();
+			for (int f = 0; f < faces.Length; f++)
+			{
+				var face   = (int[])faces[f].Clone();
+				var corner = vertices[face[0]];
+				var normal = math.normalize(math.cross(vertices[face[1]] - corner, vertices[face[2]] - corner));
+				if (math.dot(normal, middle - corner) > 0)
+				{
+					normal = -normal;
+					System.Array.Reverse(face);
+				}
+				planes[f] = new float4(normal, -math.dot(normal, corner));
+				loops.AddRange(face);
+				loops.Add(-1);
+			}
+			return ContentsSceneNode.Brush(planes, name: name).WithMesh(vertices, loops.ToArray());
+		}
+
+		// Two triangles on a slope that have an edge in common; the slope's corners don't snap onto one plane
+		static readonly float3 kSlope = new float3(1, 2, 0);
+		static readonly float3 kEdge0 = new float3(0.3f, 0.5f, 0.2f), kEdge1 = new float3(0.7f, 0.3f, 0.9f);
+		static readonly float3 kRight = new float3(0.9f, 0.2f, 0.3f), kLeft  = new float3(0.1f, 0.6f, 0.8f);
+		static readonly float3 kUnder = new float3(-0.3f, -0.3f, 0);
+
+		static int TheirSlopes(ContentsSceneNode right, ContentsSceneNode left, out bool throughTheirCorners)
+		{
+			using var harness = ContentsTreeHarness.Build(new ContentsScene().Add(right).Add(left));
+			harness.JudgeEachUpdate = false;
+			Assert.That(harness.Update(), Is.True);
+			var a = PlaneFacing(harness, right.name, kSlope);
+			var b = PlaneFacing(harness, left.name, kSlope);
+			throughTheirCorners = IsOn(a, kEdge0) && IsOn(a, kEdge1) && IsOn(a, kRight) && IsOn(b, kEdge0) && IsOn(b, kEdge1) && IsOn(b, kLeft);
+			return ExactPredicates.SamePlane(a, b);
+		}
+
+		static bool IsOn(in ExactPlane plane, float3 position)
+		{
+			Assert.That(ExactPlane.SnapPoint(position.x, position.y, position.z, out var point), Is.True);
+			return Int128.Add(Int128.Add(Int128.Mul(plane.a, point.x), Int128.Mul(plane.b, point.y)), Int128.Add(Int128.Mul(plane.c, point.z), plane.w)).Sign() == 0;
+		}
+
+		// A brush with a face of more corners than three doesn't meet another exactly in the corners they have in common:
+		// that face's plane misses some. Its triangles need one plane with the triangles they meet, as its other faces do
+		[Test]
+		public void TrianglesOfBrushesWithLargerFaces_TakeOnePlane()
+		{
+			var faces = new[] { new[] { 0, 1, 2, 3 }, new[] { 0, 1, 4 }, new[] { 1, 2, 4 }, new[] { 2, 3, 4 }, new[] { 3, 0, 4 } };
+			var right = Solid("right", new[] { kEdge0, kEdge1, kEdge1 + kUnder, kEdge0 + kUnder, kRight }, faces);
+			var left  = Solid("left",  new[] { kEdge0, kEdge1, kEdge1 + kUnder, kEdge0 + kUnder, kLeft }, faces);
+			Assert.That(TheirSlopes(right, left, out _), Is.EqualTo(1), "not one plane");
+		}
+
+		// Brushes of nothing but triangles do: every plane goes through the corners of its face
+		[Test]
+		public void TrianglesOfBrushesOfTriangles_GoThroughTheirCorners()
+		{
+			var faces = new[] { new[] { 0, 1, 2 }, new[] { 0, 1, 3 }, new[] { 1, 2, 3 }, new[] { 2, 0, 3 } };
+			var right = Solid("right", new[] { kEdge0, kEdge1, kRight, kEdge0 + kUnder }, faces);
+			var left  = Solid("left",  new[] { kEdge0, kEdge1, kLeft,  kEdge0 + kUnder }, faces);
+			Assert.That(TheirSlopes(right, left, out var throughTheirCorners), Is.EqualTo(0), "one plane: the corners don't test this");
+			Assert.That(throughTheirCorners, Is.True, "a plane misses a corner of its face");
+		}
+
 		[Test]
 		public void RadialFacesOfSpiralStairs_TheMeshIsWhatTheExactCSGMade()
 		{

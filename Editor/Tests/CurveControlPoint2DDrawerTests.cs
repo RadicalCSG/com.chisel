@@ -34,14 +34,19 @@ namespace Chisel.Editors.Tests
             created.Clear();
         }
 
-        // the height of the first point of the component's shape, unfolded
-        float PointHeight<T>(bool rounded = false) where T : Component
+        SerializedObject Generator<T>() where T : Component
         {
             var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
             created.Add(model.gameObject);
             var generator = new GameObject(typeof(T).Name).AddComponent<T>();
             generator.transform.SetParent(model.transform, false);
-            var serializedObject = new SerializedObject(generator);
+            return new SerializedObject(generator);
+        }
+
+        // the height of the first point of the component's shape, unfolded
+        float PointHeight<T>(bool rounded = false) where T : Component
+        {
+            var serializedObject = Generator<T>();
             var point = serializedObject.FindProperty("definition.shape.controlPoints.Array.data[0]");
             Assert.That(point, Is.Not.Null, typeof(T).Name);
             point.isExpanded = true;
@@ -69,6 +74,24 @@ namespace Chisel.Editors.Tests
             var straight = PointHeight<ChiselExtrudedShapeComponent>();
             var oneMore  = straight + EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
             Assert.That(PointHeight<ChiselExtrudedShapeComponent>(rounded: true), Is.EqualTo(oneMore).Within(1e-3f));
+        }
+
+        // whether the component's shape, unfolded, is shown as its points alone
+        bool ShowsOnlyItsPoints<T>() where T : Component
+        {
+            var shape = Generator<T>().FindProperty("definition.shape");
+            Assert.That(shape, Is.Not.Null, typeof(T).Name);
+            shape.isExpanded = true;
+            var points = shape.FindPropertyRelative("controlPoints");
+            return Mathf.Abs(EditorGUI.GetPropertyHeight(shape, true) - EditorGUI.GetPropertyHeight(points, true)) < 1e-3f;
+        }
+
+        // always closed, so there is nothing to choose: only its points are shown
+        [Test]
+        public void AShapeThatIsAlwaysClosed_DoesNotShowClosed()
+        {
+            Assert.That(ShowsOnlyItsPoints<ChiselExtrudedShapeComponent>(), Is.True, "extruded shape");
+            Assert.That(ShowsOnlyItsPoints<ChiselRevolvedShapeComponent>(), Is.True, "revolved shape");
         }
     }
 }

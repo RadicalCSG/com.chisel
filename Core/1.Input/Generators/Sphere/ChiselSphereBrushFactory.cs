@@ -39,7 +39,7 @@ namespace Chisel.Core
 			root.localPlaneCount = polygons.Length;
 			var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
 			CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
-			var halfEdgeUVs = builder.Allocate(ref root.halfEdgeUVs, halfEdges.Length);
+			var straightenings = builder.Allocate(ref root.straightenings, polygons.Length);
 			var map = new SphereMap
 			{
 				centre  = (localVertices[0] + localVertices[1]) * 0.5f,
@@ -48,7 +48,7 @@ namespace Chisel.Core
 				repeats = textureRepeats
 			};
 			for (int p = 0; p < polygons.Length; p++)
-				MapSphereFace(ref polygons[p], in halfEdges, in localVertices, localPlanes[p], halfEdgeUVs, in map);
+				straightenings[p] = MapSphereFace(ref polygons[p], in halfEdges, in localVertices, localPlanes[p], in map);
 			UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
 			root.localBounds = CalculateBounds(in localVertices);
 			brushMesh = builder.CreateBlobAssetReference<BrushMeshBlob>(allocator); // Allocator.Persistent / Confirmed to dispose

@@ -92,6 +92,7 @@ namespace Chisel.Editors
         public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false) => false;
         public bool DoShapeHandle(ref Curve2D shape, string undoMessage = null) => false;
         public bool DoShapeHandle(ref Curve2D shape, Matrix4x4 transformation, string undoMessage = null) => false;
+        public bool DoPathHandle(ref ChiselPath path, Curve2D endShape = null, string undoMessage = null) => false;
         public bool DoRadiusHandle(ref float outerRadius, Vector3 direction, Vector3 position, bool renderDisc = true, string undoMessage = null) => false;
         public bool DoRadius2DHandle(ref Vector3 radius1, ref Vector3 radius2, Vector3 center, Vector3 up, float minRadius1 = 0, float minRadius2 = 0, float maxRadius1 = float.PositiveInfinity, float maxRadius2 = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null) => false;
         public bool DoRadius2DHandle(ref Vector3 radius, Vector3 center, Vector3 up, float minRadius = 0, float maxRadius = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null) => false;
@@ -107,7 +108,6 @@ namespace Chisel.Editors
         public bool DoMoveGizmo(Vector3 point) => false;
         public bool DoPathPointHandle(ref ChiselPathPoint pathPoint, string undoMessage = null) => false;
         public bool DoPositionHandle(ref Vector3 position, Quaternion rotation, string undoMessage = null) => false;
-        public bool DoRotationHandle(ref Quaternion rotation, Vector3 position, string undoMessage = null) => false;
-        public bool DoPlanarScaleHandle(ref Vector2 scale2D, Vector3 position, Quaternion rotation, string undoMessage = null) => false;
+        public bool DoScaleHandle(ref float scale, Vector3 position, Quaternion rotation, string undoMessage = null) => false;
     }
 }

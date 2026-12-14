@@ -258,6 +258,10 @@ namespace Chisel.Core
             return IsWarped() ? BrushMeshFactory.GetWarpedConicalFrustumBrushCount(sides) : 1;
         }
 
+        // built all at once, by GenerateNodes
+        public readonly int PrepareBatches() => 0;
+        public readonly bool GenerateBatch(int batch, BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes, Allocator allocator = Allocator.Persistent) => false;
+
         public bool GenerateNodes(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes,
                                   Allocator allocator = Allocator.Persistent)// Indirect
         {

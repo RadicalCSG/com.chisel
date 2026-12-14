@@ -20,6 +20,9 @@ namespace Chisel.Core
     // round, ExactPlane.Quantize, to within one unit of each other: a float plane can round either way) form a group, and
     // every face of a group takes the same plane, so they meet exactly. A group is never split: a face left with its own
     // plane would meet the others a hair apart again. The planes depend only on the brushes, not on their order.
+    // Two triangles of brushes with no other faces than triangles, that only meet in corners both have exactly, don't need
+    // that: every plane of such a brush goes through all of its face's corners, so they already meet exactly
+    // (MeetInTheirCorners), and one plane for both would miss some of them.
     static class ExactPlaneMerge
     {
         // How far apart (in grid steps, 1 / ExactPlane.kPointScale m) the boxes round two faces' snapped corners may be and
@@ -33,6 +36,10 @@ namespace Chisel.Core
             public ExactPlane key;      // its float plane rounded (ExactPlane.Quantize)
             public double3 min, max;    // the box round its snapped corners, in grid steps
             public double extent;       // its diagonal, squared
+            // a triangle's snapped corners, from min in grid steps; a is -1 for any other face, and for one of a brush that
+            // has a face with more corners, whose plane can miss the corners it has in common with the triangle
+            public int3   a, b, c;
+            public readonly bool IsTriangle => a.x >= 0;
 
             public bool Better(in Face other, in ExactPlane plane, in ExactPlane otherPlane)
             {
@@ -87,7 +94,115 @@ namespace Chisel.Core
                 return false;
             if (math.any(fj.min > fi.max + kTouch) || math.any(fi.min > fj.max + kTouch))
                 return false;
-            return OnePlane(fi.key, fj.key);
+            return OnePlane(fi.key, fj.key) && !MeetInTheirCorners(fi, fj);
+        }
+
+        // Whether two triangles in one plane have nothing in common but corners both have exactly (none, one, the two of an
+        // edge, or all three). Seen along the axis their plane faces most, where they are whole numbers. A corner closer than
+        // kTouch to the other triangle without being a corner of it can be meant to be on it: those don't
+        internal static bool MeetInTheirCorners(in Face fi, in Face fj)
+        {
+            if (!fi.IsTriangle || !fj.IsTriangle)
+                return false;
+            var offset = fj.min - fi.min;
+            if (math.any(math.abs(offset) > kMaxTriangle))
+                return false;
+            var from = new int3((int)offset.x, (int)offset.y, (int)offset.z);
+            var ti = new int3x3(fi.a, fi.b, fi.c);
+            var tj = new int3x3(fj.a + from, fj.b + from, fj.c + from);
+
+            // the corners both have first, in the same order
+            var same = 0;
+            for (int i = 0; i < 3; i++)
+            {
+                for (int j = same; j < 3 && i >= same; j++)
+                {
+                    if (!math.all(ti[i] == tj[j]))
+                        continue;
+                    (ti[i], ti[same]) = (ti[same], ti[i]);
+                    (tj[j], tj[same]) = (tj[same], tj[j]);
+                    same++;
+                    break;
+                }
+            }
+            if (same == 3)
+                return true;
+
+            long na = math.abs(fi.key.a), nb = math.abs(fi.key.b), nc = math.abs(fi.key.c);
+            var drop = na >= nb && na >= nc ? 0 : nb >= nc ? 1 : 2;
+            long2x3 p = Seen(ti, drop), q = Seen(tj, drop);
+            if (same == 2)
+            {
+                var wi = Cross(p.a, p.b, p.c);
+                var wj = Cross(p.a, p.b, q.c);
+                return (wi > 0 && wj < 0) || (wi < 0 && wj > 0);
+            }
+            if (same == 1)
+                return Parts(p.a, p.b, p.c, q.b, q.c) || Parts(p.a, p.c, p.b, q.b, q.c) ||
+                       Parts(p.a, q.b, q.c, p.b, p.c) || Parts(p.a, q.c, q.b, p.b, p.c);
+            return IsApart(p, q) || IsApart(q, p);
+        }
+
+        // the most grid steps (1 km) between two triangles that are compared: the products below stay within a long
+        const int kMaxTriangle = 1 << 24;
+
+        struct long2 { public long x, y; }
+        struct long2x3 { public long2 a, b, c; }
+
+        static long2x3 Seen(in int3x3 triangle, int drop)
+        {
+            return new long2x3 { a = Seen(triangle.c0, drop), b = Seen(triangle.c1, drop), c = Seen(triangle.c2, drop) };
+        }
+
+        static long2 Seen(int3 point, int drop)
+        {
+            return drop == 0 ? new long2 { x = point.y, y = point.z } : drop == 1 ? new long2 { x = point.x, y = point.z } : new long2 { x = point.x, y = point.y };
+        }
+
+        // which side of the line from a to b a point is on, as twice the area they make
+        static long Cross(in long2 a, in long2 b, in long2 point)
+        {
+            return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+        }
+
+        static double Length(in long2 a, in long2 b)
+        {
+            double x = b.x - a.x, y = b.y - a.y;
+            return math.sqrt(x * x + y * y);
+        }
+
+        // Whether the line through the edge from the corner two triangles have in common to along has the rest of that
+        // triangle (own) on one side, and the other's corners on the other. The edge of the other can go on where it ends
+        static bool Parts(in long2 corner, in long2 along, in long2 own, in long2 other0, in long2 other1)
+        {
+            var side = Cross(corner, along, own);
+            if (side == 0)
+                return false;
+            var width = kTouch * Length(corner, along);
+            return IsPast(corner, along, side, other0, width) && IsPast(corner, along, side, other1, width);
+        }
+
+        static bool IsPast(in long2 corner, in long2 along, long side, in long2 other, double width)
+        {
+            var cross = side > 0 ? -Cross(corner, along, other) : Cross(corner, along, other);
+            var ahead = (along.x - corner.x) * (other.x - corner.x) + (along.y - corner.y) * (other.y - corner.y);
+            return ahead < 0 ? cross >= 0 : cross > width;
+        }
+
+        // whether an edge of a triangle has all of the other further than kTouch past it
+        static bool IsApart(in long2x3 p, in long2x3 q)
+        {
+            return IsApart(p.a, p.b, p.c, q) || IsApart(p.b, p.c, p.a, q) || IsApart(p.c, p.a, p.b, q);
+        }
+
+        static bool IsApart(in long2 from, in long2 to, in long2 own, in long2x3 other)
+        {
+            var side = Cross(from, to, own);
+            if (side == 0)
+                return false;
+            long c0 = Cross(from, to, other.a), c1 = Cross(from, to, other.b), c2 = Cross(from, to, other.c);
+            var nearest = side > 0 ? math.min(-c0, math.min(-c1, -c2)) : math.min(c0, math.min(c1, c2));
+            return nearest > kTouch * Length(from, to);
         }
 
         // ---- the index of faces --------------------------------------------------------------------------------------
@@ -179,11 +294,16 @@ namespace Chisel.Core
 
         // ---- grouping ------------------------------------------------------------------------------------------------
 
+        static int3 FromMin(in ExactPoint point, double3 min) { return new int3((int)(point.x - min.x), (int)(point.y - min.y), (int)(point.z - min.z)); }
+
         // The faces of the brush's faces that take part: each with three corners or more, its own plane and its float plane
         public static void CollectFaces(ref ExactBrush brush, int brushIndex, ref NativeList<Face> faces)
         {
             if (brush.cornerCount <= 0)
                 return;
+            bool triangles = true;
+            for (int f = 0; f < brush.faceRanges.Length && triangles; f++)
+                triangles = brush.faceRanges[f].y <= 3;
             for (int f = 0; f < brush.faceRanges.Length && f < brush.ownPlanes.Length; f++)
             {
                 var range = brush.faceRanges[f];
@@ -197,7 +317,14 @@ namespace Chisel.Core
                     min = math.min(min, position);
                     max = math.max(max, position);
                 }
-                faces.Add(new Face { brush = brushIndex, face = f, key = brush.floatPlanes[f], min = min, max = max, extent = math.lengthsq(max - min) });
+                var face = new Face { brush = brushIndex, face = f, key = brush.floatPlanes[f], min = min, max = max, extent = math.lengthsq(max - min), a = -1 };
+                if (triangles && range.y == 3 && math.all(max - min <= kMaxTriangle))
+                {
+                    face.a = FromMin(brush.facePoints[range.x], min);
+                    face.b = FromMin(brush.facePoints[range.x + 1], min);
+                    face.c = FromMin(brush.facePoints[range.x + 2], min);
+                }
+                faces.Add(face);
             }
         }
 

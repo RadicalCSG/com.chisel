@@ -51,8 +51,13 @@ namespace Chisel.Core
 
             BrushMeshFactory.Split2DPolygonAlongOriginXAxis(ref polygonVerticesList, ref polygonVerticesSegments);
 
-            return polygonVerticesSegments.Length * (pathMatrices.Length - 1);
+            // turned round an axis in the shape's plane, its sides stay flat: none is cut
+            return BrushMeshFactory.CountExtrudedBrushes(in polygonVerticesList, in polygonVerticesSegments, in pathMatrices, default, 1);
         }
+
+        // built all at once, by GenerateNodes
+        public readonly int PrepareBatches() => 0;
+        public readonly bool GenerateBatch(int batch, BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes, Allocator allocator = Allocator.Persistent) => false;
 
         public readonly bool GenerateNodes(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes, 
                                            Allocator allocator = Allocator.Persistent)// Indirect
@@ -64,6 +69,10 @@ namespace Chisel.Core
                                                         in polygonVerticesList,
                                                         in polygonVerticesSegments,
                                                         in pathMatrices,
+                                                        default,
+                                                        default,
+                                                        1,
+                                                        false,
                                                         in curveBlob,
                                                         in surfaceDefinitionBlob,
                                                         allocator))// Indirect
@@ -129,7 +138,7 @@ namespace Chisel.Core
         // a copy: a shape is changed where it is, by the curve handles too
         public static Curve2D DefaultShape => new(kDefaultShape);
 
-		public Curve2D  shape;
+        [ClosedShape] public Curve2D shape;
 
         //[NamedItems(overflow = "Surface {0}")]
         //public ChiselSurfaceDefinition  surfaceDefinition;
@@ -143,6 +152,7 @@ namespace Chisel.Core
         public override bool Validate()
         {
             shape ??= DefaultShape;
+            shape.closed = true;
             return base.Validate();
         }
 

@@ -8,38 +8,38 @@ using System.Runtime.CompilerServices;
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.CreateBrushesJob<Chisel.Core.ChiselStadium>))]
 
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchPrepareAndCountBrushesJob<Chisel.Core.ChiselCylinder>))]
-[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchAllocateBrushesJob<Chisel.Core.ChiselCylinder>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchCreateBrushesJob<Chisel.Core.ChiselCylinder>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchFinishBrushesJob<Chisel.Core.ChiselCylinder>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.GeneratorBranchJobPool<Chisel.Core.ChiselCylinder>.InitializeArraysJob))]
 
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchPrepareAndCountBrushesJob<Chisel.Core.ChiselExtrudedShape>))]
-[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchAllocateBrushesJob<Chisel.Core.ChiselExtrudedShape>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchCreateBrushesJob<Chisel.Core.ChiselExtrudedShape>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchFinishBrushesJob<Chisel.Core.ChiselExtrudedShape>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.GeneratorBranchJobPool<Chisel.Core.ChiselExtrudedShape>.InitializeArraysJob))]
 
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchPrepareAndCountBrushesJob<Chisel.Core.ChiselLinearStairs>))]
-[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchAllocateBrushesJob<Chisel.Core.ChiselLinearStairs>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchCreateBrushesJob<Chisel.Core.ChiselLinearStairs>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchFinishBrushesJob<Chisel.Core.ChiselLinearStairs>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.GeneratorBranchJobPool<Chisel.Core.ChiselLinearStairs>.InitializeArraysJob))]
 
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchPrepareAndCountBrushesJob<Chisel.Core.ChiselPathedStairs>))]
-[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchAllocateBrushesJob<Chisel.Core.ChiselPathedStairs>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchCreateBrushesJob<Chisel.Core.ChiselPathedStairs>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchFinishBrushesJob<Chisel.Core.ChiselPathedStairs>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.GeneratorBranchJobPool<Chisel.Core.ChiselPathedStairs>.InitializeArraysJob))]
 
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchPrepareAndCountBrushesJob<Chisel.Core.ChiselRevolvedShape>))]
-[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchAllocateBrushesJob<Chisel.Core.ChiselRevolvedShape>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchCreateBrushesJob<Chisel.Core.ChiselRevolvedShape>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchFinishBrushesJob<Chisel.Core.ChiselRevolvedShape>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.GeneratorBranchJobPool<Chisel.Core.ChiselRevolvedShape>.InitializeArraysJob))]
 
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchPrepareAndCountBrushesJob<Chisel.Core.ChiselSpiralStairs>))]
-[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchAllocateBrushesJob<Chisel.Core.ChiselSpiralStairs>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchCreateBrushesJob<Chisel.Core.ChiselSpiralStairs>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchFinishBrushesJob<Chisel.Core.ChiselSpiralStairs>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.GeneratorBranchJobPool<Chisel.Core.ChiselSpiralStairs>.InitializeArraysJob))]
 
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchPrepareAndCountBrushesJob<Chisel.Core.ChiselTorus>))]
-[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchAllocateBrushesJob<Chisel.Core.ChiselTorus>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchCreateBrushesJob<Chisel.Core.ChiselTorus>))]
+[assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.BranchFinishBrushesJob<Chisel.Core.ChiselTorus>))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.GeneratorBranchJobPool<Chisel.Core.ChiselTorus>.InitializeArraysJob))]
 [assembly: Unity.Jobs.RegisterGenericJobType(typeof(Chisel.Core.EnsureCapacityListForEachCountFromListJob<Chisel.Core.BrushData, Chisel.Core.IndexOrder>))]
 

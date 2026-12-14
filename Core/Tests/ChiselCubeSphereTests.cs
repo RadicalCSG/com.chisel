@@ -75,9 +75,9 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // all of the texture on each side; a dome's sides, half as high, take it twice across
+        // all of the texture on each side; a dome's sides, half as high, have the half of it a sphere's have there
         [Test]
-        public void EachSide_HasTheWholeTexture([Values] bool dome, [Values(1, 3)] int across, [Values(1, 2)] int up, [Values(2, -2)] float height)
+        public void EachSide_HasItsPartOfTheTexture([Values] bool dome, [Values(1, 3)] int across, [Values(1, 2)] int up, [Values(2, -2)] float height)
         {
             var sphere     = Sphere(new float3(2, height, 2), 4);
             var hemisphere = Hemisphere(new float3(2, height, 2), 4);
@@ -98,9 +98,11 @@ namespace Chisel.Core.Tests
                         max = math.max(max, uv);
                     }
                 }
-                var twice = dome && side > CubeSphere.kTop ? 2 : 1;
-                Assert.That(math.distance(min, 0), Is.LessThan(1e-4f), $"side {side} from {min}");
-                Assert.That(math.distance(max, new float2(across * twice, up)), Is.LessThan(1e-4f), $"side {side} to {max}");
+                var half = dome && side > CubeSphere.kTop;
+                var from = new float2(0,      half && height > 0 ? up * 0.5f : 0);
+                var to   = new float2(across, half && height < 0 ? up * 0.5f : up);
+                Assert.That(math.distance(min, from), Is.LessThan(1e-4f), $"side {side} from {min}");
+                Assert.That(math.distance(max, to),   Is.LessThan(1e-4f), $"side {side} to {max}");
             }
         }
 

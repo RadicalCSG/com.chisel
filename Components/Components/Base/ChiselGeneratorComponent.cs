@@ -902,8 +902,7 @@ namespace Chisel.Components
                         mesh = ChiselDisplacement.ColumnMesh(column);
                         if (mesh != null && mesh.polygons != null && mesh.polygons.Length >= BrushMesh.kMinimumPolygons)
                         {
-                            mesh.halfEdgeUVs     = FlatUVs(mesh, column, surface, outlinePlanes, outlineSurfaces, brushSurfaces);
-                            mesh.halfEdgeNormals = SurfaceNormals(mesh, column, prepared[surface]);
+                            mesh.faceMappings    = FlatMappings(mesh, column, surface, outlinePlanes, outlineSurfaces, brushSurfaces);
                             // CreateFromPlanes numbers a face by its plane: the column's top and bottom are of the displaced
                             // surface, its walls of the surface's copy that isn't smoothed, and the brush's sides it is cut to
                             // keep theirs
@@ -1010,58 +1009,39 @@ namespace Chisel.Components
             return new ChiselSurfaceArray { surfaces = all };
         }
 
-        // The uvs of a column's corners: what its surface has, flat, where the corner is above or below it, so the
-        // displaced surface's texture is the flat one's moved along with it
-        static Unity.Mathematics.float2[] FlatUVs(BrushMesh mesh, in ChiselDisplacementColumn column, int columnSurface,
-                                                  System.Collections.Generic.List<Unity.Mathematics.float4> outlinePlanes,
-                                                  System.Collections.Generic.List<int> outlineSurfaces, ChiselSurfaceArray surfaces)
+        // The mapping of each face of a column: its surface's flat one, carried along the flat surface's normal onto the
+        // face, so the displaced surface's texture is the flat one's moved along with it. A point of a face is mapped as
+        // the point of the flat surface under or above it is: the flat surface's plane space without its height, which
+        // the face's own plane space gives the face's mapping of (a face's plane space has its height zero on it).
+        static UVMatrix[] FlatMappings(BrushMesh mesh, in ChiselDisplacementColumn column, int columnSurface,
+                                       System.Collections.Generic.List<Unity.Mathematics.float4> outlinePlanes,
+                                       System.Collections.Generic.List<int> outlineSurfaces, ChiselSurfaceArray surfaces)
         {
-            var uvs = new Unity.Mathematics.float2[mesh.halfEdges.Length];
+            if (mesh.planes == null || mesh.planes.Length != mesh.polygons.Length)
+                return null;
+            var mappings = new UVMatrix[mesh.polygons.Length];
             for (int p = 0; p < mesh.polygons.Length; p++)
             {
-                var polygon = mesh.polygons[p];
-                var surface = SurfaceOfColumnFace(polygon.descriptionIndex, column, columnSurface, outlineSurfaces, -1);
+                var surface = SurfaceOfColumnFace(mesh.polygons[p].descriptionIndex, column, columnSurface, outlineSurfaces, -1);
                 var at      = outlineSurfaces.IndexOf(surface);
-                var plane   = at >= 0 ? outlinePlanes[at] : mesh.planes[p];
-                var length  = Unity.Mathematics.math.length(plane.xyz);
+                var flat    = at >= 0 ? outlinePlanes[at] : mesh.planes[p];
+                var length  = Unity.Mathematics.math.length(flat.xyz);
                 if (length > 0)
-                    plane /= length;
+                    flat /= length;
                 var uv0     = surfaces?.surfaces != null && surface >= 0 && surface < surfaces.surfaces.Length && surfaces.surfaces[surface] != null
                                 ? surfaces.surfaces[surface].surfaceDetails.UV0 : UVMatrix.Identity;
-                var toUV    = Unity.Mathematics.math.mul(uv0.ToFloat4x4(), MathExtensions.GenerateLocalToPlaneSpaceMatrix(plane));
-                for (int e = polygon.firstEdge; e < polygon.firstEdge + polygon.edgeCount; e++)
-                {
-                    var vertex = mesh.vertices[mesh.halfEdges[e].vertexIndex];
-                    var onFlat = vertex - plane.xyz * (Unity.Mathematics.math.dot(plane.xyz, vertex) + plane.w);
-                    uvs[e] = Unity.Mathematics.math.mul(toUV, new Unity.Mathematics.float4(onFlat, 1)).xy;
-                }
+                // the flat surface's mapping without the height above it
+                var flatUV  = new Unity.Mathematics.float4x4(new Unity.Mathematics.float4(uv0.U.x, uv0.V.x, 0, 0),
+                                                             new Unity.Mathematics.float4(uv0.U.y, uv0.V.y, 0, 0),
+                                                             Unity.Mathematics.float4.zero,
+                                                             new Unity.Mathematics.float4(uv0.U.w, uv0.V.w, 0, 1));
+                var fromFace = Unity.Mathematics.math.inverse(MathExtensions.GenerateLocalToPlaneSpaceMatrix(mesh.planes[p]));
+                var onFace   = Unity.Mathematics.math.mul(flatUV, Unity.Mathematics.math.mul(MathExtensions.GenerateLocalToPlaneSpaceMatrix(flat), fromFace));
+                // u and v at a point (x, y) of the face's plane, its height there zero
+                mappings[p] = new UVMatrix(new Unity.Mathematics.float4(onFace.c0.x, onFace.c1.x, 0, onFace.c3.x),
+                                           new Unity.Mathematics.float4(onFace.c0.y, onFace.c1.y, 0, onFace.c3.y));
             }
-            return uvs;
-        }
-
-        // The normals of a column's corners: on the face of it that is seen, the displaced surface's at that point (from
-        // its heights, ChiselDisplacement.NormalAt); on the others their plane's. Each faces the way its plane does.
-        static Unity.Mathematics.float3[] SurfaceNormals(BrushMesh mesh, in ChiselDisplacementColumn column,
-                                                         (ChiselSurfacePaint heights, Unity.Mathematics.float3 normal) surface)
-        {
-            var normals = new Unity.Mathematics.float3[mesh.halfEdges.Length];
-            for (int p = 0; p < mesh.polygons.Length; p++)
-            {
-                var polygon = mesh.polygons[p];
-                var facing  = Unity.Mathematics.math.normalizesafe(mesh.planes[p].xyz);
-                var seen    = polygon.descriptionIndex == column.seenFace;
-                for (int e = polygon.firstEdge; e < polygon.firstEdge + polygon.edgeCount; e++)
-                {
-                    if (!seen)
-                    {
-                        normals[e] = facing;
-                        continue;
-                    }
-                    var normal = ChiselDisplacement.NormalAt(surface.heights, surface.normal, mesh.vertices[mesh.halfEdges[e].vertexIndex]);
-                    normals[e] = Unity.Mathematics.math.dot(normal, facing) < 0 ? -normal : normal;
-                }
-            }
-            return normals;
+            return mappings;
         }
 
         // The grid is in the generator's space, its brushes are that moved by the pivot offset

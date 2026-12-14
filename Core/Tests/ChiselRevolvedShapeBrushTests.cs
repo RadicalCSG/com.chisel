@@ -55,6 +55,9 @@ namespace Chisel.Core.Tests
                     var brushes = new List<(float3[], float4[])>();
                     foreach (var node in nodes)
                     {
+                        // a slot a generator had no brush for
+                        if (!node.brushMesh.IsCreated)
+                            continue;
                         ref var mesh = ref node.brushMesh.Value;
                         var vertices = new float3[mesh.localVertices.Length];
                         for (int v = 0; v < vertices.Length; v++)
@@ -77,6 +80,16 @@ namespace Chisel.Core.Tests
                 surfaces.Dispose();
                 settings.Dispose();
             }
+        }
+
+        // its sides go all the way round, from its last point back to its first, as its handles show it
+        [Test]
+        public void ItsShape_IsAlwaysClosed()
+        {
+            var definition = Revolved(Square(1, 2));
+            definition.shape.closed = false;
+            Assert.That(definition.Validate(), Is.True);
+            Assert.That(definition.shape.closed, Is.True);
         }
 
         // a ring's brushes were inside out: the middle of each was outside all its planes, so nothing was made

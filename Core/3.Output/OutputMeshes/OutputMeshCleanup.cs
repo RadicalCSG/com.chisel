@@ -1035,18 +1035,7 @@ namespace Chisel.Core
                 {
                     ref var from = ref original.surfaces[s];
                     ref var to   = ref surfaces[s];
-                    to.surfaceIndex          = from.surfaceIndex;
-                    to.baseSurfaceIndex      = from.baseSurfaceIndex;
-                    to.decalEntityID         = from.decalEntityID;
-                    to.decalStack            = from.decalStack;
-                    to.decalFades            = from.decalFades;
-                    to.decalHidesBorder      = from.decalHidesBorder;
-                    to.paintSurface          = from.paintSurface;
-                    to.smoothingGroup        = from.smoothingGroup;
-                    to.smoothingKey        = from.smoothingKey;
-                    to.destinationFlags      = from.destinationFlags;
-                    to.destinationParameters = from.destinationParameters;
-                    to.outputFlags           = from.outputFlags;
+                    to.CopyDescription(ref from);
                     var split = false; var cleaned = false; var colliderChanged = false;
                     if (from.paintSurface < 0 && from.indices.Length >= 3)
                     {

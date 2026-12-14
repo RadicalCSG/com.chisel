@@ -528,18 +528,7 @@ namespace Chisel.Core
                 {
                     ref var from = ref original.surfaces[s];
                     ref var to   = ref surfaces[s];
-                    to.surfaceIndex          = from.surfaceIndex;
-                    to.baseSurfaceIndex      = from.baseSurfaceIndex;
-                    to.decalEntityID         = from.decalEntityID;
-                    to.decalStack            = from.decalStack;
-                    to.decalFades            = from.decalFades;
-                    to.decalHidesBorder      = from.decalHidesBorder;
-                    to.paintSurface          = from.paintSurface;
-                    to.smoothingGroup        = from.smoothingGroup;
-                    to.smoothingKey        = from.smoothingKey;
-                    to.destinationFlags      = from.destinationFlags;
-                    to.destinationParameters = from.destinationParameters;
-                    to.outputFlags           = from.outputFlags;
+                    to.CopyDescription(ref from);
                     if (from.indices.Length > 0 && groupOf.TryGetValue(new int2(brush, s), out var g))
                     {
                         var unfolded = unfoldOf.TryGetValue(new int2(brush, s), out var unfold);
@@ -613,6 +602,8 @@ namespace Chisel.Core
                         to.CopyHotspot(builder, ref from);
                         continue;
                     }
+                    // its uvs are each cell's tile
+                    to.texturing = to.texturing.WithOwnUVs();
                     to.Store(builder, indices, collider, select, render);
                     // the collider and the lightmap keep what the weld left, uncut
                     to.shapeHashValue = from.shapeHashValue;
@@ -675,6 +666,7 @@ namespace Chisel.Core
             var budget   = group.input.MaxTriangles;
             var laid     = 0;
             var limited  = false;
+            var sectioned = false;
             // with the interior's repeats; over the budget without them; still over, uncut on the group's bounds map
             for (int attempt = 0; attempt < 3; attempt++)
             {
@@ -698,6 +690,7 @@ namespace Chisel.Core
                 {
                     var sections = HotspotGroups.Sections(group, lines, halfPlanes, cells, Allocator.Temp);
                     laid = CutAndMap(sections, group.input, group.right, group.up, attempt == 0, indices, collider, select, render);
+                    sectioned = true;
                     sections.Dispose();
                     if (indices.Length / 3 > budget)
                     {
@@ -708,6 +701,7 @@ namespace Chisel.Core
                 {
                     laid = 0;
                     MeshAlgorithms.ComputeUVs(render, group.uvMatrix);
+                    sectioned = false;
                 }
                 break;
             }
@@ -730,6 +724,9 @@ namespace Chisel.Core
                 to.CopyHotspot(builder, ref from);
             } else
             {
+                // cut, its uvs are each cell's tile; uncut, the group's tile as it lies unfolded
+                to.texturing = sectioned ? to.texturing.WithOwnUVs()
+                                         : SurfaceTexturing.Of(math.mul(group.uvMatrix, unfold), false, to.texturing.planeNormal, to.texturing.frontNormal);
                 to.Store(builder, indices, collider, select, render);
                 to.shapeHashValue = from.shapeHashValue;
                 to.lightmapChart  = from.lightmapChart;

@@ -335,43 +335,31 @@ namespace Chisel.Core
         }
 
 
-        // For a generator that maps its faces as parts of one map, so the texture goes on from one to the next. halfEdgeUVs
-        // has the place on the map of each of the face's corners (its uvs are interpolated between them, so faces meet
-        // exactly): the surface's own uv settings are applied to them, and to the flat mapping closest to them, which the
-        // face gets for its tangents, decals and lightmap. A surface mapped in world space keeps its own mapping.
-        static void ApplyCornerMap(ref BrushMeshBlob.Polygon polygon, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
-                                   in BlobBuilderArray<float3> localVertices, float4 localPlane, BlobBuilderArray<float2> halfEdgeUVs)
+        // For a generator that maps its faces as parts of one map, so the texture goes on from one to the next: map has the
+        // place on it of each of the face's corners, in order round it. The face gets the flat mapping that puts its corners
+        // there (UVMatrix.Through), with the surface's own uv settings applied to the map: exact at every corner where the
+        // map is linear on the face, or on the face straightened, so faces meet along their edges. A surface mapped in world
+        // space keeps its own mapping.
+        static void MapFaceThrough(ref BrushMeshBlob.Polygon polygon, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
+                                   in BlobBuilderArray<float3> localVertices, float4 localPlane, ReadOnlySpan<float2> map,
+                                   FaceStraightening straightening = default)
         {
             if ((polygon.surface.details.detailFlags & SurfaceDetailFlags.TextureIsInWorldSpace) != 0)
                 return;
             ref var uv0 = ref polygon.surface.details.UV0;
             float4 givenU = uv0.U, givenV = uv0.V;
-
-            // least squares over (x, y, 1) in the plane's space, which the uv settings work in, from the face's middle
-            // (exact for a triangle)
+            var count   = polygon.edgeCount;
             var toPlane = MathExtensions.GenerateLocalToPlaneSpaceMatrix(localPlane);
-            var middle  = math.transform(toPlane, PolygonCenter(in polygon, in halfEdges, in localVertices)).xy;
-            var normalMatrix = float3x3.zero;
-            var targetU = float3.zero;
-            var targetV = float3.zero;
-            for (int e = polygon.firstEdge; e < polygon.firstEdge + polygon.edgeCount; e++)
+            Span<double2> onPlane = stackalloc double2[count];
+            Span<double2> uvs     = stackalloc double2[count];
+            for (int e = 0; e < count; e++)
             {
-                var row = new float3(math.transform(toPlane, localVertices[halfEdges[e].vertexIndex]).xy - middle, 1);
-                var map = halfEdgeUVs[e];
-                normalMatrix += new float3x3(row * row.x, row * row.y, row * row.z);
-                targetU += row * map.x;
-                targetV += row * map.y;
-                halfEdgeUVs[e] = new float2(math.dot(givenU.xy, map) + givenU.w, math.dot(givenV.xy, map) + givenV.w);
+                var corner = localVertices[halfEdges[polygon.firstEdge + e].vertexIndex];
+                onPlane[e] = (double2)math.transform(toPlane, straightening.Straighten(corner)).xy;
+                uvs[e]     = new double2(math.dot(givenU.xy, map[e]) + givenU.w, math.dot(givenV.xy, map[e]) + givenV.w);
             }
-            if (math.abs(math.determinant(normalMatrix)) < 1e-12f)
-                return;
-            var inverse = math.inverse(normalMatrix);
-            var fitU = math.mul(inverse, targetU);
-            var fitV = math.mul(inverse, targetV);
-            var u = new float4(fitU.xy, 0, fitU.z - math.dot(fitU.xy, middle));
-            var v = new float4(fitV.xy, 0, fitV.z - math.dot(fitV.xy, middle));
-            uv0.U = givenU.x * u + givenU.y * v + new float4(0, 0, 0, givenU.w);
-            uv0.V = givenV.x * u + givenV.y * v + new float4(0, 0, 0, givenV.w);
+            if (UVMatrix.Through(onPlane, uvs, out var mapping))
+                uv0 = mapping;
         }
 
         public static BrushMeshArrays CreateExtrudedSubMesh(int segments, int segmentTopIndex, int segmentBottomIndex,

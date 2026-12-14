@@ -27,6 +27,9 @@ namespace Chisel.Core
         HierarchyModified           = 128,
         OutlineModified             = 256,
         NeedAllTouchingUpdated      = 512,	// all brushes that touch this brush need to be updated,
+        // a brush given a mesh that only maps its surfaces another way (BrushMeshBlob.SameGeometry), or repainted
+        // (SetSurfacesDirty): only its surfaces are made again, the CSG of it and of the brushes it touches is kept
+        SurfaceModified             = 2048,
         NeedFullUpdate              = ShapeModified | TransformationModified | OutlineModified | HierarchyModified,
         NeedCSGUpdate               = ShapeModified | TransformationModified | HierarchyModified,
         NeedUpdateDirectOnly        = TransformationModified | OutlineModified

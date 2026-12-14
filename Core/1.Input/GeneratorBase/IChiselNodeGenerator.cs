@@ -190,6 +190,14 @@ namespace Chisel.Core
     {
         int PrepareAndCountRequiredBrushMeshes();
         bool GenerateNodes(BlobAssetReference<InternalChiselSurfaceArray> internalSurfaceArrayBlob, NativeList<GeneratedNode> nodes, Allocator allocator = Allocator.Persistent);// Indirect
+        /// <summary>Instead of PrepareAndCountRequiredBrushMeshes: makes ready to build the nodes in batches, by GenerateBatch,
+        /// each on its own and at the same time as the others, and returns how many. 0: they are built all at once, after
+        /// PrepareAndCountRequiredBrushMeshes, by GenerateNodes</summary>
+        int PrepareBatches();
+        /// <summary>Adds the nodes of a batch to nodes, each without a parent: how many there are is known once they are
+        /// built. Reads only what PrepareBatches made, as the other batches are built at the same time. What it added is
+        /// let go of when it fails</summary>
+        bool GenerateBatch(int batch, BlobAssetReference<InternalChiselSurfaceArray> internalSurfaceArrayBlob, NativeList<GeneratedNode> nodes, Allocator allocator = Allocator.Persistent);// Indirect
 		void Dispose();
 
         void Reset();

@@ -49,8 +49,8 @@ namespace Chisel.Core.Tests
         {
             var registered = Registered();
             var brushJobs  = new[] { typeof(CreateBrushesJob<>) };
-            var branchJobs = new[] { typeof(BranchPrepareAndCountBrushesJob<>), typeof(BranchAllocateBrushesJob<>),
-                                     typeof(BranchCreateBrushesJob<>), typeof(GeneratorBranchJobPool<>.InitializeArraysJob) };
+            var branchJobs = new[] { typeof(BranchPrepareAndCountBrushesJob<>), typeof(BranchCreateBrushesJob<>), typeof(BranchFinishBrushesJob<>),
+                                     typeof(GeneratorBranchJobPool<>.InitializeArraysJob) };
             var generators = new List<System.Type>();
             var missing    = new List<string>();
             foreach (var type in typeof(ChiselTreeLookup).Assembly.GetTypes())

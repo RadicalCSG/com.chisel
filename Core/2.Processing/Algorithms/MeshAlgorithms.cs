@@ -91,6 +91,17 @@ namespace Chisel.Core
 
 	public static class MeshAlgorithms
 	{
+		// The mapping of the face straightened (FaceStraightening)
+		public static void ComputeUVs(NativeList<RenderVertex> vertices, float4x4 uv0Matrix, in FaceStraightening straightening)
+		{
+			for (int i = 0; i < vertices.Length; i++)
+			{
+				var vertex = vertices[i];
+				vertex.uv0 = math.mul(uv0Matrix, new float4(straightening.Straighten(vertex.position), 1)).xy;
+				vertices[i] = vertex;
+			}
+		}
+
 		public static void ComputeUVs(NativeList<RenderVertex> vertices, float4x4 uv0Matrix)// array might be larger than number of vertices
 		{
             for (int i = 0; i < vertices.Length; i ++)

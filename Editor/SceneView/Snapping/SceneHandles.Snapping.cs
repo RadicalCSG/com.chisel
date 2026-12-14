@@ -854,70 +854,64 @@ namespace Chisel.Editors
             this.gridSlideExtents = this.worldSlideGrid.GetGridExtentsOfPointArray(localToWorldMatrix, localPoints);
         }
         
-        bool GetIntersectionOnAlternativePlane(Ray worldRay, Vector3 normal, Vector3 origin, out Vector3 worldPlanePosition)
-        {
-            var alternativePlane = new Plane(normal, origin);
-            var dist = 0.0f;
-            if (!alternativePlane.SignedRaycast(worldRay, out dist))
-            {
-                worldPlanePosition = worldSlideOrigin;
-                return false;
-            }
+        // how many times further from the camera something can be dragged than where its drag started
+        const float kFarthestDrag = 10;
 
-            var tangent         = Vector3.Cross(worldSlidePlane.normal, normal);
-            if (tangent.sqrMagnitude < 0.0001f)
+        // Where a mouse ray meets a plane. Towards the plane's horizon that gets endlessly far away, and past it they don't
+        // meet: it goes no further than maxDistance along the ray, and stays there. An orthographic view has no horizon, and
+        // what's dragged may be behind where its rays start. False when the ray doesn't say where on the plane it would be
+        internal static bool TryGetDragPoint(Plane plane, Ray ray, bool orthographic, float maxDistance, out Vector3 point)
+        {
+            var facing = Vector3.Dot(plane.normal, ray.direction);
+            var height = plane.GetDistanceToPoint(ray.origin);
+            var dist   = Mathf.Abs(facing) > 1e-6f ? (-height / facing) : float.PositiveInfinity;
+            if (orthographic ? !float.IsInfinity(dist) : (dist >= 0 && dist <= maxDistance))
             {
-                worldPlanePosition = worldSlideOrigin;
+                point = ray.GetPoint(dist);
+                return true;
+            }
+            var along = ray.direction - (plane.normal * facing);
+            if (orthographic || along.sqrMagnitude < 1e-6f)
+            {
+                point = Vector3.zero;
                 return false;
             }
-            tangent.Normalize();
-            var fromQuaternion  = Quaternion.LookRotation(tangent, normal);
-            var toQuaternion    = Quaternion.LookRotation(tangent, worldSlidePlane.normal);
-            var rotation        = fromQuaternion * Quaternion.Inverse(toQuaternion);
-            var worldAlternativePlanePosition = worldRay.GetPoint(dist) - origin;
-            worldPlanePosition = (rotation * (worldAlternativePlanePosition)) + origin;
+            // as far from the point of the plane below the camera as a ray of that length gets
+            var reach = Mathf.Sqrt(Mathf.Max(0, (maxDistance * maxDistance) - (height * height)));
+            point = ray.origin - (plane.normal * height) + (along.normalized * reach);
             return true;
         }
 
-
         private bool GetPlaneIntersection(Vector2 guiPosition, out Vector3 worldPlanePosition)
         {
+            worldPlanePosition = worldSlideOrigin;
             if (worldSlideGrid == null)
-            {
-                worldPlanePosition = worldSlideOrigin;
                 return false;
-            }
 
-            var originSnappedPlane = new Plane(worldSlidePlane.normal, worldSlideOrigin);
+            var camera      = Camera.current;
+            var forward     = camera.transform.forward;
+            var worldRay    = UnityEditor.HandleUtility.GUIPointToWorldRay(guiPosition);
+            var maxDistance = kFarthestDrag * Vector3.Distance(camera.transform.position, worldSlideOrigin);
+            var normal      = worldSlidePlane.normal;
+            var edgeOn      = Mathf.Abs(Vector3.Dot(normal, forward)) < 0.125f;
 
-            var worldRay = UnityEditor.HandleUtility.GUIPointToWorldRay(guiPosition);
-            var dist = 0.0f;
-            
-            var camera  = Camera.current;
-            var forward = camera.transform.forward;
-            if (Mathf.Abs(Vector3.Dot(originSnappedPlane.normal, forward)) < 0.125f)
+            // seen edge on, it's dragged over the plane that faces the camera the most instead, turned into its own plane
+            var facingNormal = edgeOn ? worldSlideGrid.GetClosestAxisVector(forward) : normal;
+            if (!TryGetDragPoint(new Plane(facingNormal, worldSlideOrigin), worldRay, camera.orthographic, maxDistance, out var point))
+                return false;
+            if (edgeOn)
             {
-                var normal = worldSlideGrid.GetClosestAxisVector(forward);
-                var origin = originSnappedPlane.ClosestPointOnPlane(worldSlideOrigin);
-                return GetIntersectionOnAlternativePlane(worldRay, normal, origin, out worldPlanePosition);
+                var tangent = Vector3.Cross(normal, facingNormal);
+                if (tangent.sqrMagnitude < 0.0001f)
+                    return false;
+                tangent.Normalize();
+                var fromQuaternion = Quaternion.LookRotation(tangent, facingNormal);
+                var toQuaternion   = Quaternion.LookRotation(tangent, normal);
+                var rotation       = fromQuaternion * Quaternion.Inverse(toQuaternion);
+                point = (rotation * (point - worldSlideOrigin)) + worldSlideOrigin;
             }
-
-            if (!originSnappedPlane.Raycast(worldRay, out dist)) { dist = float.PositiveInfinity; }
-
-            float farClipPlaneDistance = camera.farClipPlane * 0.5f;
-            if (dist > farClipPlaneDistance)
-            {
-                var normal = worldSlideGrid.GetClosestAxisVector(forward);
-                var origin = originSnappedPlane.ClosestPointOnPlane(camera.transform.position) + (normal * farClipPlaneDistance);
-                return GetIntersectionOnAlternativePlane(worldRay, normal, origin, out worldPlanePosition);
-            } else
-            {
-                if (!originSnappedPlane.SignedRaycast(worldRay, out dist)) { worldPlanePosition = worldSlideOrigin; return false; }
-
-                worldPlanePosition = worldRay.GetPoint(Mathf.Abs(dist));
-
-                return true;
-            }
+            worldPlanePosition = point;
+            return true;
         }
 
         // snapToStart: whether a coordinate the drag has barely moved stays where the drag started, rather than snapping.

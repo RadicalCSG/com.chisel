@@ -309,7 +309,24 @@ namespace Chisel.Core
                 return 0;   // every term is exactly zero
             if (Math.Abs(sum) > magnitude * (10 * kUnitRoundoff))
                 return (sum > 0 ? 1 : -1) * vertex.signW;
+            return SideExact(plane, vertex);
+        }
 
+        // Whether Side is negative, as far as its filter can tell: false for a point that it takes exact arithmetic for
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool IsClearlyInside(in ExactPlane plane, in ExactVertex vertex)
+        {
+            double t0 = (plane.a * ExactPlane.kPointScale) * vertex.Xd;
+            double t1 = (plane.b * ExactPlane.kPointScale) * vertex.Yd;
+            double t2 = (plane.c * ExactPlane.kPointScale) * vertex.Zd;
+            double t3 = plane.w.ToDouble() * vertex.Wd;
+            double sum = (t0 + t1) + (t2 + t3);
+            double magnitude = Math.Abs(t0) + Math.Abs(t1) + Math.Abs(t2) + Math.Abs(t3);
+            return sum * -vertex.signW > magnitude * (10 * kUnitRoundoff);
+        }
+
+        static int SideExact(in ExactPlane plane, in ExactVertex vertex)
+        {
             var normal = BigInt.Add(BigInt.Add(BigInt.Mul(BigInt.FromInt192(vertex.X), BigInt.FromLong(plane.a)),
                                                BigInt.Mul(BigInt.FromInt192(vertex.Y), BigInt.FromLong(plane.b))),
                                     BigInt.Mul(BigInt.FromInt192(vertex.Z), BigInt.FromLong(plane.c)));

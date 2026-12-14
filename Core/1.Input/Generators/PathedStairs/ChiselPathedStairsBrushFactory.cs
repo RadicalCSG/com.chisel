@@ -408,8 +408,6 @@ namespace Chisel.Core
             if (!source.IsCreated)
                 return source;
             ref var src = ref source.Value;
-            if (src.halfEdgeUVs.Length > 0 || src.halfEdgeNormals.Length > 0)
-                return source;
             var vertexCount = src.localVertices.Length;
             var distances = new NativeArray<float>(vertexCount, Allocator.Temp); using var _distances = distances;
             bool anyIn = false, anyOut = false;

@@ -8,7 +8,7 @@ namespace Chisel.Editors
     {
         Distance,   // stored in meters, shown in the active distance unit
         Angle,      // degrees
-        Scale       // a factor, shown as a percentage
+        Scale       // a factor, shown as it is (1 unchanged), as a transform's scale is
     }
 
     // Draws a float or vector field marked with a value attribute, its numbers shown in their unit with the unit after them
@@ -18,7 +18,6 @@ namespace Chisel.Editors
     public static class ChiselValueFieldGUI
     {
         const string kDegreesSuffix = "\u00B0";
-        const string kPercentSuffix = "%";
         const float  kSuffixPadding = 4;
 
         readonly static GUIContent   kSuffixContent   = new();
@@ -30,7 +29,6 @@ namespace Chisel.Editors
             {
                 case ChiselValueKind.Distance: return Units.GetUnitString(Units.ActiveDistanceUnit);
                 case ChiselValueKind.Angle:    return kDegreesSuffix;
-                case ChiselValueKind.Scale:    return kPercentSuffix;
             }
             return string.Empty;
         }
@@ -40,7 +38,6 @@ namespace Chisel.Editors
             switch (kind)
             {
                 case ChiselValueKind.Distance: return (float)Units.UnityToDistanceUnit(Units.ActiveDistanceUnit, value);
-                case ChiselValueKind.Scale:    return value * 100.0f;
             }
             return value;
         }
@@ -50,7 +47,6 @@ namespace Chisel.Editors
             switch (kind)
             {
                 case ChiselValueKind.Distance: return Units.DistanceUnitToUnity(Units.ActiveDistanceUnit, shown);
-                case ChiselValueKind.Scale:    return shown / 100.0f;
             }
             return shown;
         }

@@ -38,9 +38,9 @@ namespace Chisel.Core
         public DomeLayout               textureLayout;
         [Tooltip("Whether the texture repeats a whole number of times, whatever its size, so it has no seam; otherwise it keeps its own size")]
         public bool                     fitTexture;
-        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats round it, or across it from above; across the top of a cube sphere, and twice as often across its sides")]
+        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats round it, or across it from above, or across each side of a cube sphere")]
         public int                      repeatsAcross;
-        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats from its base to its top, or up it from above, or up each side of a cube sphere")]
+        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats up a whole sphere, of which it has half, or up it from above; on a cube sphere, up its top, and half as often up its sides")]
         public int                      repeatsUp;
 
 

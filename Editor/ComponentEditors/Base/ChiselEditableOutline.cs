@@ -455,8 +455,7 @@ namespace Chisel.Editors
             brushMesh.polygons               = edited.polygons;
             brushMesh.planes                 = edited.planes;
             brushMesh.halfEdgePolygonIndices = edited.halfEdgePolygonIndices;
-            brushMesh.halfEdgeUVs            = null;
-            brushMesh.halfEdgeNormals        = null;
+            brushMesh.faceMappings           = null;
             ClearSelection();
             return true;
         }

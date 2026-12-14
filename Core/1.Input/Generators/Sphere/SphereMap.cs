@@ -57,11 +57,12 @@ namespace Chisel.Core
             var longitude = ring > 1e-4f ? Longitude(direction) : faceLongitude;
             // on the same side of where the map is cut as the face
             longitude = faceLongitude + math.atan2(math.sin(longitude - faceLongitude), math.cos(longitude - faceLongitude));
+            var latitude = math.atan2(direction.y, ring);
             // from its lowest latitude
-            var latitude = math.atan2(direction.y, ring) + (dome ? (Down ? kQuarter : 0) : kQuarter);
             if (!fit)
-                return new float2(longitude * Equator, latitude * Meridian);
-            return new float2(longitude / (math.PI * 2), latitude / (dome ? kQuarter : math.PI)) * repeats + kFitStart;
+                return new float2(longitude * Equator, (latitude + (dome && !Down ? 0 : kQuarter)) * Meridian);
+            // a dome has the half of the texture the whole sphere has there
+            return new float2(longitude / (math.PI * 2), (latitude + kQuarter) / math.PI) * repeats + kFitStart;
         }
 
         // its top in the middle, and as far from it as it is over the dome: even along it, stretched across it towards its
@@ -80,16 +81,38 @@ namespace Chisel.Core
 
     public sealed partial class BrushMeshFactory
     {
-        // A face's uvs as a part of one map of the sphere, so the texture goes on from one face to the next
-        static void MapSphereFace(ref BrushMeshBlob.Polygon polygon, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
-                                  in BlobBuilderArray<float3> localVertices, float4 localPlane, BlobBuilderArray<float2> halfEdgeUVs, in SphereMap map)
+        // Maps a face as a part of one map of the sphere, so the texture goes on from one face to the next
+        static FaceStraightening MapSphereFace(ref BrushMeshBlob.Polygon polygon, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
+                                               in BlobBuilderArray<float3> localVertices, float4 localPlane, in SphereMap map)
         {
             var faceLongitude = SphereMap.Longitude(map.Direction(PolygonCenter(in polygon, in halfEdges, in localVertices)));
-            for (int e = polygon.firstEdge; e < polygon.firstEdge + polygon.edgeCount; e++)
-                halfEdgeUVs[e] = map.At(map.Direction(localVertices[halfEdges[e].vertexIndex]), faceLongitude);
+            System.Span<float2> uvs = stackalloc float2[polygon.edgeCount];
+            for (int e = 0; e < uvs.Length; e++)
+                uvs[e] = map.At(map.Direction(localVertices[halfEdges[polygon.firstEdge + e].vertexIndex]), faceLongitude);
             if (map.fit)
                 IgnoreTextureScale(ref polygon);
-            ApplyCornerMap(ref polygon, in halfEdges, in localVertices, localPlane, halfEdgeUVs);
+            return MapStraightened(ref polygon, in halfEdges, in localVertices, localPlane, uvs);
+        }
+
+        // Maps a triangle, or a face with two parallel edges, through the uvs of its corners (MapFaceThrough)
+        static FaceStraightening MapStraightened(ref BrushMeshBlob.Polygon polygon, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
+                                                 in BlobBuilderArray<float3> localVertices, float4 localPlane, System.ReadOnlySpan<float2> uvs)
+        {
+            var straightening = default(FaceStraightening);
+            if (polygon.edgeCount == 4 && (polygon.surface.details.detailFlags & SurfaceDetailFlags.TextureIsInWorldSpace) == 0)
+            {
+                var a = localVertices[halfEdges[polygon.firstEdge + 0].vertexIndex];
+                var b = localVertices[halfEdges[polygon.firstEdge + 1].vertexIndex];
+                var c = localVertices[halfEdges[polygon.firstEdge + 2].vertexIndex];
+                var d = localVertices[halfEdges[polygon.firstEdge + 3].vertexIndex];
+                float3 ab = math.normalizesafe(b - a), dc = math.normalizesafe(c - d);
+                float3 bc = math.normalizesafe(c - b), ad = math.normalizesafe(d - a);
+                straightening = math.lengthsq(math.cross(ab, dc)) < math.lengthsq(math.cross(bc, ad))
+                              ? FaceStraightening.Between(a, b, d, c, math.distance(uvs[0], uvs[1]), math.distance(uvs[3], uvs[2]))
+                              : FaceStraightening.Between(b, c, a, d, math.distance(uvs[1], uvs[2]), math.distance(uvs[0], uvs[3]));
+            }
+            MapFaceThrough(ref polygon, in halfEdges, in localVertices, localPlane, uvs, straightening);
+            return straightening;
         }
 
         // For a face its texture is fitted to: its material's own scale would undo that
@@ -97,15 +120,6 @@ namespace Chisel.Core
         {
             if ((polygon.surface.details.detailFlags & SurfaceDetailFlags.TextureIsInWorldSpace) == 0)
                 polygon.surface.textureScale = 1;
-        }
-
-        // A face that keeps its surface's own mapping, on a brush that gives its corners uvs
-        static void MapFlatFace(ref BrushMeshBlob.Polygon polygon, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
-                                in BlobBuilderArray<float3> localVertices, float4 localPlane, BlobBuilderArray<float2> halfEdgeUVs)
-        {
-            var toUV = math.mul(polygon.surface.details.UV0.ToFloat4x4(), MathExtensions.GenerateLocalToPlaneSpaceMatrix(localPlane));
-            for (int e = polygon.firstEdge; e < polygon.firstEdge + polygon.edgeCount; e++)
-                halfEdgeUVs[e] = math.transform(toUV, localVertices[halfEdges[e].vertexIndex]).xy;
         }
     }
 }

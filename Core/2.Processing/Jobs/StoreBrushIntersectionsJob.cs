@@ -22,9 +22,9 @@ namespace Chisel.Core
         [NoAlias, ReadOnly] public NativeList<BrushIntersectWith>                   brushIntersectionsWith;
         [NoAlias, ReadOnly] public NativeArray<int2>                                brushIntersectionsWithRange;
 
-        // Write
+        // Read/Write
         [NativeDisableParallelForRestriction]
-        [NoAlias, WriteOnly] public NativeList<BlobAssetReference<BrushesTouchedByBrush>> brushesTouchedByBrushCache;
+        [NoAlias] public NativeList<BlobAssetReference<BrushesTouchedByBrush>> brushesTouchedByBrushCache;
 
         // Per thread scratch memory
         //[NativeDisableContainerSafetyRestriction] NativeList<BrushIntersection> scratch_brushIntersection;
@@ -130,6 +130,10 @@ namespace Chisel.Core
         {
             var brushIndexOrder     = allUpdateBrushIndexOrders[index];
             int brushNodeOrder      = brushIndexOrder.nodeOrder;
+            // the brushes whose touching brushes were looked for again had theirs let go (InvalidateBrushCacheJob,
+            // InvalidateIndirectBrushCacheJob); one that only maps its surfaces another way keeps its own
+            if (brushesTouchedByBrushCache[brushNodeOrder].IsCreated)
+                return;
             {
                 if (compactTreeRef.IsCreated &&
                     compactTreeRef.Value.IsCreated)

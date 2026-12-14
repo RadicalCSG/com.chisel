@@ -60,6 +60,57 @@ namespace Chisel.Editors
             }
         }
 
+        // a hollow square facing the camera, about as large as a dot: a point told apart from a shape's filled ones
+        public static void RenderBorderedSquareFrame(Vector3 position, float size)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+
+            // Only apply matrix to the position because its camera facing
+            position = SceneHandles.Matrix.MultiplyPoint(position);
+
+            const float kOuter = 1.25f;
+            const float kInner = 0.55f;
+            var transform = Camera.current.transform;
+            var right     = transform.right * size;
+            var up        = transform.up * size;
+            var o0 = position + kOuter * ( right + up); var i0 = position + kInner * ( right + up);
+            var o1 = position + kOuter * ( right - up); var i1 = position + kInner * ( right - up);
+            var o2 = position + kOuter * (-right - up); var i2 = position + kInner * (-right - up);
+            var o3 = position + kOuter * (-right + up); var i3 = position + kInner * (-right + up);
+
+            Color col = SceneHandles.Color;
+
+            var material = SceneHandleMaterialManager.CustomDotMaterial;
+            if (material && material.SetPass(0))
+            {
+                GL.Begin(GL.QUADS);
+                {
+                    GL.Color(col);
+                    GL.Vertex(o0); GL.Vertex(o1); GL.Vertex(i1); GL.Vertex(i0);
+                    GL.Vertex(o1); GL.Vertex(o2); GL.Vertex(i2); GL.Vertex(i1);
+                    GL.Vertex(o2); GL.Vertex(o3); GL.Vertex(i3); GL.Vertex(i2);
+                    GL.Vertex(o3); GL.Vertex(o0); GL.Vertex(i0); GL.Vertex(i3);
+                }
+                GL.End();
+            }
+
+            material = SceneHandleMaterialManager.SurfaceNoDepthMaterial;
+            if (material && material.SetPass(0))
+            {
+                GL.Begin(GL.LINES);
+                {
+                    col.r = 0.0f;
+                    col.g = 0.0f;
+                    col.b = 0.0f;
+                    GL.Color(col);
+                    GL.Vertex(o0); GL.Vertex(o1); GL.Vertex(o1); GL.Vertex(o2); GL.Vertex(o2); GL.Vertex(o3); GL.Vertex(o3); GL.Vertex(o0);
+                    GL.Vertex(i0); GL.Vertex(i1); GL.Vertex(i1); GL.Vertex(i2); GL.Vertex(i2); GL.Vertex(i3); GL.Vertex(i3); GL.Vertex(i0);
+                }
+                GL.End();
+            }
+        }
+
         public static void RenderBordererdDiamond(Vector3 position, float size)
         {
             if (Event.current.type != EventType.Repaint)

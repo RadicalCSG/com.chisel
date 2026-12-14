@@ -16,12 +16,14 @@ namespace Chisel.Core
         Faces,
         InputBrushes,           // brushes whose exact input (ExactBrush) was built in this update: only the ones that changed
         FacesReplayed,          // faces written from the last update (ExactFaceCache), not built
+        HiddenKept,             // hidden faces not looked at again: neither they nor the brush hiding them changed (ExactFaceCache.hiddenWith)
         MeshesLookedUp,         // brushes whose mesh was looked up in this update (FillBrushMeshBlobLookupJob): only the ones that changed
         BoundsTaken,            // brushes whose exact bounds were taken in this update (ExactBoundsJob): only the ones built again
         SweepEntriesSorted,     // brushes placed in the bounds sweep in this update (BuildBrushBoundsSweepJob): only the ones built again
         RenderBuffersRead,      // brushes whose render buffer was read in this update (FindBrushRenderBuffersJob): only the ones built again
         RoutingTablesKept,      // brushes built again that kept their routing table (CreateRoutingTableJob)
         CompactTreesKept,       // updates that kept the last update's compact tree (BuildCompactTreeJob)
+        IndirectBrushes,        // brushes that didn't change but touch one that did, whose touching pairs were searched again
         InvalidPlane,           // a brush with a plane that cannot be made exact (ExactInputJob): it takes no part
         OpenBrush,              // a brush whose exact planes do not close it within the world: it takes no part
         FaceOutsideBounds,
@@ -50,6 +52,8 @@ namespace Chisel.Core
         [NoAlias, ReadOnly] public bool                                                     captureExact;
         // the Discarded debug visualization is shown: write what the CSG removed of each face too
         [NoAlias, ReadOnly] public bool                                                     collectDiscarded;
+        // the User Hidden debug visualization is shown: build the faces the user hid too
+        [NoAlias, ReadOnly] public bool                                                     collectHidden;
         // write a face as the last update built it when nothing it is built from changed (ExactFaceCache); and then build
         // it too, counting ExactCSGStat.ReplayMismatch where the two differ
         [NoAlias, ReadOnly] public bool                                                     replayFaces;
@@ -96,6 +100,61 @@ namespace Chisel.Core
             for (int p = 0; p < count; p++)
                 if (!planes[offset + p].IsValid)
                     return false;
+            return true;
+        }
+
+        // A face that is never output: it has nothing to draw, and its plane still bounds the brush, which is all the other
+        // brushes need of it. hiddenWith: the generation of the brush that hides it, 0 for none.
+        bool IsNeverOutput(in InternalChiselSurface surface, int surfaceIndex, int nodeOrder, ref ExactFaceCache previous, bool sameBrush, out ulong hiddenWith)
+        {
+            hiddenWith = 0;
+            if (surface.destinationFlags == SurfaceDestinationFlags.None)
+                return !collectHidden;
+            hiddenWith = HiddenWith(surface, surfaceIndex, nodeOrder, ref previous, sameBrush);
+            return hiddenWith != 0;
+        }
+
+        // The generation of the brush that hides the face, or 0. Whether it does depends on the planes of both brushes
+        // alone, so a face found hidden last time, by a brush with the same generation, of a brush with the same generation
+        // (sameBrush), still is.
+        ulong HiddenWith(in InternalChiselSurface surface, int surfaceIndex, int nodeOrder, ref ExactFaceCache previous, bool sameBrush)
+        {
+            int otherOrder = nodeOrder + surface.hiddenBy;
+            if (surface.hiddenBy == 0 || collectDiscarded ||
+                otherOrder < 0 || otherOrder >= exactBrushCache.Length || CornerCount(otherOrder) <= 0)
+                return 0;
+            var generation = exactBrushCache[otherOrder].Value.generation;
+            if (sameBrush && surfaceIndex < previous.hiddenWith.Length && previous.hiddenWith[surfaceIndex] == generation)
+            {
+                Count(ExactCSGStat.HiddenKept);
+                if (verifyReplayedFaces && !IsWithin(nodeOrder, surfaceIndex, otherOrder))
+                    Count(ExactCSGStat.ReplayMismatch);
+                return generation;
+            }
+            return IsWithin(nodeOrder, surfaceIndex, otherOrder) ? generation : 0;
+        }
+
+        // Whether a brush's face is all inside another brush, or on a face of it that faces the other way, decided exactly:
+        // the planes of both can be a hair off those their generator gave them
+        bool IsWithin(int nodeOrder, int surface, int otherOrder)
+        {
+            ref var own   = ref exactBrushCache[nodeOrder].Value;
+            ref var other = ref exactBrushCache[otherOrder].Value;
+            var face = own.faces[surface];
+            for (int p = 0; p < other.planes.Length; p++)
+            {
+                var plane = other.planes[p];
+                bool on = true;
+                for (int e = 0; e < face.y; e++)
+                {
+                    int side = ExactPredicates.Side(plane, own.faceEdges[face.x + e].start);
+                    if (side > 0)
+                        return false;
+                    on &= side == 0;
+                }
+                if (on && ExactPredicates.SamePlane(plane, own.planes[surface]) > 0)
+                    return false;
+            }
             return true;
         }
 
@@ -169,9 +228,10 @@ namespace Chisel.Core
                 var previous  = faceCache[brushNodeOrder];
                 bool keep     = valid && !captureExact;
                 ulong ownGeneration = valid ? exactBrushCache[brushNodeOrder].Value.generation : 0;
-                bool replay   = keep && replayFaces && previous.IsCreated && previous.nodeID == brushIndexOrder.compactNodeID &&
-                                previous.generation == ownGeneration && previous.collectDiscarded == (collectDiscarded ? 1 : 0) &&
-                                SameRouting(ref previous, ref routing);
+                // the same brush seen the same way: what it found hidden still is (HiddenWith)
+                bool sameBrush = keep && replayFaces && previous.IsCreated && previous.nodeID == brushIndexOrder.compactNodeID &&
+                                 previous.generation == ownGeneration && previous.collectDiscarded == (collectDiscarded ? 1 : 0);
+                bool replay   = sameBrush && SameRouting(ref previous, ref routing);
                 if (keep)
                 {
                     // built here, kept as a copy sized to what it holds
@@ -194,9 +254,12 @@ namespace Chisel.Core
 
                 for (int surface = 0; surface < surfaceCount; surface++)
                 {
-                    // a face that is never output (SurfaceDestinationFlags.None) has nothing to draw: its plane still
-                    // bounds the brush, which is all the other brushes need of it
-                    if (!valid || surface >= faceCount || mesh.polygons[surface].surface.destinationFlags == SurfaceDestinationFlags.None)
+                    ulong hiddenWith = 0;
+                    bool neverOutput = !valid || surface >= faceCount ||
+                                       IsNeverOutput(mesh.polygons[surface].surface, surface, brushNodeOrder, ref previous, sameBrush, out hiddenWith);
+                    if (keep)
+                        next.hiddenWith.Add(hiddenWith);
+                    if (neverOutput)
                     {
                         Write(0);
                         if (keep)

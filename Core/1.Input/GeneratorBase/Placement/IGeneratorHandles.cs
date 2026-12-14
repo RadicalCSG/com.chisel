@@ -515,9 +515,16 @@ namespace Chisel.Core
         // shown at a point of the generator, it moves the whole of it, as the generator's transform
         bool DoMoveGizmo(Vector3 point);
         bool DoPathPointHandle(ref ChiselPathPoint pathPoint, string undoMessage = null);
+        // a path, drawn as its steps cut it, edited as a 2D shape is: its points and segments dragged on
+        // the grid (the selection's move gizmo for height), a click on a point cycling its tangent mode, Shift-click on a
+        // segment putting a point there, Delete removing the selected points. With endShape, the shape at each end of an
+        // open path is dragged to push that end along the way the path goes there, or with Shift to add a point past it.
+        // Made before any handles whose number follows the path's points: a scene view control is known from one event to
+        // the next by the order it's made in, and a point added by a press would otherwise lose the drag it started
+        bool DoPathHandle(ref ChiselPath path, Curve2D endShape = null, string undoMessage = null);
         bool DoPositionHandle(ref Vector3 position, Quaternion rotation, string undoMessage = null);
-        bool DoRotationHandle(ref Quaternion rotation, Vector3 position, string undoMessage = null);
-        bool DoPlanarScaleHandle(ref Vector2 scale2D, Vector3 position, Quaternion rotation, string undoMessage = null);
+        // one scale, the same along every axis
+        bool DoScaleHandle(ref float scale, Vector3 position, Quaternion rotation, string undoMessage = null);
     }
 
     public enum MessageDestination

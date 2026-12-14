@@ -53,15 +53,10 @@ namespace Chisel.Core
                 planes = new float4[other.planes.Length];
                 Array.Copy(other.planes, this.planes, other.planes.Length);
             }
-            if (other.halfEdgeUVs != null)
+            if (other.faceMappings != null)
             {
-                halfEdgeUVs = new float2[other.halfEdgeUVs.Length];
-                Array.Copy(other.halfEdgeUVs, this.halfEdgeUVs, other.halfEdgeUVs.Length);
-            }
-            if (other.halfEdgeNormals != null)
-            {
-                halfEdgeNormals = new float3[other.halfEdgeNormals.Length];
-                Array.Copy(other.halfEdgeNormals, this.halfEdgeNormals, other.halfEdgeNormals.Length);
+                faceMappings = new UVMatrix[other.faceMappings.Length];
+                Array.Copy(other.faceMappings, this.faceMappings, other.faceMappings.Length);
             }
         }
 
@@ -118,12 +113,9 @@ namespace Chisel.Core
         /// <value>The surfaces of this <see cref="Chisel.Core.BrushMesh"/>.</value> 
         public float4[]	    planes;
 
-        /// <summary>By half edge, the uv its polygon has at its vertex (one per half edge), or null to map every polygon
-        /// flat by its plane. Only for a mesh made in code: it is not saved.</summary>
-        [NonSerialized] public float2[] halfEdgeUVs;
+        /// <summary>By polygon, its own mapping (its surface's UV0, in its plane's space) in place of its surface's, or
+        /// null for every polygon to take its surface's. Only for a mesh made in code: it is not saved.</summary>
+        [NonSerialized] public UVMatrix[] faceMappings;
 
-        /// <summary>By half edge, the normal its polygon has at its vertex, facing the way the polygon's plane does, or null
-        /// to have them smoothed as the surface's smoothing asks. Only for a mesh made in code: it is not saved.</summary>
-        [NonSerialized] public float3[] halfEdgeNormals;
     }
 }

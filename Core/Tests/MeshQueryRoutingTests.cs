@@ -216,6 +216,19 @@ namespace Chisel.Core.Tests
 			Assert.That(SurfaceDestinationFlags.Default.Normalize(), Is.EqualTo(SurfaceDestinationFlags.Default));
 		}
 
+		// A surface that is not drawn, casts no shadow and doesn't collide is not output, whatever else it says
+		[Test]
+		public void Normalize_HasNoFlagsForASurfaceThatIsNotOutput()
+		{
+			Assert.That(SurfaceDestinationFlags.None.Normalize(), Is.EqualTo(SurfaceDestinationFlags.None));
+			Assert.That(SurfaceDestinationFlags.ShadowReceiving.Normalize(), Is.EqualTo(SurfaceDestinationFlags.None));
+			Assert.That(SurfaceDestinationFlags.ExcludedFromGlobalIllumination.Normalize(), Is.EqualTo(SurfaceDestinationFlags.None));
+
+			Assert.That(SurfaceDestinationFlags.Renderable.Normalize(),    Is.Not.EqualTo(SurfaceDestinationFlags.None));
+			Assert.That(SurfaceDestinationFlags.ShadowCasting.Normalize(), Is.Not.EqualTo(SurfaceDestinationFlags.None));
+			Assert.That(SurfaceDestinationFlags.Collidable.Normalize(),    Is.Not.EqualTo(SurfaceDestinationFlags.None));
+		}
+
 		[Test]
 		public void EveryNormalizedFlagCombination_RoutesSomewhere()
 		{
