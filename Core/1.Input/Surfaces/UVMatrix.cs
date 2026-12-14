@@ -114,6 +114,8 @@ namespace Chisel.Core
 
             const double min_rotate = 1.0 / 10000.0;
             rotation = (float)(Math.Round(rotation / min_rotate) * min_rotate);
+            // negating an angle of 0, or rounding a tiny negative one, gives -0: shown as "-0"
+            if (rotation == 0) rotation = 0;
 
             scale = new Vector2(u.magnitude, v.magnitude);
 

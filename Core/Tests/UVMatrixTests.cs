@@ -69,6 +69,22 @@ namespace Chisel.Core.Tests
             }
         }
 
+        // An unturned texture's rotation is 0, not -0, which the inspector would show as "-0"
+        [TestCase(0f, 1f, 0f, 0f)]
+        [TestCase(0f, -1f, 0f, 0f)]
+        [TestCase(1f, 0f, 0f, 0f)]
+        [TestCase(0f, 0f, -1f, 0f)]
+        [TestCase(0f, 1f, 0f, -0.00001f)]
+        public void Decompose_UnturnedTexture_HasAPositiveZeroRotation(float x, float y, float z, float rotation)
+        {
+            var uv = UVMatrix.TRS(Vector2.zero, new Vector3(x, y, z), rotation, new float2(1, 1));
+
+            uv.Decompose(out _, out var decomposedRotation, out _);
+
+            Assert.That(decomposedRotation, Is.EqualTo(0f));
+            Assert.That(float.IsNegative(decomposedRotation), Is.False);
+        }
+
         [Test]
         public void TRS_Translation_RoundTripsThroughDecompose()
         {

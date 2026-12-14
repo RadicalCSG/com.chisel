@@ -134,7 +134,7 @@ namespace Chisel.Editors
                 EditorGUI.indentLevel = 0;
                 EditorGUI.showMixedValue = offsetX.hasMultipleDifferentValues || offsetY.hasMultipleDifferentValues;
                 EditorGUI.BeginChangeCheck();
-                var offset = UVMatrixPropertyDrawer.UVField(field, new Vector2(offsetX.floatValue, offsetY.floatValue));
+                var offset = UVMatrixPropertyDrawer.UVField(ChiselVectorFields.TwoOfThree(field), new Vector2(offsetX.floatValue, offsetY.floatValue));
                 if (EditorGUI.EndChangeCheck())
                 {
                     offsetX.floatValue = offset.x;
@@ -149,7 +149,7 @@ namespace Chisel.Editors
                 var scale = new Vector2(mirror.boolValue ? -size : size, mirrorY.boolValue ? -size : size);
                 EditorGUI.showMixedValue = density.hasMultipleDifferentValues || mirror.hasMultipleDifferentValues || mirrorY.hasMultipleDifferentValues;
                 EditorGUI.BeginChangeCheck();
-                var newScale = UVMatrixPropertyDrawer.UVField(field, scale);
+                var newScale = UVMatrixPropertyDrawer.UVField(ChiselVectorFields.TwoOfThree(field), scale);
                 if (EditorGUI.EndChangeCheck())
                 {
                     var magnitude = Mathf.Abs(newScale.x) != size ? Mathf.Abs(newScale.x) : Mathf.Abs(newScale.y);
