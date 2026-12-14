@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Chisel.Components;
 using Chisel.Core;
 using UnityEditor;
@@ -6,12 +7,13 @@ using UnityEngine;
 namespace Chisel.Editors
 {
     /// <summary>
-    /// A selected box decal dragged in the scene view slides over the surfaces under the mouse: it goes to the point there,
+    /// A selected decal dragged in the scene view slides over the surfaces under the mouse: it goes to the point there,
     /// on Chisel's grid turned onto the surface when grid snapping is on, turned the least to face the surface, so it keeps
     /// its turn about it. Off the brush it began on it becomes the child
     /// of the brush it is on, on the part it is on, as a decal dropped there; back on the brush it began on it goes back
-    /// where it was in the hierarchy. With shift a copy slides, stacked on the decal, and the decal stays. A
-    /// slide is one undo step, and Escape puts the decal back (or takes the copy away).
+    /// where it was in the hierarchy. A polygon decal takes the surface it is on as its own, its shape as it was. With
+    /// shift a copy slides, stacked on the decal, and the decal stays. A slide is one undo step, and Escape puts the
+    /// decal back (or takes the copy away).
     /// </summary>
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -28,7 +30,7 @@ namespace Chisel.Editors
         const float kHandleDistance = 4.5f;
         static readonly int kSlideHash = "ChiselDecalSlide".GetHashCode();
 
-        static ChiselDecalComponent s_Decal;
+        static ChiselDecalBaseComponent s_Decal;
         static ChiselNodeComponent  s_StartNode;
         static Transform            s_StartParent;
         static int                  s_StartSibling;
@@ -38,9 +40,9 @@ namespace Chisel.Editors
         static bool                 s_Copied;
         static string               s_UndoName = kUndoName;
         // the decal a slide was started on in the scene view, the original when a copy slides
-        static ChiselDecalComponent s_Source;
+        static ChiselDecalBaseComponent s_Source;
         // a shift press on a decal, which becomes a copy once the mouse moves
-        static ChiselDecalComponent s_CopyPressedOn;
+        static ChiselDecalBaseComponent s_CopyPressedOn;
         static Vector2              s_CopyPressedAt;
 
         /// <summary>Whether a selected decal shows its control points (its box handle's dots, its move gizmo): not with
@@ -48,12 +50,12 @@ namespace Chisel.Editors
         internal static bool ShowsControlPoints(Event evt) => !evt.shift;
 
         /// <summary>The decal being slid, the copy when a copy is</summary>
-        internal static ChiselDecalComponent Sliding => s_Decal;
+        internal static ChiselDecalBaseComponent Sliding => s_Decal;
 
         /// <summary>Starts sliding a decal that is on a brush (under: null when it is on none), or with copy a copy of it
         /// stacked right on it, which <see cref="Sliding"/> then is; false when the decal is locked, or nothing may be
         /// added beside it for a copy</summary>
-        internal static bool Begin(ChiselDecalComponent decal, ChiselNodeComponent under, bool copy = false)
+        internal static bool Begin(ChiselDecalBaseComponent decal, ChiselNodeComponent under, bool copy = false)
         {
             Cancel();
             if (decal == null || (!copy && ChiselEditability.IsLocked(decal)))
@@ -111,18 +113,48 @@ namespace Chisel.Editors
 
             if (!ChiselLockGUI.TryRecord(new Object[] { decal, transform }, s_UndoName))
                 return null;
-            var rotation = Quaternion.FromToRotation(transform.forward, normal.normalized) * transform.rotation;
+            // a polygon decal's shape where its surface has it now, in its own space, to keep as it moves
+            var polygon = decal as ChiselPolygonDecalComponent;
+            if (polygon != null)
+                ShapeOf(polygon, s_Shape);
+            // a box decal faces out of its surface, a polygon decal into it
+            var facing   = polygon != null ? -normal.normalized : normal.normalized;
+            var rotation = Quaternion.FromToRotation(transform.forward, facing) * transform.rotation;
             transform.SetPositionAndRotation(point, rotation);
-            ChiselSurfaceBrowserDecals.OnPartOf(decal, hit, decal.OnEveryPart);
+            if (decal is ChiselDecalComponent box)
+                ChiselSurfaceBrowserDecals.OnPartOf(box, hit, box.OnEveryPart);
+            else if (polygon != null)
+            {
+                polygon.SetTargets(new[] { ChiselGeneratorParts.TargetOfPolygon(hit.treeNode, hit.brushIntersection.brush, hit.brushIntersection.surfaceIndex) });
+                polygon.SetPolygon(s_Shape);
+            }
             Undo.FlushUndoRecordObjects();
             EditorUtility.SetDirty(decal);
             ChiselDecalManager.SetDirty();
             return surfaceGrid;
         }
 
+        static readonly List<Vector2> s_Shape = new();
+        static readonly List<Vector2> s_Corners = new();
+
+        // A polygon decal's corners in its own space, where its surface has them (its corners on the surface's edges
+        // follow them)
+        static void ShapeOf(ChiselPolygonDecalComponent decal, List<Vector2> shape)
+        {
+            shape.Clear();
+            if (!ChiselSurfaceShapes.Resolve(decal, out var frame, s_Corners) || s_Corners.Count < 3)
+            {
+                shape.AddRange(decal.Polygon);
+                return;
+            }
+            var toDecal = decal.transform.worldToLocalMatrix * frame;
+            foreach (var corner in s_Corners)
+                shape.Add(toDecal.MultiplyPoint3x4(corner));
+        }
+
         // A copy of a decal, right after it among its siblings so it stacks on it, undoably; null when nothing may be
         // added there
-        static ChiselDecalComponent Duplicate(ChiselDecalComponent decal)
+        static ChiselDecalBaseComponent Duplicate(ChiselDecalBaseComponent decal)
         {
             var source = decal.gameObject;
             var copy   = ChiselEditability.TryInstantiate(source, source.transform.parent, kCopyUndoName);
@@ -134,7 +166,7 @@ namespace Chisel.Editors
             copy.name = source.name;
             copy.transform.SetSiblingIndex(source.transform.GetSiblingIndex() + 1);
             ChiselDecalManager.HierarchyChanged();
-            return copy.GetComponent<ChiselDecalComponent>();
+            return (ChiselDecalBaseComponent)copy.GetComponent(decal.GetType());
         }
 
         /// <summary>Ends the slide: all it did is one undo step</summary>
@@ -169,9 +201,11 @@ namespace Chisel.Editors
             s_StartParent = null;
         }
 
-        /// <summary>Whether a ray (in world space) goes through a decal's box</summary>
-        internal static bool IsUnder(ChiselDecalComponent decal, Ray ray)
+        /// <summary>Whether a ray (in world space) goes through a decal's box, or a polygon decal's shape</summary>
+        internal static bool IsUnder(ChiselDecalBaseComponent decal, Ray ray)
         {
+            if (decal is ChiselPolygonDecalComponent polygon)
+                return IsUnder(polygon, ray);
             var settings = decal.Settings;
             var skew     = settings.projection == ChiselDecalProjection.Omni ? Unity.Mathematics.float2.zero : settings.skew;
             var toLocal  = (decal.transform.localToWorldMatrix * (Matrix4x4)ChiselDecalSettings.SkewMatrix(skew)).inverse;
@@ -182,9 +216,35 @@ namespace Chisel.Editors
             return box.IntersectRay(new Ray(toLocal.MultiplyPoint3x4(ray.origin), direction));
         }
 
-        /// <summary>The scene view side of a slide, for a selected box decal: a left drag on it slides it, with shift a copy
+        // Whether a ray goes through a polygon decal's shape, where its surface has it
+        static bool IsUnder(ChiselPolygonDecalComponent decal, Ray ray)
+        {
+            ShapeOf(decal, s_Shape);
+            var toLocal   = decal.transform.worldToLocalMatrix;
+            var origin    = toLocal.MultiplyPoint3x4(ray.origin);
+            var direction = toLocal.MultiplyVector(ray.direction);
+            if (Mathf.Abs(direction.z) < 1e-12f)
+                return false;
+            var distance = -origin.z / direction.z;
+            if (distance < 0)
+                return false;
+            var at = (Vector2)(origin + direction * distance);
+            // even-odd: inside when a line from the point crosses the outline an odd number of times
+            var inside = false;
+            for (int i = 0, j = s_Shape.Count - 1; i < s_Shape.Count; j = i++)
+            {
+                var a = s_Shape[i];
+                var b = s_Shape[j];
+                if ((a.y > at.y) != (b.y > at.y) &&
+                    at.x < a.x + (at.y - a.y) * (b.x - a.x) / (b.y - a.y))
+                    inside = !inside;
+            }
+            return inside;
+        }
+
+        /// <summary>The scene view side of a slide, for a selected decal: a left drag on it slides it, with shift a copy
         /// of it, which is selected when the drag ends; control is left free to turn grid snapping on and off while dragging</summary>
-        internal static void Handle(ChiselDecalComponent decal)
+        internal static void Handle(ChiselDecalBaseComponent decal)
         {
             var id  = GUIUtility.GetControlID(kSlideHash, FocusType.Passive);
             var evt = Event.current;
@@ -228,7 +288,7 @@ namespace Chisel.Editors
                     if (GUIUtility.hotControl != id)
                         break;
                     // snapped as Chisel's grid snapping says, with the grid shown on the surface
-                    if (s_Source == decal && ChiselSurfaceBrowserDecals.PickSurface(evt.mousePosition + s_GrabOffset, out var hit))
+                    if (s_Source == decal && SurfaceUnder(evt.mousePosition + s_GrabOffset, out var hit))
                         Grid.HoverGrid = To(hit, Snapping.GridSnappingActive ? Grid.ActiveGrid : null);
                     evt.Use();
                     break;
@@ -257,11 +317,44 @@ namespace Chisel.Editors
             }
         }
 
+        static readonly List<ChiselIntersection> s_Intersections = new();
+
+        // The surface under a point of the scene view: cast against the brushes, as the mouse moves, without waiting for
+        // the GPU as picking what is drawn does
+        static bool SurfaceUnder(Vector2 mousePosition, out ChiselIntersection hit)
+        {
+            return SurfaceAlong(HandleUtility.GUIPointToWorldRay(mousePosition), out hit);
+        }
+
+        /// <summary>The nearest brush surface facing a ray (in world space) that it goes through</summary>
+        internal static bool SurfaceAlong(Ray ray, out ChiselIntersection hit)
+        {
+            hit = default;
+            var camera = Camera.current;
+            var reach  = camera != null ? camera.farClipPlane : 10000.0f;
+            s_Intersections.Clear();
+            if (!ChiselSceneQuery.FindFirstWorldIntersection(s_Intersections, ray.origin, ray.origin + ray.direction * reach, ignoreBackfaced: true))
+                return false;
+            var nearest = float.PositiveInfinity;
+            foreach (var intersection in s_Intersections)
+            {
+                if (intersection.treeNode == null || intersection.model == null || !intersection.brushIntersection.brush.Valid)
+                    continue;
+                var distance = Vector3.Dot(intersection.worldPlaneIntersection - ray.origin, ray.direction);
+                if (distance < 0 || distance >= nearest)
+                    continue;
+                nearest = distance;
+                hit = intersection;
+            }
+            s_Intersections.Clear();
+            return nearest < float.PositiveInfinity;
+        }
+
         // A slide of a decal (or a copy of it) grabbed at a point of the scene view
-        static bool Start(ChiselDecalComponent decal, Vector2 grabbedAt, bool copy)
+        static bool Start(ChiselDecalBaseComponent decal, Vector2 grabbedAt, bool copy)
         {
             var under = decal.transform.parent != null ? decal.transform.parent.GetComponentInParent<ChiselNodeComponent>() : null;
-            if (under == null && ChiselSurfaceBrowserDecals.PickSurface(grabbedAt, out var start))
+            if (under == null && SurfaceUnder(grabbedAt, out var start))
                 under = start.treeNode;
             if (!Begin(decal, under, copy))
                 return false;
