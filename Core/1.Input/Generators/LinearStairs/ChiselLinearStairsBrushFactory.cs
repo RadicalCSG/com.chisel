@@ -102,12 +102,12 @@ namespace Chisel.Core
                                                                                        new float2(min.x, maxZ), new float2(max.x, maxZ)),
                                                                         new float3(min.x, description.bounds.Max.y, 0), aroundOrigin: false, description.stepHeight, topRunsOnFromFront: 1));// Indirect
 
-                        // the base under the lowest step, from the floor up, as wide as the steps and as deep as that step,
-                        // at least a whole step deep under a thin riser
+                        // the base under the lowest step, from the floor up, as wide as the steps and as deep as that step:
+                        // as thin as a thin riser
                         if (i == description.stepCount - 1 && description.haveBase)
                         {
                             var floor    = description.bounds.Min.y;
-                            var baseMinZ = math.max(description.bounds.Min.z, math.min(minZ, maxZ - description.stepDepth));
+                            var baseMinZ = math.max(description.bounds.Min.z, minZ);
                             vertices[0] = new float3(min.x, floor, baseMinZ);
                             vertices[1] = new float3(min.x, floor, maxZ);
                             vertices[2] = new float3(min.x, min.y, maxZ);
@@ -756,8 +756,8 @@ namespace Chisel.Core
                 }
 
                 // Thick steps on a base: the bottom step is solid down to the floor all along it, which the wall beside the
-                // steps, only dropping along their slope, doesn't cover. Its piece beside the base is all of the base's side
-                // (in the place the count of brushes keeps for it)
+                // steps, only dropping along their slope, doesn't cover. Its piece beside the base is all of the base's side,
+                // as deep as the base (in the place the count of brushes keeps for it)
                 if (description.thickRiser && description.sideDepth > 0 &&
                     (description.bounds.Max.y - description.treadHeight) >= description.bounds.Min.y &&
                     (description.sideDepth * aspect) < (description.plateauHeight - description.treadHeight))
@@ -766,7 +766,7 @@ namespace Chisel.Core
                     // up to the bottom step's top, under its tread
                     var top   = floor + description.plateauHeight + description.stepHeight - description.treadHeight;
                     var front = description.bounds.Max.z;
-                    var back  = math.max(description.bounds.Min.z, description.bounds.Min.z + description.stepDepthOffset + (description.stepDepth * (stepCount - 2)));
+                    var back  = math.max(description.bounds.Min.z, description.bounds.Min.z + description.stepDepthOffset + (description.stepDepth * (stepCount - 1)));
 
                     // back top *----* front top
                     //          |    |
@@ -1314,33 +1314,45 @@ namespace Chisel.Core
                     }
                 }
                 {
+                    // beside the lowest step down to the floor; on the floor only as deep as what stands on it there, the
+                    // base or a thin riser, behind which it is the wall below the steps above
                     var y0 = max.y;
                     var z0 = min.z;
                     var z1 = max.z;
-
+                    var y2 = max.y - (description.sideDepth * aspect);
                     var y3 = description.bounds.Min.y;
-					// z0 y0 *------* z1 y0 
-					//       |      |
-					//       |      |
-					//       |      |
-					// z0 y3 *------* z1 y3 
-					NativeArray<float3> vertices;
-					using var _vertices = vertices = new NativeArray<float3>(4, Allocator.Temp);
-                    vertices[0] = new float3(min.x, y0, z0); // 0
-                    vertices[1] = new float3(min.x, y3, z0); // 1
-                    vertices[2] = new float3(min.x, y3, z1); // 2
-                    vertices[3] = new float3(min.x, y0, z1); // 3
+                    var z2 = z1 - description.riserDepth;
+                    const float kEpsilon = 1e-5f;
 
-					NativeArray<int> indices;
-					using var _indices = indices = new NativeArray<int>(6, Allocator.Temp);
-                    indices[0] = 0;
-                    indices[1] = 1;
-                    indices[2] = 2;
-                    indices[3] = 0;
-                    indices[4] = 2;
-                    indices[5] = 3;
-
-                    brushMeshes[startIndex + stepCount - 1] = CreateExtrudedSubMeshBlob(vertices, extrusion, indices, StairsPart.Wall, ref surfaceDefinition, allocator);// Indirect
+                    using var vertices = new NativeList<float3>(5, Allocator.Temp);
+                    if (description.riserType == StairsRiserType.ThinRiser && z2 > z0 + kEpsilon && y2 > y3 + kEpsilon)
+                    {
+                        // z0 y0 *------* z1 y0
+                        //       |      |
+                        // z0 y2 *      |
+                        //        \     |
+                        //         \    |
+                        //          \   |
+                        //     z2 y3 *--* z1 y3
+                        vertices.Add(new float3(min.x, y0, z0));
+                        vertices.Add(new float3(min.x, y2, z0));
+                        vertices.Add(new float3(min.x, y3, z2));
+                        vertices.Add(new float3(min.x, y3, z1));
+                        vertices.Add(new float3(min.x, y0, z1));
+                    } else
+                    {
+                        // z0 y0 *------* z1 y0
+                        //       |      |
+                        //       |      |
+                        //       |      |
+                        // z0 y3 *------* z1 y3
+                        vertices.Add(new float3(min.x, y0, z0));
+                        vertices.Add(new float3(min.x, y3, z0));
+                        vertices.Add(new float3(min.x, y3, z1));
+                        vertices.Add(new float3(min.x, y0, z1));
+                    }
+                    using var indices = FanIndices(vertices);
+                    brushMeshes[startIndex + stepCount - 1] = CreateExtrudedSubMeshBlob(vertices.AsArray(), extrusion, indices.AsArray(), StairsPart.Wall, ref surfaceDefinition, allocator);// Indirect
 				}
             }
         }

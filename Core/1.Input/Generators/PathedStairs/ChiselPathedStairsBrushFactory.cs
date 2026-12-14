@@ -135,12 +135,12 @@ namespace Chisel.Core
                                                 Allocator           allocator = Allocator.Persistent)// Indirect
         {
             var absDepth    = math.abs(bounds.Max.z - bounds.Min.z);
-            var absHeight   = math.abs(bounds.Max.y - bounds.Min.y);
             var width       = (bounds.Max.x - bounds.Min.x);
             var centerX     = (bounds.Max.x + bounds.Min.x) * 0.5f;
+            // they stand on the bottom of their bounds, as high up as it is
+            var centerY     = (bounds.Max.y + bounds.Min.y) * 0.5f;
 
             var halfDepth	= absDepth  * 0.5f;
-            var halfHeight	= absHeight * 0.5f;
 
             int subMeshIndex = 0;
             var count = shapeVertices.Length;
@@ -175,7 +175,7 @@ namespace Chisel.Core
                 d2 /= maxWidth2;
 
                 var depthVector = new float3(d1.y, 0, -d1.x);
-                var lineCenter  = new float3(m1.x, halfHeight, m1.y) - (depthVector * halfDepth);
+                var lineCenter  = new float3(m1.x, centerY, m1.y) - (depthVector * halfDepth);
 
                 // Each part of the path is a staircase along its line, cut by a plane at each end (see PartPlanes)
                 var part = PartPlanes(shapeVertices, closedLoop, vi1);

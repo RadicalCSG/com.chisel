@@ -704,7 +704,7 @@ namespace Chisel.Components.Tests
             Update();
             Assert.That(stairs.definition.settings.stepDepth, Is.EqualTo(0.2f).Within(1e-5f), "the steps got shallower");
             Assert.That(stairs.definition.settings.StepCount, Is.EqualTo(5), "the steps that fit in a metre");
-            Assert.That(stairs.definition.settings.plateauHeight, Is.EqualTo(1).Within(1e-4f), "the base under them");
+            Assert.That(stairs.definition.settings.AsBuilt.plateauHeight, Is.EqualTo(1).Within(1e-4f), "the base under them");
         }
 
         // Spiral stairs never turn the other way: a negative rotation is the smallest there is
@@ -1669,7 +1669,7 @@ namespace Chisel.Components.Tests
                 pathed.stairs.bounds.Max.y = height;
                 linear.Validate();
                 pathed.Validate();
-                Assert.That(pathed.stairs.plateauHeight, Is.EqualTo(linear.plateauHeight).Within(1e-5f), $"the base at {height}");
+                Assert.That(pathed.stairs.AsBuilt.plateauHeight, Is.EqualTo(linear.AsBuilt.plateauHeight).Within(1e-5f), $"the base at {height}");
                 Assert.That(pathed.stairs.StepCount, Is.EqualTo(linear.StepCount), $"the steps at {height}");
                 Assert.That(pathed.stairs.AbsHeight, Is.EqualTo(linear.AbsHeight).Within(1e-5f), $"the height at {height}");
             }

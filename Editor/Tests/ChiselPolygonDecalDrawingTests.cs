@@ -20,6 +20,10 @@ namespace Chisel.Editors.Tests
         EditorWindow focused;
         FieldInfo duringSceneGui;
         System.Action<SceneView> sceneGuiHandlers;
+        Vector3                 steps;
+        SnapSettings            snapSettings, snapMask;
+        ActiveTransformSnapping transformSettings;
+        Matrix4x4               gridToWorld;
 
         [SetUp]
         public void SetUp()
@@ -28,6 +32,18 @@ namespace Chisel.Editors.Tests
             previousContext = ToolManager.activeContextType;
             previousTool    = ToolManager.activeToolType;
             focused         = EditorWindow.focusedWindow;
+
+            // clicks snap onto the square's corners: snapping on, to a grid of 1 at the origin, whatever is set in the editor
+            steps             = Snapping.MoveSnappingSteps;
+            snapSettings      = Snapping.SnapSettings;
+            snapMask          = Snapping.SnapMask;
+            transformSettings = Snapping.TransformSettings;
+            gridToWorld       = Grid.DefaultGrid.GridToWorldSpace;
+            Snapping.MoveSnappingSteps        = Vector3.one;
+            Snapping.SnapSettings             = SnapSettings.All;
+            Snapping.SnapMask                 = SnapSettings.All;
+            Snapping.TransformSettings        = ActiveTransformSnapping.All;
+            Grid.DefaultGrid.GridToWorldSpace = Matrix4x4.identity;
 
             // Chisel's rect selection and drag and drop take part in a Layout only while the mouse is over the Scene view,
             // which a test can't move the mouse over: left out, they don't make a press's controls differ from its Layout's
@@ -68,6 +84,11 @@ namespace Chisel.Editors.Tests
         public void TearDown()
         {
             duringSceneGui.SetValue(null, sceneGuiHandlers);
+            Snapping.MoveSnappingSteps        = steps;
+            Snapping.SnapSettings             = snapSettings;
+            Snapping.SnapMask                 = snapMask;
+            Snapping.TransformSettings        = transformSettings;
+            Grid.DefaultGrid.GridToWorldSpace = gridToWorld;
             if (sceneView)
                 sceneView.Close();
             Selection.objects = selection;
@@ -160,6 +181,40 @@ namespace Chisel.Editors.Tests
         {
             new(-1, 0, -1), new(1, 0, -1), new(1, 0, 1), new(-1, 0, 1)
         };
+
+        // the clicks snap to a grid of 1 whatever the editor's grid is, and the editor's grid and snapping are as they were
+        // afterwards
+        [Test]
+        public void TheEditorsGridAndSnapping_AreSetForTheTestAndPutBack()
+        {
+            var grid = new Matrix4x4(new Vector4(0, 0, 1, 0), new Vector4(0, 1, 0, 0), new Vector4(-1, 0, 0, 0), new Vector4(5, 0, 7, 1));
+            Snapping.MoveSnappingSteps        = new Vector3(3, 0.5f, 3);
+            Snapping.SnapSettings             = SnapSettings.None;
+            Snapping.SnapMask                 = SnapSettings.None;
+            Snapping.TransformSettings        = ActiveTransformSnapping.None;
+            Grid.DefaultGrid.GridToWorldSpace = grid;
+
+            var other = new ChiselPolygonDecalDrawingTests();
+            other.SetUp();
+            try
+            {
+                Assert.That(Snapping.MoveSnappingSteps,        Is.EqualTo(Vector3.one));
+                Assert.That(Snapping.SnapSettings,             Is.EqualTo(SnapSettings.All));
+                Assert.That(Snapping.SnapMask,                 Is.EqualTo(SnapSettings.All));
+                Assert.That(Snapping.TransformSettings,        Is.EqualTo(ActiveTransformSnapping.All));
+                Assert.That(Grid.DefaultGrid.GridToWorldSpace, Is.EqualTo(Matrix4x4.identity));
+            }
+            finally
+            {
+                other.TearDown();
+            }
+
+            Assert.That(Snapping.MoveSnappingSteps,        Is.EqualTo(new Vector3(3, 0.5f, 3)));
+            Assert.That(Snapping.SnapSettings,             Is.EqualTo(SnapSettings.None));
+            Assert.That(Snapping.SnapMask,                 Is.EqualTo(SnapSettings.None));
+            Assert.That(Snapping.TransformSettings,        Is.EqualTo(ActiveTransformSnapping.None));
+            Assert.That(Grid.DefaultGrid.GridToWorldSpace, Is.EqualTo(grid));
+        }
 
         // a square clicked on the floor's top, closed on its first corner, is a polygon decal on that surface
         [Test]

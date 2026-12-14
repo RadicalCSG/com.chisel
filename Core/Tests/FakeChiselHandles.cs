@@ -197,6 +197,9 @@ namespace Chisel.Core.Tests
         public Vector3 moveSnappingSteps    => Vector3.zero;
         public object  generatorState       { get; set; }
         public Ray     mouseRay             => default;
+        // a handle is this big wherever it is
+        public float   handleSize           = 1;
+        public float GetHandleSize(Vector3 position) => handleSize;
         public bool    isEditingMeasurement => false;
 
         // a hovered handle has a point closest to the mouse
@@ -249,8 +252,11 @@ namespace Chisel.Core.Tests
         // the box the next box handle is dragged to, as the box handle gives it: a side dragged past the one across from it
         // leaves its size negative
         public Bounds? boundsDraggedTo;
+        // whether the last box handle had its bottom fixed
+        public bool? boundsFixedBottom;
         public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false)
         {
+            boundsFixedBottom = fixedBottom;
             if (!boundsDraggedTo.HasValue)
                 return false;
             bounds = boundsDraggedTo.Value;
@@ -312,9 +318,17 @@ namespace Chisel.Core.Tests
             measurements.Add((name, from, to, offsetDirection));
             return false;
         }
-        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 3.0f) { offset = 0; return false; }
+        // the lines of the edges dragged along an axis, in the order they were asked for, with what their undo is called
+        public readonly List<(Axis axis, Vector3 from, Vector3 to, string undoMessage)> edgeLines = new();
+        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 3.0f)
+        {
+            edgeLines.Add((axis, from, to, undoMessage));
+            offset = 0;
+            return false;
+        }
         public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 3.0f)
         {
+            edgeLines.Add((axis, from, to, undoMessage));
             offset = default;
             if (!edgeToDrag.HasValue || dragged || Vector3.Distance((from + to) * 0.5f, edgeToDrag.Value) > 1e-3f)
                 return false;

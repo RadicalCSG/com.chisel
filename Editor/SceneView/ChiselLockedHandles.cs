@@ -66,6 +66,7 @@ namespace Chisel.Editors
         public bool TryGetClosestPoint(IChiselHandle[] handleArray, out Vector3 closestPoint, bool interpolate = true) => handles.TryGetClosestPoint(handleArray, out closestPoint, interpolate);
         public bool TryGetClosestPoint(IChiselHandle handle, out Vector3 closestPoint, bool interpolate = true) => handles.TryGetClosestPoint(handle, out closestPoint, interpolate);
         public Ray mouseRay => handles.mouseRay;
+        public float GetHandleSize(Vector3 position) => handles.GetHandleSize(position);
         public bool isEditingMeasurement => false;
         public bool IsSufaceBackFaced(Vector3 point, Vector3 normal) => handles.IsSufaceBackFaced(point, normal);
 
