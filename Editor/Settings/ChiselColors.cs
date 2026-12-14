@@ -53,6 +53,14 @@ namespace Chisel.Editors
             "The outline of a selected brush Chisel may not change, because its scene or prefab is locked in version control or read-only.",
             new Color(150f / 255f, 150f / 255f, 160f / 255f, 1f));
 
+        public static readonly ChiselColorSetting ProblemOutline = Setting(kOutlines, "Problem Outline",
+            "Always drawn: a generator whose settings make no shape, a subtractive or intersecting one that touches nothing it can cut, and a decal that draws nothing.",
+            new Color(1f, 0.1f, 0.1f, 1f));
+
+        public static readonly ChiselColorSetting RemovedOutline = Setting(kOutlines, "Removed Outline",
+            "Always drawn: a generator of which nothing is left, because the shapes after it cut it all away or cover it.",
+            new Color(1f, 0.55f, 0f, 1f));
+
         public static readonly ChiselColorSetting Handles = Setting(kHandles, "Handles",
             "Chisel's own handles, such as a generator's bounds and the placement tools' shapes.",
             new Color(Mathf.LinearToGammaSpace(61f / 255f), Mathf.LinearToGammaSpace(200f / 255f), Mathf.LinearToGammaSpace(255f / 255f), 0.89f));
@@ -107,6 +115,7 @@ namespace Chisel.Editors
         public static readonly IReadOnlyList<ChiselColorSetting> All = new[]
         {
             UnselectedOutline, PreSelectedOutline, SelectedOutline, SelectedHoverOutline, SubtractiveOutline, IntersectingOutline, LockedOutline,
+            ProblemOutline, RemovedOutline,
             Handles, Path, HoveredHandle, Measurements, Invalid,
             BrushEditorEdges, BrushEditorPolygons,
             DecalHandles, TrimEdge,

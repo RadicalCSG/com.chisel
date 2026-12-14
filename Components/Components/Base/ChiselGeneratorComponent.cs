@@ -44,11 +44,6 @@ namespace Chisel.Components
         /// <summary>What the generator's own brush is made with: the definition's, a generator of displaceable surfaces
         /// moving its displaced ones in (<see cref="ChiselGeneratorComponent.DisplacedInset"/>)</summary>
         protected virtual Generator OwnBrushGenerator(Generator settings) => settings;
-
-		public override void GetMessages(IChiselMessageHandler messageHandler)
-		{
-            definition?.GetMessages(messageHandler);
-		}
 	}
 
 #if UNITY_6000_7_OR_NEWER
@@ -1305,30 +1300,101 @@ namespace Chisel.Components
         public abstract void SetSurfaceUV0(int descriptionIndex, UVMatrix uv0);
 
 
-        const string kFailedToGenerateNodeMessage = "Failed to generate internal representation of generator (this should never happen)";
-		const string kBrushNodeIsInvalidMessage = "The internal brush representation is invalid.";
-		const string kGeneratorIsPartOfDefaultModel = "This generator is part of the default model, please place it underneath a GameObject with a " + ChiselModelComponent.kNodeTypeName + " component";
+        const string kNotInTheTreeMessage       = "This generator could not be added to the CSG tree";
+        const string kNoShapeMessage            = "These settings make no shape";
+		const string kBrushNodeIsInvalidMessage = "This brush has no valid shape";
+		const string kGeneratorIsPartOfDefaultModel = "This generator is in the scene's default model: put it under a GameObject with a " + ChiselModelComponent.kNodeTypeName + " component";
+
+        /// <summary>Whether its settings made a shape: a brush with a mesh. A generator whose settings can't be built has
+        /// none, whether it is one brush or several</summary>
+        public bool BuiltAShape => ValidNodes && HasABrushWithAMesh(Node);
+
+        const string kCutsNothingMessage      = "This subtracts, but touches no shape before it, so it cuts nothing";
+        const string kRemovesAllBeforeMessage = "This intersects, but touches no shape before it, so it removes every shape before it";
+        const string kNothingLeftMessage      = "Nothing of this shape is left: shapes after it cut it away or cover it";
+
+        /// <summary>What is wrong with what its settings made, as the model's last update found it (ChiselBrushEffect)</summary>
+        public ChiselShapeProblem Problem
+        {
+            get
+            {
+                if (!ValidNodes)
+                    return ChiselShapeProblem.None;
+                if (!HasABrushWithAMesh(Node))
+                    return ChiselShapeProblem.NoShape;
+                switch (CarvingOperation)
+                {
+                    case CSGOperationType.Subtractive:
+                        return ChiselBrushEffect.TouchesNoEarlierBrush(Node) ? ChiselShapeProblem.CutsNothing : ChiselShapeProblem.None;
+                    case CSGOperationType.Intersecting:
+                        return ChiselBrushEffect.TouchesNoEarlierBrush(Node) ? ChiselShapeProblem.RemovesAllBefore : ChiselShapeProblem.None;
+                    default:
+                        return ChiselBrushEffect.LeftNothing(Node) ? ChiselShapeProblem.NothingLeft : ChiselShapeProblem.None;
+                }
+            }
+        }
+
+        /// <summary>Its own operation, or, when that adds, the nearest operation above it in its model that doesn't: a
+        /// brush in a subtractive composite subtracts too (a composite passed through has none)</summary>
+        public CSGOperationType CarvingOperation
+        {
+            get
+            {
+                if (Operation != CSGOperationType.Additive)
+                    return Operation;
+                for (var item = hierarchyItem?.Parent; item != null; item = item.Parent)
+                {
+                    switch (item.Component)
+                    {
+                        case ChiselModelComponent:
+                            return CSGOperationType.Additive;
+                        case ChiselCompositeComponent composite when !composite.PassThrough && composite.Operation != CSGOperationType.Additive:
+                            return composite.Operation;
+                    }
+                }
+                return CSGOperationType.Additive;
+            }
+        }
+
+        static bool HasABrushWithAMesh(CSGTreeNode node)
+        {
+            switch (node.Type)
+            {
+                case CSGNodeType.Brush:
+                    return ((CSGTreeBrush)node).BrushMesh != BrushMeshInstance.InvalidInstance;
+                case CSGNodeType.Branch:
+                    var branch = (CSGTreeBranch)node;
+                    for (int i = 0; i < branch.Count; i++)
+                    {
+                        if (HasABrushWithAMesh(branch[i]))
+                            return true;
+                    }
+                    return false;
+                default:
+                    return false;
+            }
+        }
 
 		// Will show a warning icon in hierarchy when generator has a problem (do not make this method slow, it is called a lot!)
 		public override void GetMessages(IChiselMessageHandler messages)
         {
 			if (!ValidNodes)
             {
-                if (this is ChiselBrushComponent)
-                    messages.Warning(kBrushNodeIsInvalidMessage);
-                else
-				    messages.Warning(kFailedToGenerateNodeMessage);
+                messages.Warning(this is ChiselBrushComponent ? kBrushNodeIsInvalidMessage : kNotInTheTreeMessage);
 				return;
             }
 
-            var brush = OwnBrush;
-            if (brush.Valid && brush.BrushMesh == BrushMeshInstance.InvalidInstance)
+            if (!BuiltAShape)
 			{
-				if (this is ChiselBrushComponent)
-					messages.Warning(kBrushNodeIsInvalidMessage);
-				else
-					messages.Warning(kFailedToGenerateNodeMessage);
+                messages.Warning(this is ChiselBrushComponent ? kBrushNodeIsInvalidMessage : kNoShapeMessage);
 				return;
+            }
+
+            switch (Problem)
+            {
+                case ChiselShapeProblem.CutsNothing:      messages.Warning(kCutsNothingMessage); break;
+                case ChiselShapeProblem.RemovesAllBefore: messages.Warning(kRemovesAllBeforeMessage); break;
+                case ChiselShapeProblem.NothingLeft:      messages.Warning(kNothingLeftMessage); break;
             }
 
             if (ChiselModelManager.Instance.IsDefaultModel(hierarchyItem.Model))

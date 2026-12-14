@@ -1133,7 +1133,7 @@ namespace Chisel.Components
             return null;
         }
 
-        const string SetActiveModelMenuName = "GameObject/Set Active Model";
+        const string SetActiveModelMenuName = "GameObject/Chisel/Set Active Model";
         [UnityEditor.MenuItem(SetActiveModelMenuName, false, -100000)]
         internal static void SetActiveModel()
         {

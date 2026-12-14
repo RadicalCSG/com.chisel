@@ -146,6 +146,24 @@ namespace Chisel.Components.Tests
             Assert.That(messages.warnings[0], Does.Contain("has no children"));
         }
 
+        // Generators made of one brush and of several give the same warnings: the ones every generator can have too
+        [Test]
+        public void EveryKindOfGenerator_SaysWhenItIsInTheDefaultModel([Values(typeof(ChiselBoxComponent), typeof(ChiselSphereComponent), typeof(ChiselCylinderComponent))] System.Type type)
+        {
+            var root = new GameObject("outside any model");
+            roots.Add(root);
+            var generator = (ChiselGeneratorComponent)root.AddComponent(type);
+            Update();
+            var defaultModel = generator.hierarchyItem.Model;
+            Assert.That(defaultModel, Is.Not.Null);
+            roots.Add(defaultModel.gameObject);
+            Assert.That(ChiselModelManager.Instance.IsDefaultModel(defaultModel), Is.True);
+
+            var messages = new Messages();
+            generator.GetMessages(messages);
+            Assert.That(messages.warnings, Has.Some.Contains("default model"));
+        }
+
         [Test]
         public void DeletingABrush_RebuildsTheBrushItTouched()
         {

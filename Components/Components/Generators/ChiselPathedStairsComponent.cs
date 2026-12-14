@@ -5,6 +5,7 @@ namespace Chisel.Components
 {
     [ExecuteInEditMode, HelpURL(kDocumentationBaseURL + kNodeTypeName + kDocumentationExtension)]
     [DisallowMultipleComponent, AddComponentMenu("Chisel/" + kNodeTypeName)]
+    [Icon(kIconBasePath + "pathed_stairs" + kIconExtension)]
     public sealed class ChiselPathedStairsComponent : ChiselBranchGeneratorComponent<Core.ChiselPathedStairs, ChiselPathedStairsDefinition>
     {
         public const string kNodeTypeName = Core.ChiselPathedStairsDefinition.kNodeTypeName;

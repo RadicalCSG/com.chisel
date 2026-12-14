@@ -5,6 +5,7 @@ namespace Chisel.Components
 {
     [ExecuteInEditMode, HelpURL(kDocumentationBaseURL + kNodeTypeName + kDocumentationExtension)]
     [DisallowMultipleComponent, AddComponentMenu("Chisel/" + kNodeTypeName)]
+    [Icon(kIconBasePath + "revolved_shape" + kIconExtension)]
     public sealed class ChiselRevolvedShapeComponent : ChiselBranchGeneratorComponent<Core.ChiselRevolvedShape, ChiselRevolvedShapeDefinition>, IChiselShapeSides
     {
         public const string kNodeTypeName = Core.ChiselRevolvedShapeDefinition.kNodeTypeName;

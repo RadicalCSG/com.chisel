@@ -49,9 +49,10 @@ namespace Chisel.Editors
 
         static void OnMessagesMayHaveChanged() => MessagesMayHaveChanged = true;
 
+        // a node, or a decal
         internal sealed class RowState
         {
-            public ChiselNodeComponent node;
+            public MonoBehaviour       node;
             public Texture             icon;
             public bool                hasWarning;
             public bool                isActiveModel;
@@ -88,7 +89,7 @@ namespace Chisel.Editors
             EditorApplication.update += OnEditorUpdate;
         }
 
-        static bool TryGetChiselNode(HierarchyViewItem item, out ChiselNodeComponent node)
+        static bool TryGetChiselNode(HierarchyViewItem item, out MonoBehaviour node)
         {
             node = null;
             if (item.Handler is not HierarchyGameObjectHandler handler)
@@ -98,10 +99,22 @@ namespace Chisel.Editors
             if (!gameObject)
                 return false;
 
-            return gameObject.TryGetComponent(out node);
+            if (gameObject.TryGetComponent(out ChiselNodeComponent chiselNode))
+                node = chiselNode;
+            else if (gameObject.TryGetComponent(out ChiselDecalBaseComponent decal))
+                node = decal;
+            return node;
         }
 
-        static bool IsActiveModel(ChiselNodeComponent node)
+        // A node's icon shows its operation; a decal's is its type's own
+        internal static Texture IconOf(MonoBehaviour node)
+        {
+            if (node is ChiselNodeComponent chiselNode)
+                return ChiselNodeDetailsManager.GetHierarchyIcon(chiselNode)?.image;
+            return AssetPreview.GetMiniTypeThumbnail(node.GetType());
+        }
+
+        static bool IsActiveModel(MonoBehaviour node)
         {
             var model = node as ChiselModelComponent;
             // the default model never is, and without any other model the whole scene would be searched for one
@@ -118,9 +131,8 @@ namespace Chisel.Editors
             var hasWarning = state.hasWarning;
             if (checkMessages)
             {
-                var icon   = ChiselNodeDetailsManager.GetHierarchyIcon(state.node, out bool hasValidState);
-                image      = icon?.image;
-                hasWarning = !hasValidState;
+                image      = IconOf(state.node);
+                hasWarning = ChiselNodeDetailsManager.HasHierarchyWarning((IChiselMessageProvider)state.node);
             }
             var isActiveModel = IsActiveModel(state.node);
             // the color set in the preferences, so a change to it is shown too
@@ -271,13 +283,12 @@ namespace Chisel.Editors
             if (!TryGetChiselNode(item, out var node))
                 return;
 
-            var icon = ChiselNodeDetailsManager.GetHierarchyIcon(node, out bool hasValidState);
-
             if (IsActiveModel(node))
                 AppendLine(tooltip, "Active model");
 
-            if (!hasValidState && icon != null && !string.IsNullOrEmpty(icon.tooltip))
-                AppendLine(tooltip, icon.tooltip);
+            var warning = ChiselNodeDetailsManager.HierarchyWarning((IChiselMessageProvider)node);
+            if (warning.Length > 0)
+                AppendLine(tooltip, warning);
 
             var lockReason = ChiselEditability.LockReason(node);
             if (lockReason != null)

@@ -31,6 +31,9 @@ namespace Chisel.Components
         // Cached until registration or material metadata changes.
         static readonly Dictionary<ChiselDecalBaseComponent, DecalState> s_DecalStates = new();
         static bool s_Dirty = true;
+        // the decals that draw nothing as they're set (ChiselDecalBaseComponent.DrawsNothing), found again whenever a
+        // decal changes
+        static readonly List<ChiselDecalBaseComponent> s_DrawingNothing = new();
         // ChiselDecalStore.Version when the trees' decal counts were last compared with what was given them
         static int s_SeenDecalsVersion = -1;
 
@@ -124,6 +127,7 @@ namespace Chisel.Components
         {
             s_Decals.RemoveWhere(decal => decal == null);
             s_Ordered.Clear();
+            s_DrawingNothing.Clear();
             s_DecalStates.Clear();
             ForgetSplit();
             s_MaterialFlags.Clear();
@@ -151,6 +155,7 @@ namespace Chisel.Components
                 s_Dirty = s_OrderDirty = true;
             // nothing keeps a removed decal (or its material) loaded
             s_Ordered.Remove(decal);
+            s_DrawingNothing.Remove(decal);
             if (s_DecalStates.Remove(decal))
                 ForgetSplit();
         }
@@ -202,6 +207,9 @@ namespace Chisel.Components
 
         public static int DecalCount => s_Decals.Count;
 
+        /// <summary>The decals that draw nothing as they're set, as of the last update</summary>
+        public static IReadOnlyList<ChiselDecalBaseComponent> DecalsDrawingNothing => s_DrawingNothing;
+
         /// <summary>
         /// Synchronizes changed decal state. Transform changes are detected on every call.
         /// </summary>
@@ -232,6 +240,7 @@ namespace Chisel.Components
 
                 if (s_Decals.Count == 0 && s_Models.Count == 0)
                 {
+                    s_DrawingNothing.Clear();
                     s_Dirty = false;
                     return;
                 }
@@ -266,6 +275,14 @@ namespace Chisel.Components
                     Order();
                     s_OrderDirty = false;
                     changed = true;
+
+                    // also when the hierarchy changed: a polygon decal's brush may be gone
+                    s_DrawingNothing.Clear();
+                    foreach (var decal in s_Ordered)
+                    {
+                        if (decal != null && decal.isActiveAndEnabled && decal.DrawsNothing)
+                            s_DrawingNothing.Add(decal);
+                    }
                 }
 
                 if (s_Dirty)
@@ -274,6 +291,9 @@ namespace Chisel.Components
                     ForgetSplit();
                     foreach (var decal in s_Ordered)
                     {
+                        // a trim's edge is looked for again below, only when it has a material
+                        if (decal is ChiselDecalComponent trim)
+                            SetTrimEdgeMissing(trim, false);
                         if (decal == null || decal.Material == null)
                             continue;
                         var boxDecal = decal as ChiselDecalComponent;
@@ -586,6 +606,7 @@ namespace Chisel.Components
                                                      out var model, s_TrimHalves, out var edgeFrom, out var edgeTo);
             if (valid)
                 KeepOnEdge(state.trimDecal.transform, model, edgeFrom, edgeTo);
+            SetTrimEdgeMissing(state.trimDecal, !valid);
             if (valid == state.trimValid && (!valid || SameTrim(state, model)))
                 return false;
             state.trimValid = valid;
@@ -598,6 +619,20 @@ namespace Chisel.Components
                 state.trimTargets.Add(half.targets);
             }
             return true;
+        }
+
+        // Its surfaces moving, which nothing announces, can make a trim draw nothing, or draw again
+        static void SetTrimEdgeMissing(ChiselDecalComponent decal, bool missing)
+        {
+            if (decal == null || decal.trimEdgeMissing == missing)
+                return;
+            decal.trimEdgeMissing = missing;
+            var drawsNothing = decal.isActiveAndEnabled && decal.DrawsNothing;
+            var listed = s_DrawingNothing.Contains(decal);
+            if (drawsNothing && !listed)
+                s_DrawingNothing.Add(decal);
+            else if (!drawsNothing && listed)
+                s_DrawingNothing.Remove(decal);
         }
 
         // A trim decal's transform stays on its edge, at the point nearest to where it is (it can slide along it)

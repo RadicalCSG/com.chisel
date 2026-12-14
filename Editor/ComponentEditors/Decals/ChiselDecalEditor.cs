@@ -13,7 +13,7 @@ namespace Chisel.Editors
 #endif
     public sealed class ChiselDecalEditor : ChiselEditorBase
     {
-        const string kCreateMenuPath = "GameObject/Chisel/Create Decal";
+        const string kCreateMenuPath = "GameObject/Chisel/" + ChiselDecalComponent.kNodeTypeName;
 
         static readonly BoxBoundsHandle s_BoxHandle = new BoxBoundsHandle();
 
@@ -53,10 +53,17 @@ namespace Chisel.Editors
         static readonly GUIContent kTrimFillContent       = new GUIContent("Fill", "Stretch: one image over the whole edge. Repeat: the image repeated at its length, the last one cut short. Fit: the whole number of images nearest to what fits, stretched to fill the edge. Single: one image at its length, round the decal's position (move the decal along the edge to place it).");
         static readonly GUIContent kTrimLengthContent    = new GUIContent("Edge Length", "The image's length along the edge.");
         static readonly GUIContent kTrimHeightContent    = new GUIContent("Size", "The image's size across the edge, over both surfaces: each half reaches half of it into its surface.");
-        const string kTrimNeedsTwoMessage = "A trim decal lies on the edge between two surfaces: place it on one from the surface browser.";
-        internal const string kNoMaterialMessage ="A decal without a material draws nothing.";
+        static readonly ChiselComponentInspectorMessageHandler s_Messages = new();
 
-        [MenuItem(kCreateMenuPath, false, -2)]
+        // why the decals draw nothing, as the hierarchy shows it too
+        internal static void ShowMessages(UnityEngine.Object[] targets)
+        {
+            s_Messages.StartWarnings();
+            ChiselMessages.ShowMessages(targets, s_Messages);
+            s_Messages.EndWarnings();
+        }
+
+        [MenuItem(kCreateMenuPath, false, ChiselNodeEditorBase.kGameObjectMenuDecalPriority)]
         static void CreateDecal(MenuCommand menuCommand)
         {
             var parent = menuCommand.context as GameObject;
@@ -158,10 +165,9 @@ namespace Chisel.Editors
             var material = serializedObject.FindProperty(ChiselDecalComponent.kMaterialName);
             var shapeValue = serializedObject.FindProperty(ChiselDecalComponent.kShapeName);
             var isTrim = !shapeValue.hasMultipleDifferentValues && shapeValue.enumValueIndex == (int)ChiselDecalShape.Trim;
+            ShowMessages(targets);
             MaterialField(material);
             TransparencyFields(settings, isTrim ? serializedObject.FindProperty(ChiselDecalComponent.kTrimMirrorName) : null);
-            if (material.objectReferenceValue == null && !material.hasMultipleDifferentValues)
-                EditorGUILayout.HelpBox(kNoMaterialMessage, MessageType.Info);
 
             var shape    = serializedObject.FindProperty(ChiselDecalComponent.kShapeName);
             EnumToggles(shape, kShapeContent, kShapeOptions, kShapeOptions.Length);
@@ -202,9 +208,6 @@ namespace Chisel.Editors
             ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), kUVScaleContent, ChiselVectorFields.kUV);
             ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), kUVOffsetContent, ChiselVectorFields.kUV);
             RotateButtons(serializedObject, swapSize: !trim);
-
-            if (trim && !serializedObject.isEditingMultipleObjects && ((ChiselDecalComponent)target).Targets.Count < 2)
-                EditorGUILayout.HelpBox(kTrimNeedsTwoMessage, MessageType.Info);
 
             ChiselEditability.TryApply(serializedObject);
         }
@@ -360,7 +363,7 @@ namespace Chisel.Editors
             {
                 ChiselDecalMoveGizmo.RestoreUnityHandle();
                 if (decal.Shape == ChiselDecalShape.Trim)
-                    DrawTrimOutline(decal);
+                    DrawTrimOutline(decal, ChiselColors.DecalHandles.Value);
                 if (Event.current.type == EventType.Repaint)
                     ChiselLockGUI.SceneLabel(decal.transform.position);
                 return;
@@ -372,7 +375,7 @@ namespace Chisel.Editors
                 ChiselDecalMoveGizmo.RestoreUnityHandle();
                 if (s_PickingFor == decal)
                     PickEdge(decal);
-                DrawTrimOutline(decal);
+                DrawTrimOutline(decal, ChiselColors.DecalHandles.Value);
                 return;
             }
             var settings = decal.Settings;
@@ -642,19 +645,21 @@ namespace Chisel.Editors
 
         static readonly List<ChiselTrimDecals.Half> s_OutlineHalves = new();
 
-        static void DrawTrimOutline(ChiselDecalComponent decal)
+        // Its halves and the edge it lies on; false, and nothing drawn, when it has none (see ChiselTrimDecals.TryDescribe)
+        internal static bool DrawTrimOutline(ChiselDecalComponent decal, Color color)
         {
             if (!ChiselTrimDecals.TryDescribe(decal, 0, 0, SurfaceDestinationFlags.None, out var model, s_OutlineHalves, out var edgeFrom, out var edgeTo) || model == null)
-                return;
+                return false;
             var modelToWorld = model.transform.localToWorldMatrix;
             foreach (var half in s_OutlineHalves)
             {
                 var settings = half.decal.settings;
-                using (new Handles.DrawingScope(ChiselColors.DecalHandles.Value, modelToWorld * (Matrix4x4)half.decal.decalToTree))
+                using (new Handles.DrawingScope(color, modelToWorld * (Matrix4x4)half.decal.decalToTree))
                     Handles.DrawWireCube(settings.center, settings.size);
             }
-            using (new Handles.DrawingScope(ChiselColors.DecalHandles.Value, modelToWorld))
+            using (new Handles.DrawingScope(color, modelToWorld))
                 Handles.DrawAAPolyLine(4.0f, edgeFrom, edgeTo);
+            return true;
         }
     }
 }

@@ -428,6 +428,9 @@ namespace Chisel.Core
         // none of its surfaces has a smoothing group (OutputSmoothNormals): set where the CSG builds it, kept by its copies;
         // false when that is not known
         public bool noSmoothingGroups;
+        // it touches no brush before it in the tree, so as a subtractive or intersecting brush it cuts nothing there: set
+        // where the CSG builds it, kept by its copies; false when that is not known
+        public bool touchesNoEarlierBrush;
 
         // The bytes of what a buffer holds, without its serial: a blob's arrays point at their elements relative to
         // themselves, so these bytes are the same for two buffers built the same. The size of a blob's data sits in the

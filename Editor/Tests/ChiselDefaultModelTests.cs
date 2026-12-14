@@ -50,6 +50,21 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselModelManager.Instance.FindModelInScene(defaultObject.scene), Is.SameAs(own));
         }
 
+        // A composite made from the GameObject menu on an object outside any model gets a model of its own, as a generator does
+        [Test]
+        public void ACompositeMadeFromTheMenuOutsideAnyModel_GetsAModelOfItsOwn()
+        {
+            made = new GameObject("outside any model");
+            var composite = ChiselNodeEditorBase.MenuCreateComposite(new UnityEditor.MenuCommand(made), CSGOperationType.Subtractive);
+            Assert.That(composite, Is.Not.Null);
+            Assert.That(composite.Operation, Is.EqualTo(CSGOperationType.Subtractive));
+            var model = composite.transform.parent ? composite.transform.parent.GetComponent<ChiselModelComponent>() : null;
+            Assert.That(model, Is.Not.Null, "not under a model of its own");
+            Assert.That(model.IsDefaultModel, Is.False);
+            Assert.That(model.transform.parent, Is.SameAs(made.transform), "made where the menu was used");
+            Assert.That(ChiselModelManager.Instance.ActiveModel, Is.SameAs(model));
+        }
+
         // nothing can be added to the default model itself; beside the shape it is drawn on, it can cut into it
         [Test]
         public void AShapeDrawnOnOneOutsideAnyModel_IsMadeOutsideAnyModelToo()
