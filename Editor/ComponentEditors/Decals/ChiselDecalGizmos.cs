@@ -16,7 +16,7 @@ namespace Chisel.Editors
         static void DrawSelected(ChiselDecalComponent decal, GizmoType gizmoType)
         {
             if (decal.Shape == ChiselDecalShape.Box)
-                DrawVolume(decal);
+                ChiselDecalBoundsLines.DrawGizmo(decal, ChiselColors.DecalHandles.Value);
         }
 
         [DrawGizmo(GizmoType.Selected | GizmoType.Active)]
@@ -68,7 +68,11 @@ namespace Chisel.Editors
                         DrawTrimProblem(trim, color);
                         break;
                     case ChiselDecalComponent boxDecal:
-                        DrawVolumeOutline(boxDecal, color);
+                        // a selected one shows where it meets the geometry, as any other does
+                        if (Selection.Contains(boxDecal.gameObject) && !boxDecal.HasNoSize)
+                            ChiselDecalBoundsLines.Draw(boxDecal, color);
+                        else
+                            DrawVolumeOutline(boxDecal, color);
                         break;
                 }
             }
@@ -103,7 +107,7 @@ namespace Chisel.Editors
             switch (TrimProblemOutlineOf(trim))
             {
                 case TrimProblemOutline.Halves:
-                    if (ChiselDecalEditor.DrawTrimOutline(trim, color))
+                    if (ChiselTrimHandles.DrawOutline(trim, color))
                         return;
                     break;
                 case TrimProblemOutline.Edge:
@@ -160,41 +164,6 @@ namespace Chisel.Editors
                 Handles.DrawLine(s_VolumeCorners[4 + i], s_VolumeCorners[4 + next]);
                 Handles.DrawLine(s_VolumeCorners[i],     s_VolumeCorners[4 + i]);
             }
-        }
-
-        static void DrawVolume(ChiselDecalComponent decal)
-        {
-            var settings = decal.Settings;
-            Gizmos.color = ChiselColors.DecalHandles.Value;
-            if (settings.projection == ChiselDecalProjection.Omni)
-            {
-                // how far it reaches; the image lies on each surface it reaches
-                Gizmos.matrix = decal.transform.localToWorldMatrix;
-                var reach = math.abs(settings.size.z);
-                if (settings.reach == ChiselDecalReach.Cube)
-                    Gizmos.DrawWireCube(settings.center, new Vector3(reach, reach, reach));
-                else
-                    Gizmos.DrawWireSphere(settings.center, reach * 0.5f);
-                Gizmos.matrix = Matrix4x4.identity;
-                return;
-            }
-            Gizmos.matrix = decal.transform.localToWorldMatrix * (Matrix4x4)ChiselDecalSettings.SkewMatrix(settings.skew);
-            var corners = new Vector3[8];
-            decal.GetCorners(corners);
-            for (int i = 0; i < 4; i++)
-            {
-                var next = (i + 1) % 4;
-                Gizmos.DrawLine(corners[i], corners[next]);
-                Gizmos.DrawLine(corners[4 + i], corners[4 + next]);
-                Gizmos.DrawLine(corners[i], corners[4 + i]);
-            }
-            // Which way the image goes, and which way is up in it
-            var center = (Vector3)settings.center;
-            var depth  = math.abs(settings.size.z) * 0.5f;
-            Gizmos.DrawLine(center, center + new Vector3(0, 0, depth));
-            var height = math.abs(settings.size.y) * 0.5f;
-            Gizmos.DrawLine(center, center + new Vector3(0, height * 0.5f, 0));
-            Gizmos.matrix = Matrix4x4.identity;
         }
     }
 }

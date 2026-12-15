@@ -15,7 +15,29 @@ namespace Chisel.Editors
     {
         const string kCreateMenuPath = "GameObject/Chisel/" + ChiselDecalComponent.kNodeTypeName;
 
-        static readonly BoxBoundsHandle s_BoxHandle = new BoxBoundsHandle();
+        // its dots only: the lines are the decal's gizmo's (ChiselDecalBoundsLines), with or without the dots
+        static readonly BoxBoundsHandle s_BoxHandle = new BoxBoundsHandle { wireframeColor = Color.clear, midpointHandleDrawFunction = SizeDotCap };
+
+        // in handle sizes
+        const float kSizeDotLine = 0.6f;
+
+        // A dot, and while the mouse is on it or drags it, a line out of the side it moves: so a dot isn't mistaken for
+        // the surface behind it, where a drag slides the decal
+        static void SizeDotCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
+        {
+            Handles.DotHandleCap(controlID, position, rotation, size, eventType);
+            if (eventType != EventType.Repaint ||
+                (GUIUtility.hotControl != controlID && (GUIUtility.hotControl != 0 || HandleUtility.nearestControl != controlID)))
+                return;
+            var outward = rotation * Vector3.forward;
+            if (Vector3.Dot(outward, position - s_BoxHandle.center) < 0)
+                outward = -outward;
+            using (new Handles.DrawingScope(SceneHandles.PreSelectionColor))
+            {
+                Handles.DotHandleCap(controlID, position, rotation, size, eventType);
+                Handles.DrawAAPolyLine(4.0f, position, position + outward * (HandleUtility.GetHandleSize(position) * kSizeDotLine));
+            }
+        }
 
         static readonly GUIContent kMaterialContent      = new GUIContent("Material", "What the decal draws with. A decal without a material draws nothing.");
         static readonly GUIContent kCenterContent        = new GUIContent("Center", "The center of the box, in the decal's own space.");
@@ -376,12 +398,15 @@ namespace Chisel.Editors
             if (decal == null)
                 return;
 
+            if (decal.Shape == ChiselDecalShape.Box)
+                ChiselDecalBoundsLines.DrawWithoutGizmo(decal, ChiselColors.DecalHandles.Value);
+
             // a locked decal shows where it lies, without a handle that could change it
             if (ChiselEditability.IsLocked(decal))
             {
                 ChiselDecalMoveGizmo.RestoreUnityHandle();
                 if (decal.Shape == ChiselDecalShape.Trim)
-                    DrawTrimOutline(decal, ChiselColors.DecalHandles.Value);
+                    ChiselTrimHandles.DrawOutline(decal, ChiselColors.DecalHandles.Value);
                 if (Event.current.type == EventType.Repaint)
                     ChiselLockGUI.SceneLabel(decal.transform.position);
                 return;
@@ -394,10 +419,13 @@ namespace Chisel.Editors
                 // shift copies a dragged trim, so Unity's move handle isn't in its way
                 ChiselDecalMoveGizmo.HideUnityHandle(!picking && !ChiselDecalSlide.ShowsControlPoints(Event.current));
                 if (picking)
+                {
                     PickEdge(decal);
-                else
-                    ChiselDecalSlide.Handle(decal);
-                DrawTrimOutline(decal, ChiselColors.DecalHandles.Value);
+                    ChiselTrimHandles.DrawOutline(decal, ChiselColors.DecalHandles.Value);
+                    return;
+                }
+                ChiselTrimHandles.Handle(decal);
+                ChiselDecalSlide.Handle(decal);
                 return;
             }
             var settings = decal.Settings;
@@ -406,12 +434,12 @@ namespace Chisel.Editors
             ChiselDecalMoveGizmo.HideUnityHandle(!controlPoints);
             // the box handle in the decal's unsheared space, so a skewed decal's handle is its parallelogram
             var skew = settings.projection == ChiselDecalProjection.Omni ? Unity.Mathematics.float2.zero : settings.skew;
-            using (new Handles.DrawingScope(ChiselColors.DecalHandles.Value, decal.transform.localToWorldMatrix * (Matrix4x4)ChiselDecalSettings.SkewMatrix(skew)))
+            if (controlPoints)
             {
-                s_BoxHandle.center = settings.center;
-                s_BoxHandle.size   = settings.size;
-                if (controlPoints)
+                using (new Handles.DrawingScope(ChiselColors.DecalHandles.Value, decal.transform.localToWorldMatrix * (Matrix4x4)ChiselDecalSettings.SkewMatrix(skew)))
                 {
+                    s_BoxHandle.center = settings.center;
+                    s_BoxHandle.size   = settings.size;
                     EditorGUI.BeginChangeCheck();
                     s_BoxHandle.DrawHandle();
                     if (EditorGUI.EndChangeCheck() && ChiselLockGUI.TryRecord(decal, "Resize Decal"))
@@ -420,14 +448,9 @@ namespace Chisel.Editors
                         settings.size   = s_BoxHandle.size;
                         decal.Settings  = settings;
                     }
-                } else
-                {
-                    // its outline only, as the box handle draws it, so it is seen which decal is selected (the handle
-                    // with its axes turned off draws no outline either)
-                    using (new Handles.DrawingScope(Handles.color * s_BoxHandle.wireframeColor))
-                        Handles.DrawWireCube(settings.center, settings.size);
                 }
             }
+            ChiselDecalRotateHandle.Handle(decal, ChiselEditGeneratorTool.IsActive());
             ChiselDecalSlide.Handle(decal);
             if (controlPoints)
                 ChiselDecalMoveGizmo.DrawWhileEditing(decal.transform);
@@ -748,25 +771,6 @@ namespace Chisel.Editors
                 plane = hit.worldPlane,
                 edgeIndex = edgeIndex
             };
-        }
-
-        static readonly List<ChiselTrimDecals.Half> s_OutlineHalves = new();
-
-        // Its halves and the edge it lies on; false, and nothing drawn, when it has none (see ChiselTrimDecals.TryDescribe)
-        internal static bool DrawTrimOutline(ChiselDecalComponent decal, Color color)
-        {
-            if (!ChiselTrimDecals.TryDescribe(decal, 0, 0, SurfaceDestinationFlags.None, out var model, s_OutlineHalves, out var edgeFrom, out var edgeTo) || model == null)
-                return false;
-            var modelToWorld = model.transform.localToWorldMatrix;
-            foreach (var half in s_OutlineHalves)
-            {
-                var settings = half.decal.settings;
-                using (new Handles.DrawingScope(color, modelToWorld * (Matrix4x4)half.decal.decalToTree))
-                    Handles.DrawWireCube(settings.center, settings.size);
-            }
-            using (new Handles.DrawingScope(color, modelToWorld))
-                Handles.DrawAAPolyLine(4.0f, edgeFrom, edgeTo);
-            return true;
         }
     }
 }

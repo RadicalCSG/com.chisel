@@ -160,6 +160,7 @@ namespace Chisel.Editors
             if (moveGizmo)
                 MoveHandles(decal);
             CornerHandles(decal);
+            ChiselDecalRotateHandle.Handle(decal, editing: true);
 
             var id = GUIUtility.GetControlID(kExtrudeHandleHash, FocusType.Passive);
             var wasDragging = GUIUtility.hotControl == id;
