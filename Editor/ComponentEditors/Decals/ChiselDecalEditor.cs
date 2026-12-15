@@ -51,6 +51,8 @@ namespace Chisel.Editors
         static readonly GUIContent kProjectionContent    = new GUIContent("Projection", "Orthographic keeps the image's size at every depth; perspective projects it from a point behind the box, like a projector. Omni goes out from the center in every direction: every surface it reaches takes the whole image, laid flat on it and turned as the decal is.");
         static readonly GUIContent kFieldOfViewContent   = new GUIContent("Field Of View", "The perspective projection's vertical angle, in degrees.");
         static readonly GUIContent kFadeDistanceContent  = new GUIContent("Fade Distance", "X: how far from the camera the decal starts to fade, Y: where it is gone (at a 60 degree field of view). A Y of 0 never fades. The decal becomes a renderer of its own, cross-faded by a LODGroup; its material's shader has to support LOD cross-fading, as URP's Lit does.");
+        static readonly GUIContent kSurfaceOffsetContent = new GUIContent("Surface Offset", "How far the decal is drawn above the surfaces it covers, so the two don't flicker. Only shown for decals that don't cut their surfaces: one that cuts them lies exactly on them and needs no offset.");
+        static readonly GUIContent kCutsSurfaceContent   = new GUIContent("Cut Surface", "Cuts the surfaces along the decal's outline and draws it on the part it covers, which stays. The decal then lies exactly on its surfaces without flickering, so it needs no Surface Offset, but it adds triangles to them.");
         internal static readonly GUIContent kMaxAngleContent      = new GUIContent("Max Angle", "Surfaces turned further than this from the direction the image comes from don't take the decal. 180 takes every surface that doesn't face away from the box's center.");
         internal static readonly GUIContent kUVScaleContent       = new GUIContent("UV Scale", "How many times the image fits in its size, along U and V: 2 shows it twice, 0.5 half of it. Negative mirrors it.");
         internal static readonly GUIContent kUVOffsetContent      = new GUIContent("UV Offset", "Moves the image along U and V, in images: 0.5 is half an image.");
@@ -386,13 +388,31 @@ namespace Chisel.Editors
             serializedObject.Update();
         }
 
-        // Faded with distance when drawn over its surface; when it replaces a hotspot mapped one, the border round it
+        // Drawn over its surface: faded with distance, and whether it cuts it or how far it is off it. When it replaces a
+        // hotspot mapped one, the border round it
         internal static void FadeAndBorderFields(SerializedProperty settings, Object[] decals)
         {
             if (System.Array.Exists(decals, decal => decal is ChiselDecalBaseComponent { ReplacesSurface: false }))
+            {
                 ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.fadeDistance)), kFadeDistanceContent, null, ChiselValueKind.Distance);
+                var cutsSurface = settings.FindPropertyRelative(nameof(ChiselDecalSettings.cutsSurface));
+                EditorGUILayout.PropertyField(cutsSurface, kCutsSurfaceContent);
+                // one that cuts its surfaces lies on them
+                if (!cutsSurface.boolValue || cutsSurface.hasMultipleDifferentValues)
+                    SurfaceOffsetField(settings);
+            }
             if (System.Array.Exists(decals, decal => decal is ChiselDecalBaseComponent { ReplacesSurface: true }))
                 EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.hotspotBorder)), kHotspotBorderContent);
+        }
+
+        static void SurfaceOffsetField(SerializedProperty settings)
+        {
+            var offset = settings.FindPropertyRelative(nameof(ChiselDecalSettings.surfaceOffset));
+            EditorGUI.BeginChangeCheck();
+            ChiselValueFieldGUI.Layout(offset, kSurfaceOffsetContent, ChiselValueKind.Distance);
+            // below the surface it couldn't be seen
+            if (EditorGUI.EndChangeCheck() && offset.floatValue < 0)
+                offset.floatValue = 0;
         }
 
         static void ToggleLeft(Rect rect, SerializedProperty property, GUIContent label)

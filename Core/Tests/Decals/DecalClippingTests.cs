@@ -76,7 +76,8 @@ namespace Chisel.Core.Tests
                 v0 = new DecalClipVertex { position = a, barycentric = new double3(1, 0, 0) },
                 v1 = new DecalClipVertex { position = b, barycentric = new double3(0, 1, 0) },
                 v2 = new DecalClipVertex { position = c, barycentric = new double3(0, 0, 1) },
-                owner = -1
+                owner  = -1,
+                region = -1
             };
         }
 

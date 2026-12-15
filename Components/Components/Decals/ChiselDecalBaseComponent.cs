@@ -101,6 +101,14 @@ namespace Chisel.Components
         /// <summary>Whether the decal takes the place of the surfaces it covers, instead of being drawn over them</summary>
         public bool ReplacesSurface => !Settings.transparent;
 
+        /// <summary>Whether a transparent decal is drawn on the part of its surfaces it covers itself, cut out along its
+        /// outline, instead of a little above them (<see cref="SurfaceOffset"/>).</summary>
+        public bool CutsSurface
+        {
+            get => settings.cutsSurface;
+            set { var s = settings; s.cutsSurface = value; Settings = s; }
+        }
+
         public float MaxAngle
         {
             get => settings.maxAngle;

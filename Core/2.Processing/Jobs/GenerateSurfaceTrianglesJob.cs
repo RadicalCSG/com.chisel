@@ -45,7 +45,7 @@ namespace Chisel.Core
 		[NativeDisableParallelForRestriction]
 		[NoAlias] public NativeList<BlobAssetReference<ChiselBrushRenderBuffer>> brushRenderBufferCache;
 
-		struct CompareSortByBasePlaneIndex : System.Collections.Generic.IComparer<ChiselQuerySurface>
+		internal struct CompareSortByBasePlaneIndex : System.Collections.Generic.IComparer<ChiselQuerySurface>
 		{
 			public readonly int Compare(ChiselQuerySurface x, ChiselQuerySurface y)
 			{
@@ -57,7 +57,7 @@ namespace Chisel.Core
 				return x.surfaceIndex - y.surfaceIndex;
 			}
 		}
-		readonly static CompareSortByBasePlaneIndex kCompareSortByBasePlaneIndex = new();
+		internal readonly static CompareSortByBasePlaneIndex kCompareSortByBasePlaneIndex = new();
 
 		// faceNormal, or turned round when every registered vertex faces the other way (UniqueVertexMapper.RegisterVertices
 		// turns a reverse aligned part's normal)
@@ -89,7 +89,7 @@ namespace Chisel.Core
 						   NativeList<int> surfaceIndexList, ref UniqueVertexMapper uniqueVertexMapper,
 						   BlobBuilder builder, BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers,
 						   ref DecalSurfaceBuilder decalBuilder, NativeList<int> decalCandidates, NativeList<byte> decalTargeted,
-						   NativeArray<int> decalCandidateStart, SlotLayout slots)
+						   NativeArray<int> decalCandidateStart, KeptCuts keptCuts, SlotLayout slots)
 		{
 			var baseSurfaceCount = slots.baseSurfaceCount;
 			// the side the surface is drawn on: turned round from finalFaceNormal when all its parts are (a subtractive
@@ -211,6 +211,8 @@ namespace Chisel.Core
 			var candidateStart = decalCandidateStart[surf];
 			var candidateCount = decalCandidateStart[surf + 1] - candidateStart;
 			var decalCut = false;
+			var regionStart = keptCuts.regionStart[surf];
+			var regionsOf   = keptCuts.regions.AsArray().Slice(regionStart, keptCuts.regionStart[surf + 1] - regionStart);
 			if (candidateCount > 0)
 			{
 				var candidates = new UnsafeList<int>(decalCandidates.GetUnsafeReadOnlyPtr() + candidateStart, candidateCount);
@@ -241,17 +243,14 @@ namespace Chisel.Core
 					candidates = onSurfaceIndices;
 				}
 				decalCut = decalBuilder.Build(surfaceIndexList, uniqueVertexMapper.surfaceRenderVertices,
-											  uniqueVertexMapper.surfaceSelectVertices, volumes, decalParts, candidates, targeted, flags, decalJoins, decalJoinStart);
+											  uniqueVertexMapper.surfaceSelectVertices, volumes, decalParts, candidates, targeted, flags, decalJoins, decalJoinStart, regionsOf);
 				if (decalJoinStart.IsCreated)
 				{
 					decalJoins.Dispose();
 					decalJoinStart.Dispose();
 				}
-				if (onSurface.IsCreated)
-				{
-					onSurface.Dispose();
+				if (onSurfaceIndices.IsCreated)
 					onSurfaceIndices.Dispose();
-				}
 				if (decalCut)
 				{
 					// what is left of the surface, with its attributes before the decals next to it are cleaned against it
@@ -263,19 +262,14 @@ namespace Chisel.Core
 				for (int k = 0; k < candidateCount; k++)
 				{
 					var decalOutput = decalBuilder.decals[k];
-					if (decalOutput.IsEmpty)
+					var volumeIndex = decalCandidates[candidateStart + k];
+					var volume      = decalVolumes[volumeIndex];
+					// one drawn on regions of the surface has no triangles of its own yet (OutputKeptCuts)
+					var keptCut = HasKeptCut(k, regionsOf, decalBuilder);
+					if (decalOutput.IsEmpty && !keptCut)
 						continue;
-					var volume     = decalVolumes[decalCandidates[candidateStart + k]];
-					var decalParms = parms;
-					decalParms.parameter1 = volume.renderMaterial;
-					if (volume.IsTransparent)
-						decalParms.parameter2 = 0;
 					surfaceCorners.ApplyNormals(decalOutput.renderVertices);
-					// the surface's uvs, or the decal's own projection as the builder gave it (perspective: no one mapping)
-					var pieceTexturing = volume.UsesSurfaceUVs ? texturing : texturing.WithOwnUVs();
-					if (!volume.UsesSurfaceUVs)
-						MeshAlgorithms.ComputeTangents(decalOutput.indices, decalOutput.renderVertices);
-					pieceTexturing.Apply(decalOutput.renderVertices);
+					var pieceTexturing = TextureDecal(volume, decalOutput, texturing);
 					// where the surface's triangles crossed the decal's outline, both have corners that change nothing
 					if (decalCut && !volume.IsTransparent)
 					{
@@ -284,18 +278,20 @@ namespace Chisel.Core
 															 remaining.indices, remaining.colliderVertices, remaining.selectVertices, remaining.renderVertices);
 					}
 					var slot = baseSurfaceCount + candidateStart + k;
-					surfaceBuffers[slot].Construct(builder, decalOutput.indices, decalOutput.colliderVertices,
-												   decalOutput.selectVertices, decalOutput.renderVertices,
-												   slot, surf, volume.GetDestinationFlags(flags), decalParms, outputFlags, pieceTexturing);
-					surfaceBuffers[slot].decalEntityID = volume.entityID;
-						surfaceBuffers[slot].smoothingGroup = baseSurfaces[surf].smoothingGroup;
-						surfaceBuffers[slot].smoothingKey   = baseSurfaces[surf].smoothingKey;
-					surfaceBuffers[slot].decalHidesBorder = !volume.IsTransparent && !volume.HasHotspotBorder;
-					// the volumes stack lowest first
-					if (volume.IsTransparent)
-						surfaceBuffers[slot].decalStack = decalCandidates[candidateStart + k] + 1;
-						surfaceBuffers[slot].decalFades = volume.Fades;
+					ConstructDecal(ref surfaceBuffers[slot], builder, decalOutput, volume, volumeIndex, slot, surf, flags, parms, outputFlags, pieceTexturing, ref baseSurfaces[surf]);
+					if (keptCut)
+					{
+						keptCuts.decalOf[candidateStart + k] = keptCuts.decals.Length;
+						keptCuts.decals.Add(new KeptCutDecal
+						{
+							slot       = slot,
+							surfaceUVs = volume.UsesSurfaceUVs ? 1 : 0,
+							image      = DecalImage.Of(onSurface.IsCreated ? onSurface[k] : volume)
+						});
+					}
 				}
+				if (onSurface.IsCreated)
+					onSurface.Dispose();
 			}
 
 			ref var buf = ref surfaceBuffers[surf];
@@ -330,21 +326,129 @@ namespace Chisel.Core
 			buf.sectionInput = sectionInput;
 			buf.hotspot       = hotspotInfo;
 			buf.hotspotSource = hotspotSource;
+			AddPaint(ref buf, entityID, baseSurfaces[surf].descriptionIndex, parms);
 
-			// the attributes its material's shader takes paint in are in its mesh, painted or not
-			if (paint.TryGetMaterial(parms.parameter1, out var materialRange))
-				buf.surfaceHashValue = math.hash(new uint2(buf.surfaceHashValue, materialRange.hash));
-			// paint is found by the brush's entity and the surface's index, when the surface's mesh is copied; its hash
-			// goes in last, by xor, so new values can replace it in place (ChiselPaintStore.SetValues)
-			var paintSurface = baseSurfaces[surf].descriptionIndex;
-			if (paint.TryGetRange(entityID, paintSurface, out var paintRange))
+			for (int r = 0; r < regionsOf.Length; r++)
 			{
-				buf.paintSurface     = paintSurface;
-				buf.surfaceHashValue ^= paintRange.hash;
+				// also when only regions over it have triangles: they find the decals below them through it
+				if (!HasTriangles(r, regionsOf, decalBuilder))
+					continue;
+				var region = regionsOf[r];
+				var output = decalBuilder.regions[r];
+				var slot   = slots.FirstRegionSlot + regionStart + r;
+				ref var regionBuffer = ref surfaceBuffers[slot];
+				surfaceCorners.ApplyNormals(output.renderVertices);
+				if (region.owner < 0)
+				{
+					// the surface goes on there: the weld, the hotspot sections and the smoothing take it as they take the rest of it
+					texturing.Apply(output.renderVertices);
+					regionBuffer.Construct(builder, output.indices, output.colliderVertices, output.selectVertices, output.renderVertices,
+										   slot, surf, flags & ~SurfaceDestinationFlags.Collidable, parms, outputFlags, texturing);
+					regionBuffer.smoothingGroup = baseSurfaces[surf].smoothingGroup;
+					regionBuffer.smoothingKey   = baseSurfaces[surf].smoothingKey;
+					regionBuffer.sectionInput   = sectionInput;
+					regionBuffer.hotspot        = hotspotInfo;
+					regionBuffer.hotspotSource  = hotspotSource;
+					AddPaint(ref regionBuffer, entityID, baseSurfaces[surf].descriptionIndex, parms);
+				} else
+				{
+					var volumeIndex = decalCandidates[candidateStart + region.owner];
+					var volume      = decalVolumes[volumeIndex];
+					ConstructDecal(ref regionBuffer, builder, output, volume, volumeIndex, slot, surf, flags, parms, outputFlags,
+								   TextureDecal(volume, output, texturing), ref baseSurfaces[surf]);
+				}
+				keptCuts.regionOf[regionStart + r] = keptCuts.regionSlots.Length;
+				keptCuts.regionSlots.Add(new KeptCutRegion
+				{
+					slot   = slot,
+					below  = region.owner < 0 ? surf : baseSurfaceCount + candidateStart + region.owner,
+					decal  = keptCuts.decalOf[candidateStart + region.candidate],
+					parent = region.parent < 0 ? -1 : keptCuts.regionOf[regionStart + region.parent]
+				});
 			}
 
 			if (HasBackFace(flags, outputFlags))
 				FinishBackFace(surf, entityID, flags, parms, outputFlags, texturing.Back(), surfaceIndexList, ref uniqueVertexMapper, builder, surfaceBuffers, slots);
+		}
+
+		// What the decals that keep their cut made of a brush's surfaces (DecalRegion): the regions each surface may have, and
+		// those it has
+		struct KeptCuts
+		{
+			public NativeList<DecalRegion>   regions;
+			public NativeArray<int>          regionStart;   // per surface, its first region; their count at the end
+			public NativeArray<int>          regionOf;      // per region, its place in regionSlots
+			public NativeArray<int>          decalOf;       // per candidate, its place in decals
+			public NativeList<KeptCutDecal>  decals;
+			public NativeList<KeptCutRegion> regionSlots;
+		}
+
+		// Whether anything was cut out for a region, or for one with more decals over it
+		static bool HasTriangles(int region, NativeSlice<DecalRegion> regionsOf, in DecalSurfaceBuilder builder)
+		{
+			if (!builder.regions[region].IsEmpty)
+				return true;
+			// the regions over it come after it
+			for (int r = region + 1; r < regionsOf.Length; r++)
+			{
+				if (regionsOf[r].parent == region && HasTriangles(r, regionsOf, builder))
+					return true;
+			}
+			return false;
+		}
+
+		// Whether a decal is drawn on a region
+		static bool HasKeptCut(int candidate, NativeSlice<DecalRegion> regionsOf, in DecalSurfaceBuilder builder)
+		{
+			for (int r = 0; r < regionsOf.Length; r++)
+			{
+				if (regionsOf[r].candidate == candidate && HasTriangles(r, regionsOf, builder))
+					return true;
+			}
+			return false;
+		}
+
+		// A decal's pieces get the surface's uvs, or keep the decal's own projection as the builder gave it (perspective: no
+		// one mapping)
+		static SurfaceTexturing TextureDecal(in DecalVolume volume, in DecalSurfaceOutput output, in SurfaceTexturing texturing)
+		{
+			var pieceTexturing = volume.UsesSurfaceUVs ? texturing : texturing.WithOwnUVs();
+			if (!volume.UsesSurfaceUVs)
+				MeshAlgorithms.ComputeTangents(output.indices, output.renderVertices);
+			pieceTexturing.Apply(output.renderVertices);
+			return pieceTexturing;
+		}
+
+		static void ConstructDecal(ref ChiselSurfaceRenderBuffer buffer, BlobBuilder builder, in DecalSurfaceOutput output, in DecalVolume volume, int volumeIndex, int slot, int surf,
+								   SurfaceDestinationFlags flags, SurfaceDestinationParameters parms, SurfaceOutputFlags outputFlags, in SurfaceTexturing texturing, ref BaseSurface baseSurface)
+		{
+			parms.parameter1 = volume.renderMaterial;
+			if (volume.IsTransparent)
+				parms.parameter2 = 0;
+			buffer.Construct(builder, output.indices, output.colliderVertices, output.selectVertices, output.renderVertices,
+							 slot, surf, volume.GetDestinationFlags(flags), parms, outputFlags, texturing);
+			buffer.decalEntityID    = volume.entityID;
+			buffer.smoothingGroup   = baseSurface.smoothingGroup;
+			buffer.smoothingKey     = baseSurface.smoothingKey;
+			buffer.decalHidesBorder = !volume.IsTransparent && !volume.HasHotspotBorder;
+			// the volumes stack lowest first
+			if (volume.IsTransparent)
+				buffer.decalStack = volumeIndex + 1;
+			buffer.decalFades = volume.Fades;
+		}
+
+		readonly void AddPaint(ref ChiselSurfaceRenderBuffer buffer, ulong entityID, int paintSurface, in SurfaceDestinationParameters parms)
+		{
+			// the attributes its material's shader takes paint in are in its mesh, painted or not
+			if (paint.TryGetMaterial(parms.parameter1, out var materialRange))
+				buffer.surfaceHashValue = math.hash(new uint2(buffer.surfaceHashValue, materialRange.hash));
+			// paint is found by the brush's entity and the surface's index, when the surface's mesh is copied; its hash
+			// goes in last, by xor, so new values can replace it in place (ChiselPaintStore.SetValues)
+			if (paint.TryGetRange(entityID, paintSurface, out var paintRange))
+			{
+				buffer.paintSurface     = paintSurface;
+				buffer.surfaceHashValue ^= paintRange.hash;
+			}
 		}
 
 		static float2 TextureScaleOf(ref BlobArray<BaseSurface> baseSurfaces, int surf)
@@ -686,18 +790,21 @@ namespace Chisel.Core
 		// A brush's slots: its surfaces, a slot per decal candidate, and when it has candidates, a slot per surface for
 		// the uncut collider copy of a surface an opaque decal cut
 		// and, while the Discarded debug visualization is shown and the CSG removed something, a slot per surface for that;
-		// and with a double sided surface, a slot per surface for the back faces
+		// and with a double sided surface, a slot per surface for the back faces;
+		// and a slot per region the decals that keep their cut may make
 		struct SlotLayout
 		{
 			public int  baseSurfaceCount;
 			public int  candidateCount;
 			public bool discarded;
 			public bool backFaces;
+			public int  regionCount;
 
 			public readonly int FirstCopySlot      => baseSurfaceCount + candidateCount;
 			public readonly int FirstDiscardedSlot => FirstCopySlot + (candidateCount > 0 ? baseSurfaceCount : 0);
 			public readonly int FirstBackSlot      => FirstDiscardedSlot + (discarded ? baseSurfaceCount : 0);
-			public readonly int Count              => FirstBackSlot + (backFaces ? baseSurfaceCount : 0);
+			public readonly int FirstRegionSlot    => FirstBackSlot + (backFaces ? baseSurfaceCount : 0);
+			public readonly int Count              => FirstRegionSlot + regionCount;
 		}
 
 		// The category ExactCSGJob writes the removed part of a face with
@@ -749,9 +856,29 @@ namespace Chisel.Core
 			return decalVolumes[decalCandidates[candidateStart]].entityID;
 		}
 
+		// A surface as a query lists it
+		internal static ChiselQuerySurface QuerySurfaceOf(ref ChiselSurfaceRenderBuffer buffer, int slot, MeshQuery meshQuery)
+		{
+			var surfaceParameterIndex = (meshQuery.LayerParameterIndex >= SurfaceParameterIndex.Parameter1 &&
+											meshQuery.LayerParameterIndex <= SurfaceParameterIndex.MaxParameterIndex) ?
+											(int)meshQuery.LayerParameterIndex - 1 : -1;
+			// colliders are split by their layer as well as by their physics material
+			var byColliderLayer = meshQuery.LayerParameterIndex == SurfaceParameterIndex.PhysicsMaterial;
+			return new ChiselQuerySurface
+			{
+				surfaceIndex      = slot,
+				surfaceParameter  = surfaceParameterIndex < 0 ? 0 : buffer.destinationParameters.parameters[surfaceParameterIndex],
+				colliderLayer     = byColliderLayer ? buffer.destinationParameters.colliderLayer : 0,
+				vertexCount       = buffer.vertexCount,
+				indexCount        = buffer.indexCount,
+				surfaceHashValue  = buffer.surfaceHashValue,
+				geometryHashValue = buffer.geometryHashValue
+			};
+		}
+
 		// After every surface: the empty decal slots, the mesh queries, and the brush's render buffer in the cache.
 		void FinishBrush(IndexOrder brushIndexOrder, int brushNodeOrder, BlobBuilder builder, ref ChiselBrushRenderBuffer root,
-						 BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers, NativeArray<int> decalCandidateStart, SlotLayout layout)
+						 BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers, NativeArray<int> decalCandidateStart, KeptCuts keptCuts, SlotLayout layout)
 		{
 			var baseSurfaceCount = layout.baseSurfaceCount;
 			// Decal slots nothing was drawn in still say which surface they belong to
@@ -765,11 +892,16 @@ namespace Chisel.Core
 					emptySlot.surfaceIndex     = baseSurfaceCount + c;
 					emptySlot.baseSurfaceIndex = s;
 				}
+				for (int r = keptCuts.regionStart[s]; r < keptCuts.regionStart[s + 1]; r++)
+				{
+					surfaceBuffers[layout.FirstRegionSlot + r].surfaceIndex     = layout.FirstRegionSlot + r;
+					surfaceBuffers[layout.FirstRegionSlot + r].baseSurfaceIndex = s;
+				}
 			}
 			var firstCopySlot      = layout.FirstCopySlot;
 			var firstDiscardedSlot = layout.FirstDiscardedSlot;
 			var firstBackSlot      = layout.FirstBackSlot;
-			for (int s = firstCopySlot; s < surfaceBuffers.Length; s++)
+			for (int s = firstCopySlot; s < layout.FirstRegionSlot; s++)
 			{
 				ref var emptySlot = ref surfaceBuffers[s];
 				if (emptySlot.vertexCount != 0)
@@ -789,11 +921,6 @@ namespace Chisel.Core
 				// to the hidden surfaces
 				var colliderQuery  = (layerQuery & SurfaceDestinationFlags.Collidable) != 0;
 				var discardedQuery = (layerQuery & SurfaceDestinationFlags.Discarded) != 0;
-				var surfaceParameterIndex = (meshQuery.LayerParameterIndex >= SurfaceParameterIndex.Parameter1 &&
-												meshQuery.LayerParameterIndex <= SurfaceParameterIndex.MaxParameterIndex) ?
-												(int)meshQuery.LayerParameterIndex - 1 : -1;
-				// colliders are split by their layer as well as by their physics material
-				var byColliderLayer = meshQuery.LayerParameterIndex == SurfaceParameterIndex.PhysicsMaterial;
 
 				queryList.Clear();
 				for (int s = 0; s < surfaceBuffers.Length; s++)
@@ -811,16 +938,7 @@ namespace Chisel.Core
 					if (s >= firstDiscardedSlot && s < firstBackSlot && !discardedQuery)
 						continue;
 
-					queryList.AddNoResize(new ChiselQuerySurface
-					{
-						surfaceIndex      = s,
-						surfaceParameter  = surfaceParameterIndex < 0 ? 0 : buffer.destinationParameters.parameters[surfaceParameterIndex],
-						colliderLayer     = byColliderLayer ? buffer.destinationParameters.colliderLayer : 0,
-						vertexCount       = buffer.vertexCount,
-						indexCount        = buffer.indexCount,
-						surfaceHashValue  = buffer.surfaceHashValue,
-						geometryHashValue = buffer.geometryHashValue
-					});
+					queryList.AddNoResize(QuerySurfaceOf(ref buffer, s, meshQuery));
 				}
 				queryList.Sort(kCompareSortByBasePlaneIndex);
 
@@ -829,6 +947,8 @@ namespace Chisel.Core
 			}
 
 
+			builder.Construct(ref root.keptCutDecals,  keptCuts.decals);
+			builder.Construct(ref root.keptCutRegions, keptCuts.regionSlots);
 			root.surfaceOffset = 0;
 			root.surfaceCount = surfaceBuffers.Length;
 
@@ -955,6 +1075,21 @@ namespace Chisel.Core
 				if (decalCandidates.Length > 0)
 					decalBuilder = DecalSurfaceBuilder.Create(Allocator.Temp);
 
+				KeptCuts keptCuts;
+				using var _regions     = keptCuts.regions     = new NativeList<DecalRegion>(Allocator.Temp);
+				using var _regionStart = keptCuts.regionStart = new NativeArray<int>(baseSurfaceCount + 1, Allocator.Temp);
+				using var _decalOf     = keptCuts.decalOf     = new NativeArray<int>(decalCandidates.Length, Allocator.Temp);
+				using var _decals      = keptCuts.decals      = new NativeList<KeptCutDecal>(Allocator.Temp);
+				using var _regionSlots = keptCuts.regionSlots = new NativeList<KeptCutRegion>(Allocator.Temp);
+				for (int s = 0; s < baseSurfaceCount && decalCandidates.Length > 0; s++)
+				{
+					var first = decalCandidateStart[s];
+					var length = decalCandidateStart[s + 1] - first;
+					DecalRegions.Find(decalVolumes, decalCandidates.AsArray().Slice(first, length), decalTargeted.AsArray().Slice(first, length), keptCuts.regions);
+					keptCuts.regionStart[s + 1] = keptCuts.regions.Length;
+				}
+				using var _regionOf    = keptCuts.regionOf    = new NativeArray<int>(keptCuts.regions.Length, Allocator.Temp);
+
 				UniqueVertexMapper uniqueVertexMapper;
 				using var _uniqueVertexMapper = uniqueVertexMapper = new()
 				{
@@ -979,7 +1114,7 @@ namespace Chisel.Core
 				for (int p = 0; p < parts.Length && !anyDiscarded; p++)
 					anyDiscarded = parts[p].y == (int)kDiscardedPart;
 				var layout = new SlotLayout { baseSurfaceCount = baseSurfaceCount, candidateCount = decalCandidates.Length, discarded = anyDiscarded,
-											  backFaces = AnyBackFaces(ref baseSurfaces, baseSurfaceCount) };
+											  backFaces = AnyBackFaces(ref baseSurfaces, baseSurfaceCount), regionCount = keptCuts.regions.Length };
 				var surfaceBuffers = builder.Allocate(ref root.surfaces, layout.Count);
 
 				for (int surf = 0; surf < baseSurfaceCount; surf++)
@@ -1013,11 +1148,11 @@ namespace Chisel.Core
 					if (surfaceIndexList.Length == 0)
 						continue;
 					FinishSurface(surf, brushNodeOrder, entityID, ref baseSurfaces, treeToPlane, transform.nodeToTree, finalFaceNormal, surfaceIndexList, ref uniqueVertexMapper,
-								  builder, surfaceBuffers, ref decalBuilder, decalCandidates, decalTargeted, decalCandidateStart, layout);
+								  builder, surfaceBuffers, ref decalBuilder, decalCandidates, decalTargeted, decalCandidateStart, keptCuts, layout);
 				}
 				root.entityID = entityID;
 				root.serial   = RenderBufferSerial.Next();
-				FinishBrush(brushIndexOrder, brushNodeOrder, builder, ref root, surfaceBuffers, decalCandidateStart, layout);
+				FinishBrush(brushIndexOrder, brushNodeOrder, builder, ref root, surfaceBuffers, decalCandidateStart, keptCuts, layout);
 			}
 			finally
 			{

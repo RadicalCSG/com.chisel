@@ -171,8 +171,14 @@ namespace Chisel.Core
         /// A box or trim decal component takes it from its material (ChiselSurfaceMetadata.replaceSurface).</summary>
         public bool transparent;
 
+        /// <summary>A transparent decal that cuts its surfaces along its outline and keeps the part it covers: it is drawn
+        /// exactly on that part, with the same triangles, so it has the same depth and isn't lifted off it. Opaque decals
+        /// always cut, and replace the part they cover.</summary>
+        public bool cutsSurface;
+
         /// <summary>How far a transparent decal is lifted off its surface, in the decal's model space units, so it
-        /// doesn't fight the surface for depth. Opaque decals replace the surface and are never lifted.</summary>
+        /// doesn't fight the surface for depth. Decals that cut their surface (<see cref="cutsSurface"/>, and opaque
+        /// ones) are never lifted.</summary>
         [DistanceValue] public float surfaceOffset;
 
         /// <summary>The image's texture coordinates are <c>uvOffset + uvScale * p</c>, where p goes from (0,0) at the
@@ -194,6 +200,9 @@ namespace Chisel.Core
         [DistanceValue] public float2 fadeDistance;
 
         public readonly bool Fades => transparent && fadeDistance.y > 0;
+
+        /// <summary>Whether the decal is drawn over a part of its surface that it cut out and kept</summary>
+        public readonly bool KeepsCut => transparent && cutsSurface;
 
         /// <summary>How far the decal is sheared, in degrees, so its image frame is a parallelogram: x leans the image's
         /// sides (x moves with y), y leans its top and bottom (y moves with x). The shear is about the decal's origin.</summary>
@@ -263,6 +272,7 @@ namespace Chisel.Core
                    fieldOfView == other.fieldOfView &&
                    maxAngle == other.maxAngle &&
                    transparent == other.transparent &&
+                   cutsSurface == other.cutsSurface &&
                    surfaceOffset == other.surfaceOffset &&
                    math.all(uvScale == other.uvScale) &&
                    math.all(uvOffset == other.uvOffset) &&
@@ -279,7 +289,7 @@ namespace Chisel.Core
         {
             var hash = math.hash(center);
             hash = math.hash(new uint2(hash, math.hash(size)));
-            hash = math.hash(new uint3(hash, (uint)projection, transparent ? 1u : 0u));
+            hash = math.hash(new uint3(hash, (uint)projection, (transparent ? 1u : 0u) | (cutsSurface ? 2u : 0u)));
             hash = math.hash(new uint2(hash, math.hash(new float3(fieldOfView, maxAngle, surfaceOffset))));
             hash = math.hash(new uint3(hash, math.hash(uvScale), math.hash(uvOffset)));
             hash = math.hash(new uint3(hash, math.hash(endSlant), (uint)(imageTurns & 3)));

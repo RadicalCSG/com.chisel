@@ -31,6 +31,8 @@ namespace Chisel.Editors.Tests
             try
             {
                 sceneView.position = new Rect(100, 100, 800, 600);
+                // a new Scene view is turned as the last one was, and the outline of something round depends on it
+                sceneView.LookAt(Vector3.zero, Quaternion.Euler(30, 45, 0), 5, false, true);
                 sceneView.SendEvent(new Event { type = EventType.Layout });
                 sceneView.SendEvent(new Event { type = EventType.Repaint });
             }

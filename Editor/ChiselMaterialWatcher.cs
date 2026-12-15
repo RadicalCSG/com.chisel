@@ -8,7 +8,7 @@ namespace Chisel.Editors
 {
     // A material whose main texture or shader is swapped, a texture imported at another size, or a shader changed: the
     // generators using a material whose texture scale (ChiselTextureScale) or lightmapping (ChiselMaterialLightmaps)
-    // changed are built again
+    // changed are built again, and so are the decals when one is drawn as opaque instead of transparent, or the other way round
     [InitializeOnLoad]
     static class ChiselMaterialWatcher
     {
@@ -34,6 +34,7 @@ namespace Chisel.Editors
 
         internal static void Refresh()
         {
+            ChiselDecalManager.RefreshMaterials();
             var changed = new List<Material>();
             ChiselTextureScale.Refresh(changed);
             ChiselMaterialLightmaps.Refresh(changed);

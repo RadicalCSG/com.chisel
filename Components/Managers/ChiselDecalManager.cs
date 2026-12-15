@@ -58,6 +58,7 @@ namespace Chisel.Components
             public ulong                   entityID;
             public ulong                   renderMaterial;
             public SurfaceDestinationFlags destinationFlags;
+            public bool                    drawnWithOpaque;
             // Null targets apply to every surface.
             public ChiselDecalTarget[]     targets;
             // a trim decal (ChiselTrimDecals): its halves, worked out from its surfaces in every update
@@ -305,6 +306,7 @@ namespace Chisel.Components
                                 entityID         = EntityId.ToULong(decal.GetEntityId()),
                                 renderMaterial   = EntityId.ToULong(decal.Material.GetEntityId()),
                                 destinationFlags = GetDestinationFlags(decal.Material),
+                                drawnWithOpaque  = DrawnWithOpaque(decal.Material),
                                 trimDecal        = boxDecal
                             };
                             continue;
@@ -333,6 +335,7 @@ namespace Chisel.Components
                             entityID         = EntityId.ToULong(decal.GetEntityId()),
                             renderMaterial   = EntityId.ToULong(decal.Material.GetEntityId()),
                             destinationFlags = GetDestinationFlags(decal.Material),
+                            drawnWithOpaque  = DrawnWithOpaque(decal.Material),
                             targets          = targets,
                             polygonDecal     = decal as ChiselPolygonDecalComponent,
                             everyPart        = boxDecal != null && boxDecal.OnEveryPart ? boxDecal.Targets[0] : default
@@ -402,7 +405,7 @@ namespace Chisel.Components
                         if (decalState.trimValid && s_Models.TryGetValue(decalState.trimModel, out var trimModelState))
                         {
                             for (int p = 0; p < decalState.trimPieces.Count; p++)
-                                Add(trimModelState, decalState.trimPieces[p], decalState.trimTargets[p]);
+                                Add(trimModelState, decalState, decalState.trimPieces[p], decalState.trimTargets[p]);
                         }
                         continue;
                     }
@@ -649,8 +652,12 @@ namespace Chisel.Components
                 transform.position = onEdge;
         }
 
-        static void Add(ModelState state, ChiselDecalInstance decal, ChiselDecalTarget[] targets)
+        static void Add(ModelState state, DecalState decalState, ChiselDecalInstance decal, ChiselDecalTarget[] targets)
         {
+            // Nothing says whether it would be drawn before or after a surface at the same depth. It hides all it covers,
+            // so it can be drawn in its place
+            if (decal.settings.KeepsCut && decalState.drawnWithOpaque)
+                decal.settings.transparent = false;
             if (targets != null)
             {
                 decal.targetStart = state.targets.Count;
@@ -717,7 +724,7 @@ namespace Chisel.Components
                     foreach (var point in decalState.corners)
                         state.outlines.Add(point);
                 }
-                Add(state, described, decalState.targets);
+                Add(state, decalState, described, decalState.targets);
             }
         }
 
@@ -812,6 +819,22 @@ namespace Chisel.Components
                     instance.entityID = ChiselTrimDecals.PieceEntityID(decalID, piece);
                     instance.settings = tile;
                     tiles.Add(instance);
+                }
+            }
+        }
+
+        // Whether a material is drawn among the opaque surfaces, in no fixed order with them
+        static bool DrawnWithOpaque(Material material) => material.renderQueue < (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+
+        /// <summary>Looks at the decals again when one's material changed in a way they depend on</summary>
+        public static void RefreshMaterials()
+        {
+            foreach (var (decal, state) in s_DecalStates)
+            {
+                if (decal != null && decal.Material != null && DrawnWithOpaque(decal.Material) != state.drawnWithOpaque)
+                {
+                    SetDirty();
+                    return;
                 }
             }
         }
