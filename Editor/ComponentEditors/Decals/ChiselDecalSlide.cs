@@ -242,7 +242,7 @@ namespace Chisel.Editors
 
         // A polygon decal's corners in its own space, where its surface has them (its corners on the surface's edges
         // follow them)
-        static void ShapeOf(ChiselPolygonDecalComponent decal, List<Vector2> shape)
+        internal static void ShapeOf(ChiselPolygonDecalComponent decal, List<Vector2> shape)
         {
             shape.Clear();
             if (!ChiselSurfaceShapes.Resolve(decal, out var frame, s_Corners) || s_Corners.Count < 3)
