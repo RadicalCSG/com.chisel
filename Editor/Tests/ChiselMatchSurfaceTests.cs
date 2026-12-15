@@ -256,5 +256,48 @@ namespace Chisel.Editors.Tests
                     ChiselModelManager.Instance.ActiveModel = activeModel;
             }
         }
+
+        // a drawn shape has its material and UV scale when it is made, not first when its height is next dragged
+        [Test]
+        public void AShapeDrawnOnASurface_HasItsMaterialAndUVScaleFromTheStart([Values] bool matchSurface)
+        {
+            ChiselEditorSettings.MatchSurface = matchSurface;
+            AssertFromTheStart<ChiselExtrudedShapePlacementTool, ChiselExtrudedShapeDefinition, ChiselExtrudedShapeComponent>(matchSurface);
+            AssertFromTheStart<ChiselPathedStairsPlacementTool, ChiselPathedStairsDefinition, ChiselPathedStairsComponent>(matchSurface);
+        }
+
+        void AssertFromTheStart<Tool, Definition, Component>(bool matchSurface)
+            where Tool       : ChiselShapePlacementTool<Definition>
+            where Definition : IChiselNodeGenerator, new()
+            where Component  : ChiselNodeGeneratorComponent<Definition>
+        {
+            var beneath = FloorSurface();
+            var tool = ChiselGeneratorManager.s_GeneratorModes.OfType<ChiselShapePlacementToolInstance<Tool, Definition, Component>>().FirstOrDefault();
+            Assert.That(tool, Is.Not.Null, $"the create tool of {typeof(Component).Name}");
+            var activeModel = ChiselModelManager.Instance.ActiveModel;
+            var model       = new GameObject("match surface model").AddComponent<ChiselModelComponent>();
+            objects.Add(model.gameObject);
+            Undo.IncrementCurrentGroup();
+            try
+            {
+                var shape = new Curve2D(new[]
+                {
+                    new CurveControlPoint2D(new Vector2(0, 0)), new CurveControlPoint2D(new Vector2(0, 2)),
+                    new CurveControlPoint2D(new Vector2(2, 2)), new CurveControlPoint2D(new Vector2(2, 0))
+                });
+
+                var generator = tool.Create(Matrix4x4.identity, shape, 1, model, beneath);
+
+                Assert.That(generator.SurfaceDefinition?.surfaces, Is.Not.Null.And.Not.Empty, $"surfaces of {typeof(Component).Name}");
+                AssertEverySurface(generator, matchSurface ? floorMaterial : active, matchSurface ? new Vector2(3, 4) : new Vector2(2, 2));
+            }
+            finally
+            {
+                // takes the shape back out of the undo history too, or a later redo makes it again
+                tool.StopDrawing();
+                if (activeModel)
+                    ChiselModelManager.Instance.ActiveModel = activeModel;
+            }
+        }
     }
 }
