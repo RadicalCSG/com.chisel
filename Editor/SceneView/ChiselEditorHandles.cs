@@ -1080,8 +1080,18 @@ namespace Chisel.Editors
             {
                 var mouseRay = MouseRay;
                 var plane    = new Plane(normal, center);
+                // not over its plane, there is nowhere to drag it from, but it's still drawn
                 if (!plane.Raycast(mouseRay, out var intersectionDist))
+                {
+                    EditorGUI.EndChangeCheck();
+                    this.lastHandleHadFocus = false;
+                    if (handles != null && Event.current.type == EventType.Repaint)
+                    {
+                        for (int i = 0; i < handleCount; i++)
+                            s_EditorHandlesToDraw.Add((IChiselEditorHandle)handles[i]);
+                    }
                     return false;
+                }
                 var intersectionPoint   = mouseRay.GetPoint(intersectionDist);
                 s_RotationVector = (intersectionPoint - center).normalized;
             } else

@@ -328,6 +328,7 @@ namespace Chisel.Core
                 }
                 if (baseHeight > 0)
                     handles.RenderLine(Point(i), front);
+                handles.RenderLine(front, slope);
                 handles.RenderLine(slope, top);
                 handles.RenderLine(top, Offset(i, depth));
                 handles.RenderLine(Offset(i, depth), Point(i));
@@ -350,12 +351,19 @@ namespace Chisel.Core
                 if ((Point(j) - Point(i)).sqrMagnitude <= 0)
                     continue;
                 var inward = Inward(i);
-                // inside a curve, the top at the back between its profiles
+                // the front on the floor and the top at the back, between its profiles; inside a curve as faint as those
+                var topBack0 = Offset(i, depth) + up * height;
+                var topBack1 = Offset(j, depth) + up * height;
                 if (!isControlPoint[i] || !isControlPoint[j % count])
                 {
                     handles.color = subtle;
-                    handles.DrawLine(Offset(i, depth) + up * height, Offset(j, depth) + up * height, lineMode: LineMode.ZTest, thickness: 1.0f);
+                    handles.DrawLine(Point(i), Point(j), lineMode: LineMode.ZTest, thickness: 1.0f);
+                    handles.DrawLine(topBack0, topBack1, lineMode: LineMode.ZTest, thickness: 1.0f);
                     handles.color = color;
+                } else
+                {
+                    handles.RenderLine(Point(i), Point(j));
+                    handles.RenderLine(topBack0, topBack1);
                 }
 
                 // the base alone: the steps share what's left of the height, so they change height, not number. Its line

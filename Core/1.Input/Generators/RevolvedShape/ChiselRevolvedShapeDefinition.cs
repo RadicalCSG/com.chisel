@@ -218,24 +218,13 @@ namespace Chisel.Core
             var baseColor		= renderer.color;
             var normal			= Vector3.up;
 
-            // the outline as it is built, and where it goes round: its points, a rounded one's where its arc meets its sides
+            // the outline as it is built, and the points of it that go round
             using var shapeVertices = new NativeList<SegmentVertex>(Allocator.Temp);
             using var ringPoints    = new NativeList<float2>(Allocator.Temp);
             using (var blob = ChiselCurve2DBlob.Convert(shape, Allocator.Temp))
             {
                 blob.Value.AddPathVertices(settings.curveSegments, shapeVertices);
-                var corners = new NativeArray<ChiselCurve2DBlob.Corner>(shape.controlPoints.Length, Allocator.Temp);
-                blob.Value.GetCorners(corners);
-                for (int i = 0; i < corners.Length; i++)
-                {
-                    if (corners[i].rounded)
-                    {
-                        ringPoints.Add(corners[i].start);
-                        ringPoints.Add(corners[i].end);
-                    } else
-                        ringPoints.Add(shape.controlPoints[i].position);
-                }
-                corners.Dispose();
+                blob.Value.AddCornerPoints(ringPoints);
             }
             // which way round the outline goes: its outside is on the right of the way it goes, or on the left
             var area = 0.0f;
@@ -253,7 +242,7 @@ namespace Chisel.Core
             var horzDegreePerSegment	= settings.totalAngle / horzSegments;
             var horzOffset				= settings.startAngle;
             
-            // all the way round it has no sides where it starts
+            // all the way round it has no sides where it starts and ends
             var isClosed     = math.abs(settings.totalAngle) >= 360;
             var edgeColor	 = renderer.GetStateColor(baseColor, false, false);
             var segmentColor = ChiselHandleColors.Segment(edgeColor);
@@ -276,17 +265,22 @@ namespace Chisel.Core
                     else
                         renderer.RenderLine(vertexA, vertexB);
                 }
+            }
 
-                // where it starts is an edge, the others are between its segments: a level side makes one flat part all round
+            // where an open one starts and ends is an edge, the others are between its segments: a level side makes one flat
+            // part all round
+            for (int h = 0; h < (isClosed ? horzSegments : horzSegments + 1); h++)
+            {
+                var rotation = quaternion.AxisAngle(normal, math.radians((h * horzDegreePerSegment) + horzOffset));
+                var isEnd    = !isClosed && (h == 0 || h == horzSegments);
                 for (int v0 = shapeVertices.Length - 1, v1 = 0; v1 < shapeVertices.Length; v0=v1, v1++)
                 {
                     var point0	= shapeVertices[v0].position;
                     var point1	= shapeVertices[v1].position;
-                    var vertexA	= math.mul(rotation0, new float3(point0.x, point0.y, 0));
-                    var vertexB	= math.mul(rotation0, new float3(point1.x, point1.y, 0));
-                    var isFlat  = point0.y == point1.y && (pr != 0 || isClosed);
-                    renderer.color = (pr == 0 && !isFlat) ? edgeColor : segmentColor;
-                    if (isFlat)
+                    var vertexA	= math.mul(rotation, new float3(point0.x, point0.y, 0));
+                    var vertexB	= math.mul(rotation, new float3(point1.x, point1.y, 0));
+                    renderer.color = isEnd ? edgeColor : segmentColor;
+                    if (!isEnd && point0.y == point1.y)
                         renderer.RenderFlatLine(vertexA, vertexB, Outward(point1 - point0));
                     else
                         renderer.RenderLine(vertexA, vertexB);
