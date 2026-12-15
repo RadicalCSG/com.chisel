@@ -51,6 +51,8 @@ namespace Chisel.Editors
         static readonly GUIContent kRepeatContent        = new GUIContent("Repeat", "How many times the image repeats across the box, along U and V. A perspective decal shows a trim sheet's image once.");
         static readonly GUIContent kTrimMirrorContent     = new GUIContent("Mirror", "The image's lower half on both surfaces, mirrored across the edge, so the trim is the same on either side of it.");
         static readonly GUIContent kTrimFillContent       = new GUIContent("Fill", "Stretch: one image over the whole edge. Repeat: the image repeated at its length, the last one cut short. Fit: the whole number of images nearest to what fits, stretched to fill the edge. Single: one image at its length, round the decal's position (move the decal along the edge to place it).");
+        static readonly GUIContent kTrimEdgeContent      = new GUIContent("Edge", "The edge between two surfaces the trim lies on. In the Scene view the trim can also be dragged along its edge and onto others.");
+        static readonly GUIContent kPickEdgeContent      = new GUIContent("Pick Edge", "Click an edge in the Scene view to put the trim on it. With Shift held every edge clicked is added, so the trim goes on round corners, until Shift is released. Escape stops.");
         static readonly GUIContent kTrimLengthContent    = new GUIContent("Edge Length", "The image's length along the edge.");
         static readonly GUIContent kTrimHeightContent    = new GUIContent("Size", "The image's size across the edge, over both surfaces: each half reaches half of it into its surface.");
         static readonly ChiselComponentInspectorMessageHandler s_Messages = new();
@@ -176,6 +178,7 @@ namespace Chisel.Editors
             if (trim)
             {
                 EnumToggles(serializedObject.FindProperty(ChiselDecalComponent.kTrimFillName), kTrimFillContent, kTrimFillOptions, 2);
+                PickEdgeField();
                 var size = settings.FindPropertyRelative(nameof(ChiselDecalSettings.size));
                 ChiselValueFieldGUI.Layout(size.FindPropertyRelative("x"), kTrimLengthContent, ChiselValueKind.Distance);
                 ChiselValueFieldGUI.Layout(size.FindPropertyRelative("y"), kTrimHeightContent, ChiselValueKind.Distance);
@@ -210,6 +213,21 @@ namespace Chisel.Editors
             RotateButtons(serializedObject, swapSize: !trim);
 
             ChiselEditability.TryApply(serializedObject);
+        }
+
+        // Starts picking a trim decal's edge in the scene view; pressed while it is picked, and stops it again
+        void PickEdgeField()
+        {
+            if (targets.Length != 1 || target is not ChiselDecalComponent decal)
+                return;
+            var rect    = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), kTrimEdgeContent);
+            var picking = IsPickingEdgeOf(decal);
+            if (GUI.Toggle(rect, picking, kPickEdgeContent, EditorStyles.miniButton) == picking)
+                return;
+            if (picking)
+                StopPickingEdge();
+            else
+                StartPickingEdge(decal, removeIfCancelled: false);
         }
 
         // The image's repeats along U and V
@@ -372,9 +390,13 @@ namespace Chisel.Editors
             // a trim decal follows its edge, not its transform: its outline shows where it lies
             if (decal.Shape == ChiselDecalShape.Trim)
             {
-                ChiselDecalMoveGizmo.RestoreUnityHandle();
-                if (s_PickingFor == decal)
+                var picking = IsPickingEdgeOf(decal);
+                // shift copies a dragged trim, so Unity's move handle isn't in its way
+                ChiselDecalMoveGizmo.HideUnityHandle(!picking && !ChiselDecalSlide.ShowsControlPoints(Event.current));
+                if (picking)
                     PickEdge(decal);
+                else
+                    ChiselDecalSlide.Handle(decal);
                 DrawTrimOutline(decal, ChiselColors.DecalHandles.Value);
                 return;
             }
@@ -416,14 +438,22 @@ namespace Chisel.Editors
         {
             EditorApplication.modifierKeysChanged -= RepaintSceneViews;
             ChiselDecalMoveGizmo.RestoreUnityHandle();
+            // selecting something else stops picking, so it doesn't go on when the decal is selected again
+            if (s_PickingFor != null && !Selection.Contains(s_PickingFor.gameObject))
+                StopPickingEdge();
         }
 
         // shift shows and hides the control points
         static void RepaintSceneViews() => SceneView.RepaintAll();
 
-        // Picking a trim decal's edge in the scene view (the surface browser's Pick Edge)
+        // Picking a trim decal's edge in the scene view (Pick Edge in its inspector and in the surface browser)
         static ChiselDecalComponent s_PickingFor;
         static bool s_RemoveIfUnplaced;
+        // an edge was clicked with shift held: releasing shift ends picking
+        static bool s_PickedWithShift;
+
+        /// <summary>Whether a trim decal's edge is being picked in the scene view</summary>
+        internal static bool IsPickingEdgeOf(ChiselDecalComponent decal) => decal != null && s_PickingFor == decal;
 
         // the edge found under the mouse the last time one was looked for, whether or not a trim can be put on it
         static Vector3 s_HoverFrom, s_HoverTo;
@@ -448,14 +478,35 @@ namespace Chisel.Editors
                 return false;
             if (recordUndo && !ChiselLockGUI.TryRecord(new Object[] { decal, decal.transform }, "Place Trim Decal"))
                 return false;
-            decal.SetTargets(new[] { candidate.a, candidate.b });
-            decal.SetTrimEdge(false, candidate.edgeIndex);
-            decal.transform.position = candidate.at;
+            SetEdge(decal, candidate);
             PutInModelOf(decal, candidate.a.brush, recordUndo);
             if (recordUndo)
                 EditorUtility.SetDirty(decal);
             return true;
         }
+
+        /// <summary>A trim decal on one edge, at the point of it that was found; on every brush of its part as it was</summary>
+        internal static void SetEdge(ChiselDecalComponent decal, in EdgeCandidate candidate)
+        {
+            var every = decal.OnEveryPart;
+            decal.SetTargets(new[] { candidate.a, candidate.b });
+            decal.SetTrimEdge(false, candidate.edgeIndex);
+            decal.OnEveryPart = every;
+            decal.transform.position = candidate.at;
+        }
+
+        /// <summary>Whether a decal under this node can stay there when its trim goes onto an edge: the node is a brush
+        /// of the edge, or holds brushes (a model, a composite) of the edge's own model</summary>
+        internal static bool StaysUnder(ChiselNodeComponent node, in EdgeCandidate candidate)
+        {
+            if (node == null)
+                return false;
+            if (node == candidate.a.brush || node == candidate.b.brush)
+                return true;
+            return node is not ChiselGeneratorComponent && ModelOf(node) == ModelOf(candidate.a.brush);
+        }
+
+        static ChiselModelComponent ModelOf(ChiselNodeComponent node) => node.GetComponentInParent<ChiselModelComponent>(true);
 
         /// <summary>A decal outside any model is put under the brush it lies on, so it draws on that brush's model</summary>
         internal static void PutInModelOf(ChiselDecalComponent decal, ChiselNodeComponent brush, bool recordUndo)
@@ -477,17 +528,71 @@ namespace Chisel.Editors
         {
             s_PickingFor       = decal;
             s_RemoveIfUnplaced = removeIfCancelled;
+            s_PickedWithShift  = false;
+            s_Candidate        = default;
             Selection.activeGameObject = decal.gameObject;
             SceneView.lastActiveSceneView?.Focus();
+            UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
         }
+
+        /// <summary>Ends picking; what was picked stays</summary>
+        internal static void StopPickingEdge()
+        {
+            s_PickingFor       = null;
+            s_RemoveIfUnplaced = false;
+            s_PickedWithShift  = false;
+            s_Candidate        = default;
+            // the inspector's button shows whether an edge is picked
+            UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+        }
+
+        /// <summary>An edge clicked while picking: the trim goes onto it, which ends picking; with shift the edge is
+        /// added to the ones it lies on, and picking goes on. Without an edge there nothing happens.</summary>
+        internal static void ClickEdge(ChiselDecalComponent decal, in EdgeCandidate candidate, bool shift)
+        {
+            if (!candidate.valid)
+                return;
+            const string kUndoName = "Pick Trim Edge";
+            if (shift && decal.Targets.Count >= 2)
+            {
+                if (!ChiselLockGUI.TryRecord(decal, kUndoName))
+                    return;
+                decal.AddTrimEdge(candidate.a, candidate.b, false, candidate.edgeIndex);
+            } else
+            {
+                if (ChiselEditability.IsLocked(decal))
+                    return;
+                // the parent first: its undo record holds the decal's transform as it is now
+                var node = decal.transform.parent != null ? decal.transform.parent.GetComponentInParent<ChiselNodeComponent>(true) : null;
+                if (!StaysUnder(node, candidate) && ChiselEditability.TrySetParent(decal.transform, candidate.a.brush.transform, kUndoName))
+                    ChiselDecalManager.HierarchyChanged();
+                if (!ChiselLockGUI.TryRecord(new Object[] { decal, decal.transform }, kUndoName))
+                    return;
+                SetEdge(decal, candidate);
+            }
+            EditorUtility.SetDirty(decal);
+            if (shift)
+                s_PickedWithShift = true;
+            else
+                StopPickingEdge();
+        }
+
+        /// <summary>The mouse moved while picking: after a shift click, with shift released, picking ends</summary>
+        internal static void PickingWithShift(bool shift)
+        {
+            if (s_PickedWithShift && !shift)
+                StopPickingEdge();
+        }
+
         static EdgeCandidate s_Candidate;
 
-        struct EdgeCandidate
+        internal struct EdgeCandidate
         {
             public bool valid;
             public ChiselDecalSurfaceTarget a, b;
             public Vector3 from, to;    // the edge, in world space
             public Vector3 at;          // the point on it nearest to where was clicked
+            public Plane plane;         // the clicked surface's, in world space
             public int edgeIndex;       // its number along a's outline
         }
 
@@ -501,34 +606,16 @@ namespace Chisel.Editors
                     HandleUtility.AddDefaultControl(id);
                     break;
                 case EventType.MouseMove:
-                    s_Candidate = FindEdge(evt.mousePosition);
+                    PickingWithShift(evt.shift);
+                    if (IsPickingEdgeOf(decal))
+                        s_Candidate = FindEdge(evt.mousePosition);
                     HandleUtility.Repaint();
                     break;
                 case EventType.MouseDown:
                     if (evt.button != 0 || evt.alt)
                         break;
-                    s_Candidate = FindEdge(evt.mousePosition);
-                    // shift adds the edge to the chain, and goes on picking
-                    var addToChain = evt.shift && decal.Targets.Count >= 2;
-                    if (s_Candidate.valid && ChiselLockGUI.TryRecord(new Object[] { decal, decal.transform }, "Pick Trim Edge"))
-                    {
-                        if (addToChain)
-                            decal.AddTrimEdge(s_Candidate.a, s_Candidate.b, false, s_Candidate.edgeIndex);
-                        else
-                        {
-                            decal.SetTargets(new[] { s_Candidate.a, s_Candidate.b });
-                            decal.SetTrimEdge(false, s_Candidate.edgeIndex);
-                            decal.transform.position = s_Candidate.at;
-                            PutInModelOf(decal, s_Candidate.a.brush, recordUndo: true);
-                        }
-                        EditorUtility.SetDirty(decal);
-                    }
-                    if (!addToChain)
-                    {
-                        s_PickingFor = null;
-                        s_RemoveIfUnplaced = false;
-                    }
-                    s_Candidate  = default;
+                    ClickEdge(decal, FindEdge(evt.mousePosition), evt.shift);
+                    s_Candidate = default;
                     evt.Use();
                     break;
                 case EventType.KeyDown:
@@ -537,9 +624,7 @@ namespace Chisel.Editors
                     // a decal made only to be placed goes again when placing is cancelled
                     if (s_RemoveIfUnplaced && decal.Targets.Count < 2)
                         ChiselEditability.TryDestroy(decal.gameObject);
-                    s_RemoveIfUnplaced = false;
-                    s_PickingFor = null;
-                    s_Candidate  = default;
+                    StopPickingEdge();
                     evt.Use();
                     break;
                 case EventType.Repaint:
@@ -578,6 +663,27 @@ namespace Chisel.Editors
             s_HasHover = false;
             if (!PickSurface(mousePosition, out var hit))
                 return default;
+            return FindEdge(hit, Camera.current != null ? Camera.current.transform.forward : Vector3.zero,
+                            (Vector3 at, out ChiselIntersection surface) => PickSurface(HandleUtility.WorldToGUIPoint(at), out surface));
+        }
+
+        /// <summary>The edge nearest to where a ray (in world space) hits a brush's surface, cast against the brushes,
+        /// so without waiting for the GPU as picking what is drawn does</summary>
+        internal static EdgeCandidate FindEdge(Ray ray)
+        {
+            s_HasHover = false;
+            if (!ChiselDecalSlide.SurfaceAlong(ray, out var hit))
+                return default;
+            var distance = Vector3.Dot(hit.worldPlaneIntersection - ray.origin, ray.direction);
+            return FindEdge(hit, ray.direction,
+                            (Vector3 at, out ChiselIntersection surface) => ChiselDecalSlide.SurfaceAlong(new Ray(at - ray.direction * distance, ray.direction), out surface));
+        }
+
+        // the surface seen at a point in world space
+        delegate bool SurfaceAt(Vector3 at, out ChiselIntersection surface);
+
+        static EdgeCandidate FindEdge(in ChiselIntersection hit, Vector3 viewDirection, SurfaceAt surfaceAt)
+        {
             var brush   = hit.brushIntersection.brush;
             var polygon = hit.brushIntersection.surfaceIndex;
             var point   = (Unity.Mathematics.float3)hit.brushIntersection.surfaceIntersection.treePlaneIntersection;
@@ -607,8 +713,8 @@ namespace Chisel.Editors
             var acrossLength = Unity.Mathematics.math.length(across);
             if (acrossLength > 1e-5f)
             {
-                var probe = nearest + across / acrossLength * (HandleUtility.GetHandleSize(worldNearest) * 0.05f);
-                if (PickSurface(HandleUtility.WorldToGUIPoint(modelToWorld.MultiplyPoint3x4(probe)), out var beyond) &&
+                var probe = nearest + across / acrossLength * ((Camera.current != null ? HandleUtility.GetHandleSize(worldNearest) * 0.05f : 0.02f));
+                if (surfaceAt(modelToWorld.MultiplyPoint3x4(probe), out var beyond) &&
                     !(beyond.brushIntersection.brush == brush && beyond.brushIntersection.surfaceIndex == polygon) &&
                     beyond.model == hit.model &&
                     ChiselTrimDecals.IsDrawn(hit.model, beyond.brushIntersection.brush, beyond.brushIntersection.surfaceIndex) &&
@@ -617,11 +723,11 @@ namespace Chisel.Editors
             }
             // the click past the edge can miss (it depends on the zoom and the angle): then another brush's drawn surface
             // that goes on across the edge, and only failing that the clicked brush's own face there, when it is drawn
-            if (b.brush == null && acrossLength > 1e-5f && Camera.current != null)
+            if (b.brush == null && acrossLength > 1e-5f && viewDirection != Vector3.zero)
             {
-                var viewDirection = (Unity.Mathematics.float3)hit.model.transform.InverseTransformDirection(Camera.current.transform.forward);
+                var modelView   = (Unity.Mathematics.float3)hit.model.transform.InverseTransformDirection(viewDirection);
                 var beyondPoint = nearest + across / acrossLength * 0.02f;
-                if (ChiselTrimDecals.SurfaceAcross(hit.model, hit.treeNode, from, to, beyondPoint, viewDirection, out var acrossTarget))
+                if (ChiselTrimDecals.SurfaceAcross(hit.model, hit.treeNode, from, to, beyondPoint, modelView, out var acrossTarget))
                     b = acrossTarget;
             }
             // a surface across the edge that can't be seen from here (under a tread's nose, above a riser)
@@ -639,6 +745,7 @@ namespace Chisel.Editors
                 from  = modelToWorld.MultiplyPoint3x4(from),
                 to    = modelToWorld.MultiplyPoint3x4(to),
                 at    = worldNearest,
+                plane = hit.worldPlane,
                 edgeIndex = edgeIndex
             };
         }

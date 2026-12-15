@@ -11,7 +11,8 @@ namespace Chisel.Editors
     /// on Chisel's grid turned onto the surface when grid snapping is on, turned the least to face the surface, so it keeps
     /// its turn about it. Off the brush it began on it becomes the child
     /// of the brush it is on, on the part it is on, as a decal dropped there; back on the brush it began on it goes back
-    /// where it was in the hierarchy. A polygon decal takes the surface it is on as its own, its shape as it was. With
+    /// where it was in the hierarchy. A polygon decal takes the surface it is on as its own, its shape as it was. A trim decal
+    /// goes along its edge, and onto the edge nearest to the mouse; one on several edges keeps to its first. With
     /// shift a copy slides, stacked on the decal, and the decal stays. A slide is one undo step, and Escape puts the
     /// decal back (or takes the copy away).
     /// </summary>
@@ -37,6 +38,8 @@ namespace Chisel.Editors
         static int                  s_UndoGroup;
         // from the mouse to the decal's position, in the scene view, so the decal doesn't jump to the mouse
         static Vector2              s_GrabOffset;
+        // from the point grabbed on a trim decal's edge to the decal's place on it, in world space
+        static Vector3              s_GrabOnEdge;
         static bool                 s_Copied;
         static string               s_UndoName = kUndoName;
         // the decal a slide was started on in the scene view, the original when a copy slides
@@ -102,14 +105,7 @@ namespace Chisel.Editors
 
             // the parent first: its undo record holds the decal's transform as it is now, which the move below would
             // otherwise leave out
-            var backHome = hit.treeNode == s_StartNode;
-            var parent   = backHome ? s_StartParent : hit.treeNode.transform;
-            if (transform.parent != parent && ChiselEditability.TrySetParent(transform, parent, s_UndoName))
-            {
-                if (backHome && parent != null && s_StartSibling < parent.childCount)
-                    Undo.SetSiblingIndex(transform, s_StartSibling, s_UndoName);
-                ChiselDecalManager.HierarchyChanged();
-            }
+            PutUnder(transform, hit.treeNode.transform, backHome: hit.treeNode == s_StartNode);
 
             if (!ChiselLockGUI.TryRecord(new Object[] { decal, transform }, s_UndoName))
                 return null;
@@ -132,6 +128,113 @@ namespace Chisel.Editors
             EditorUtility.SetDirty(decal);
             ChiselDecalManager.SetDirty();
             return surfaceGrid;
+        }
+
+        // The sliding decal under a brush, or back where it was in the hierarchy
+        static void PutUnder(Transform transform, Transform brush, bool backHome)
+        {
+            var parent = backHome ? s_StartParent : brush;
+            if (transform.parent == parent || !ChiselEditability.TrySetParent(transform, parent, s_UndoName))
+                return;
+            if (backHome && parent != null && s_StartSibling < parent.childCount)
+                Undo.SetSiblingIndex(transform, s_StartSibling, s_UndoName);
+            ChiselDecalManager.HierarchyChanged();
+        }
+
+        /// <summary>Whether a decal can be slid: not a trim decal without an edge, or one whose image covers several</summary>
+        internal static bool CanSlide(ChiselDecalBaseComponent decal)
+        {
+            return decal is not ChiselDecalComponent { Shape: ChiselDecalShape.Trim } trim ||
+                   trim.Targets.Count == 2 || (trim.Targets.Count > 2 && trim.TrimFill == ChiselTrimFill.Single);
+        }
+
+        /// <summary>Remembers where on its edge a trim decal is held, so one image doesn't jump to the mouse</summary>
+        internal static void GrabOnEdge(ChiselDecalComponent trim, in ChiselDecalEditor.EdgeCandidate candidate)
+        {
+            s_GrabOnEdge = Vector3.zero;
+            // the place of an image that fills its edge shows nowhere
+            if (trim.TrimFill == ChiselTrimFill.Single && candidate.valid && IsOnEdge(trim, candidate) &&
+                ChiselSurfaceBrowserDecals.HoveredEdge(trim, out var from, out var to))
+                s_GrabOnEdge = (from + to) * 0.5f - candidate.at;
+        }
+
+        /// <summary>Puts the sliding trim decal on an edge, at the point found on it; on the edge it lies on already only
+        /// its place along it changes. With a grid it goes where the edge crosses that grid turned onto the surface.
+        /// Returns the grid it snapped to, null when it didn't.</summary>
+        internal static Grid ToEdge(in ChiselDecalEditor.EdgeCandidate candidate, Grid snapGrid = null)
+        {
+            if (s_Decal is not ChiselDecalComponent trim || !candidate.valid || ChiselEditability.IsLocked(trim))
+                return null;
+            var transform = trim.transform;
+            var same      = IsOnEdge(trim, candidate);
+            if (!same && trim.Targets.Count > 2)
+                return null;
+            // what it was held by is a place on the edge it was on
+            if (!same)
+            {
+                s_GrabOnEdge = Vector3.zero;
+                PutUnder(transform, candidate.a.brush.transform, backHome: StaysOnStartNode(candidate));
+            }
+            if (!ChiselLockGUI.TryRecord(new Object[] { trim, transform }, s_UndoName))
+                return null;
+            if (!same)
+                ChiselDecalEditor.SetEdge(trim, candidate);
+
+            var grid = snapGrid != null && trim.TrimFill == ChiselTrimFill.Single
+                     ? new Grid(snapGrid.SurfaceGridToWorld(candidate.plane), snapGrid.Spacing) : null;
+            transform.position = PlaceOnEdge(trim, candidate.at + s_GrabOnEdge, grid);
+            Undo.FlushUndoRecordObjects();
+            EditorUtility.SetDirty(trim);
+            ChiselDecalManager.SetDirty();
+            return grid;
+        }
+
+        static bool StaysOnStartNode(in ChiselDecalEditor.EdgeCandidate candidate) => ChiselDecalEditor.StaysUnder(s_StartNode, candidate);
+
+        // Whether an edge is the one a trim decal lies on: along the same line, at a place the trim's edge reaches
+        static bool IsOnEdge(ChiselDecalComponent trim, in ChiselDecalEditor.EdgeCandidate candidate)
+        {
+            if (!ChiselTrimDecals.TryFindEdge(trim, out var model, out var from, out var to) ||
+                candidate.a.brush == null || candidate.a.brush.GetComponentInParent<ChiselModelComponent>(true) != model)
+                return false;
+            var toModel = model.transform.worldToLocalMatrix;
+            if (!ChiselTrimDecals.OnLine(toModel.MultiplyPoint3x4(candidate.from), toModel.MultiplyPoint3x4(candidate.to), from, to))
+                return false;
+            var along = (Vector3)(to - from);
+            var at    = Vector3.Dot(toModel.MultiplyPoint3x4(candidate.at) - (Vector3)from, along) / along.sqrMagnitude;
+            return at >= -1e-4f && at <= 1 + 1e-4f;
+        }
+
+        // A point (in world space) put on a trim decal's edge: where the edge crosses the lines of a grid on its surface,
+        // and with one image, where the whole image is on the edge
+        static Vector3 PlaceOnEdge(ChiselDecalComponent trim, Vector3 point, Grid surfaceGrid)
+        {
+            if (!ChiselTrimDecals.TryFindEdge(trim, out var model, out var edgeFrom, out var edgeTo))
+                return point;
+            var toWorld   = model.transform.localToWorldMatrix;
+            var from      = toWorld.MultiplyPoint3x4(edgeFrom);
+            var edge      = toWorld.MultiplyPoint3x4(edgeTo) - from;
+            var length    = edge.magnitude;
+            if (length < 1e-6f)
+                return point;
+            var direction = edge / length;
+            var at        = Vector3.Dot(point - from, direction);
+            if (surfaceGrid != null)
+            {
+                // along the grid axis the edge runs along the most: it crosses those lines, evenly spaced
+                var alongX  = Mathf.Abs(Vector3.Dot(direction, surfaceGrid.Right));
+                var alongZ  = Mathf.Abs(Vector3.Dot(direction, surfaceGrid.Forward));
+                var axis    = alongX >= alongZ ? surfaceGrid.Right : surfaceGrid.Forward;
+                var onEdge  = from + direction * at;
+                var snapped = Snapping.SnapPoint(onEdge, surfaceGrid, alongX >= alongZ ? Axes.X : Axes.Z);
+                var slope   = Vector3.Dot(direction, axis);
+                if (Mathf.Abs(slope) > 1e-3f)
+                    at += Vector3.Dot(snapped - onEdge, axis) / slope;
+            }
+            // the image's length is in the model's space
+            var image = trim.TrimFill == ChiselTrimFill.Single ? Mathf.Abs(trim.Size.x) * length / Unity.Mathematics.math.distance(edgeFrom, edgeTo) : 0;
+            var half  = Mathf.Min(image, length) * 0.5f;
+            return from + direction * Mathf.Clamp(at, half, length - half);
         }
 
         static readonly List<Vector2> s_Shape = new();
@@ -192,6 +295,18 @@ namespace Chisel.Editors
             Clear();
         }
 
+        /// <summary>Cancels the slide once the event in progress is done: undoing inside OnSceneGUI makes Unity read the
+        /// selected editors in a way it logs errors about there. A slide started before then goes on.</summary>
+        internal static void CancelAfterEvent()
+        {
+            var group = s_UndoGroup;
+            EditorApplication.delayCall += () =>
+            {
+                if (s_Decal != null && s_UndoGroup == group)
+                    Cancel();
+            };
+        }
+
         static void Clear()
         {
             s_Decal       = null;
@@ -199,16 +314,40 @@ namespace Chisel.Editors
             s_Copied      = false;
             s_StartNode   = null;
             s_StartParent = null;
+            s_GrabOnEdge  = Vector3.zero;
         }
 
-        /// <summary>Whether a ray (in world space) goes through a decal's box, or a polygon decal's shape</summary>
+        /// <summary>Whether a ray (in world space) goes through a decal's box, a polygon decal's shape, or a trim decal's
+        /// halves</summary>
         internal static bool IsUnder(ChiselDecalBaseComponent decal, Ray ray)
         {
             if (decal is ChiselPolygonDecalComponent polygon)
                 return IsUnder(polygon, ray);
+            if (decal is ChiselDecalComponent { Shape: ChiselDecalShape.Trim } trim)
+                return IsUnderTrim(trim, ray);
             var settings = decal.Settings;
             var skew     = settings.projection == ChiselDecalProjection.Omni ? Unity.Mathematics.float2.zero : settings.skew;
-            var toLocal  = (decal.transform.localToWorldMatrix * (Matrix4x4)ChiselDecalSettings.SkewMatrix(skew)).inverse;
+            return IsUnderBox(decal.transform.localToWorldMatrix * (Matrix4x4)ChiselDecalSettings.SkewMatrix(skew), settings, ray);
+        }
+
+        static readonly List<ChiselTrimDecals.Half> s_Halves = new();
+
+        static bool IsUnderTrim(ChiselDecalComponent trim, Ray ray)
+        {
+            if (!ChiselTrimDecals.TryDescribe(trim, 0, 0, SurfaceDestinationFlags.None, out var model, s_Halves, out _, out _) || model == null)
+                return false;
+            var modelToWorld = model.transform.localToWorldMatrix;
+            foreach (var half in s_Halves)
+            {
+                if (IsUnderBox(modelToWorld * (Matrix4x4)half.decal.decalToTree, half.decal.settings, ray))
+                    return true;
+            }
+            return false;
+        }
+
+        static bool IsUnderBox(Matrix4x4 toWorld, in ChiselDecalSettings settings, Ray ray)
+        {
+            var toLocal   = toWorld.inverse;
             var direction = toLocal.MultiplyVector(ray.direction);
             if (direction.sqrMagnitude < 1e-20f)
                 return false;
@@ -252,7 +391,7 @@ namespace Chisel.Editors
             {
                 case EventType.Layout:
                 case EventType.MouseMove:
-                    if (Tools.current != Tool.View && IsUnder(decal, HandleUtility.GUIPointToWorldRay(evt.mousePosition)))
+                    if (Tools.current != Tool.View && CanSlide(decal) && IsUnder(decal, HandleUtility.GUIPointToWorldRay(evt.mousePosition)))
                         HandleUtility.AddControl(id, kHandleDistance);
                     break;
                 case EventType.MouseDown:
@@ -288,7 +427,10 @@ namespace Chisel.Editors
                     if (GUIUtility.hotControl != id)
                         break;
                     // snapped as Chisel's grid snapping says, with the grid shown on the surface
-                    if (s_Source == decal && SurfaceUnder(evt.mousePosition + s_GrabOffset, out var hit))
+                    if (s_Source == decal && s_Decal is ChiselDecalComponent { Shape: ChiselDecalShape.Trim })
+                        Grid.HoverGrid = ToEdge(ChiselDecalEditor.FindEdge(HandleUtility.GUIPointToWorldRay(evt.mousePosition)),
+                                                Snapping.GridSnappingActive ? Grid.ActiveGrid : null);
+                    else if (s_Source == decal && SurfaceUnder(evt.mousePosition + s_GrabOffset, out var hit))
                         Grid.HoverGrid = To(hit, Snapping.GridSnappingActive ? Grid.ActiveGrid : null);
                     evt.Use();
                     break;
@@ -306,7 +448,7 @@ namespace Chisel.Editors
                 case EventType.KeyDown:
                     if (GUIUtility.hotControl != id || evt.keyCode != KeyCode.Escape)
                         break;
-                    Cancel();
+                    CancelAfterEvent();
                     GUIUtility.hotControl = 0;
                     evt.Use();
                     break;
@@ -360,6 +502,8 @@ namespace Chisel.Editors
                 return false;
             s_Source     = decal;
             s_GrabOffset = HandleUtility.WorldToGUIPoint(decal.transform.position) - grabbedAt;
+            if (s_Decal is ChiselDecalComponent { Shape: ChiselDecalShape.Trim } trim)
+                GrabOnEdge(trim, ChiselDecalEditor.FindEdge(HandleUtility.GUIPointToWorldRay(grabbedAt)));
             return true;
         }
     }
