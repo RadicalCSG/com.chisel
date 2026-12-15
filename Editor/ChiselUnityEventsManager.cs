@@ -274,7 +274,8 @@ namespace Chisel.Editors
                 ChiselProjectSettings.instance.Save();
             ChiselOutlineRenderer.Instance.OnTransformationChanged();
             ChiselOutlineRenderer.OnUndoRedoPerformed();
-
+            // a material's decal settings can be what changed
+            ChiselDecalManager.SetDirty();
         }
 
 		private static void OnWillFlushUndoRecord()

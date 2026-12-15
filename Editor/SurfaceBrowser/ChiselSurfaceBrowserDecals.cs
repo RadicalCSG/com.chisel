@@ -403,8 +403,8 @@ namespace Chisel.Editors
         {
             normal.Normalize();
             var up = Mathf.Abs(Vector3.Dot(normal, Vector3.up)) < 0.99f ? Vector3.up : Vector3.forward;
-            // its blue arrow (Z) out of the surface, as one expects of something stuck on it
-            decal.transform.SetPositionAndRotation(center, Quaternion.LookRotation(normal, up));
+            // a decal projects along its Z: into the surface, so its image isn't seen from behind
+            decal.transform.SetPositionAndRotation(center, Quaternion.LookRotation(-normal, up));
             decal.Material  = material;
             decal.ImageTile = tile;
             var defaults = ChiselDecalComponent.DefaultsOf(material);
@@ -415,7 +415,6 @@ namespace Chisel.Editors
             var settings = decal.Settings;
             settings.projection  = defaults.projection;
             settings.reach       = defaults.reach;
-            settings.transparent = defaults.transparent;
             settings.size        = defaults.SizeFor(ChiselDecalComponent.ImageAspectOf(material, tile), settings.size.z);
             decal.Settings = settings;
         }

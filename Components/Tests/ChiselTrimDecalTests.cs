@@ -19,8 +19,7 @@ namespace Chisel.Components.Tests
         public void SetUp()
         {
             LoadedModels.AssertNone();
-            decalMaterial = new Material(Shader.Find("Standard")) { name = "TrimTestMaterial" };
-            created.Add(decalMaterial);
+            decalMaterial = ChiselDecalComponentTests.ReplacingMaterial();
         }
 
         [TearDown]
@@ -85,11 +84,10 @@ namespace Chisel.Components.Tests
             var go = new GameObject("Trim");
             go.transform.SetParent(model.transform, false);
             var decal = go.AddComponent<ChiselDecalComponent>();
-            decal.Material    = decalMaterial;
-            decal.Shape       = ChiselDecalShape.Trim;
-            decal.TrimFill    = fill;
-            decal.Size        = new Vector3(length, height, 1);
-            decal.Transparent = false;
+            decal.Material = decalMaterial;
+            decal.Shape    = ChiselDecalShape.Trim;
+            decal.TrimFill = fill;
+            decal.Size     = new Vector3(length, height, 1);
             decal.SetTargets(new[]
             {
                 new ChiselDecalSurfaceTarget { brush = a, surfaceIndex = surfaceA },
@@ -723,6 +721,9 @@ namespace Chisel.Components.Tests
             var decal = Trim(model, box, SurfaceFacing(box, new float3(0, 1, 0)), box, SurfaceFacing(box, new float3(1, 0, 0)), length: 0.8f);
             decal.Material  = decalMaterial = ChiselDecalComponentTests.SheetMaterial(decalMaterial);
             decal.ImageTile = 1;
+            // its fill and length set how often a tile repeats
+            decal.UVScale   = new Vector2(3, 2);
+            decal.UVOffset  = new Vector2(0.25f, 0.5f);
             Update();
             Assert.That(model.Node.GetDecalCount(), Is.EqualTo(6), "2 m in 0.8 m images: three pieces of two halves");
             var triangles = DecalTriangles(model);
@@ -746,12 +747,19 @@ namespace Chisel.Components.Tests
             }
         }
 
+        // The decal with a material that has no decal settings: drawn over its surfaces
+        void DrawOver(ChiselDecalComponent decal)
+        {
+            decal.Material = decalMaterial = new Material(Shader.Find("Standard")) { name = "OverTestMaterial" };
+            created.Add(decalMaterial);
+        }
+
         // Round corners: a chain of edges round the top of a box, mitred where they meet on the top, the image running on
         ChiselDecalComponent TrimRoundTheTop(ChiselModelComponent model, ChiselBoxComponent box)
         {
             var top = SurfaceFacing(box, new float3(0, 1, 0));
             var decal = Trim(model, box, top, box, SurfaceFacing(box, new float3(1, 0, 0)));
-            decal.Transparent = true;
+            DrawOver(decal);
             decal.SetTargets(new[]
             {
                 new ChiselDecalSurfaceTarget { brush = box, surfaceIndex = top }, new ChiselDecalSurfaceTarget { brush = box, surfaceIndex = SurfaceFacing(box, new float3( 1, 0, 0)) },
@@ -831,7 +839,7 @@ namespace Chisel.Components.Tests
             var a = Box(model, new float3(-2, -1, -1), new float3(0, 1, 1));
             var b = Box(model, new float3( 0, -1, -1), new float3(2, 1, 3));
             var decal = Trim(model, a, SurfaceFacing(a, up), a, SurfaceFacing(a, new float3(0, 0, 1)));
-            decal.Transparent   = true;
+            DrawOver(decal);
             decal.SurfaceOffset = offset;
             decal.SetTargets(new[]
             {
@@ -867,7 +875,7 @@ namespace Chisel.Components.Tests
             var floor = Box(model, new float3(-2, -1, -2), new float3(2, 0, 2));
             var wall  = Box(model, new float3(-1, 0, -1), new float3(1, 2, 0));
             var decal = Trim(model, floor, SurfaceFacing(floor, new float3(0, 1, 0)), wall, SurfaceFacing(wall, new float3(0, 0, 1)));
-            decal.Transparent   = true;
+            DrawOver(decal);
             decal.SurfaceOffset = 0.05f;
             Update();
             var triangles = DecalTriangles(model);

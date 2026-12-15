@@ -199,7 +199,13 @@ namespace Chisel.Components
                 perMetre = 1 / edges[0].length;
 
             var rect  = decal.ImageRect;
-            var sheet = rect != new Rect(0, 0, 1, 1);
+            var sheet = rect != ChiselDecalComponent.kWholeTexture;
+            // scaled or moved, a tile would show the ones beside it
+            if (sheet)
+            {
+                settings.uvScale  = new float2(1);
+                settings.uvOffset = float2.zero;
+            }
             var piece = 0;
             var along = 0.0f;
             // seen from the first surface, with the image's top towards the edge, the image reads along the chain only

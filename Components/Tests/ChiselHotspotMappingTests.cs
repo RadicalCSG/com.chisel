@@ -65,6 +65,7 @@ namespace Chisel.Components.Tests
             roots.Clear();
             Update();
             AssetDatabase.DeleteAsset(kFolder);
+            ChiselDecalComponentTests.DeleteSheets();
             if (layout)
                 Object.DestroyImmediate(layout);
         }
@@ -1377,14 +1378,13 @@ namespace Chisel.Components.Tests
             var nearEdge = new float3(-0.55f, 1, -0.125f);
             var before = UVAt(model, nearEdge, kFront);
 
-            var decalMaterial = new Material(ChiselProjectSettings.DefaultWallMaterial);
+            var decalMaterial = ChiselDecalComponentTests.ReplacingMaterial(ChiselProjectSettings.DefaultWallMaterial);
             var go = new GameObject("Decal");
             go.transform.SetParent(model.transform, false);
             go.transform.SetPositionAndRotation(new Vector3(0, 1, -0.125f), Quaternion.LookRotation(Vector3.forward, Vector3.up));
             var decal = go.AddComponent<ChiselDecalComponent>();
-            decal.Material    = decalMaterial;
-            decal.Size        = new Vector3(1, 0.6f, 0.1f);
-            decal.Transparent = false;
+            decal.Material = decalMaterial;
+            decal.Size     = new Vector3(1, 0.6f, 0.1f);
             var settings = decal.Settings;
             settings.hotspotBorder = hotspotBorder;
             decal.Settings = settings;
@@ -1395,7 +1395,6 @@ namespace Chisel.Components.Tests
                 Assert.That(math.distance(after, before), Is.GreaterThan(1e-3f), "the border runs round the decal");
             else
                 AreEqual(before, after, "the mapping goes on under the decal");
-            Object.DestroyImmediate(decalMaterial);
         }
 
         // How many drawn triangles face this way with their middle at x beyond minX
@@ -1446,7 +1445,7 @@ namespace Chisel.Components.Tests
             var before = TrianglesFacingBeyond(model, kFront, 10, beforeList);
             Assert.That(before, Is.GreaterThan(0));
 
-            var decalMaterial = new Material(ChiselProjectSettings.DefaultWallMaterial);
+            var decalMaterial = ChiselDecalComponentTests.ReplacingMaterial(ChiselProjectSettings.DefaultWallMaterial);
             var front = FrontOf(wall);
             if (polygon)
             {
@@ -1458,16 +1457,14 @@ namespace Chisel.Components.Tests
                 go.transform.SetParent(model.transform, false);
                 go.transform.SetPositionAndRotation(new Vector3(0.4f, 1.4f, -0.125f), Quaternion.LookRotation(Vector3.forward, Vector3.up));
                 var decal = go.AddComponent<ChiselDecalComponent>();
-                decal.Material    = decalMaterial;
-                decal.Size        = new Vector3(1.8f, 1.4f, 0.1f);
-                decal.Transparent = false;
+                decal.Material = decalMaterial;
+                decal.Size     = new Vector3(1.8f, 1.4f, 0.1f);
             }
             Update();
 
             var afterList = new System.Text.StringBuilder();
             Assert.That(TrianglesFacingBeyond(model, kFront, 10, afterList), Is.EqualTo(before),
                         "the panels far from the decal are drawn with as many triangles\nbefore:\n" + beforeList + "after:\n" + afterList);
-            Object.DestroyImmediate(decalMaterial);
         }
 
         [Test]

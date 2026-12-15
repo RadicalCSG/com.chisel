@@ -14,9 +14,9 @@ namespace Chisel.Core
         /// of the box, and grows with depth.</summary>
         Perspective  = 1,
 
-        /// <summary>From the center out in every direction, like Source's infodecal: every surface the decal reaches
-        /// takes the whole image, laid flat on it round the point nearest the center, turned with the surface's
-        /// texture.</summary>
+        /// <summary>From the center out in every direction: every surface the decal reaches takes the whole image, laid
+        /// flat on it round the point nearest the center. On a surface the decal faces it lies as an orthographic one
+        /// does; on the others as if folded round from there.</summary>
         Omni         = 2,
 
         /// <summary>Like <see cref="Orthographic"/>, but only within an outline in the decal's XY plane (see
@@ -57,7 +57,7 @@ namespace Chisel.Core
 
     /// <summary>
     /// What a new decal of a material starts from, kept with the material: whether it is a decal material at all, and
-    /// the shape, projection, reach, blend, trim fill and size its decals start with. Each placed decal can still be
+    /// the shape, projection, reach, trim fill and size its decals start with. Each placed decal can still be
     /// changed on its own.
     /// </summary>
     [Serializable]
@@ -71,8 +71,6 @@ namespace Chisel.Core
         public ChiselDecalShape      shape;
         public ChiselDecalProjection projection;
         public ChiselDecalReach      reach;
-        /// <summary>Drawn over the surface, or (false) replacing it where it covers it</summary>
-        public bool transparent;
         public ChiselTrimFill trimFill;
         /// <summary>The image's height; its width (a trim's repeat length) follows from the image's aspect.</summary>
         public float height;
@@ -83,7 +81,6 @@ namespace Chisel.Core
             shape       = ChiselDecalShape.Box,
             projection  = ChiselDecalProjection.Orthographic,
             reach       = ChiselDecalReach.Sphere,
-            transparent = true,
             trimFill    = ChiselTrimFill.Repeat,
             height      = kDefaultHeight
         };
@@ -128,11 +125,11 @@ namespace Chisel.Core
         public readonly bool Equals(ChiselDecalDefaults other)
         {
             return isDecal == other.isDecal && shape == other.shape && projection == other.projection && reach == other.reach &&
-                   transparent == other.transparent && trimFill == other.trimFill && height == other.height;
+                   trimFill == other.trimFill && height == other.height;
         }
         public override readonly bool Equals(object obj) => obj is ChiselDecalDefaults other && Equals(other);
         public override readonly int GetHashCode() => (int)math.hash(new uint4((isDecal ? 1u : 0u) | ((uint)shape << 1) | ((uint)projection << 4) | ((uint)reach << 7),
-                                                                               (transparent ? 1u : 0u) | ((uint)trimFill << 1), math.asuint(height), 0));
+                                                                               (uint)trimFill, math.asuint(height), 0));
     }
 
     /// <summary>
@@ -170,7 +167,8 @@ namespace Chisel.Core
         [AngleValue] public float maxAngle;
 
         /// <summary>A transparent decal is drawn over the surfaces it covers. An opaque decal replaces them: the
-        /// surface below is removed from the rendered mesh where the decal covers it, but stays in the collider.</summary>
+        /// surface below is removed from the rendered mesh where the decal covers it, but stays in the collider.
+        /// A box or trim decal component takes it from its material (ChiselSurfaceMetadata.replaceSurface).</summary>
         public bool transparent;
 
         /// <summary>How far a transparent decal is lifted off its surface, in the decal's model space units, so it
@@ -178,7 +176,7 @@ namespace Chisel.Core
         [DistanceValue] public float surfaceOffset;
 
         /// <summary>The image's texture coordinates are <c>uvOffset + uvScale * p</c>, where p goes from (0,0) at the
-        /// image's lower left to (1,1) at its upper right.</summary>
+        /// image's lower left to (1,1) at its upper right. A decal component's hotspot tile takes them inside the tile.</summary>
         public float2 uvScale;
         public float2 uvOffset;
 

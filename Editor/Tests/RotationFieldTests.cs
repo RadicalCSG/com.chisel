@@ -13,8 +13,8 @@ namespace Chisel.Editors.Tests
             var labels = new string[HotspotTransformGUI.kTurns.Length];
             for (int i = 0; i < labels.Length; i++)
                 labels[i] = HotspotTransformGUI.kTurnContents[i].text;
-            Assert.That(labels, Is.EqualTo(new[] { "+15", "+45", "+90", "-90", "-45", "-15" }));
-            Assert.That(HotspotTransformGUI.kTurns, Is.EqualTo(new[] { 15f, 45f, 90f, -90f, -45f, -15f }));
+            Assert.That(labels, Is.EqualTo(new[] { "-90", "-45", "-15", "+15", "+45", "+90" }));
+            Assert.That(HotspotTransformGUI.kTurns, Is.EqualTo(new[] { -90f, -45f, -15f, 15f, 45f, 90f }));
         }
 
         [TestCase(0, -15, 345)]
@@ -24,6 +24,21 @@ namespace Chisel.Editors.Tests
         public void AStep_KeepsTheAngleWithinAFullTurn(float rotation, float turn, float expected)
         {
             Assert.That(HotspotTransformGUI.Turned(rotation, turn), Is.EqualTo(expected).Within(1e-4f));
+        }
+
+        // What was typed stays as it was typed, and an angle the rotate tool leaves (0 to 360) is shown the short way round
+        [TestCase(30.1f), TestCase(-30.1f), TestCase(270), TestCase(180), TestCase(0)]
+        public void ATypedAngle_IsShownAsTyped(float typed)
+        {
+            Assert.That(HotspotTransformGUI.ShownRotation(HotspotTransformGUI.StoredRotation(typed)), Is.EqualTo(typed));
+        }
+
+        [TestCase(345, 15)]
+        [TestCase(15, -15)]
+        [TestCase(0, 0)]
+        public void ATurnLeftByTheRotateTool_IsShownTheShortWayRound(float stored, float shown)
+        {
+            Assert.That(HotspotTransformGUI.ShownRotation(stored), Is.EqualTo(shown).Within(1e-4f));
         }
 
         static string[] Shown(float width)
@@ -40,9 +55,9 @@ namespace Chisel.Editors.Tests
         [Test]
         public void ANarrowRow_LeavesOutTheFortyFiveDegreeSteps_ThenTheNinetyDegreeOnes_ThenAll()
         {
-            Assert.That(Shown(400), Is.EqualTo(new[] { "+15", "+45", "+90", "-90", "-45", "-15" }));
-            Assert.That(Shown(180), Is.EqualTo(new[] { "+15", "+90", "-90", "-15" }));
-            Assert.That(Shown(120), Is.EqualTo(new[] { "+15", "-15" }));
+            Assert.That(Shown(400), Is.EqualTo(new[] { "-90", "-45", "-15", "+15", "+45", "+90" }));
+            Assert.That(Shown(180), Is.EqualTo(new[] { "-90", "-15", "+15", "+90" }));
+            Assert.That(Shown(120), Is.EqualTo(new[] { "-15", "+15" }));
             Assert.That(Shown(60),  Is.Empty);
             var row = new Rect(10, 0, 60, 18);
             Assert.That(HotspotTransformGUI.RotationFieldRect(row), Is.EqualTo(row));

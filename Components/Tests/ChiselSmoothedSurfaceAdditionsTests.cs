@@ -36,6 +36,7 @@ namespace Chisel.Components.Tests
             }
             created.Clear();
             Update();
+            ChiselDecalComponentTests.DeleteSheets();
             if (AssetDatabase.IsValidFolder(kFolder))
                 AssetDatabase.DeleteAsset(kFolder);
         }
@@ -177,16 +178,13 @@ namespace Chisel.Components.Tests
             var cylinder = SmoothCylinder(out var model);
             var plain = SideTriangles(model);
 
-            var decalMaterial = new Material(Shader.Find("Standard")) { name = "SmoothedDecalMaterial" };
-            created.Add(decalMaterial);
             var decalObject = new GameObject("Decal");
             decalObject.transform.SetParent(model.transform, false);
             decalObject.transform.localPosition = new Vector3(1.5f, 1, 0);
             decalObject.transform.rotation = Quaternion.LookRotation(Vector3.left, Vector3.up);
             var decal = decalObject.AddComponent<ChiselDecalComponent>();
-            decal.Material    = decalMaterial;
-            decal.Size        = new Vector3(1, 1, 2);
-            decal.Transparent = false;
+            decal.Material = ChiselDecalComponentTests.ReplacingMaterial();
+            decal.Size     = new Vector3(1, 1, 2);
             Update();
 
             AssertShadedAsBefore(plain, model, "decal");

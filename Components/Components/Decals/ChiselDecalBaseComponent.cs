@@ -63,7 +63,7 @@ namespace Chisel.Components
             set { if (material == value) return; material = value; ChiselDecalManager.SetDirty(); }
         }
 
-        public ChiselDecalSettings Settings
+        public virtual ChiselDecalSettings Settings
         {
             get => settings;
             set { if (settings.Equals(value)) return; settings = value; ChiselDecalManager.SetDirty(); }
@@ -98,12 +98,8 @@ namespace Chisel.Components
             set { var s = settings; s.center = value; Settings = s; }
         }
 
-        /// <summary>Whether the surfaces below stay (transparent) or are replaced where the decal covers them.</summary>
-        public bool Transparent
-        {
-            get => settings.transparent;
-            set { var s = settings; s.transparent = value; Settings = s; }
-        }
+        /// <summary>Whether the decal takes the place of the surfaces it covers, instead of being drawn over them</summary>
+        public bool ReplacesSurface => !Settings.transparent;
 
         public float MaxAngle
         {

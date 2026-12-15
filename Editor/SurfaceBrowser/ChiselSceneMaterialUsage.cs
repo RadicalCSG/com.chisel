@@ -15,8 +15,8 @@ namespace Chisel.Editors
     public static class ChiselSceneMaterialUsage
     {
         static readonly Dictionary<Material, int> s_Surfaces = new();
-        // the same by the material's GUID, so a list of assets can ask without loading them
-        static readonly Dictionary<string, int> s_SurfacesByGuid = new();
+        // surfaces and decals by the material's GUID, so a list of assets can ask without loading them
+        static readonly Dictionary<string, int> s_UsesByGuid = new();
         static readonly Dictionary<(Material, int), int> s_Decals = new();
         static bool s_Dirty = true;
         static int s_Version;
@@ -82,11 +82,11 @@ namespace Chisel.Editors
             return material != null && s_Surfaces.TryGetValue(material, out var count) ? count : 0;
         }
 
-        /// <summary>The surfaces using the material with this GUID</summary>
-        public static int SurfacesUsing(string guid)
+        /// <summary>The surfaces and placed decals using the material with this GUID</summary>
+        public static int UsesOf(string guid)
         {
             Recount();
-            return guid != null && s_SurfacesByGuid.TryGetValue(guid, out var count) ? count : 0;
+            return guid != null && s_UsesByGuid.TryGetValue(guid, out var count) ? count : 0;
         }
 
         /// <summary>The placed decals showing an image: a tile of a material, or 0 for its whole texture</summary>
@@ -119,7 +119,7 @@ namespace Chisel.Editors
             RecountCount++;
             s_Version++;
             s_Surfaces.Clear();
-            s_SurfacesByGuid.Clear();
+            s_UsesByGuid.Clear();
             s_Decals.Clear();
 
             foreach (var generator in Object.FindObjectsByType<ChiselGeneratorComponent>(FindObjectsInactive.Exclude))
@@ -140,12 +140,6 @@ namespace Chisel.Editors
                     s_Surfaces[material] = count + 1;
                 }
             }
-            foreach (var pair in s_Surfaces)
-            {
-                if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(pair.Key, out string guid, out long _))
-                    s_SurfacesByGuid[guid] = pair.Value;
-            }
-
             foreach (var decal in Object.FindObjectsByType<ChiselDecalBaseComponent>(FindObjectsInactive.Exclude))
             {
                 // a decal that is never saved (the preview while dragging) isn't placed
@@ -155,6 +149,19 @@ namespace Chisel.Editors
                 s_Decals.TryGetValue(key, out var count);
                 s_Decals[key] = count + 1;
             }
+
+            foreach (var pair in s_Surfaces)
+                AddUses(pair.Key, pair.Value);
+            foreach (var pair in s_Decals)
+                AddUses(pair.Key.Item1, pair.Value);
+        }
+
+        static void AddUses(Material material, int uses)
+        {
+            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(material, out string guid, out long _))
+                return;
+            s_UsesByGuid.TryGetValue(guid, out var count);
+            s_UsesByGuid[guid] = count + uses;
         }
     }
 }

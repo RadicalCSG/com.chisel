@@ -203,7 +203,6 @@ namespace Chisel.Core
 			// laid out from the drawn side already
 			var frontNormal = subtractiveWorkflow ? -finalFaceNormal : finalFaceNormal;
 			var turnUVs     = !hotspotMapped;
-			var turnedUVMat = turnUVs ? MeshAlgorithms.TurnedUVMatrix(uvMat) : uvMat;
 			// its uvs, tangents and lightmap coordinates, worked out from its vertices' positions each time it is stored
 			var texturing   = SurfaceTexturing.Of(uvMat, turnUVs, finalFaceNormal, frontNormal,
 												  hotspotMapped ? default : StraighteningOf(surf, brushNodeOrder));
@@ -228,17 +227,14 @@ namespace Chisel.Core
 				UnsafeList<int> onSurfaceIndices = default;
 				if (anyOmni && uniqueVertexMapper.surfaceRenderVertices.Length > 0)
 				{
-					// an omni-directional decal lies flat on this surface, turned with its texture's u
+					// an omni-directional decal lies flat on this surface
 					onSurface        = new NativeArray<DecalVolume>(candidateCount, Allocator.Temp);
 					onSurfaceIndices = new UnsafeList<int>(candidateCount, Allocator.Temp);
 					var pointOnPlane = (double3)uniqueVertexMapper.surfaceRenderVertices[0].position;
-					// the u of the texture as it is seen, on the side the surface is drawn on
-					var seenUVMat    = math.dot(drawnNormal, frontNormal) < 0 ? turnedUVMat : uvMat;
-					var uDirection   = new double3(seenUVMat.c0.x, seenUVMat.c1.x, seenUVMat.c2.x);
 					for (int k = 0; k < candidateCount; k++)
 					{
 						var volume = decalVolumes[candidates[k]];
-						onSurface[k] = volume.IsOmni ? volume.OnSurface(drawnNormal, pointOnPlane, uDirection) : volume;
+						onSurface[k] = volume.IsOmni ? volume.OnSurface(drawnNormal, pointOnPlane) : volume;
 						onSurfaceIndices.Add(k);
 					}
 					volumes    = onSurface;

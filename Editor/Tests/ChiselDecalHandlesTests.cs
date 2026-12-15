@@ -379,7 +379,7 @@ namespace Chisel.Editors.Tests
             var decal = new GameObject("Decal").AddComponent<ChiselDecalComponent>();
             created.Add(decal.gameObject);
             decal.transform.SetParent(box.transform, false);
-            decal.transform.SetPositionAndRotation(new Vector3(0.1f, 0.2f, 1), Quaternion.LookRotation(Vector3.forward, Vector3.up));
+            decal.transform.SetPositionAndRotation(new Vector3(0.1f, 0.2f, 1), Quaternion.LookRotation(Vector3.back, Vector3.up));
             decal.Size = new Vector3(0.5f, 0.3f, 0.2f);
             Undo.IncrementCurrentGroup();
             return decal;
@@ -392,7 +392,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void ABoxDecal_TurnsOnItsSurface_CounterClockwise_InOneUndoStep()
+        public void ABoxDecal_TurnsOnItsSurface_Clockwise_InOneUndoStep()
         {
             var decal = DecalOnFront();
             Assert.That(AngleOf(decal), Is.EqualTo(0).Within(1e-3f));
@@ -402,8 +402,8 @@ namespace Chisel.Editors.Tests
             ChiselDecalRotateHandle.To(90);
             ChiselDecalRotateHandle.End();
             // looking at the front from outside, +X is on the left
-            AssertNear(decal.transform.up, Vector3.right, "its up");
-            AssertNear(decal.transform.forward, Vector3.forward, "still out of its surface");
+            AssertNear(decal.transform.up, Vector3.left, "its up");
+            AssertNear(decal.transform.forward, Vector3.back, "still into its surface");
             AssertNear(decal.transform.position, new Vector3(0.1f, 0.2f, 1), "in its place");
             Assert.That(AngleOf(decal), Is.EqualTo(90).Within(1e-2f));
 
@@ -427,13 +427,13 @@ namespace Chisel.Editors.Tests
         public void ADecalOnTheFloor_HasAnAngleToo()
         {
             var decal = DecalOnFront();
-            decal.transform.SetPositionAndRotation(Vector3.up, Quaternion.LookRotation(Vector3.up, Vector3.forward));
+            decal.transform.SetPositionAndRotation(Vector3.up, Quaternion.LookRotation(Vector3.down, Vector3.forward));
             Assert.That(AngleOf(decal), Is.EqualTo(0).Within(1e-3f));
             ChiselDecalRotateHandle.Begin(decal);
             ChiselDecalRotateHandle.To(90);
             // from above with the world's forward up, +X is on the right
-            AssertNear(decal.transform.up, Vector3.left, "its up");
-            AssertNear(decal.transform.forward, Vector3.up, "still out of the floor");
+            AssertNear(decal.transform.up, Vector3.right, "its up");
+            AssertNear(decal.transform.forward, Vector3.down, "still into the floor");
             Assert.That(AngleOf(decal), Is.EqualTo(90).Within(1e-2f));
         }
 
@@ -469,6 +469,54 @@ namespace Chisel.Editors.Tests
             turned = CornersOf(decal);
             for (int i = 0; i < start.Count; i++)
                 AssertNear(turned[i], start[i], "back where it was");
+        }
+
+        // How many images (along its u and v) a box decal shows per metre
+        static Vector2 ImagesPerMetre(ChiselDecalComponent decal)
+        {
+            var settings = decal.Settings;
+            var right = (Vector2)(ChiselDecalSettings.TurnImage(new Vector2(1, 0), settings.imageTurns) - ChiselDecalSettings.TurnImage(Vector2.zero, settings.imageTurns));
+            var up    = (Vector2)(ChiselDecalSettings.TurnImage(new Vector2(0, 1), settings.imageTurns) - ChiselDecalSettings.TurnImage(Vector2.zero, settings.imageTurns));
+            var perBox = new Vector2(Mathf.Abs(right.x) / settings.size.x + Mathf.Abs(up.x) / settings.size.y,
+                                     Mathf.Abs(right.y) / settings.size.x + Mathf.Abs(up.y) / settings.size.y);
+            return perBox * (Vector2)settings.uvScale;
+        }
+
+        [TestCase(1)]
+        [TestCase(3)]
+        public void TurnedAQuarter_ABoxDecalsRepeatedImage_KeepsItsShape(int turn)
+        {
+            var decal = DecalOnFront();
+            decal.UVScale = new Vector2(3, 1);
+            var before = ImagesPerMetre(decal);
+            using var serialized = new SerializedObject(decal);
+            ChiselDecalEditor.TurnImage(serialized, turn, swapSize: true);
+            Assert.That(decal.Settings.imageTurns, Is.EqualTo(turn));
+            AssertNear(decal.Size, new Vector3(0.3f, 0.5f, 0.2f), "its width and height swapped");
+            AssertNear(ImagesPerMetre(decal), before, "images per metre");
+        }
+
+        // Which way the image's up points, with x to the right and y up as the surface is seen
+        static Vector2 ImageUpAsSeen(ChiselDecalComponent decal)
+        {
+            var turns  = decal.Settings.imageTurns;
+            var origin = ChiselDecalSettings.TurnImage(Vector2.zero, turns).y;
+            var up     = decal.transform.right * (ChiselDecalSettings.TurnImage(new Vector2(1, 0), turns).y - origin) +
+                         decal.transform.up    * (ChiselDecalSettings.TurnImage(new Vector2(0, 1), turns).y - origin);
+            // the box's front faces +z, so seen from outside its right is -x
+            return new Vector2(-up.x, up.y);
+        }
+
+        [Test]
+        public void ThePlusButton_TurnsTheImageClockwise_TheMinusButtonBack()
+        {
+            var decal = DecalOnFront();
+            Assume.That(Vector2.Distance(ImageUpAsSeen(decal), Vector2.up), Is.LessThan(1e-4f), "upright");
+            using var serialized = new SerializedObject(decal);
+            ChiselDecalEditor.TurnImage(serialized, ChiselDecalEditor.kPlusTurns, swapSize: true);
+            Assert.That(Vector2.Distance(ImageUpAsSeen(decal), Vector2.right), Is.LessThan(1e-4f), $"its up points to {ImageUpAsSeen(decal)}");
+            ChiselDecalEditor.TurnImage(serialized, ChiselDecalEditor.kMinusTurns, swapSize: true);
+            Assert.That(Vector2.Distance(ImageUpAsSeen(decal), Vector2.up), Is.LessThan(1e-4f), "upright again");
         }
 
         [Test]

@@ -267,6 +267,17 @@ namespace Chisel.Editors.Tests
             AssertOnTopFront(trim, "cancelled, it is back on its edge");
         }
 
+        // Until what was put off until after the event so far has run, however many frames that takes
+        static IEnumerator AfterEvent()
+        {
+            var ran      = false;
+            var deadline = EditorApplication.timeSinceStartup + 10;
+            EditorApplication.delayCall += () => ran = true;
+            while (!ran && EditorApplication.timeSinceStartup < deadline)
+                yield return null;
+            Assert.That(ran, Is.True, "what was put off never ran");
+        }
+
         // Escape is pressed inside the scene view's event, where nothing may be undone yet
         [UnityTest]
         public IEnumerator CancelledInAnEvent_ItGoesBackAfterIt_AndLeavesANewSlideAlone()
@@ -276,8 +287,7 @@ namespace Chisel.Editors.Tests
             ChiselDecalSlide.ToEdge(TopRight(0));
             ChiselDecalSlide.CancelAfterEvent();
             AssertOnTopRight(trim, "not yet");
-            for (int i = 0; i < 10 && ChiselDecalSlide.Sliding != null; i++)
-                yield return null;
+            yield return AfterEvent();
             Assert.That(ChiselDecalSlide.Sliding, Is.Null);
             AssertOnTopFront(trim, "back on its edge");
 
@@ -285,8 +295,7 @@ namespace Chisel.Editors.Tests
             ChiselDecalSlide.CancelAfterEvent();
             ChiselDecalSlide.Begin(trim, box);
             ChiselDecalSlide.ToEdge(TopRight(0));
-            for (int i = 0; i < 10; i++)
-                yield return null;
+            yield return AfterEvent();
             AssertOnTopRight(trim, "the slide started since goes on");
         }
 

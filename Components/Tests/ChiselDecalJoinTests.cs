@@ -73,7 +73,6 @@ namespace Chisel.Components.Tests
             go.transform.SetPositionAndRotation(position, Quaternion.LookRotation(direction, math.abs(direction.normalized.y) > 0.9f ? Vector3.forward : Vector3.up));
             var decal = go.AddComponent<ChiselDecalComponent>();
             decal.Material      = decalMaterial;
-            decal.Transparent   = true;
             decal.SurfaceOffset = kOffset;
             decal.Size          = size;
             var settings = decal.Settings;

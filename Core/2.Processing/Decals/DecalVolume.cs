@@ -69,6 +69,9 @@ namespace Chisel.Core
         public const double kMinSize = 1e-4;
         // How far an omni-directional decal's volume on a surface reaches either side of it
         const double kOmniSlab = 0.01;
+        // A surface facing within about a degree of away from an omni-directional decal's front is behind it: the length
+        // squared of the sum of the two unit directions
+        const double kOmniBehind = 3e-4;
 
         public ulong                    entityID;
         // where the decal was in the list given to SetDecals: how decals stack
@@ -484,16 +487,32 @@ namespace Chisel.Core
         }
 
         // An omni-directional decal on one surface: an orthographic decal laid flat on it, its image round the point of
-        // the surface's plane nearest the center, its right along uDirection (the surface texture's u)
-        public readonly DecalVolume OnSurface(double3 normal, double3 pointOnPlane, double3 uDirection)
+        // the surface's plane nearest the center. Its right and up are the decal's, turned the shortest way from facing the
+        // decal to facing as the surface does; on one facing the other way, half way round the decal's up
+        public readonly DecalVolume OnSurface(double3 normal, double3 pointOnPlane)
         {
             var n = math.normalizesafe(normal);
             var origin = facingPoint - n * math.dot(n, facingPoint - pointOnPlane);
-            var u = uDirection - n * math.dot(uDirection, n);
-            if (!(math.lengthsq(u) > 1e-12))
-                u = math.cross(n, math.abs(n.x) < 0.9 ? new double3(1, 0, 0) : new double3(0, 1, 0));
-            u = math.normalize(u);
-            var v = math.cross(n, u);
+            var facing = math.normalizesafe(math.cross(omniAxes.c1, omniAxes.c0));
+            if (math.dot(facing, omniAxes.c2) > 0)
+                facing = -facing;   // mirrored
+            var halfway = facing + n;
+            var u = omniAxes.c0;
+            var v = omniAxes.c1;
+            var amount = math.lengthsq(halfway);
+            if (amount > kOmniBehind)
+            {
+                // both are across facing, so this is all that's left of the turn
+                u -= halfway * (2 * math.dot(n, u) / amount);
+                v -= halfway * (2 * math.dot(n, v) / amount);
+            } else
+                u = -u;
+            // at right angles on the surface, however the decal is sheared
+            var mirrored = math.dot(math.cross(u, n), v) < 0;
+            v = math.normalize(v - n * math.dot(v, n));
+            u = math.cross(n, v);
+            if (mirrored)
+                u = -u;
 
             var half = omniImage * 0.5;
             var surface = this;

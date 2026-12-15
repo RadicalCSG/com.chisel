@@ -52,7 +52,6 @@ namespace Chisel.Components
         [SerializeField] ChiselTrimFill trimFill = ChiselTrimFill.Repeat;
         [SerializeField] bool trimMirror = false;
         [SerializeField] int imageTile = 0;
-        [SerializeField] Vector2 repeat = Vector2.one;
 
         // Per pair of targets, the edge a trim decal lies on: the edge's number along the first surface's outline, times
         // two, plus one when it is the second surface's; -1 (or missing) to find it from where the decal is
@@ -67,7 +66,6 @@ namespace Chisel.Components
         public const string kTrimFillName   = nameof(trimFill);
         public const string kTrimMirrorName = nameof(trimMirror);
         public const string kImageTileName  = nameof(imageTile);
-        public const string kRepeatName     = nameof(repeat);
 
         public const string kTrimNeedsTwoMessage = "A trim decal lies on the edge between two surfaces: put it on one with Pick Edge";
         public const string kTrimNoEdgeMessage   = "The trim's surfaces don't meet in an edge, so it draws nothing";
@@ -92,6 +90,23 @@ namespace Chisel.Components
 
         /// <summary>A trim's image has no length or height (its depth comes from its height); a box decal, any side</summary>
         public override bool HasNoSize => shape == ChiselDecalShape.Trim ? !ChiselTrimDecals.HasSize(Settings.size) : base.HasNoSize;
+
+        /// <summary>Its settings; whether it replaces its surface is its material's, not its own</summary>
+        public override ChiselDecalSettings Settings
+        {
+            get
+            {
+                var settings = base.Settings;
+                var metadata = Material != null ? Material.GetMetadataOfType<ChiselSurfaceMetadata>() : null;
+                settings.transparent = metadata == null || !metadata.DecalsReplaceSurface;
+                return settings;
+            }
+            set
+            {
+                value.transparent = true;
+                base.Settings = value;
+            }
+        }
 
         /// <summary>A box decal projects through its box; a trim decal lies on the edge between its first two targets
         /// (size.x: the image's length along the edge, size.y: its height across both surfaces), and its transform isn't used.</summary>
@@ -118,10 +133,17 @@ namespace Chisel.Components
         /// <summary>The part of the texture the image is, in texture coordinates: all of it, or its tile's bounds</summary>
         public Rect ImageRect => ImageRectOf(Material, imageTile);
 
+        internal static readonly Rect kWholeTexture = new(0, 0, 1, 1);
+
+        /// <summary>Whether UV Scale and UV Offset move its image. A hotspot tile can only be repeated by cutting the decal
+        /// into pieces, which only an orthographic box is; a trim's fill and length say how often it repeats there.</summary>
+        public bool TakesUVScale => (shape == ChiselDecalShape.Box && Settings.projection == ChiselDecalProjection.Orthographic) ||
+                                    ImageRect == kWholeTexture;
+
         /// <summary>A tile's bounds in a material's hotspot layout, in texture coordinates; the whole texture without one</summary>
         public static Rect ImageRectOf(Material material, int tile)
         {
-            var whole = new Rect(0, 0, 1, 1);
+            var whole = kWholeTexture;
             if (tile == 0 || material == null)
                 return whole;
             var metadata = material.GetMetadataOfType<ChiselSurfaceMetadata>();
@@ -174,7 +196,7 @@ namespace Chisel.Components
         }
 
         /// <summary>
-        /// Its shape, projection, reach, blend, trim fill and size set from its material's decal defaults, the size
+        /// Its shape, projection, reach, trim fill and size set from its material's decal defaults, the size
         /// following its image's aspect; how deep a box or trim reaches is kept
         /// </summary>
         public void ApplyMaterialDefaults()
@@ -186,17 +208,9 @@ namespace Chisel.Components
             if (defaults.shape != ChiselDecalShape.Trim)
                 s.projection = defaults.projection;
             s.reach       = defaults.reach;
-            s.transparent = defaults.transparent;
             s.size        = defaults.SizeFor(ImageAspectOf(Material, imageTile), s.size.z);
             Settings = s;
             ChiselDecalManager.SetDirty();
-        }
-
-        /// <summary>How many times a box decal's image repeats across its box, in x and y (an image in a trim sheet is a tile per image)</summary>
-        public Vector2 Repeat
-        {
-            get => repeat;
-            set { if (repeat == value) return; repeat = value; ChiselDecalManager.SetDirty(); }
         }
 
         /// <summary>The image's lower half on both surfaces, mirrored across the edge, instead of its upper half on the second</summary>

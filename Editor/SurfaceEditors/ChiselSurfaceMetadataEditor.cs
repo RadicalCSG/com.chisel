@@ -51,6 +51,7 @@ namespace Chisel.Editors
 			hotspotVariantsProp = serializedObject.FindProperty(ChiselSurfaceMetadata.kHotspotVariantsFieldName);
 			hotspotSheetsProp = serializedObject.FindProperty(ChiselSurfaceMetadata.kHotspotSheetsFieldName);
 			decalDefaultsProp = serializedObject.FindProperty(ChiselSurfaceMetadata.kDecalDefaultsFieldName);
+			replaceSurfaceProp = serializedObject.FindProperty(ChiselSurfaceMetadata.kReplaceSurfaceFieldName);
 			isDecalProp       = decalDefaultsProp?.FindPropertyRelative(nameof(ChiselDecalDefaults.isDecal));
 			overrideUVScaleProp = serializedObject.FindProperty(ChiselSurfaceMetadata.kOverrideUVScaleFieldName);
 			uvScaleProp         = serializedObject.FindProperty(ChiselSurfaceMetadata.kUVScaleFieldName);
@@ -58,6 +59,7 @@ namespace Chisel.Editors
 		}
 
 		SerializedProperty decalDefaultsProp;
+		SerializedProperty replaceSurfaceProp;
 		SerializedProperty isDecalProp;
 		SerializedProperty overrideUVScaleProp;
 		SerializedProperty uvScaleProp;
@@ -72,6 +74,7 @@ namespace Chisel.Editors
 			hotspotVariantsProp = null;
 			hotspotSheetsProp = null;
 			decalDefaultsProp = null;
+			replaceSurfaceProp = null;
 			isDecalProp = null;
 			overrideUVScaleProp = null;
 			uvScaleProp = null;
@@ -309,14 +312,13 @@ namespace Chisel.Editors
 
 		static readonly GUIContent kDecalVisibleContents        = new("Visible", "The decals are drawn");
 		static readonly GUIContent kDecalReceiveShadowsContents = new("Receive Shadows", "The decals take the shadows falling on them");
+		static readonly GUIContent kReplaceSurfaceContents      = new("Replace Surface", "The decals take the place of the surface they cover, which is cut away under them. Off: they are drawn over the surface. Where a decal is see-through, nothing is left behind it. The collider keeps the surface.");
 		static readonly GUIContent kDecalDefaultsContents       = new("Defaults for new decals", "What a new decal of this material starts from; each placed decal can still be changed on its own");
 		static readonly GUIContent kShapeContents      = new("Shape");
 		static readonly GUIContent kProjectionContents = new("Projection");
 		static readonly GUIContent kReachContents      = new("Reach");
-		static readonly GUIContent kBlendContents      = new("Blend", "Transparent: drawn over the surface. Opaque: replaces the surface where it covers it");
 		static readonly GUIContent kTrimFillContents   = new("Trim fill");
 		static readonly GUIContent kHeightContents     = new("Height", "The image's height; its width follows its aspect");
-		static readonly GUIContent[] kBlendOptions     = { new("Transparent"), new("Opaque") };
 
 		// of the destination flags, the two a decal uses (ChiselDecalInstance.destinationFlags)
 		void DecalFlagsGUI()
@@ -335,6 +337,8 @@ namespace Chisel.Editors
 				surfaceDestinationFlagsProp.intValue = (int)flags;
 			}
 			EditorGUI.showMixedValue = false;
+			if (replaceSurfaceProp != null)
+				EditorGUILayout.PropertyField(replaceSurfaceProp, kReplaceSurfaceContents);
 		}
 
 		// only the rows that apply to the shape are shown
@@ -343,7 +347,6 @@ namespace Chisel.Editors
 			var shapeProp      = decalDefaultsProp.FindPropertyRelative(nameof(ChiselDecalDefaults.shape));
 			var projectionProp = decalDefaultsProp.FindPropertyRelative(nameof(ChiselDecalDefaults.projection));
 			var reachProp      = decalDefaultsProp.FindPropertyRelative(nameof(ChiselDecalDefaults.reach));
-			var blendProp      = decalDefaultsProp.FindPropertyRelative(nameof(ChiselDecalDefaults.transparent));
 			var trimFillProp   = decalDefaultsProp.FindPropertyRelative(nameof(ChiselDecalDefaults.trimFill));
 			var heightProp     = decalDefaultsProp.FindPropertyRelative(nameof(ChiselDecalDefaults.height));
 
@@ -381,13 +384,6 @@ namespace Chisel.Editors
 					   (ChiselDecalProjection)projectionProp.enumValueIndex == ChiselDecalProjection.Omni;
 			if (omni)
 				EditorGUILayout.PropertyField(reachProp, kReachContents);
-
-			EditorGUI.showMixedValue = blendProp.hasMultipleDifferentValues;
-			EditorGUI.BeginChangeCheck();
-			var blend = EditorGUILayout.Popup(kBlendContents, blendProp.boolValue ? 0 : 1, kBlendOptions);
-			if (EditorGUI.EndChangeCheck())
-				blendProp.boolValue = blend == 0;
-			EditorGUI.showMixedValue = false;
 
 			if (trim)
 				EditorGUILayout.PropertyField(trimFillProp, kTrimFillContents);

@@ -53,7 +53,7 @@ namespace Chisel.Editors.Tests
             var decal = new GameObject("Decal").AddComponent<ChiselDecalComponent>();
             created.Add(decal.gameObject);
             decal.transform.SetParent(parent, false);
-            decal.transform.SetPositionAndRotation(position, Quaternion.AngleAxis(turn, Vector3.up) * Quaternion.LookRotation(Vector3.up, Vector3.forward));
+            decal.transform.SetPositionAndRotation(position, Quaternion.AngleAxis(turn, Vector3.up) * Quaternion.LookRotation(Vector3.down, Vector3.forward));
             return decal;
         }
 
@@ -104,7 +104,7 @@ namespace Chisel.Editors.Tests
             ChiselDecalSlide.To(Hit(box, new Vector3(0, 0.5f, 1), Vector3.forward));
             ChiselDecalSlide.End();
 
-            Assert.That(Vector3.Dot(decal.transform.forward, Vector3.forward), Is.GreaterThan(0.99999f), "out of the side, as when it was placed");
+            Assert.That(Vector3.Dot(decal.transform.forward, Vector3.back), Is.GreaterThan(0.99999f), "into the side, as when it was placed");
             AssertRotation(decal.transform.rotation, Quaternion.FromToRotation(Vector3.up, Vector3.forward) * before,
                            "tipped over the edge between the two, not spun round");
         }

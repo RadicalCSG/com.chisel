@@ -79,9 +79,12 @@ namespace Chisel.Editors.Tests
             foreach (var other in others)
                 SceneView.duringSceneGui += other;
 
+            // the first Scene view opened since the scripts loaded reads the saved settings
+            var shown  = ChiselEditorSettings.ShowMoveGizmo;
             var origin = Vector2.zero;
             Measure(view => origin = Event.current.mousePosition);
             windowOffset = -origin;
+            ChiselEditorSettings.ShowMoveGizmo = shown;
         }
 
         void OnSceneGUI(SceneView view)
@@ -315,10 +318,12 @@ namespace Chisel.Editors.Tests
         // a box away from the brush's pivot, so nothing of its outline lies along the brush's gizmo
         void CreateBrushAwayFromItsPivot() => CreateBrush(Vector3.one, Vector3.one * 3, tilt: 0, pivot: Vector3.one);
 
-        void DragTheBrushsXArrow()
+        // Returns how far along the arrow the mouse went
+        float DragTheBrushsXArrow()
         {
             var size = HandleSize(Vector3.zero);
             Drag(OnScreen(new Vector3(size * 0.7f, 0, 0)), OnScreen(new Vector3(size * 1.7f, 0, 0)));
+            return size;
         }
 
         [Test]
@@ -330,6 +335,25 @@ namespace Chisel.Editors.Tests
             Assert.That(root.transform.position.x, Is.GreaterThan(0.1f));
             Assert.That(root.transform.position.y, Is.EqualTo(0));
             Assert.That(root.transform.position.z, Is.EqualTo(0));
+        }
+
+        // over several steps, each of which moves the brush the gizmo is on
+        [Test]
+        public void ABrushMovedByItsGizmo_FollowsTheMouse([Values(0, 30)] float turned)
+        {
+            var pivotRotation = Tools.pivotRotation;
+            try
+            {
+                Tools.pivotRotation = PivotRotation.Local;
+                ChiselEditorSettings.ShowMoveGizmo = true;
+                CreateBrushAwayFromItsPivot();
+                root.transform.rotation = Quaternion.Euler(0, turned, 0);
+                var distance = DragTheBrushsXArrow();
+                // the handle measures along its line on the screen, without the perspective
+                Assert.That(Vector3.Distance(root.transform.position, root.transform.right * distance), Is.LessThan(distance * 0.15f),
+                            $"moved to {root.transform.position}, {distance} along {root.transform.right}");
+            }
+            finally { Tools.pivotRotation = pivotRotation; }
         }
 
         [Test]
