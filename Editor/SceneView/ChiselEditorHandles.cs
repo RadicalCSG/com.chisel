@@ -1469,15 +1469,20 @@ namespace Chisel.Editors
         /// transform as far. True when it was moved.</summary>
         internal static bool MoveGizmo(Transform transform, Vector3 point, string undoName)
         {
-            var rotation = Tools.pivotRotation == PivotRotation.Local ? Quaternion.identity : Quaternion.Inverse(transform.rotation);
-            EditorGUI.BeginChangeCheck();
-            var moved = UnityEditor.Handles.PositionHandle(point, rotation);
-            if (!EditorGUI.EndChangeCheck())
-                return false;
-            if (!ChiselEditability.TryRecord(transform, undoName))
-                return false;
-            transform.position += UnityEditor.Handles.matrix.MultiplyVector(moved - point);
-            return true;
+            var rotation = Tools.pivotRotation == PivotRotation.Local ? transform.rotation : Quaternion.identity;
+            var position = UnityEditor.Handles.matrix.MultiplyPoint(point);
+            // in the world: the handle counts from where it was pressed, which in transform's space moves along with it
+            using (new UnityEditor.Handles.DrawingScope(Matrix4x4.identity))
+            {
+                EditorGUI.BeginChangeCheck();
+                var moved = UnityEditor.Handles.PositionHandle(position, rotation);
+                if (!EditorGUI.EndChangeCheck())
+                    return false;
+                if (!ChiselEditability.TryRecord(transform, undoName))
+                    return false;
+                transform.position += moved - position;
+                return true;
+            }
         }
 
         public bool DoDistanceMeasurement(ref float distance, Vector3 from, Vector3 to, string undoMessage = null, Vector3 offsetDirection = default, string name = null)

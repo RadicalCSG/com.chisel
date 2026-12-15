@@ -10,7 +10,7 @@ namespace Chisel.Editors
     /// The rotate handle of a selected box or polygon decal: a knob on a ring round it, on the side that is up in it,
     /// dragged to turn the decal on its surface. It turns about its middle and keeps facing its surface. The angle shown
     /// and snapped is that of its up from the world's up (on a floor or ceiling, from the world's forward),
-    /// counter-clockwise as seen looking at the surface.
+    /// clockwise as seen looking at the surface.
     /// </summary>
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -28,7 +28,7 @@ namespace Chisel.Editors
 
         internal struct Ring
         {
-            // where it turns, the axis it turns about (into its surface), where the angle is 0, and its own up
+            // where it turns, the axis it turns about (out of its surface), where the angle is 0, and its own up
             public Vector3 center, axis, zero, up;
             // round the decal
             public float   radius;
@@ -53,7 +53,8 @@ namespace Chisel.Editors
         {
             var transform = decal.transform;
             var toWorld   = transform.localToWorldMatrix;
-            ring = new Ring { up = transform.up };
+            // a decal faces into its surface
+            ring = new Ring { axis = -transform.forward, up = transform.up };
             switch (decal)
             {
                 case ChiselPolygonDecalComponent polygon:
@@ -64,8 +65,6 @@ namespace Chisel.Editors
                     var middle = Vector2.zero;
                     foreach (var corner in s_Shape)
                         middle += corner;
-                    // a polygon decal faces into its surface
-                    ring.axis   = transform.forward;
                     ring.center = toWorld.MultiplyPoint3x4(middle / s_Shape.Count);
                     foreach (var corner in s_Shape)
                         ring.radius = Mathf.Max(ring.radius, Vector3.Distance(ring.center, toWorld.MultiplyPoint3x4(corner)));
@@ -76,7 +75,6 @@ namespace Chisel.Editors
                     var settings = decal.Settings;
                     if (settings.projection != ChiselDecalProjection.Omni)
                         toWorld *= (Matrix4x4)ChiselDecalSettings.SkewMatrix(settings.skew);
-                    ring.axis   = -transform.forward;
                     ring.center = toWorld.MultiplyPoint3x4(new Vector3(settings.center.x, settings.center.y, 0));
                     ring.radius = Mathf.Max(toWorld.MultiplyVector(new Vector3(settings.size.x, 0, 0)).magnitude,
                                             toWorld.MultiplyVector(new Vector3(0, settings.size.y, 0)).magnitude) * 0.5f;

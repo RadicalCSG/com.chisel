@@ -58,6 +58,7 @@ namespace Chisel.Components
             public ulong                   entityID;
             public ulong                   renderMaterial;
             public SurfaceDestinationFlags destinationFlags;
+            public bool                    drawnWithOpaque;
             // Null targets apply to every surface.
             public ChiselDecalTarget[]     targets;
             // a trim decal (ChiselTrimDecals): its halves, worked out from its surfaces in every update
@@ -305,6 +306,7 @@ namespace Chisel.Components
                                 entityID         = EntityId.ToULong(decal.GetEntityId()),
                                 renderMaterial   = EntityId.ToULong(decal.Material.GetEntityId()),
                                 destinationFlags = GetDestinationFlags(decal.Material),
+                                drawnWithOpaque  = DrawnWithOpaque(decal.Material),
                                 trimDecal        = boxDecal
                             };
                             continue;
@@ -333,6 +335,7 @@ namespace Chisel.Components
                             entityID         = EntityId.ToULong(decal.GetEntityId()),
                             renderMaterial   = EntityId.ToULong(decal.Material.GetEntityId()),
                             destinationFlags = GetDestinationFlags(decal.Material),
+                            drawnWithOpaque  = DrawnWithOpaque(decal.Material),
                             targets          = targets,
                             polygonDecal     = decal as ChiselPolygonDecalComponent,
                             everyPart        = boxDecal != null && boxDecal.OnEveryPart ? boxDecal.Targets[0] : default
@@ -402,7 +405,7 @@ namespace Chisel.Components
                         if (decalState.trimValid && s_Models.TryGetValue(decalState.trimModel, out var trimModelState))
                         {
                             for (int p = 0; p < decalState.trimPieces.Count; p++)
-                                Add(trimModelState, decalState.trimPieces[p], decalState.trimTargets[p]);
+                                Add(trimModelState, decalState, decalState.trimPieces[p], decalState.trimTargets[p]);
                         }
                         continue;
                     }
@@ -649,8 +652,12 @@ namespace Chisel.Components
                 transform.position = onEdge;
         }
 
-        static void Add(ModelState state, ChiselDecalInstance decal, ChiselDecalTarget[] targets)
+        static void Add(ModelState state, DecalState decalState, ChiselDecalInstance decal, ChiselDecalTarget[] targets)
         {
+            // Nothing says whether it would be drawn before or after a surface at the same depth. It hides all it covers,
+            // so it can be drawn in its place
+            if (decal.settings.KeepsCut && decalState.drawnWithOpaque)
+                decal.settings.transparent = false;
             if (targets != null)
             {
                 decal.targetStart = state.targets.Count;
@@ -717,14 +724,14 @@ namespace Chisel.Components
                     foreach (var point in decalState.corners)
                         state.outlines.Add(point);
                 }
-                Add(state, described, decalState.targets);
+                Add(state, decalState, described, decalState.targets);
             }
         }
 
         /// <summary>
-        /// A box decal's instances in a model's space: one, its image repeated by wrapping the texture; or for an image in a
-        /// trim sheet, which can't wrap, a tile of the box for every image, the last row and column cut short (orthographic
-        /// only: a perspective decal draws a sheet's image once). A polygon decal is one instance, its whole material.
+        /// A box decal's instances in a model's space: one, its image repeated by wrapping the texture; or for a hotspot
+        /// tile, which can't wrap, a piece of the box for every image, cut short at the box's sides (orthographic only: a
+        /// perspective or omni-directional decal draws a tile once). A polygon decal is one instance, its whole material.
         /// </summary>
         static void Describe(ChiselDecalBaseComponent decal, DecalState decalState, Matrix4x4 modelWorldToLocal, List<ChiselDecalInstance> tiles)
         {
@@ -733,10 +740,7 @@ namespace Chisel.Components
             var decalToTree = (float4x4)(modelWorldToLocal * decalState.localToWorld);
             var settings = decal.Settings;
             var boxDecal = decal as ChiselDecalComponent;
-            var rect     = boxDecal != null ? boxDecal.ImageRect : new Rect(0, 0, 1, 1);
-            var repeat   = boxDecal != null ? math.max((float2)(Vector2)boxDecal.Repeat, new float2(1e-3f)) : new float2(1);
-            var sheet    = rect != new Rect(0, 0, 1, 1);
-            var userScale = math.all((float2)settings.uvScale == float2.zero) ? new float2(1) : (float2)settings.uvScale;
+            var rect     = boxDecal != null ? boxDecal.ImageRect : ChiselDecalComponent.kWholeTexture;
             var instance = new ChiselDecalInstance
             {
                 entityID         = decalState.entityID,
@@ -751,41 +755,86 @@ namespace Chisel.Components
                 instance.outlineCount = decalState.corners.Count;
             }
 
-            // a perspective, omni-directional or polygon decal's image isn't a box to cut into tiles: it is drawn once
-            var perspective = settings.projection != ChiselDecalProjection.Orthographic;
-            if (!sheet || perspective)
+            if (rect == ChiselDecalComponent.kWholeTexture)
             {
-                // uv = offset + scale * (rect.position + rect.size * repeat * p)
-                var tile = settings;
-                tile.uvScale  = userScale * (float2)rect.size * (sheet ? new float2(1) : repeat);
-                tile.uvOffset = (float2)settings.uvOffset + userScale * (float2)rect.position;
-                instance.settings = tile;
+                instance.settings = settings;
                 tiles.Add(instance);
                 return;
             }
+            if (settings.projection != ChiselDecalProjection.Orthographic)
+            {
+                settings.uvScale  = rect.size;
+                settings.uvOffset = rect.position;
+                instance.settings = settings;
+                tiles.Add(instance);
+                return;
+            }
+            DescribeTile(instance, settings, rect, tiles);
+        }
 
-            var size  = (float3)settings.size;
-            var count = (int2)math.ceil(repeat - 1e-4f);
+        // A hotspot tile on an orthographic box. As with a whole texture an image coordinate is uvOffset + uvScale * p, p
+        // turned; where that passes a whole number the tile starts again, so the box is cut there.
+        static void DescribeTile(ChiselDecalInstance instance, in ChiselDecalSettings settings, Rect rect, List<ChiselDecalInstance> tiles)
+        {
+            const float kMinScale = 1e-3f;
+            // in images: a smaller part of one at the box's side isn't worth a piece
+            const float kSliver   = 1e-4f;
+            var scale = (float2)settings.uvScale;
+            if (math.all(scale == float2.zero))
+                scale = new float2(1);
+            var mirrored = scale < 0;
+            scale = math.select(new float2(1), new float2(-1), mirrored) * math.max(math.abs(scale), kMinScale);
+            // whole images further is the same image
+            var offset = math.frac(settings.uvOffset);
+            var first  = math.floor(math.min(offset, offset + scale) + kSliver);
+            var count  = math.max(math.ceil(math.max(offset, offset + scale) - kSliver) - first, 1);
+            // as floats: an int could overflow
             if (count.x * count.y > ChiselTrimDecals.MaxPieces)
                 return;
-            var tileSize = size.xy / repeat;
-            var low      = ((float3)settings.center).xy - size.xy * 0.5f;
-            for (int y = 0, piece = 0; y < count.y; y++)
+
+            var decalID = instance.entityID;
+            var turns   = settings.imageTurns;
+            var size    = math.abs(settings.size.xy);
+            for (int y = 0, piece = 0; y < (int)count.y; y++)
             {
-                for (int x = 0; x < count.x; x++, piece++)
+                for (int x = 0; x < (int)count.x; x++, piece++)
                 {
-                    var from  = low + tileSize * new float2(x, y);
-                    var to    = math.min(from + tileSize, low + size.xy);
-                    var shown = (to - from) / tileSize;
-                    var tile  = settings;
-                    tile.center   = new float3((from + to) * 0.5f, settings.center.z);
-                    tile.size     = new float3(to - from, size.z);
-                    ChiselDecalSettings.TurnMapping(shown, float2.zero, settings.imageTurns, out var imageScale, out var imageOffset);
-                    tile.uvScale  = userScale * (float2)rect.size * imageScale;
-                    tile.uvOffset = (float2)settings.uvOffset + userScale * ((float2)rect.position + (float2)rect.size * imageOffset);
-                    instance.entityID = ChiselTrimDecals.PieceEntityID(decalState.entityID, piece);
+                    // the piece's image, and where it starts and ends on the turned box
+                    var step  = new float2(x, y);
+                    var image = math.select(first + step, first + count - 1 - step, mirrored);
+                    var start = math.select((math.select(image, image + 1, mirrored) - offset) / scale, 0, step == 0);
+                    var end   = math.select((math.select(image + 1, image, mirrored) - offset) / scale, 1, step + 1 == count);
+                    // the same on the box itself
+                    var cornerA = ChiselDecalSettings.TurnImage(start, -turns);
+                    var cornerB = ChiselDecalSettings.TurnImage(end,   -turns);
+                    var low   = math.min(cornerA, cornerB);
+                    var shown = math.max(cornerA, cornerB) - low;
+                    ChiselDecalSettings.TurnMapping(shown, low, turns, out var pieceScale, out var pieceOffset);
+
+                    var tile = settings;
+                    tile.center.xy = settings.center.xy + size * (low + shown * 0.5f - 0.5f);
+                    tile.size.xy   = size * shown;
+                    tile.uvScale   = (float2)rect.size * scale * pieceScale;
+                    tile.uvOffset  = (float2)rect.position + (float2)rect.size * (offset - image + scale * pieceOffset);
+                    instance.entityID = ChiselTrimDecals.PieceEntityID(decalID, piece);
                     instance.settings = tile;
                     tiles.Add(instance);
+                }
+            }
+        }
+
+        // Whether a material is drawn among the opaque surfaces, in no fixed order with them
+        static bool DrawnWithOpaque(Material material) => material.renderQueue < (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+
+        /// <summary>Looks at the decals again when one's material changed in a way they depend on</summary>
+        public static void RefreshMaterials()
+        {
+            foreach (var (decal, state) in s_DecalStates)
+            {
+                if (decal != null && decal.Material != null && DrawnWithOpaque(decal.Material) != state.drawnWithOpaque)
+                {
+                    SetDirty();
+                    return;
                 }
             }
         }

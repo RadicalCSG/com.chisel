@@ -6,7 +6,7 @@ using Unity.Mathematics;
 namespace Chisel.Core
 {
     [Flags]
-    internal enum DecalVolumeFlags : byte
+    internal enum DecalVolumeFlags : ushort
     {
         None         = 0,
         Perspective  = 1 << 0,
@@ -16,7 +16,8 @@ namespace Chisel.Core
         OmniCube     = 1 << 4,
         Fades        = 1 << 5,
         SurfaceUVs   = 1 << 6,
-        HotspotBorder = 1 << 7
+        HotspotBorder = 1 << 7,
+        KeepsCut     = 1 << 8
     }
 
     // The six planes around a decal's volume, in tree space. Their normals point inwards and are unit length, so
@@ -69,6 +70,9 @@ namespace Chisel.Core
         public const double kMinSize = 1e-4;
         // How far an omni-directional decal's volume on a surface reaches either side of it
         const double kOmniSlab = 0.01;
+        // A surface facing within about a degree of away from an omni-directional decal's front is behind it: the length
+        // squared of the sum of the two unit directions
+        const double kOmniBehind = 3e-4;
 
         public ulong                    entityID;
         // where the decal was in the list given to SetDecals: how decals stack
@@ -136,6 +140,13 @@ namespace Chisel.Core
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get { return (flags & DecalVolumeFlags.Fades) != 0; }
+        }
+
+        // A transparent decal drawn on the part of a surface it cuts out, with that part's triangles (DecalRegion)
+        public readonly bool KeepsCut
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get { return (flags & DecalVolumeFlags.KeepsCut) != 0; }
         }
 
         // an opaque decal the hotspot mapping of its surface draws a border round
@@ -296,6 +307,7 @@ namespace Chisel.Core
             var flags = DecalVolumeFlags.None;
             if (perspective)          flags |= DecalVolumeFlags.Perspective;
             if (settings.transparent) flags |= DecalVolumeFlags.Transparent;
+            if (settings.KeepsCut)    flags |= DecalVolumeFlags.KeepsCut;
             if (settings.Fades)       flags |= DecalVolumeFlags.Fades;
             if (settings.surfaceUVs)  flags |= DecalVolumeFlags.SurfaceUVs;
             if (settings.hotspotBorder) flags |= DecalVolumeFlags.HotspotBorder;
@@ -316,7 +328,7 @@ namespace Chisel.Core
                 flags           = flags,
                 renderMaterial  = instance.renderMaterial,
                 materialFlags   = instance.destinationFlags,
-                surfaceOffset   = settings.transparent ? math.max(0, settings.surfaceOffset) : 0,
+                surfaceOffset   = settings.transparent && !settings.cutsSurface ? math.max(0, settings.surfaceOffset) : 0,
                 uvScale         = uvScale,
                 uvOffset        = settings.uvOffset,
                 imageTurns      = settings.imageTurns,
@@ -443,6 +455,7 @@ namespace Chisel.Core
             var flags = DecalVolumeFlags.Omni;
             if (cube)                 flags |= DecalVolumeFlags.OmniCube;
             if (settings.transparent) flags |= DecalVolumeFlags.Transparent;
+            if (settings.KeepsCut)    flags |= DecalVolumeFlags.KeepsCut;
             if (settings.Fades)       flags |= DecalVolumeFlags.Fades;
             if (settings.surfaceUVs)  flags |= DecalVolumeFlags.SurfaceUVs;
             var uvScale = settings.uvScale;
@@ -455,7 +468,7 @@ namespace Chisel.Core
                 flags           = flags,
                 renderMaterial  = instance.renderMaterial,
                 materialFlags   = instance.destinationFlags,
-                surfaceOffset   = settings.transparent ? math.max(0, settings.surfaceOffset) : 0,
+                surfaceOffset   = settings.transparent && !settings.cutsSurface ? math.max(0, settings.surfaceOffset) : 0,
                 uvScale         = uvScale,
                 uvOffset        = settings.uvOffset,
                 imageTurns      = settings.imageTurns,
@@ -484,16 +497,32 @@ namespace Chisel.Core
         }
 
         // An omni-directional decal on one surface: an orthographic decal laid flat on it, its image round the point of
-        // the surface's plane nearest the center, its right along uDirection (the surface texture's u)
-        public readonly DecalVolume OnSurface(double3 normal, double3 pointOnPlane, double3 uDirection)
+        // the surface's plane nearest the center. Its right and up are the decal's, turned the shortest way from facing the
+        // decal to facing as the surface does; on one facing the other way, half way round the decal's up
+        public readonly DecalVolume OnSurface(double3 normal, double3 pointOnPlane)
         {
             var n = math.normalizesafe(normal);
             var origin = facingPoint - n * math.dot(n, facingPoint - pointOnPlane);
-            var u = uDirection - n * math.dot(uDirection, n);
-            if (!(math.lengthsq(u) > 1e-12))
-                u = math.cross(n, math.abs(n.x) < 0.9 ? new double3(1, 0, 0) : new double3(0, 1, 0));
-            u = math.normalize(u);
-            var v = math.cross(n, u);
+            var facing = math.normalizesafe(math.cross(omniAxes.c1, omniAxes.c0));
+            if (math.dot(facing, omniAxes.c2) > 0)
+                facing = -facing;   // mirrored
+            var halfway = facing + n;
+            var u = omniAxes.c0;
+            var v = omniAxes.c1;
+            var amount = math.lengthsq(halfway);
+            if (amount > kOmniBehind)
+            {
+                // both are across facing, so this is all that's left of the turn
+                u -= halfway * (2 * math.dot(n, u) / amount);
+                v -= halfway * (2 * math.dot(n, v) / amount);
+            } else
+                u = -u;
+            // at right angles on the surface, however the decal is sheared
+            var mirrored = math.dot(math.cross(u, n), v) < 0;
+            v = math.normalize(v - n * math.dot(v, n));
+            u = math.cross(n, v);
+            if (mirrored)
+                u = -u;
 
             var half = omniImage * 0.5;
             var surface = this;

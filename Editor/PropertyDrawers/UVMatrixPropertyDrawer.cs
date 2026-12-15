@@ -34,7 +34,7 @@ namespace Chisel.Editors
         */
         readonly static GUIContent kTranslationContent  = new("Translation");
         readonly static GUIContent kScaleContent        = new("Scale");
-        readonly static GUIContent kRotationContent     = new("Rotation");
+        readonly static GUIContent kRotationContent     = new("Rotation", "Degrees the texture turns around the surface's normal, clockwise as the surface is seen");
 
         public enum UVPart { Translation, Rotation, Scale, All }
 
@@ -89,6 +89,13 @@ namespace Chisel.Editors
             return EditorGUI.EndChangeCheck() ? new Vector2(values[0], values[1]) : value;
         }
 
+        // A mapping's rotation is around its plane normal, which points the other way when the mapping is mirrored; it is
+        // shown clockwise either way, as the surface is seen: from behind when it is drawn turned round (a room's walls)
+        internal static float ShownRotation(float rotation, Vector3 normal, bool turned) => (normal.z < 0) != turned ? 0 - rotation : rotation;
+
+        // A shown rotation as the mapping with that plane normal has it
+        internal static float StoredRotation(float shown, Vector3 normal, bool turned) => (normal.z < 0) != turned ? 0 - shown : shown;
+
         class UVMatrixState
         {
             public bool     initialized = false;
@@ -99,7 +106,10 @@ namespace Chisel.Editors
             public UVMatrix uvMatrix;
         }
 
-        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
+        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label) => OnGUI(position, property, label, false);
+
+        // turned: whether the surface is drawn turned round (ChiselTextureLock.IsDrawnTurned)
+        internal static void OnGUI(Rect position, SerializedProperty property, GUIContent label, bool turned)
         {
             SerializedProperty UProp    = property.FindPropertyRelative(nameof(UVMatrix.U));
             SerializedProperty VProp    = property.FindPropertyRelative(nameof(UVMatrix.V));
@@ -154,7 +164,7 @@ namespace Chisel.Editors
                 ShowResetMenu(position, property, UVPart.Rotation, kResetRotationContent);
                 fieldRect = EditorGUI.PrefixLabel(position, rotationID, !hasLabel ? GUIContent.none : rotationContent);
                 EditorGUI.indentLevel = 0;
-                state.rotation = HotspotTransformGUI.RotationField(fieldRect, state.rotation);
+                state.rotation = StoredRotation(HotspotTransformGUI.RotationField(fieldRect, ShownRotation(state.rotation, state.normal, turned)), state.normal, turned);
                 EditorGUI.indentLevel = prevIndenLevel;
                 position.y += position.height + kSpacing;
 

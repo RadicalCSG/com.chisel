@@ -19,8 +19,7 @@ namespace Chisel.Components.Tests
         public void SetUp()
         {
             LoadedModels.AssertNone();
-            decalMaterial = new Material(Shader.Find("Standard")) { name = "DecalTestMaterial" };
-            created.Add(decalMaterial);
+            decalMaterial = ReplacingMaterial();
         }
 
         [TearDown]
@@ -39,7 +38,29 @@ namespace Chisel.Components.Tests
         const string kSheetFolder = "Assets/DecalSheetTests";
         static readonly List<Object> s_Layouts = new();
 
-        // A material asset (metadata needs one) whose hotspot layout has tile 1 at u 0.5 to 1, v 0 to 0.25
+        // A decal material asset (metadata needs one) whose decals replace the surface they cover
+        internal static Material ReplacingMaterial(Material source = null) =>
+            DecalMaterialAsset(source != null ? new Material(source) : new Material(Shader.Find("Standard")), out _);
+
+        static Material DecalMaterialAsset(Material material, out ChiselSurfaceMetadata metadata)
+        {
+            if (!AssetDatabase.IsValidFolder(kSheetFolder))
+                AssetDatabase.CreateFolder("Assets", kSheetFolder.Substring("Assets/".Length));
+            AssetDatabase.CreateAsset(material, AssetDatabase.GenerateUniqueAssetPath(kSheetFolder + "/decal.mat"));
+            metadata = material.AddMetadataOfType<ChiselSurfaceMetadata>();
+            metadata.decalDefaults.isDecal = true;
+            metadata.replaceSurface = true;
+            return material;
+        }
+
+        // The decal with a material that has no decal settings: drawn over the surface
+        void DrawOver(ChiselDecalBaseComponent decal)
+        {
+            decal.Material = decalMaterial = new Material(Shader.Find("Standard")) { name = "OverTestMaterial" };
+            created.Add(decalMaterial);
+        }
+
+        // The same asset, whose hotspot layout has tile 1 at u 0.5 to 1, v 0 to 0.25
         internal static Material SheetMaterial(Material source)
         {
             var layout = ScriptableObject.CreateInstance<ChiselHotspotLayout>();
@@ -47,11 +68,8 @@ namespace Chisel.Components.Tests
             layout.size  = new Vector2Int(4, 4);
             // rows run down from the top: v 0 to 0.25 is the bottom row
             layout.tiles = new List<HotspotTile> { new HotspotTile { id = 1, name = "Trim", points = new[] { new Vector2Int(2, 3), new Vector2Int(4, 3), new Vector2Int(4, 4), new Vector2Int(2, 4) } } };
-            if (!AssetDatabase.IsValidFolder(kSheetFolder))
-                AssetDatabase.CreateFolder("Assets", kSheetFolder.Substring("Assets/".Length));
-            var material = new Material(source);
-            AssetDatabase.CreateAsset(material, AssetDatabase.GenerateUniqueAssetPath(kSheetFolder + "/sheet.mat"));
-            material.AddMetadataOfType<ChiselSurfaceMetadata>().hotspotLayout = layout;
+            var material = DecalMaterialAsset(new Material(source), out var metadata);
+            metadata.hotspotLayout = layout;
             return material;
         }
 
@@ -93,9 +111,8 @@ namespace Chisel.Components.Tests
             decalObject.transform.SetParent(model.transform, false);
             decalObject.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
             decal = decalObject.AddComponent<T>();
-            decal.Material    = decalMaterial;
-            decal.Size        = new Vector3(1, 1, 0.5f);
-            decal.Transparent = false;
+            decal.Material = decalMaterial;
+            decal.Size     = new Vector3(1, 1, 0.5f);
             return model;
         }
 
@@ -435,10 +452,9 @@ namespace Chisel.Components.Tests
             decalObject.transform.localPosition = new Vector3(0, 0.025f, 0);
             decalObject.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
             var decal = decalObject.AddComponent<ChiselDecalComponent>();
-            decal.Material    = decalMaterial;
-            decal.Size        = new Vector3(1, 1, 0.5f);
-            decal.Transparent = false;
-            decal.MaxAngle    = maxAngle;
+            decal.Material = decalMaterial;
+            decal.Size     = new Vector3(1, 1, 0.5f);
+            decal.MaxAngle = maxAngle;
             Update();
 
             Assert.That(UpAreas(model).decal, Is.EqualTo(1.0).Within(kTolerance), "the top");
@@ -491,9 +507,8 @@ namespace Chisel.Components.Tests
             decalObject.transform.localPosition = position;
             decalObject.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
             var decal = decalObject.AddComponent<ChiselDecalComponent>();
-            decal.Material    = material;
-            decal.Size        = new Vector3(1, 1, 0.5f);
-            decal.Transparent = true;
+            decal.Material = material;
+            decal.Size     = new Vector3(1, 1, 0.5f);
             return decal;
         }
 
@@ -516,7 +531,7 @@ namespace Chisel.Components.Tests
         public void TransparentDecalsOfOtherMaterials_DrawInHierarchyOrder()
         {
             var model = Floors(out _, out _, out var first);
-            first.Transparent = true;
+            DrawOver(first);
             var other = new Material(decalMaterial) { name = "OtherDecalTestMaterial" };
             created.Add(other);
             var second = TransparentDecal(model, "Decal 2", other, new Vector3(0.25f, 0, 0));
@@ -534,7 +549,7 @@ namespace Chisel.Components.Tests
         public void TransparentDecals_StackAcrossMaterials()
         {
             var model = Floors(out _, out _, out var first);
-            first.Transparent = true;
+            DrawOver(first);
             var other = new Material(decalMaterial) { name = "OtherDecalTestMaterial" };
             created.Add(other);
             TransparentDecal(model, "Decal 2", other, new Vector3(0.25f, 0, 0));
@@ -577,10 +592,10 @@ namespace Chisel.Components.Tests
 
         // The whole texture repeats by wrapping: one decal, its image 2 by 3 times across it
         [Test]
-        public void ARepeatedDecal_RepeatsItsImageAcrossTheBox()
+        public void UVScale_RepeatsTheImageAcrossTheBox()
         {
             var model = Floors(out _, out _, out var decal);
-            decal.Repeat = new Vector2(2, 3);
+            decal.UVScale = new Vector2(2, 3);
             Update();
             Assert.That(model.Node.GetDecalCount(), Is.EqualTo(1));
             var range = Range(DecalUVs(model), out _);
@@ -588,15 +603,15 @@ namespace Chisel.Components.Tests
             Assert.That(range.y, Is.EqualTo(3).Within(1e-4f));
         }
 
-        // An image in a trim sheet can't wrap: a tile per image, every one inside its rect, the last one cut short
+        // A hotspot tile can't wrap: a piece per image, every one inside its rect, the last one cut short
         [Test]
-        public void ARepeatedSheetImage_IsATilePerImage_InsideItsRect()
+        public void UVScale_RepeatsAHotspotTile_InsideItsRect()
         {
             var model = Floors(out _, out _, out var decal);
             decal.Material  = decalMaterial = SheetMaterial(decalMaterial);
             decal.ImageTile = 1;
             Assert.That(decal.ImageRect, Is.EqualTo(new Rect(0.5f, 0, 0.5f, 0.25f)));
-            decal.Repeat = new Vector2(2.5f, 1);
+            decal.UVScale = new Vector2(2.5f, 1);
             Update();
             Assert.That(model.Node.GetDecalCount(), Is.EqualTo(3), "two whole images and half of one");
             Assert.That(UpAreas(model).decal, Is.EqualTo(1.0).Within(kTolerance), "the whole box still");
@@ -605,6 +620,122 @@ namespace Chisel.Components.Tests
                 Assert.That(uv.x, Is.InRange(0.5f - 1e-4f, 1 + 1e-4f), $"u {uv}");
                 Assert.That(uv.y, Is.InRange(-1e-4f, 0.25f + 1e-4f), $"v {uv}");
             }
+        }
+
+        // Where the middle of every triangle of the decal on the floors is on its box, (0,0) to (1,1), and its texture
+        // coordinate there (the sides of the floors are right on the side of the box, where two images meet)
+        List<(Vector2 box, Vector2 uv)> DecalMiddles(ChiselModelComponent model, ChiselDecalComponent decal)
+        {
+            var found = new List<(Vector2, Vector2)>();
+            var toDecal = decal.transform.worldToLocalMatrix * model.transform.localToWorldMatrix;
+            foreach (var r in model.generated.renderables)
+            {
+                if (r == null || !r.Valid || r.sharedMesh == null || r.sharedMesh.vertexCount == 0 || (r.query & SurfaceDestinationFlags.Renderable) == 0)
+                    continue;
+                var vertices = r.sharedMesh.vertices;
+                var uvs      = r.sharedMesh.uv;
+                for (int s = 0; s < r.sharedMesh.subMeshCount; s++)
+                {
+                    if (r.renderMaterials == null || s >= r.renderMaterials.Length || r.renderMaterials[s] != decalMaterial)
+                        continue;
+                    var triangles = r.sharedMesh.GetTriangles(s);
+                    for (int t = 0; t < triangles.Length; t += 3)
+                    {
+                        int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
+                        if (Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]).normalized.y < 0.99f)
+                            continue;
+                        var local = toDecal.MultiplyPoint3x4((vertices[a] + vertices[b] + vertices[c]) / 3) - decal.Center;
+                        found.Add((new Vector2(local.x / decal.Size.x + 0.5f, local.y / decal.Size.y + 0.5f), (uvs[a] + uvs[b] + uvs[c]) / 3));
+                    }
+                }
+            }
+            return found;
+        }
+
+        // A hotspot tile is scaled, moved, mirrored and turned as the whole texture is, wrapping inside its own rect
+        [TestCase( 1,    1,    0,     0,    0, 1)]
+        [TestCase( 2.5f, 1,    0,     0,    0, 3)]
+        [TestCase( 0.5f, 0.5f, 0,     0,    0, 1)]
+        [TestCase( 0.5f, 0.5f, 0.25f, 0.5f, 0, 1)]
+        [TestCase( 1,    1,    0.25f, 0,    0, 2)]
+        [TestCase( 2,    1,   -0.25f, 0,    0, 3)]
+        [TestCase( 1,    1,    7,    -3,    0, 1)]
+        [TestCase(-1,    1,    0,     0,    0, 1)]
+        [TestCase(-2.5f, 1,    0.25f, 0,    0, 4)]
+        [TestCase( 2,   -1.5f, 0,     0,    0, 4)]
+        [TestCase( 2,    1,    0,     0,    1, 2)]
+        [TestCase( 2.5f, 1,    0.25f, 0.5f, 1, 6)]
+        [TestCase( 2.5f, 1,    0,     0,    2, 3)]
+        [TestCase(-1.5f, 2,    0.25f, 0,    3, 6)]
+        [TestCase( 0,    0,    0,     0,    0, 1)]
+        public void AHotspotTile_IsMappedLikeTheWholeTexture(float scaleU, float scaleV, float offsetU, float offsetV, int turns, int pieces)
+        {
+            var model = Floors(out _, out _, out var decal);
+            decal.Material  = decalMaterial = SheetMaterial(decalMaterial);
+            decal.ImageTile = 1;
+            var rect     = decal.ImageRect;
+            var settings = decal.Settings;
+            settings.uvScale    = new Unity.Mathematics.float2(scaleU, scaleV);
+            settings.uvOffset   = new Unity.Mathematics.float2(offsetU, offsetV);
+            settings.imageTurns = turns;
+            decal.Settings = settings;
+            Update();
+            Assert.That(model.Node.GetDecalCount(), Is.EqualTo(pieces));
+            Assert.That(UpAreas(model).decal, Is.EqualTo(1.0).Within(kTolerance), "the whole box");
+            var scale = scaleU == 0 && scaleV == 0 ? Vector2.one : new Vector2(scaleU, scaleV);
+            foreach (var (box, uv) in DecalMiddles(model, decal))
+            {
+                var image = (Vector2)ChiselDecalSettings.TurnImage(box, turns) * scale + new Vector2(offsetU, offsetV);
+                var expected = new Vector2(rect.x + rect.width  * (image.x - Mathf.Floor(image.x)),
+                                           rect.y + rect.height * (image.y - Mathf.Floor(image.y)));
+                Assert.That(Vector2.Distance(uv, expected), Is.LessThan(1e-4f), $"at {box}: {uv}, not {expected}");
+            }
+        }
+
+        // Only an orthographic box is cut into pieces: the others show the whole tile once, whatever the scale and offset
+        [TestCase(ChiselDecalProjection.Perspective)]
+        [TestCase(ChiselDecalProjection.Omni)]
+        public void AHotspotTile_OnOtherProjections_IsShownOnce(ChiselDecalProjection projection)
+        {
+            var model = Floors(out _, out _, out var decal);
+            decal.Material  = decalMaterial = SheetMaterial(decalMaterial);
+            decal.ImageTile = 1;
+            decal.UVScale   = new Vector2(3, 2);
+            decal.UVOffset  = new Vector2(0.25f, 0.5f);
+            var settings = decal.Settings;
+            settings.projection = projection;
+            settings.size       = new Unity.Mathematics.float3(1, 1, 1);
+            decal.Settings = settings;
+            Assert.That(decal.TakesUVScale, Is.False);
+            Update();
+            Assert.That(model.Node.GetDecalCount(), Is.EqualTo(1));
+            var uvs = DecalUVs(model);
+            Assert.That(uvs, Is.Not.Empty);
+            foreach (var uv in uvs)
+            {
+                Assert.That(uv.x, Is.InRange(0.5f - 1e-4f, 1 + 1e-4f), $"u {uv}");
+                Assert.That(uv.y, Is.InRange(-1e-4f, 0.25f + 1e-4f), $"v {uv}");
+            }
+        }
+
+        [Test]
+        public void UVScale_IsTakenByEveryDecal_ExceptTilesThatCantBeCut()
+        {
+            Floors(out _, out _, out var decal);
+            foreach (var shape in new[] { ChiselDecalShape.Box, ChiselDecalShape.Trim })
+            {
+                decal.Shape = shape;
+                Assert.That(decal.TakesUVScale, Is.True, $"the whole texture, {shape}");
+            }
+            decal.Material  = decalMaterial = SheetMaterial(decalMaterial);
+            Assert.That(decal.TakesUVScale, Is.True, "a hotspot material's whole texture");
+            decal.ImageTile = 1;
+            Assert.That(decal.TakesUVScale, Is.False, "a trim's tile");
+            decal.Shape = ChiselDecalShape.Box;
+            Assert.That(decal.TakesUVScale, Is.True, "an orthographic box's tile");
+            decal.ImageTile = 99;
+            decal.Shape = ChiselDecalShape.Trim;
+            Assert.That(decal.TakesUVScale, Is.True, "a tile the layout hasn't is the whole texture");
         }
 
         [Test]
@@ -616,6 +747,54 @@ namespace Chisel.Components.Tests
             var (decal, other) = UpAreas(model);
             Assert.That(decal, Is.EqualTo(1.0).Within(kTolerance));
             Assert.That(other, Is.EqualTo(1.0).Within(kTolerance), "the opaque decal replaces a square metre of the two floors");
+        }
+
+        // Whether a decal replaces its surface or is drawn over it is its material's, read again when the material changes or
+        // a change to it is undone: every decal with the material follows, whatever its own settings say
+        [Test]
+        public void ADecal_ReplacesItsSurface_WhenItsMaterialSaysSo()
+        {
+            var model = Floors(out _, out _, out var decal);
+            Update();
+            Assert.That(decal.ReplacesSurface, Is.True);
+            Assert.That(UpAreas(model).other, Is.EqualTo(1.0).Within(kTolerance), "the floor is gone under it");
+
+            var settings = decal.Settings;
+            settings.transparent = true;
+            decal.Settings = settings;
+            Assert.That(decal.ReplacesSurface, Is.True, "not the decal's to say");
+
+            var metadata = decalMaterial.GetMetadataOfType<ChiselSurfaceMetadata>();
+            Undo.IncrementCurrentGroup();
+            Undo.RecordObject(metadata, "Replace Surface");
+            metadata.replaceSurface = false;
+            Undo.FlushUndoRecordObjects();
+            ChiselDecalManager.SetDirty();
+            Update();
+            Assert.That(decal.ReplacesSurface, Is.False);
+            Assert.That(UpAreas(model).other, Is.EqualTo(2.0).Within(kTolerance), "all of the floor is there");
+
+            Undo.PerformUndo();
+            Update();
+            Assert.That(metadata.replaceSurface, Is.True);
+            Assert.That(UpAreas(model).other, Is.EqualTo(1.0).Within(kTolerance), "gone again after undoing");
+
+            // a material no longer used as a decal doesn't show the setting, so it doesn't count either
+            metadata.decalDefaults.isDecal = false;
+            Assert.That(decal.ReplacesSurface, Is.False);
+        }
+
+        // A polygon decal is drawn with a surface's material, which has no decal settings: it says itself
+        [Test]
+        public void APolygonDecal_SaysItselfWhetherItReplacesItsSurface()
+        {
+            PolygonFloors(out _, out _, out var decal);
+            DrawOver(decal);
+            Assert.That(decal.ReplacesSurface, Is.True, "as a new one does");
+            var settings = decal.Settings;
+            settings.transparent = true;
+            decal.Settings = settings;
+            Assert.That(decal.ReplacesSurface, Is.False);
         }
 
         // Skewed 45 degrees, the square metre leans into a parallelogram twice as wide, of the same area
@@ -702,7 +881,7 @@ namespace Chisel.Components.Tests
         {
             // both on B, in one of the decals' 32 m cells (x = 0 is the edge of one)
             var model = Floors(out _, out _, out var decal);
-            decal.Transparent = true;
+            DrawOver(decal);
             // on the floor only, not B's side that the second decal's box reaches
             decal.MaxAngle = 60;
             decal.transform.localPosition = new Vector3(0.5f, 0, 0);
@@ -728,10 +907,10 @@ namespace Chisel.Components.Tests
             Assert.That(lods[0].screenRelativeTransitionHeight, Is.EqualTo(expected).Within(1e-5f), "gone at 10");
             Assert.That(lods[0].fadeTransitionWidth, Is.GreaterThan(0).And.LessThan(1), "fading from 5");
 
-            decal.Transparent = false;
+            decal.Material = ReplacingMaterial();
             Update();
             Assert.That(System.Array.FindAll(model.generated.renderables, r => r != null && r.container.GetComponent<LODGroup>() != null), Is.Empty,
-                        "an opaque decal doesn't fade");
+                        "a decal that replaces its surface doesn't fade");
         }
 
         // Nothing tells the manager about a moved transform: it has to see it

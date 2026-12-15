@@ -1050,6 +1050,48 @@ namespace Chisel.Core
         }
     }
 
+    // The decals that keep what they cut, drawn with the triangles of what is below them (OutputKeptCuts)
+    [BurstCompile(CompileSynchronously = true)]
+    struct PrepareKeptCutsJob : IJob
+    {
+        [NoAlias] public NativeList<BrushData> brushRenderData;
+        [NoAlias] public NativeParallelHashMap<ulong, KeptCutEntry> keptCutCache;
+        [NoAlias] public NativeList<KeptCutWork> work;
+
+        public void Execute()
+        {
+            OutputKeptCuts.Prepare(brushRenderData, keptCutCache, work);
+        }
+    }
+
+    [BurstCompile(CompileSynchronously = true)]
+    struct DrawKeptCutsJob : IJobParallelForDefer
+    {
+        [NoAlias, ReadOnly] public NativeArray<MeshQuery> meshQueries;
+        [NoAlias, ReadOnly] public NativeArray<BrushData> brushRenderData;
+        [NoAlias] public NativeArray<KeptCutWork> work;
+
+        public void Execute(int index)
+        {
+            var item = work[index];
+            item.result = OutputKeptCuts.Drawn(brushRenderData[item.brush].brushRenderBuffer, meshQueries);
+            work[index] = item;
+        }
+    }
+
+    [BurstCompile(CompileSynchronously = true)]
+    struct FinishKeptCutsJob : IJob
+    {
+        [NoAlias] public NativeList<BrushData> brushRenderData;
+        [NoAlias] public NativeParallelHashMap<ulong, KeptCutEntry> keptCutCache;
+        [NoAlias] public NativeList<KeptCutWork> work;
+
+        public void Execute()
+        {
+            OutputKeptCuts.Finish(brushRenderData, keptCutCache, work);
+        }
+    }
+
     // Every query's surfaces grouped by key (SurfaceGroupKey): the groups in key order, brush order within a group. The
     // brushes in ranges (kRangeCount, in brush order), each range's buffers read once for all queries: its keys
     // (PrepareSubSectionKeysJob), where each range's part of a group goes (PrepareSubSectionsJob), its surfaces written there

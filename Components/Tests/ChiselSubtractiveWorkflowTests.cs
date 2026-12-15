@@ -37,6 +37,7 @@ namespace Chisel.Components.Tests
             }
             roots.Clear();
             Update();
+            ChiselDecalComponentTests.DeleteSheets();
             foreach (var asset in assets)
             {
                 if (asset)
@@ -401,15 +402,13 @@ namespace Chisel.Components.Tests
         // A 1 x 1 opaque decal above the floor's middle, looking down; an omni-directional one reaches half a metre
         Material Decal(ChiselModelComponent model, ChiselDecalProjection projection)
         {
-            var material = new Material(Shader.Find("Standard")) { name = "decal" };
-            assets.Add(material);
+            var material = ChiselDecalComponentTests.ReplacingMaterial();
             var go = new GameObject("decal");
             go.transform.SetParent(model.transform, false);
             go.transform.localPosition = new Vector3(2, 0.2f, 2);
             go.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
             var decal = go.AddComponent<ChiselDecalComponent>();
-            decal.Material    = material;
-            decal.Transparent = false;
+            decal.Material = material;
             var settings = decal.Settings;
             settings.projection = projection;
             decal.Settings = settings;
@@ -464,29 +463,41 @@ namespace Chisel.Components.Tests
             Assert.That(DecalHandedness(inRoom), Is.EqualTo(expected), "read as on the solid (0: some of it mirrored)");
         }
 
-        // An omni-directional decal lies with its image's right along the floor's texture, as the floor is seen
+        // Which way the image's right and up lie on the floor
+        static void ImageAxes(List<Triangle> triangles, out float3 right, out float3 up)
+        {
+            right = float3.zero;
+            up    = float3.zero;
+            foreach (var triangle in triangles)
+            {
+                if (math.normalizesafe(triangle.WindingNormal).y < 0.99f || !UVGradients(triangle, out var gradientU, out var gradientV))
+                    continue;
+                right += math.normalizesafe(gradientU);
+                up    += math.normalizesafe(gradientV);
+            }
+            right = math.normalizesafe(right);
+            up    = math.normalizesafe(up);
+        }
+
+        // On the surface it faces, an omni-directional decal's image lies as an orthographic one's, also when it is turned
         [Test]
-        public void AnOmniDecalOnAFloor_RunsAlongItsTexture([Values] Floor floor)
+        public void AnOmniDecalOnAFloor_LiesAsAnOrthographicOne([Values] Floor floor, [Values(0, 30)] float turned)
         {
             var model = FloorModel(floor);
-            var material = Decal(model, ChiselDecalProjection.Omni);
-            var decalU = float3.zero;
-            foreach (var triangle in Drawn(model, material))
-            {
-                if (UVGradients(triangle, out var gradientU, out _))
-                    decalU += math.normalizesafe(gradientU);
-            }
-            var floorU = float3.zero;
-            foreach (var triangle in Drawn(model, material, decal: false))
-            {
-                if (math.normalizesafe(triangle.WindingNormal).y > 0.99f && math.abs(triangle.a.position.y) < 1e-4f &&
-                    UVGradients(triangle, out var gradientU, out _))
-                    floorU += math.normalizesafe(gradientU);
-            }
-            Assert.That(math.lengthsq(decalU), Is.GreaterThan(0), "the decal is drawn");
-            Assert.That(math.lengthsq(floorU), Is.GreaterThan(0), "the floor is drawn");
-            Assert.That(math.dot(math.normalize(decalU), math.normalize(floorU)), Is.GreaterThan(0.999f),
-                        $"the decal's right {(Vector3)math.normalize(decalU)} isn't the floor texture's {(Vector3)math.normalize(floorU)}");
+            var material = Decal(model, ChiselDecalProjection.Orthographic);
+            var decal = model.GetComponentInChildren<ChiselDecalComponent>();
+            decal.transform.localRotation *= Quaternion.Euler(0, 0, turned);
+            Update();
+            ImageAxes(Drawn(model, material), out var right, out var up);
+            Assume.That(math.lengthsq(right) > 0.5f && math.lengthsq(up) > 0.5f, Is.True, "the decal is drawn");
+
+            var settings = decal.Settings;
+            settings.projection = ChiselDecalProjection.Omni;
+            decal.Settings = settings;
+            Update();
+            ImageAxes(Drawn(model, material), out var omniRight, out var omniUp);
+            Assert.That(math.dot(omniRight, right), Is.GreaterThan(0.999f), $"its right is {(Vector3)omniRight} instead of {(Vector3)right}");
+            Assert.That(math.dot(omniUp, up), Is.GreaterThan(0.999f), $"its up is {(Vector3)omniUp} instead of {(Vector3)up}");
         }
 
         static readonly string[] kRooms =
@@ -595,16 +606,14 @@ namespace Chisel.Components.Tests
                 }
                 case "a box with a trim along the floor's edge":
                 {
-                    var material = new Material(Shader.Find("Standard")) { name = "trim" };
-                    assets.Add(material);
+                    var material = ChiselDecalComponentTests.ReplacingMaterial();
                     generator.OnValidate();
                     var go = new GameObject("Trim");
                     go.transform.SetParent(model.transform, false);
                     var trim = go.AddComponent<ChiselDecalComponent>();
-                    trim.Material    = material;
-                    trim.Shape       = ChiselDecalShape.Trim;
-                    trim.Size        = new Vector3(1, 0.5f, 1);
-                    trim.Transparent = false;
+                    trim.Material = material;
+                    trim.Shape    = ChiselDecalShape.Trim;
+                    trim.Size     = new Vector3(1, 0.5f, 1);
                     trim.SetTargets(new[]
                     {
                         new ChiselDecalSurfaceTarget { brush = generator, surfaceIndex = SurfaceFacing(generator, new float3(0, -1, 0)) },

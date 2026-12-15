@@ -133,6 +133,8 @@ namespace Chisel.Core
         public DecalSurfaceOutput surface;
         // One per decal in the candidate list given to Build, in the same order
         public UnsafeList<DecalSurfaceOutput> decals;
+        // One per region given to Build: what is drawn there below its decals
+        public UnsafeList<DecalSurfaceOutput> regions;
 
         public static DecalSurfaceBuilder Create(Allocator allocator)
         {
@@ -143,7 +145,8 @@ namespace Chisel.Core
                 partPieces = new UnsafeList<DecalPiece>(16, allocator),
                 partNext   = new UnsafeList<DecalPiece>(16, allocator),
                 surface    = DecalSurfaceOutput.Create(allocator),
-                decals     = new UnsafeList<DecalSurfaceOutput>(4, allocator)
+                decals     = new UnsafeList<DecalSurfaceOutput>(4, allocator),
+                regions    = new UnsafeList<DecalSurfaceOutput>(4, allocator)
             };
         }
 
@@ -157,6 +160,20 @@ namespace Chisel.Core
                 var result = piece;
                 if (inside && result.owner < 0)
                     result.owner = insideOwner;
+                list->Add(result);
+            }
+        }
+
+        struct RegionSink : IDecalPieceSink
+        {
+            public UnsafeList<DecalPiece>* list;
+            public int                     insideRegion;
+
+            public void Add(in DecalPiece piece, bool inside)
+            {
+                var result = piece;
+                if (inside)
+                    result.region = insideRegion;
                 list->Add(result);
             }
         }
@@ -178,10 +195,11 @@ namespace Chisel.Core
 
         // joins: where a candidate's pieces go on until they meet those on other surfaces, candidate j's from joinStart[j] to
         // joinStart[j + 1]. joinStart is empty when no candidate has any.
+        // regionsOf: the surface's regions (DecalRegions.Find); without, decals that keep their cut are lifted.
         public bool Build(NativeList<int> triangles, NativeList<RenderVertex> renderVertices, NativeList<SelectVertex> selectVertices,
                           NativeArray<DecalVolume> volumes, NativeArray<DecalPlanes> parts, UnsafeList<int> candidates,
                           UnsafeList<byte> targeted, SurfaceDestinationFlags surfaceFlags,
-                          UnsafeList<DecalEdgeJoin> joins = default, UnsafeList<int> joinStart = default)
+                          UnsafeList<DecalEdgeJoin> joins = default, UnsafeList<int> joinStart = default, NativeSlice<DecalRegion> regionsOf = default)
         {
             this.parts = parts;
             surface.Clear();
@@ -189,6 +207,10 @@ namespace Chisel.Core
                 decals.Add(DecalSurfaceOutput.Create(Allocator.Temp));
             for (int j = 0; j < candidates.Length; j++)
                 decals.ElementAt(j).Clear();
+            while (regions.Length < regionsOf.Length)
+                regions.Add(DecalSurfaceOutput.Create(Allocator.Temp));
+            for (int r = 0; r < regionsOf.Length; r++)
+                regions.ElementAt(r).Clear();
 
             var volumePointer = (DecalVolume*)volumes.GetUnsafeReadOnlyPtr();
             var cut = false;
@@ -222,7 +244,8 @@ namespace Chisel.Core
                     v0    = new DecalClipVertex { position = p0, barycentric = new double3(1, 0, 0) },
                     v1    = new DecalClipVertex { position = p1, barycentric = new double3(0, 1, 0) },
                     v2    = new DecalClipVertex { position = p2, barycentric = new double3(0, 0, 1) },
-                    owner = -1
+                    owner  = -1,
+                    region = -1
                 });
 
                 // Opaque decals, top first; a polygon part by part, all of it the same decal's
@@ -249,10 +272,37 @@ namespace Chisel.Core
                     cut = true;
                 }
 
+                // then those that keep what they cut, lowest first: each makes the regions it is on top of
+                for (int first = 0, end; first < regionsOf.Length; first = end)
+                {
+                    var j = regionsOf[first].candidate;
+                    end = first + 1;
+                    while (end < regionsOf.Length && regionsOf[end].candidate == j)
+                        end++;
+                    var volume = volumePointer + candidates[j];
+                    if (!volume->Overlaps(triangleMin, triangleMax) || volume->GetDestinationFlags(surfaceFlags) == SurfaceDestinationFlags.None ||
+                        !volume->Accepts(faceNormal, centroid))
+                        continue;
+                    if (!volume->IsPolygon)
+                        CutKept(volume, j, regionsOf, first, end, &source);
+                    else
+                    {
+                        var part = *volume;
+                        for (int k = 0; k < volume->partCount; k++)
+                        {
+                            part.planes = parts[volume->partStart + k];
+                            CutKept(&part, j, regionsOf, first, end, &source);
+                        }
+                    }
+                    cut = true;
+                }
+
                 for (int p = 0; p < pieces.Length; p++)
                 {
                     var piece = pieces[p];
-                    if (piece.owner < 0)
+                    if (piece.region >= 0)
+                        regions.ElementAt(piece.region).AddTriangle(piece, source, piece.owner < 0 ? null : volumePointer + candidates[piece.owner], 0);
+                    else if (piece.owner < 0)
                         surface.AddTriangle(piece, source, null, 0);
                     else
                         decals.ElementAt(piece.owner).AddTriangle(piece, source, volumePointer + candidates[piece.owner], 0);
@@ -262,7 +312,7 @@ namespace Chisel.Core
                 for (int j = 0; j < candidates.Length; j++)
                 {
                     var volume = volumePointer + candidates[j];
-                    if (!volume->IsTransparent || targeted[j] == 0 || !volume->Overlaps(triangleMin, triangleMax) ||
+                    if (!volume->IsTransparent || HasRegions(regionsOf, j) || targeted[j] == 0 || !volume->Overlaps(triangleMin, triangleMax) ||
                         volume->GetDestinationFlags(surfaceFlags) == SurfaceDestinationFlags.None ||
                         !volume->Accepts(faceNormal, centroid))
                         continue;
@@ -272,7 +322,7 @@ namespace Chisel.Core
                         output = (DecalSurfaceOutput*)decals.Ptr + j,
                         source = &source,
                         volume = volume,
-                        offset = volume->surfaceOffset,
+                        offset = volume->KeepsCut ? ChiselDecalSettings.kDefaultSurfaceOffset : volume->surfaceOffset,
                         joins  = joinStart.Length == 0 ? default
                                : new UnsafeList<DecalEdgeJoin>(joins.Ptr + joinStart[j], joinStart[j + 1] - joinStart[j])
                     };
@@ -327,6 +377,57 @@ namespace Chisel.Core
                     };
                     DecalClipping.AddInside(*volume, piece, j, ref overlay);
                 }
+            }
+            (pieces, nextPieces) = (nextPieces, pieces);
+        }
+
+        static bool HasRegions(NativeSlice<DecalRegion> regionsOf, int j)
+        {
+            for (int r = 0; r < regionsOf.Length; r++)
+            {
+                if (regionsOf[r].candidate == j)
+                    return true;
+            }
+            return false;
+        }
+
+        // Cuts the pieces by a decal that keeps what it cuts: what is inside goes to the region of that decal over what is
+        // there (one of first to end). A piece an opaque decal above this one draws hides it.
+        void CutKept(DecalVolume* volume, int j, NativeSlice<DecalRegion> regionsOf, int first, int end, DecalTriangleSource* source)
+        {
+            nextPieces.Clear();
+            for (int p = 0; p < pieces.Length; p++)
+            {
+                var piece = pieces[p];
+                // another part of its polygon took it
+                var taken = piece.region >= first && piece.region < end;
+                if (taken || piece.owner > j || !volume->Overlaps(piece.Min, piece.Max))
+                {
+                    nextPieces.Add(piece);
+                    continue;
+                }
+                var region = -1;
+                for (int r = first; r < end && region < 0; r++)
+                {
+                    if (regionsOf[r].parent == piece.region && regionsOf[r].owner == piece.owner)
+                        region = r;
+                }
+                var sink = new RegionSink { list = (UnsafeList<DecalPiece>*)UnsafeUtility.AddressOf(ref nextPieces), insideRegion = region };
+                if (region >= 0 && DecalClipping.Split(*volume, piece, ref sink))
+                    continue;
+
+                // The cut failed: the piece stays whole, as in CutOpaque, with the decal lifted over it
+                sink.insideRegion = piece.region;
+                if (!DecalClipping.KeepWithEdgePoints(*volume, piece, ref sink))
+                    nextPieces.Add(piece);
+                var overlay = new OutputSink
+                {
+                    output = (DecalSurfaceOutput*)decals.Ptr + j,
+                    source = source,
+                    volume = volume,
+                    offset = ChiselDecalSettings.kDefaultSurfaceOffset
+                };
+                DecalClipping.AddInside(*volume, piece, j, ref overlay);
             }
             (pieces, nextPieces) = (nextPieces, pieces);
         }
@@ -389,6 +490,12 @@ namespace Chisel.Core
                 for (int i = 0; i < decals.Length; i++)
                     decals.ElementAt(i).Dispose();
                 decals.Dispose();
+            }
+            if (regions.IsCreated)
+            {
+                for (int i = 0; i < regions.Length; i++)
+                    regions.ElementAt(i).Dispose();
+                regions.Dispose();
             }
             this = default;
         }

@@ -136,6 +136,46 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // A material the scene's decals use is in the scene, as one its surfaces use is
+        [Test]
+        public void ADecalsMaterial_IsUsedInTheScene()
+        {
+            const string kPath = "Assets/ChiselUsageTest.mat";
+            var created = new List<UnityEngine.Object>();
+            UnityEngine.GameObject New(string name) { var made = new UnityEngine.GameObject(name); created.Add(made); return made; }
+            try
+            {
+                var material = new UnityEngine.Material(UnityEngine.Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(material, kPath);
+                var guid = AssetDatabase.AssetPathToGUID(kPath);
+                ChiselSceneMaterialUsage.SetDirty();
+                Assert.That(ChiselSceneMaterialUsage.UsesOf(guid), Is.EqualTo(0));
+
+                for (int i = 0; i < 2; i++)
+                {
+                    var decal = New("Decal").AddComponent<Chisel.Components.ChiselDecalComponent>();
+                    decal.Material  = material;
+                    decal.ImageTile = i;
+                }
+                New("Polygon Decal").AddComponent<Chisel.Components.ChiselPolygonDecalComponent>().Material = material;
+                ChiselSceneMaterialUsage.SetDirty();
+                Assert.That(ChiselSceneMaterialUsage.UsesOf(guid), Is.EqualTo(3), "decals, whatever image they show");
+
+                var surfaces = New("Brush").AddComponent<Chisel.Components.ChiselBrushComponent>().SurfaceDefinition.surfaces;
+                foreach (var surface in surfaces)
+                    surface.RenderMaterial = material;
+                ChiselSceneMaterialUsage.SetDirty();
+                Assert.That(ChiselSceneMaterialUsage.UsesOf(guid), Is.EqualTo(3 + surfaces.Length), "and surfaces");
+            }
+            finally
+            {
+                foreach (var made in created)
+                    UnityEngine.Object.DestroyImmediate(made);
+                AssetDatabase.DeleteAsset(kPath);
+                ChiselSceneMaterialUsage.SetDirty();
+            }
+        }
+
         // Moving something can't change what the scene uses: the counts aren't made again on every frame of a drag.
         // Anything else, a brush's properties among it, can
         [Test]

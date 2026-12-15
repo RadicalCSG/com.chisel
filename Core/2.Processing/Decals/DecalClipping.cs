@@ -23,11 +23,13 @@ namespace Chisel.Core
     }
 
     // A triangle cut from a surface triangle. owner is an index into the caller's list of decals: the decal that
-    // is drawn there instead of the surface, or -1 when the surface itself is drawn there.
+    // is drawn there instead of the surface, or -1 when the surface itself is drawn there. region says which decals are
+    // drawn over it with its own triangles (DecalRegion), as an index into the surface's regions, or -1 for none.
     internal struct DecalPiece
     {
         public DecalClipVertex v0, v1, v2;
         public int owner;
+        public int region;
 
         public readonly float3 Min => (float3)math.min(v0.position, math.min(v1.position, v2.position));
         public readonly float3 Max => (float3)math.max(v0.position, math.max(v1.position, v2.position));
@@ -312,7 +314,7 @@ namespace Chisel.Core
 
         // Adds a convex polygon as triangles. A polygon with points along its edges is fanned from its centroid, so
         // no triangle is flat and every point stays a corner.
-        static void AddPolygon<TSink>(ref DecalClipPolygon polygon, int owner, bool inside, ref TSink sink)
+        static void AddPolygon<TSink>(ref DecalClipPolygon polygon, int owner, int region, bool inside, ref TSink sink)
             where TSink : struct, IDecalPieceSink
         {
             var count = polygon.Count;
@@ -320,7 +322,7 @@ namespace Chisel.Core
                 return;
             if (count == 3)
             {
-                var triangle = new DecalPiece { v0 = polygon[0], v1 = polygon[1], v2 = polygon[2], owner = owner };
+                var triangle = new DecalPiece { v0 = polygon[0], v1 = polygon[1], v2 = polygon[2], owner = owner, region = region };
                 if (TriangleArea(triangle.v0.position, triangle.v1.position, triangle.v2.position) > kMinArea)
                     sink.Add(triangle, inside);
                 return;
@@ -342,7 +344,7 @@ namespace Chisel.Core
                 var b = polygon[(v + 1) % count];
                 if (TriangleArea(center.position, a.position, b.position) <= kMinArea)
                     continue;
-                sink.Add(new DecalPiece { v0 = center, v1 = a, v2 = b, owner = owner }, inside);
+                sink.Add(new DecalPiece { v0 = center, v1 = a, v2 = b, owner = owner, region = region }, inside);
             }
         }
 
@@ -361,7 +363,7 @@ namespace Chisel.Core
             if (polygon.Count < 3 || polygon.Overflowed ||
                 math.length(AreaVector(ref polygon)) * 0.5 <= kMinArea)
                 return false;
-            AddPolygon(ref polygon, owner, true, ref sink);
+            AddPolygon(ref polygon, owner, piece.region, true, ref sink);
             return true;
         }
 
@@ -379,7 +381,7 @@ namespace Chisel.Core
             AddEdge(ref boundary, volume, piece.v2, piece.v0);
             if (boundary.Overflowed)
                 return false;
-            AddPolygon(ref boundary, piece.owner, false, ref sink);
+            AddPolygon(ref boundary, piece.owner, piece.region, false, ref sink);
             return true;
         }
 
@@ -420,7 +422,7 @@ namespace Chisel.Core
             }
             if (allInside)
             {
-                AddPolygon(ref boundary, piece.owner, true, ref sink);
+                AddPolygon(ref boundary, piece.owner, piece.region, true, ref sink);
                 return true;
             }
 
@@ -437,7 +439,7 @@ namespace Chisel.Core
             {
                 // Nothing inside, but keep the points where the volume touches an edge: the triangle on the other
                 // side of that edge may well have a piece inside.
-                AddPolygon(ref boundary, piece.owner, false, ref sink);
+                AddPolygon(ref boundary, piece.owner, piece.region, false, ref sink);
                 return true;
             }
 
@@ -463,7 +465,7 @@ namespace Chisel.Core
                 return false;
             }
 
-            AddPolygon(ref inner, piece.owner, true, ref sink);
+            AddPolygon(ref inner, piece.owner, piece.region, true, ref sink);
             for (int t = 0; t < ring.Count; t++)
             {
                 sink.Add(new DecalPiece
@@ -471,7 +473,8 @@ namespace Chisel.Core
                     v0    = RingVertex(ref boundary, ref inner, ring[t, 0]),
                     v1    = RingVertex(ref boundary, ref inner, ring[t, 1]),
                     v2    = RingVertex(ref boundary, ref inner, ring[t, 2]),
-                    owner = piece.owner
+                    owner  = piece.owner,
+                    region = piece.region
                 }, false);
             }
             return true;

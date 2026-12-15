@@ -90,6 +90,10 @@ namespace Chisel.Core
             public NativeParallelHashMap<CompactNodeID, HotspotCutEntry>        hotspotCutCache;
             // What the cleanup made of each brush's buffer, kept while the buffer stays the same (OutputMeshCleanup)
             public NativeParallelHashMap<CompactNodeID, MeshCleanupEntry>       meshCleanupCache;
+            // What each brush's buffer became with its kept cuts drawn, by that buffer's serial (OutputKeptCuts)
+            public NativeParallelHashMap<ulong, KeptCutEntry>                   keptCutCache;
+            // the last update had decals that keep their cut
+            public bool                                                         drewKeptCuts;
             // what the weld did at the last update (OutputModelWeld.PrepareIncremental)
             public WeldMemory                                                   weldMemory;
             // what the hotspot stage found for each brush (HotspotStageMemory.Prepare)
@@ -147,6 +151,7 @@ namespace Chisel.Core
 				collapseMoves               = new NativeList<float3x2>(4, Allocator.Persistent);
 				hotspotCutCache             = new NativeParallelHashMap<CompactNodeID, HotspotCutEntry>(16, Allocator.Persistent);
 				meshCleanupCache            = new NativeParallelHashMap<CompactNodeID, MeshCleanupEntry>(16, Allocator.Persistent);
+				keptCutCache                = new NativeParallelHashMap<ulong, KeptCutEntry>(16, Allocator.Persistent);
 				weldMemory                  = WeldMemory.Create(Allocator.Persistent);
 				hotspotStageMemory          = HotspotStageMemory.Create(Allocator.Persistent);
 				hotspotGroupMemory          = HotspotGroupMemory.Create(Allocator.Persistent);
@@ -387,6 +392,14 @@ namespace Chisel.Core
                     meshCleanupCache.Dispose();
                 }
                 meshCleanupCache = default;
+                if (keptCutCache.IsCreated)
+                {
+                    foreach (var entry in keptCutCache)
+                        entry.Value.result.Dispose();
+                    keptCutCache.Dispose();
+                }
+                keptCutCache = default;
+                drewKeptCuts = false;
                 weldMemory.Dispose();
                 weldMemory = default;
                 hotspotStageMemory.Dispose();

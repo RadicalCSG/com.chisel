@@ -161,7 +161,6 @@ namespace Chisel.Editors.Tests
         {
             var defaults = ChiselDecalDefaults.Default;
             defaults.height      = 0.5f;
-            defaults.transparent = false;
             defaults.projection  = ChiselDecalProjection.Perspective;
             var material = DecalMaterial(defaults, Layout((1, "Wide", Vector2Int.zero, new Vector2Int(100, 50))));
 
@@ -170,11 +169,10 @@ namespace Chisel.Editors.Tests
             created.Add(decal.gameObject);
 
             Assert.That(decal.transform.position, Is.EqualTo(new Vector3(1, 1, 0)));
-            Assert.That(Vector3.Dot(decal.transform.forward, Vector3.back), Is.EqualTo(1).Within(1e-5f), "its blue arrow out of the surface");
+            Assert.That(Vector3.Dot(decal.transform.forward, Vector3.forward), Is.EqualTo(1).Within(1e-5f), "projecting into the surface");
             Assert.That(decal.Shape, Is.EqualTo(ChiselDecalShape.Box));
             Assert.That(decal.ImageTile, Is.EqualTo(1));
             Assert.That(decal.Settings.projection, Is.EqualTo(ChiselDecalProjection.Perspective));
-            Assert.That(decal.Settings.transparent, Is.False);
             Assert.That(decal.Settings.size.x, Is.EqualTo(1.0f).Within(1e-5f), "twice as wide as high");
             Assert.That(decal.Settings.size.y, Is.EqualTo(0.5f).Within(1e-5f));
         }
@@ -207,7 +205,59 @@ namespace Chisel.Editors.Tests
         static void AssertIsAt(ChiselDecalComponent decal, (Vector3 center, Vector3 normal) middle)
         {
             Assert.That(Vector3.Distance(decal.transform.position, middle.center), Is.LessThan(1e-4f), "at its middle");
-            Assert.That(Vector3.Dot(decal.transform.forward, middle.normal), Is.EqualTo(1).Within(1e-4f), "facing it");
+            Assert.That(Vector3.Dot(decal.transform.forward, middle.normal), Is.EqualTo(-1).Within(1e-4f), "facing it");
+        }
+
+        // Seen from outside, the image isn't mirrored or upside down, whatever side it is on; and a max angle, which keeps
+        // it off surfaces turned away from where the image comes from, doesn't keep it off its own surface
+        [Test]
+        public void PlacedOnASideOfABox_TheImageReadsFromOutside([Values(180f, 60f)] float maxAngle)
+        {
+            var box      = InModel<ChiselBoxComponent>();
+            var model    = box.GetComponentInParent<ChiselModelComponent>();
+            var material = DecalMaterial(ChiselDecalDefaults.Default);
+            foreach (BrushMeshFactory.BoxSides side in System.Enum.GetValues(typeof(BrushMeshFactory.BoxSides)))
+            {
+                var faces = ChiselSurfaceBrowserWindow.SurfacesOfPart(new[] { box }, (int)side);
+                var decal = ChiselSurfaceBrowserDecals.PlaceOn(faces, material, 0)[0];
+                var settings = decal.Settings;
+                settings.size     = new Unity.Mathematics.float3(0.5f, 0.25f, 0.1f);
+                settings.maxAngle = maxAngle;
+                decal.Settings = settings;
+                for (int i = 0; i < 3; i++)
+                {
+                    ChiselNodeHierarchyManager.Update();
+                    ChiselModelManager.Instance.UpdateModels();
+                }
+
+                var normal = MiddleOf(System.Linq.Enumerable.First(faces)).normal;
+                var up     = Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up;
+                var right  = Vector3.Cross(up, -normal);    // for someone looking at the side
+                var found  = 0;
+                foreach (var r in model.generated.renderables)
+                {
+                    if (r == null || !r.Valid || r.sharedMesh == null || r.renderMaterials == null)
+                        continue;
+                    var vertices = r.sharedMesh.vertices;
+                    var uvs      = r.sharedMesh.uv;
+                    for (int s = 0; s < r.sharedMesh.subMeshCount && s < r.renderMaterials.Length; s++)
+                    {
+                        if (r.renderMaterials[s] != material)
+                            continue;
+                        var triangles = r.sharedMesh.GetTriangles(s);
+                        for (int t = 0; t < triangles.Length; t++)
+                        {
+                            var edge  = vertices[triangles[t]] - vertices[triangles[t - t % 3]];
+                            var image = uvs[triangles[t]] - uvs[triangles[t - t % 3]];
+                            Assert.That(image.x, Is.EqualTo(Vector3.Dot(edge, right) / 0.5f).Within(1e-3f),  $"{side}: left to right");
+                            Assert.That(image.y, Is.EqualTo(Vector3.Dot(edge, up)    / 0.25f).Within(1e-3f), $"{side}: bottom to top");
+                            found++;
+                        }
+                    }
+                }
+                Assert.That(found, Is.GreaterThan(0), $"{side}: drawn");
+                Object.DestroyImmediate(decal.gameObject);
+            }
         }
 
         [Test]

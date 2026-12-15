@@ -143,7 +143,7 @@ namespace Chisel.Editors
             return sceneView && sceneView.camera ? FacesCamera(sceneView.camera.transform, sceneView.camera.orthographic) : null;
         }
 
-        // Counter-clockwise to the left and up, as seen from in front of each surface, around the middle of them all
+        // Counter-clockwise to the left and up, as each surface is seen, around the middle of them all
         internal static void Rotate(Vector2Int key)
         {
             if (!TryGetSelectedBounds(out var bounds))
@@ -155,9 +155,9 @@ namespace Chisel.Editors
                     return;
                 for (int i = 0; i < ChiselUVToolCommon.s_SelectedSurfaceReferences.Length; i++)
                 {
-                    var plane = ChiselUVToolCommon.s_SelectedSurfaceReferences[i].WorldPlane;
-                    if (plane.HasValue)
-                        ChiselUVRotateTool.RotateSurfaceInWorldSpace(i, bounds.center, plane.Value.normal, angle);
+                    var normal = ChiselUVToolCommon.DrawnNormal(ChiselUVToolCommon.s_SelectedSurfaceReferences[i]);
+                    if (normal.HasValue)
+                        ChiselUVRotateTool.RotateSurfaceInWorldSpace(i, bounds.center, normal.Value, angle);
                 }
             }, FacesSceneView());
         }

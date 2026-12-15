@@ -13,6 +13,7 @@ namespace Chisel.Editors
     public sealed class ChiselPolygonDecalEditor : ChiselEditorBase
     {
         static readonly GUIContent kMaterialContent      = new GUIContent("Material", "What the region of the surface is drawn with: a surface's material, not a decal's. Without one it draws nothing.");
+        static readonly GUIContent kReplaceSurfaceContent = new GUIContent("Replace Surface", "The shape takes the place of the surface it covers, which is cut away under it. Off: it is drawn over the surface. The collider keeps the surface.");
         static readonly GUIContent kTargetBrushContent   = new GUIContent("Brush", "The brush whose surface the shape is drawn on.");
         static readonly GUIContent kTargetSurfaceContent = new GUIContent("Surface", "The brush's surface the shape is on, as its surface array numbers them.");
         static readonly GUIContent kDepthContent         = new GUIContent("Depth", "How far the shape reaches either side of its surface, together.");
@@ -44,7 +45,8 @@ namespace Chisel.Editors
             var material = serializedObject.FindProperty(ChiselDecalBaseComponent.kMaterialName);
             ChiselDecalEditor.ShowMessages(targets);
             MaterialField(material);
-            ChiselDecalEditor.TransparencyFields(settings, null);
+            ReplaceSurfaceField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.transparent)));
+            ChiselDecalEditor.FadeAndBorderFields(settings, targets);
 
             SurfaceFields(settings);
 
@@ -55,6 +57,21 @@ namespace Chisel.Editors
             ExtrudeButtons();
 
             ChiselEditability.TryApply(serializedObject);
+        }
+
+        // A decal material says this for its decals; a surface's material has no such setting
+        static void ReplaceSurfaceField(SerializedProperty transparent)
+        {
+            var rect = EditorGUILayout.GetControlRect();
+            using (new EditorGUI.PropertyScope(rect, kReplaceSurfaceContent, transparent))
+            {
+                EditorGUI.BeginChangeCheck();
+                EditorGUI.showMixedValue = transparent.hasMultipleDifferentValues;
+                var replaces = EditorGUI.Toggle(rect, kReplaceSurfaceContent, !transparent.boolValue);
+                EditorGUI.showMixedValue = false;
+                if (EditorGUI.EndChangeCheck())
+                    transparent.boolValue = !replaces;
+            }
         }
 
         // The surface it is drawn on, how deep it reaches, and its texturing

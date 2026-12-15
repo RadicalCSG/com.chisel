@@ -92,7 +92,6 @@ namespace Chisel.Components.Tests
             defaults.isDecal     = true;
             defaults.shape       = ChiselDecalShape.Trim;
             defaults.trimFill    = ChiselTrimFill.Fit;
-            defaults.transparent = false;
             defaults.height      = 0.25f;
             metadata.decalDefaults = defaults;
 
@@ -103,7 +102,6 @@ namespace Chisel.Components.Tests
 
             Assert.That(decal.Shape, Is.EqualTo(ChiselDecalShape.Trim));
             Assert.That(decal.TrimFill, Is.EqualTo(ChiselTrimFill.Fit));
-            Assert.That(decal.Settings.transparent, Is.False);
             Assert.That(decal.Settings.projection, Is.EqualTo(ChiselDecalSettings.Default.projection));
             Assert.That((Vector3)decal.Size, Is.EqualTo(new Vector3(0.5f, 0.25f, depth)), "its repeat length from the image's aspect");
         }
@@ -129,7 +127,7 @@ namespace Chisel.Components.Tests
             Assert.That(decal.Size.y, Is.EqualTo(2).Within(1e-5f));
         }
 
-        // A material without Chisel metadata gives the plain defaults: a transparent box at its texture's aspect
+        // A material without Chisel metadata gives the plain defaults: a box at its texture's aspect, drawn over its surface
         [Test]
         public void AMaterialWithoutMetadata_GivesThePlainDefaults()
         {
@@ -143,7 +141,7 @@ namespace Chisel.Components.Tests
             decal.ApplyMaterialDefaults();
 
             Assert.That(decal.Shape, Is.EqualTo(ChiselDecalShape.Box));
-            Assert.That(decal.Settings.transparent, Is.True);
+            Assert.That(decal.ReplacesSurface, Is.False);
             Assert.That(decal.Size.x, Is.EqualTo(2).Within(1e-5f));
             Assert.That(decal.Size.y, Is.EqualTo(1).Within(1e-5f));
         }

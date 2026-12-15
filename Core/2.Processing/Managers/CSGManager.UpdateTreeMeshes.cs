@@ -278,6 +278,7 @@ namespace Chisel.Core
                 public HotspotCutState                      hotspotCut;
                 // The brushes the cleanup works on, written with brushRenderData (OutputMeshCleanup)
                 public NativeList<MeshCleanupWork>          meshCleanup;
+                public NativeList<KeptCutWork>              keptCuts;
                 public NativeList<int>                      meshCleanupNeighbours;
                 public NativeList<int>                      meshCleanupOutlineBrushes;
                 public NativeList<OutputMeshCleanup.BrushOutlines> meshCleanupOutlines;
@@ -378,6 +379,7 @@ namespace Chisel.Core
                     if (t.patchedRenderBuffers.IsCreated)           t.patchedRenderBuffers.Dispose();
                     t.hotspotCut.Dispose();
                     if (t.meshCleanup.IsCreated)                    t.meshCleanup.Dispose();
+                    if (t.keptCuts.IsCreated)                       t.keptCuts.Dispose();
                     if (t.meshCleanupNeighbours.IsCreated)          t.meshCleanupNeighbours.Dispose();
                     if (t.meshCleanupOutlineBrushes.IsCreated)      t.meshCleanupOutlineBrushes.Dispose();
                     if (t.contentsVolumeNodes.IsCreated)            t.contentsVolumeNodes.Dispose();
@@ -754,6 +756,7 @@ namespace Chisel.Core
                 else
                     Temporaries.hotspotCut = HotspotCutState.Create(keptAllocator);
                 NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanup, keptAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.keptCuts, keptAllocator);
                 NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanupNeighbours, keptAllocator);
                 NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanupOutlineBrushes, keptAllocator);
                 NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanupOutlines, keptAllocator);
@@ -2570,6 +2573,42 @@ namespace Chisel.Core
                     smoothNormalsJob.Schedule(runInParallel,
                         JobHandles.Read(JobHandleType.decalVolumesJobHandle),
                         JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
+
+                    // last: it copies the finished triangles. Once more after the last such decal is gone, to free what it kept
+                    var anyKeptCuts = OutputKeptCuts.AnyIn(Temporaries.decalVolumes);
+                    if (anyKeptCuts || chiselLookupValues.drewKeptCuts)
+                    {
+                        var prepareKeptCutsJob = new PrepareKeptCutsJob
+                        {
+                            brushRenderData = Temporaries.brushRenderData,
+                            keptCutCache    = chiselLookupValues.keptCutCache,
+                            work            = Temporaries.keptCuts
+                        };
+                        prepareKeptCutsJob.Schedule(runInParallel,
+                            JobHandles.Read(JobHandleType.decalVolumesJobHandle),
+                            JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
+
+                        var drawKeptCutsJob = new DrawKeptCutsJob
+                        {
+                            meshQueries     = Temporaries.meshQueries,
+                            brushRenderData = Temporaries.brushRenderData.AsDeferredJobArray(),
+                            work            = Temporaries.keptCuts.AsDeferredJobArray()
+                        };
+                        drawKeptCutsJob.Schedule(runInParallel, Temporaries.keptCuts, 4,
+                            JobHandles.Read(JobHandleType.meshQueriesJobHandle, JobHandleType.decalVolumesJobHandle),
+                            JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
+
+                        var finishKeptCutsJob = new FinishKeptCutsJob
+                        {
+                            brushRenderData = Temporaries.brushRenderData,
+                            keptCutCache    = chiselLookupValues.keptCutCache,
+                            work            = Temporaries.keptCuts
+                        };
+                        finishKeptCutsJob.Schedule(runInParallel,
+                            JobHandles.Read(JobHandleType.decalVolumesJobHandle),
+                            JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
+                        chiselLookupValues.drewKeptCuts = anyKeptCuts;
+                    }
                 }
                 #endregion
 

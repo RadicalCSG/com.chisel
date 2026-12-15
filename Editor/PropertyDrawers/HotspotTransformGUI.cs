@@ -18,7 +18,7 @@ namespace Chisel.Editors
 
         static readonly GUIContent kTranslationContents = new("Translation", "How far a repeating tile's repeats move along the texture's right and up, in repeats");
         static readonly GUIContent kScaleContents       = new("Scale", "How many of the tile's pixels a unit of the surface takes, as the tile's pixels per unit times this: 2 draws the texture half as large. A negative U mirrors it left to right, a negative V top to bottom");
-        static readonly GUIContent kRotationContents    = new("Rotation", "Degrees the texture turns around the surface's normal, counter-clockwise seen from in front");
+        static readonly GUIContent kRotationContents    = new("Rotation", "Degrees the texture turns around the surface's normal, clockwise as the surface is seen");
         static readonly GUIContent kTileContents        = new("Hotspot Tile", "The tile of the material's hotspot layout this surface keeps; Automatic lets matching choose");
         static readonly GUIContent kPreviousContents    = new("<", "The previous variation: another of the tiles that fit this surface equally well, or another of the material's variants");
         static readonly GUIContent kNextContents        = new(">", "The next variation: another of the tiles that fit this surface equally well, or another of the material's variants");
@@ -34,22 +34,22 @@ namespace Chisel.Editors
 
         public static float Height => 4 * EditorGUIUtility.singleLineHeight + 3 * kSpacing;
 
-        // the steps beside the rotation field, counter-clockwise first; positive turns counter-clockwise seen from in front
-        internal static readonly float[] kTurns = { 15, 45, 90, -90, -45, -15 };
+        // the steps beside the rotation field, counter-clockwise ones first; positive turns clockwise seen from in front
+        internal static readonly float[] kTurns = { -90, -45, -15, 15, 45, 90 };
         internal static readonly GUIContent[] kTurnContents =
         {
-            new("+15", "Turn 15 degrees counter-clockwise"),
-            new("+45", "Turn 45 degrees counter-clockwise"),
-            new("+90", "A quarter turn counter-clockwise"),
-            new("-90", "A quarter turn clockwise"),
-            new("-45", "Turn 45 degrees clockwise"),
-            new("-15", "Turn 15 degrees clockwise"),
+            new("-90", "A quarter turn counter-clockwise"),
+            new("-45", "Turn 45 degrees counter-clockwise"),
+            new("-15", "Turn 15 degrees counter-clockwise"),
+            new("+15", "Turn 15 degrees clockwise"),
+            new("+45", "Turn 45 degrees clockwise"),
+            new("+90", "A quarter turn clockwise"),
         };
         internal const float kMinRotationFieldWidth = 40;
 
         // the steps shown as the row narrows: all of them, then without the 45 degree ones, then only the 15 degree ones,
         // then none
-        static readonly int[][] kTurnsByRoom = { new[] { 0, 1, 2, 3, 4, 5 }, new[] { 0, 2, 3, 5 }, new[] { 0, 5 }, new int[0] };
+        static readonly int[][] kTurnsByRoom = { new[] { 0, 1, 2, 3, 4, 5 }, new[] { 0, 2, 3, 5 }, new[] { 2, 3 }, new int[0] };
 
         // The most steps that fit at their width beside the field
         internal static int[] TurnsShown(Rect position)
@@ -64,6 +64,17 @@ namespace Chisel.Editors
 
         // the angle a step leaves, kept within 0 to 360
         internal static float Turned(float rotation, float turn) => Mathf.Repeat(rotation + turn, 360);
+
+        // A hotspot mapped surface's rotation, which is stored counter-clockwise, as it is shown: clockwise, as a planar
+        // mapping's. The rotate tool leaves one from 0 to 360, shown the short way round
+        internal static float ShownRotation(float stored)
+        {
+            var shown = 0 - stored;
+            return shown <= -180 ? shown + 360 : shown;
+        }
+
+        // A shown rotation of a hotspot mapped surface as it is stored
+        internal static float StoredRotation(float shown) => 0 - shown;
 
         internal static Rect RotationFieldRect(Rect position)
         {
@@ -163,9 +174,9 @@ namespace Chisel.Editors
                 EditorGUI.indentLevel = 0;
                 EditorGUI.showMixedValue = rotation.hasMultipleDifferentValues;
                 EditorGUI.BeginChangeCheck();
-                var newRotation = RotationField(field, rotation.floatValue);
+                var newRotation = RotationField(field, ShownRotation(rotation.floatValue));
                 if (EditorGUI.EndChangeCheck())
-                    rotation.floatValue = newRotation;
+                    rotation.floatValue = StoredRotation(newRotation);
                 EditorGUI.indentLevel = prevIndent;
 
                 field = Row(ref position, kTileContents, hasLabel);

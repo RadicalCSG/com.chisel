@@ -192,7 +192,8 @@ namespace Chisel.Editors
                     } else
                     {
                         position.height = UVMatrixPropertyDrawer.DefaultHeight;
-                        EditorGUI.PropertyField(position, uv0Prop, !hasLabel ? GUIContent.none : kUV0Contents, false);
+                        UVMatrixPropertyDrawer.OnGUI(position, uv0Prop, !hasLabel ? GUIContent.none : kUV0Contents,
+                                                     surfaces.Count > 0 && ChiselTextureLock.IsDrawnTurned(surfaces[0]));
                     }
                     position.y += position.height + kSpacing;
 

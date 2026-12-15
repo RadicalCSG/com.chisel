@@ -107,7 +107,7 @@ namespace Chisel.Editors
             titleContent = new GUIContent("Surface Browser", ChiselEditorResources.LoadIconImages(ChiselIcon.SurfaceBrowser)?[0]);
             model.isFavorite  = item => ChiselSurfaceBrowserPrefs.IsFavorite(item.guid);
             model.recent      = () => ChiselSurfaceBrowserPrefs.Recent;
-            model.isInScene   = item => ChiselSceneMaterialUsage.SurfacesUsing(item.guid) > 0;
+            model.isInScene   = item => ChiselSceneMaterialUsage.UsesOf(item.guid) > 0;
             model.isDecal     = item => ChiselSurfaceBrowserDecals.IsDecal(Load(item));
             model.isSetUp     = item => MetadataOf(Load(item)) != null;
             model.learnAsset  = item => item.labels = ChiselAssetLabels.Get(item.preset ? (UnityEngine.Object)LoadPreset(item) : Load(item));
@@ -370,7 +370,7 @@ namespace Chisel.Editors
         void Filter()
         {
             shown = model.Filter(search, (ChiselSurfaceBrowserModel.QuickAccess)quick, folders, label,
-                                 (ChiselSurfaceBrowserModel.Sort)sort, item => ChiselSceneMaterialUsage.SurfacesUsing(item.guid));
+                                 (ChiselSurfaceBrowserModel.Sort)sort, item => ChiselSceneMaterialUsage.UsesOf(item.guid));
             // a card being renamed that is no longer shown is renamed as typed so far, not left waiting
             if (cardRenameGuid != null && !shown.Exists(item => item.guid == cardRenameGuid))
             {

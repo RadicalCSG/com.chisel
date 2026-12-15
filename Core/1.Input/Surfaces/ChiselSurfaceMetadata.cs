@@ -52,6 +52,14 @@ namespace Chisel.Core
 		// Whether the material is placed as a decal, and what its new decals start from; not used when building meshes
 		public ChiselDecalDefaults decalDefaults = ChiselDecalDefaults.Default;
 		public const string kDecalDefaultsFieldName = nameof(decalDefaults);
+		// Its decals take the place of the surface they cover, instead of being drawn over it; not used by polygon decals,
+		// which have a surface's material
+		public bool replaceSurface;
+		public const string kReplaceSurfaceFieldName = nameof(replaceSurface);
+
+		/// <summary>Whether a decal of this material replaces the surface it covers: only a decal material's do</summary>
+		public bool DecalsReplaceSurface => decalDefaults.isDecal && replaceSurface;
+
 		// The scale the uvs of surfaces with this material get before their own uv matrix, instead of the one from the
 		// texture's aspect (ChiselTextureScale); it reaches the meshes through ChiselTextureScale, not this hash
 		public bool    overrideUVScale;

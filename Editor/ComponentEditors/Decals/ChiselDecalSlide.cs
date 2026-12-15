@@ -113,9 +113,8 @@ namespace Chisel.Editors
             var polygon = decal as ChiselPolygonDecalComponent;
             if (polygon != null)
                 ShapeOf(polygon, s_Shape);
-            // a box decal faces out of its surface, a polygon decal into it
-            var facing   = polygon != null ? -normal.normalized : normal.normalized;
-            var rotation = Quaternion.FromToRotation(transform.forward, facing) * transform.rotation;
+            // a decal projects along its Z, into its surface
+            var rotation = Quaternion.FromToRotation(transform.forward, -normal.normalized) * transform.rotation;
             transform.SetPositionAndRotation(point, rotation);
             if (decal is ChiselDecalComponent box)
                 ChiselSurfaceBrowserDecals.OnPartOf(box, hit, box.OnEveryPart);

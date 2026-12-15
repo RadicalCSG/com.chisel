@@ -544,7 +544,7 @@ namespace Chisel.Editors
                 {
                     position = EditorGUILayout.GetControlRect(true, UVMatrixPropertyDrawer.DefaultHeight);
                     if (UV0Prop != null)
-                        EditorGUI.PropertyField(position, UV0Prop, SurfaceDetailsPropertyDrawer.kUV0Contents, true);
+                        UVMatrixPropertyDrawer.OnGUI(position, UV0Prop, SurfaceDetailsPropertyDrawer.kUV0Contents, ChiselTextureLock.IsDrawnTurned(surfaces[0].SurfaceReference));
                 }
 
                 if (paintSpacingProp != null && SurfaceDetailsPropertyDrawer.TakesPaint(surfaces[0].Surface.RenderMaterial))
@@ -1397,17 +1397,24 @@ namespace Chisel.Editors
             return offset;
         }
 
+        // The normal, in the world, of the side a surface is drawn on: a room's walls are seen from behind their plane
+        internal static Vector3? DrawnNormal(SurfaceReference surface)
+        {
+            var plane = surface.WorldPlane;
+            if (!plane.HasValue)
+                return null;
+            return ChiselTextureLock.IsDrawnTurned(surface) ? -plane.Value.normal : plane.Value.normal;
+        }
+
         // A hotspot surface's texture turned along with the mouse (degrees, about the drag plane's normal)
         internal static void RotateHotspot(SurfaceReference surface, int index, Vector3 worldNormal, float degrees)
         {
             var start   = s_SelectedHotspots[index];
             var details = surface.SurfaceDetails;
-            // counter-clockwise seen from in front is a negative turn about the surface's normal
-            var plane   = surface.WorldPlane;
-            var facing  = plane.HasValue && Vector3.Dot(plane.Value.normal, worldNormal) < 0 ? -1 : 1;
-            // a mirrored texture turns the other way
-            if (start.mirror != start.mirrorY)
-                facing = -facing;
+            // its rotation is counter-clockwise as the surface is seen, also mirrored: a negative turn about the normal of
+            // the side it is drawn on
+            var normal  = DrawnNormal(surface);
+            var facing  = normal.HasValue && Vector3.Dot(normal.Value, worldNormal) < 0 ? -1 : 1;
             var rotation = start.rotation - degrees * facing;
             details.hotspot.rotation = rotation - 360 * Mathf.Floor(rotation / 360);
             surface.SurfaceDetails = details;

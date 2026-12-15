@@ -76,7 +76,8 @@ namespace Chisel.Core.Tests
                 v0 = new DecalClipVertex { position = a, barycentric = new double3(1, 0, 0) },
                 v1 = new DecalClipVertex { position = b, barycentric = new double3(0, 1, 0) },
                 v2 = new DecalClipVertex { position = c, barycentric = new double3(0, 0, 1) },
-                owner = -1
+                owner  = -1,
+                region = -1
             };
         }
 
@@ -307,21 +308,83 @@ namespace Chisel.Core.Tests
             Assert.That(Volume(instance).Reaches(floor), Is.True, "the turned cube's edge reaches 0.71 down");
         }
 
-        // On a surface, an omni-directional decal is its whole image laid flat round the point under its center, its right
-        // along the surface texture's u
+        // On a surface, an omni-directional decal is its whole image laid flat round the point under its center
         [Test]
         public void AnOmniDecal_OnASurface_IsItsImageRoundThePointUnderItsCenter()
         {
-            var instance = Decal(new float3(0.5f, 0.5f, 1), float4x4.identity, projection: ChiselDecalProjection.Omni);
-            instance.settings.center = new float3(1, 0.3f, 2);
-            var surface = Volume(instance).OnSurface(new double3(0, 1, 0), new double3(5, 0, 5), new double3(1, 0, 0));
+            var lookingDown = new float4x4(new float4(1, 0, 0, 0), new float4(0, 0, 1, 0), new float4(0, -1, 0, 0), new float4(1, 0.3f, 2, 1));
+            var surface = OnSurface(lookingDown, new double3(0, 1, 0), new double3(5, 0, 5));
             Assert.That(surface.IsOmni, Is.False);
-            // the image's up is the normal turned from u: -z
             Assert.That(math.distance(surface.ProjectUV(new double3(1, 0, 2)), new float2(0.5f, 0.5f)), Is.LessThan(1e-5f));
-            Assert.That(math.distance(surface.ProjectUV(new double3(1.25, 0, 1.75)), new float2(1, 1)), Is.LessThan(1e-5f));
+            Assert.That(math.distance(surface.ProjectUV(new double3(1.25, 0, 2.25)), new float2(1, 1)), Is.LessThan(1e-5f));
             Assert.That(surface.Contains(new double3(1.2, 0, 2.2)), Is.True);
             Assert.That(surface.Contains(new double3(1.3, 0, 2)), Is.False, "past the image's side");
             Assert.That(surface.Accepts(new double3(0, 1, 0), new double3(1, 0, 2)), Is.True);
+        }
+
+        static DecalVolume OnSurface(float4x4 decalToTree, double3 normal, double3 pointOnPlane)
+        {
+            return Volume(Decal(new float3(0.5f, 0.5f, 2), decalToTree, projection: ChiselDecalProjection.Omni)).OnSurface(normal, pointOnPlane);
+        }
+
+        // Which way the image's right and up lie in the tree
+        static void ImageAxes(DecalVolume volume, out float3 right, out float3 up)
+        {
+            var origin = volume.ProjectUV(double3.zero);
+            var x = volume.ProjectUV(new double3(1, 0, 0)) - origin;
+            var y = volume.ProjectUV(new double3(0, 1, 0)) - origin;
+            var z = volume.ProjectUV(new double3(0, 0, 1)) - origin;
+            right = math.normalizesafe(new float3(x.x, y.x, z.x));
+            up    = math.normalizesafe(new float3(x.y, y.y, z.y));
+        }
+
+        [Test]
+        public void AnOmniDecal_OnASurfaceItFaces_LiesAsAnOrthographicOne([Values] bool mirrored)
+        {
+            var random = new Random(11);
+            for (int i = 0; i < 100; i++)
+            {
+                var decalToTree = float4x4.TRS(random.NextFloat3(-5, 5), random.NextQuaternionRotation(), new float3(mirrored ? -2 : 2, 0.5f, 3));
+                var forward     = math.normalize(decalToTree.c2.xyz);
+                var onSurface   = OnSurface(decalToTree, -forward, decalToTree.c3.xyz + forward * 0.2f);
+                var straight    = Volume(Decal(new float3(0.5f, 0.5f, 2), decalToTree));
+                var point       = math.transform(decalToTree, random.NextFloat3(-0.25f, 0.25f));
+                Assert.That(math.distance(onSurface.ProjectUV(point), straight.ProjectUV(point)), Is.LessThan(1e-4f), $"decal {i}");
+            }
+        }
+
+        // An upright decal facing a wall: upright on the walls beside and behind it too, and folded round its lower or upper
+        // side on the floor and ceiling. Surfaces are a hair off, as after a rotation, which may not turn the image
+        [TestCase( 0,  0, -1,   1, 0,  0,   0, 1,  0, TestName = "AnOmniDecal_ReadsTheSameOnEverySide(the wall it faces)")]
+        [TestCase( 0,  0,  1,  -1, 0,  0,   0, 1,  0, TestName = "AnOmniDecal_ReadsTheSameOnEverySide(behind it)")]
+        [TestCase( 1,  0,  0,   0, 0,  1,   0, 1,  0, TestName = "AnOmniDecal_ReadsTheSameOnEverySide(to its left)")]
+        [TestCase(-1,  0,  0,   0, 0, -1,   0, 1,  0, TestName = "AnOmniDecal_ReadsTheSameOnEverySide(to its right)")]
+        [TestCase( 0,  1,  0,   1, 0,  0,   0, 0,  1, TestName = "AnOmniDecal_ReadsTheSameOnEverySide(the floor)")]
+        [TestCase( 0, -1,  0,   1, 0,  0,   0, 0, -1, TestName = "AnOmniDecal_ReadsTheSameOnEverySide(the ceiling)")]
+        public void AnOmniDecal_ReadsTheSameOnEverySide(float nx, float ny, float nz, float rx, float ry, float rz, float ux, float uy, float uz)
+        {
+            var random = new Random(5);
+            for (int i = 0; i < 50; i++)
+            {
+                var normal = math.normalize(new double3(nx, ny, nz) + random.NextDouble3(-1e-5, 1e-5));
+                ImageAxes(OnSurface(float4x4.identity, normal, -normal * 0.2), out var right, out var up);
+                Assert.That(math.distance(right, new float3(rx, ry, rz)), Is.LessThan(1e-3f), $"its right is {right}");
+                Assert.That(math.distance(up, new float3(ux, uy, uz)), Is.LessThan(1e-3f), $"its up is {up}");
+            }
+        }
+
+        // Whichever way the surface faces and the decal is turned or sheared, the image isn't mirrored
+        [Test]
+        public void AnOmniDecal_IsNeverMirrored()
+        {
+            var random = new Random(3);
+            for (int i = 0; i < 1000; i++)
+            {
+                var sheared = math.mul(float4x4.Scale(random.NextFloat3(0.5f, 2)), new float4x4(random.NextQuaternionRotation(), random.NextFloat3(-5, 5)));
+                var normal  = (double3)random.NextFloat3Direction();
+                ImageAxes(OnSurface(sheared, normal, double3.zero), out var right, out var up);
+                Assert.That(math.dot(math.cross(up, right), (float3)normal), Is.GreaterThan(0.999f), $"decal {i}");
+            }
         }
 
         // A mapping turned with TurnMapping gives the same image coordinates as the mapping, turned

@@ -34,18 +34,22 @@ namespace Chisel.Components
 
             // a hotspot tile is laid out as seen from the side the surface is drawn on
             var localNormal = math.normalizesafe(plane.xyz);
-            var turned      = IsDrawnTurned(surface, treePlane.xyz);
+            var turned      = IsDrawnTurned(surface);
             details.hotspot = ToggledHotspot(surface, details.hotspot, toWorld, turned ? -treePlane.xyz : treePlane.xyz, localNormal,
                                              turned ? -localNormal : localNormal, nodeToTree, treeToNode);
             return Flip(details, toWorld);
         }
 
-        // Whether the surface was last drawn turned round, seen from behind its brush's plane (treeNormal): every vertex
-        // of it facing the other way, as GenerateSurfaceTrianglesJob decides it
-        static bool IsDrawnTurned(SurfaceReference surface, float3 treeNormal)
+        // Whether the surface was last drawn turned round, seen from behind its brush's plane: every vertex of it facing
+        // the other way, as GenerateSurfaceTrianglesJob decides it
+        public static bool IsDrawnTurned(SurfaceReference surface)
         {
-            if (!ChiselHotspotRepeats.TryGetBuilt(surface, out var buffer))
+            if (surface == null || !surface.brush.Valid || !ChiselHotspotRepeats.TryGetBuilt(surface, out var buffer))
                 return false;
+            var brushMesh = surface.BrushMeshBlob;
+            if (!brushMesh.IsCreated || surface.surfaceIndex < 0 || surface.surfaceIndex >= brushMesh.Value.localPlanes.Length)
+                return false;
+            var treeNormal = math.mul(math.transpose(surface.brush.TreeToNodeSpaceMatrix), brushMesh.Value.localPlanes[surface.surfaceIndex]).xyz;
             ref var vertices = ref buffer.Value.surfaces[surface.surfaceIndex].renderVertices;
             if (vertices.Length == 0)
                 return false;
