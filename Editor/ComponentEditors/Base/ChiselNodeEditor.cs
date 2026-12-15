@@ -825,6 +825,7 @@ namespace Chisel.Editors
         // Note: name is the same for every generator, but is hidden inside a generic class, hence the use of ChiselBrushDefinition
         const string kDefinitionName = ChiselNodeGeneratorComponent<ChiselBrushDefinition>.kDefinitionName;
         
+        readonly ChiselInspectorDrag m_InspectorDrag = new();
         List<SerializedProperty> children = new List<SerializedProperty>();
         SerializedProperty definitionSerializedProperty;
         protected void InitDefaultInspector()
@@ -880,6 +881,7 @@ namespace Chisel.Editors
                     !serializedObject.targetObject)
                     return;
                 serializedObject.Update();
+                m_InspectorDrag.BeginEvent();
                 EditorGUI.BeginChangeCheck();
                 {
                     for (int i = 0; i < children.Count; i++)
@@ -889,7 +891,7 @@ namespace Chisel.Editors
                 }
                 if (EditorGUI.EndChangeCheck())
                 {
-                    ChiselEditability.TryApply(serializedObject);
+                    m_InspectorDrag.Apply(serializedObject, kDefinitionName);
                     OnTargetModifiedInInspector();
                 }
             }
@@ -1187,6 +1189,7 @@ namespace Chisel.Editors
             Reset();
             Tools.hidden = false;
 
+            m_InspectorDrag.End();
             ShutdownInspector();
         }
 
@@ -1300,6 +1303,7 @@ namespace Chisel.Editors
                 return;
             Profiler.BeginSample("OnInspectorGUI");
             serializedObject.Update();
+            m_InspectorDrag.BeginEvent();
 
             base.OnChiselInspectorGUI();
             try
@@ -1313,7 +1317,7 @@ namespace Chisel.Editors
                 }
                 if (EditorGUI.EndChangeCheck())
                 {
-                    ChiselEditability.TryApply(serializedObject);
+                    m_InspectorDrag.Apply(serializedObject, kDefinitionName);
                 }
                 ChiselGeneratorMaterialPresets.InspectorGUI(targets);
             }

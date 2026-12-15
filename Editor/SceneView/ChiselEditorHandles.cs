@@ -44,6 +44,64 @@ namespace Chisel.Editors
                 s_InternalMouseRay = UnityEditor.HandleUtility.GUIPointToWorldRay(Event.current.mousePosition);
         }
 
+        // While a handle of a generator is dragged: which one, the generator, and the generator's definition as it was when the
+        // drag began
+        int                 dragControl;
+        ChiselNodeComponent dragGenerator;
+        string              dragStart;
+        bool                changeRefused;
+
+        public void RefuseChange() { changeRefused = true; }
+
+        // Edits a generator with its handles. Each step of a drag starts from the generator as it was when the drag began, so
+        // what a step changes besides the value dragged, or validating it corrects, isn't kept in the next one: dragged back
+        // to where it started, the generator is as it was. Handles give a drag's value from where it started for this, not from
+        // where the last step left it
+        internal void EditDefinition<DefinitionType>(ChiselNodeGeneratorComponent<DefinitionType> generator)
+            where DefinitionType : IChiselNodeGenerator, new()
+        {
+            if (dragControl != GUIUtility.hotControl)
+            {
+                dragControl   = GUIUtility.hotControl;
+                dragGenerator = null;
+                dragStart     = null;
+            }
+
+            // a point put on a side of its shape: the sides keep their surfaces, before validating grows them
+            var shaped       = generator as IChiselShapeSides;
+            var pointsBefore = shaped?.Shape?.controlPoints;
+
+            // only one generator has the handle that is dragged: once known, the others have nothing to start from
+            if (Event.current.type == EventType.MouseDrag && dragControl != 0 && (dragGenerator == null || dragGenerator == generator))
+            {
+                var before    = JsonUtility.ToJson(generator.definition);
+                // recorded as the last step left it, as that is what this step changes
+                var fromStart = dragStart != null && dragStart != before && RecordUndo(Undo.GetCurrentGroupName(), generator);
+                if (fromStart)
+                {
+                    pointsBefore = pointsBefore?.Clone() as CurveControlPoint2D[];
+                    JsonUtility.FromJsonOverwrite(dragStart, generator.definition);
+                }
+
+                changeRefused = false;
+                EditorGUI.BeginChangeCheck();
+                generator.definition.OnEdit(this);
+                var changed = EditorGUI.EndChangeCheck();
+                if (changed && dragStart == null)
+                {
+                    dragGenerator = generator;
+                    dragStart     = before;
+                }
+                if (fromStart && (!changed || changeRefused))
+                    JsonUtility.FromJsonOverwrite(before, generator.definition);
+            } else
+                generator.definition.OnEdit(this);
+
+            var pointsAfter = shaped?.Shape?.controlPoints;
+            if (!ReferenceEquals(pointsBefore, pointsAfter))
+                generator.KeepSurfacesOfSides(pointsBefore, pointsAfter, shaped.FirstSideSurface);
+        }
+
         public void End()
         {
             if (s_EditorHandlesToDraw.Count > 0)
@@ -1360,25 +1418,6 @@ namespace Chisel.Editors
                 return false;
             radius1 = newRadius1;
             radius2 = newRadius2;
-            this.modified = true;
-            return true;
-        }
-
-        public bool DoRotatableLineHandle(ref float angle, Vector3 origin, float diameter, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, string undoMessage = null, float lineStart = 0)
-        {
-            EditorGUI.BeginChangeCheck();
-            var id = GUIUtility.GetControlID(kDoDirectionHandleHash, FocusType.Passive);
-            this.lastHandleHadFocus = focusControl == id;
-            var prevColor = color;
-            color = GetStateColor(color, lastHandleHadFocus, backfaced);
-            var newAngle = RotatableLineHandle.DoHandle(id, angle, origin, diameter, handleDir, slideDir1, slideDir2, lineStart: lineStart);
-            color = prevColor;
-            if (!EditorGUI.EndChangeCheck())
-                return false;
-
-            if (!RecordUndo(undoMessage))
-                return false;
-            angle = newAngle;
             this.modified = true;
             return true;
         }

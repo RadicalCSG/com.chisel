@@ -60,6 +60,19 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // a drag that gets to a grid point exactly, or to within what a float makes of it, stays there
+        [TestCase(2, 0)]
+        [TestCase(1.999995f, -0.000002f)]
+        [TestCase(2.00002f, 3)]
+        public void DraggedOntoAGridPoint_ItIsOnThatPoint(float x, float z)
+        {
+            Snapping.MoveSnappingSteps = new Vector3(1, 1, 1);
+            var start   = new Vector3(0, 0, 4);
+            var extents = new Extents3D(start);
+            var snapped = Grid.DefaultGrid.SnapExtents3D(extents, start + new Vector3(x, 0, z), start, Grid.DefaultGrid, out _);
+            Assert.That(Vector3.Distance(snapped, start + new Vector3(Mathf.Round(x), 0, Mathf.Round(z))), Is.LessThan(1e-4f), $"{snapped}");
+        }
+
         // The point a drag is at snaps at the step the handle sets at that moment, not at the step it had
         // when the drag started. A handle that snaps at the size of Unity's grid sets it again on every
         // drag, so the grid size hotkeys take effect while the handle is held.

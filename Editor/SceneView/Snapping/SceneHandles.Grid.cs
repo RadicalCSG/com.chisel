@@ -519,11 +519,6 @@ namespace Chisel.Editors
                 if (haveCustomSnapping) 
                     Snapping.SendCustomSnappedEvents(quantizedOffset, customDistances, 0);
 
-                if (absSnappedOffset.x == 0 &&
-                    absSnappedOffset.y == 0 &&
-                    absSnappedOffset.z == 0)
-                    return worldStartPosition;
-
                 var snappedOffsetInWorldSpace	= gridToWorldSpace.MultiplyVector(offsetInGridSpace - snappedOffset);
                 var snappedPositionInWorldSpace	= (worldStartPosition + snappedOffsetInWorldSpace);
 

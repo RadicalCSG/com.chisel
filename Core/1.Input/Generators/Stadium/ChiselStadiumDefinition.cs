@@ -385,10 +385,14 @@ namespace Chisel.Core
 
             // the side opposite the dragged one stays where it is; a drag that would make it flat isn't taken, and its
             // sides can't be dragged through each other
-            if (heightDragged && math.abs(topPoint.y - bottomPoint.y) >= ChiselGeneratorLimits.kMinSize)
+            if (heightDragged)
             {
-                settings.height   = topPoint.y - bottomPoint.y;
-                settings.origin.y = bottomPoint.y;
+                if (math.abs(topPoint.y - bottomPoint.y) >= ChiselGeneratorLimits.kMinSize)
+                {
+                    settings.height   = topPoint.y - bottomPoint.y;
+                    settings.origin.y = bottomPoint.y;
+                } else
+                    handles.RefuseChange();
             }
             if (leftDragged || rightDragged)
                 (settings.width, settings.origin.x) = ChiselGeneratorLimits.SizeAndMiddle(rightPoint.x, leftPoint.x, ChiselStadium.kMinDiameter, highDragged: leftDragged);

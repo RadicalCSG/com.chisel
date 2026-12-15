@@ -234,6 +234,7 @@ namespace Chisel.Core
             var diameterZ = settings.diameterXYZ.z;
             IChiselHandleRendererExtensions.PlaceEllipseQuarters(quarters, center, normal, Vector3.zero, diameterX, diameterZ);
 
+            var heightDragged = false;
             {
                 handles.DoDraggableEllipse(ref diameterX, ref diameterZ, center, Vector3.right, Vector3.forward, quarters);
 
@@ -241,7 +242,7 @@ namespace Chisel.Core
                     var isBottomBackfaced	= false;
                     
                     handles.backfaced = isBottomBackfaced;
-                    handles.DoDirectionHandle(ref bottomPoint, -normal);
+                    heightDragged |= handles.DoDirectionHandle(ref bottomPoint, -normal);
                     handles.backfaced = false;
                 }
 
@@ -249,7 +250,7 @@ namespace Chisel.Core
                     var isTopBackfaced		= false;
                     
                     handles.backfaced = isTopBackfaced;
-                    handles.DoDirectionHandle(ref topPoint, normal);
+                    heightDragged |= handles.DoDirectionHandle(ref topPoint, normal);
                     handles.backfaced = false;
                 }
             }
@@ -263,7 +264,9 @@ namespace Chisel.Core
                 {
                     diameter.y       = topPoint.y - bottomPoint.y;
                     settings.offsetY = bottomPoint.y;
-                }
+                } else
+                if (heightDragged)
+                    handles.RefuseChange();
                 settings.diameterXYZ = diameter;
             }
 

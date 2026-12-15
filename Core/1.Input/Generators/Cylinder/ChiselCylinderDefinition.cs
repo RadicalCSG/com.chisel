@@ -516,6 +516,21 @@ namespace Chisel.Core
                 bottomPoint     = Vector3.up * bottomY;
             
             
+                // placed first: the horizon below is looked for on them
+                fullTopCircleHandle.Center       = topPoint;
+                fullBottomCircleHandle.Center    = bottomPoint;
+
+                fullTopCircleHandle.DiameterX    = tempTopDiameterX;
+                fullTopCircleHandle.DiameterZ    = tempTopDiameterZ;
+                fullBottomCircleHandle.DiameterX = tempBottomDiameterX;
+                fullBottomCircleHandle.DiameterZ = tempBottomDiameterZ;
+
+                fullTopCircleHandle.Normal = normal;
+                fullBottomCircleHandle.Normal = -normal;
+                // out of the cylinder at its ends, so from inside the part behind is fainter
+                fullTopCircleHandle.Outward = normal;
+                fullBottomCircleHandle.Outward = -normal;
+
                 // Render vertical horizon of cylinder
                 Vector3 bottomPointA, topPointA;
                 Vector3 bottomPointB, topPointB;
@@ -616,23 +631,9 @@ namespace Chisel.Core
                 verticalHandle2.From = bottomPointB;
                 verticalHandle2.To   = topPointB;
                 
-                fullTopCircleHandle.Center       = topPoint;
-                fullBottomCircleHandle.Center    = bottomPoint;
-                
-                fullTopCircleHandle.DiameterX    = tempTopDiameterX;
-                fullTopCircleHandle.DiameterZ    = tempTopDiameterZ;
-                fullBottomCircleHandle.DiameterX = tempBottomDiameterX;
-                fullBottomCircleHandle.DiameterZ = tempBottomDiameterZ;
-
                 topHandle   .Origin = topPoint;
                 bottomHandle.Origin = bottomPoint;
 
-
-                fullTopCircleHandle.Normal = normal;
-                fullBottomCircleHandle.Normal = -normal;
-                // out of the cylinder at its ends, so from inside the part behind is fainter
-                fullTopCircleHandle.Outward = normal;
-                fullBottomCircleHandle.Outward = -normal;
 
                 topHandle.Normal = normal;
                 bottomHandle.Normal = -normal;
@@ -733,7 +734,8 @@ namespace Chisel.Core
                     cylinderHandles.bottomY = bottomY;
                     settings.height         = topY - bottomY;
                     settings.bottomOffset   = bottomY;
-                }
+                } else
+                    handles.RefuseChange();
             }
 
 

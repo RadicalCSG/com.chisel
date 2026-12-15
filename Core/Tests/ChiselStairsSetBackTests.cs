@@ -13,8 +13,10 @@ namespace Chisel.Core.Tests
 
         static IEnumerable<float> Drag(float from, float to)
         {
-            for (int i = 0; i <= kStepsOfADrag; i++)
+            for (int i = 0; i < kStepsOfADrag; i++)
                 yield return math.lerp(from, to, i / (float)kStepsOfADrag);
+            // lerp can end a rounding error away from it
+            yield return to;
         }
 
         static void AssertSameBrushes(List<List<GeneratedBrushes.Face>> expected, List<List<GeneratedBrushes.Face>> actual)

@@ -362,14 +362,12 @@ namespace Chisel.Editors
             Measurements.BeginLabels();
             try
             {
-                // a point put on a side of its shape: the sides keep their surfaces, before validating grows them
-                var shaped = generator as IChiselShapeSides;
-                var before = shaped?.Shape?.controlPoints;
-                generator.definition.OnEdit(handles);
-                var after  = shaped?.Shape?.controlPoints;
-                if (!ReferenceEquals(before, after))
-                    generator.KeepSurfacesOfSides(before, after, shaped.FirstSideSurface);
-                (handles as ChiselEditorHandles)?.DoDefaultMoveGizmo();
+                if (handles is ChiselEditorHandles editorHandles)
+                {
+                    editorHandles.EditDefinition(generator);
+                    editorHandles.DoDefaultMoveGizmo();
+                } else
+                    generator.definition.OnEdit(handles);
             }
             finally { Measurements.EndLabels(); }
         }

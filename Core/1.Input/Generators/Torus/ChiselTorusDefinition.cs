@@ -607,17 +607,21 @@ namespace Chisel.Core
         static float2 QuarterSide(int quarter) => quarter switch { 0 => new float2(1, 1), 1 => new float2(1, -1), 2 => new float2(-1, -1), _ => new float2(-1, 1) };
 
         // Resizes the outside around a tube that stays as wide, or as wide as fits without a hole. One made narrower for that
-        // gets its width back when there is room again, unless something else changed it or the outside
+        // gets its width back when there is room again, unless something else changed it or the outside: it is then neither as
+        // it was resized last, nor as it was before that, which is where each step of a drag starts from
         struct KeptWidth
         {
             float outer, tube, wanted;
+            float outerBefore, tubeBefore;
 
             public void Resize(ref float outerDiameter, ref float tubeWidth, float diameter)
             {
                 if (diameter == outerDiameter)
                     return;
-                if (outerDiameter != outer || tubeWidth != tube)
+                if ((outerDiameter != outer || tubeWidth != tube) && (outerDiameter != outerBefore || tubeWidth != tubeBefore))
                     wanted = tubeWidth;
+                outerBefore   = outerDiameter;
+                tubeBefore    = tubeWidth;
                 outerDiameter = outer = math.max(diameter, ChiselTorus.kMinTubeDiameter * 2);
                 tubeWidth     = tube  = math.clamp(wanted, ChiselTorus.kMinTubeDiameter, outer * 0.5f);
             }
