@@ -66,13 +66,37 @@ namespace Chisel.Core.Tests
             Assert.That(handles.outlines.Exists(IsSpoke), Is.False, "none of them whole");
         }
 
-        // not all the way round, it starts with a side: the lines there are edges
+        // not all the way round, it starts and ends with a side: the lines there are edges
         [Test]
-        public void ARevolvedShapeThatIsOpen_HasEdgesWhereItStarts()
+        public void ARevolvedShapeThatIsOpen_HasEdgesWhereItStartsAndEnds()
         {
             var handles = Revolved(180, new Vector2(0, 0), new Vector2(0, 2), new Vector2(1, 2), new Vector2(1, 0));
             Assert.That(handles.flatLines, Has.Count.EqualTo(14));
-            Assert.That(handles.outlines.FindAll(IsSpoke), Has.Count.EqualTo(2), "where it starts");
+            Assert.That(handles.outlines.FindAll(IsSpoke), Has.Count.EqualTo(4), "where it starts and where it ends");
+        }
+
+        // the whole outline of its shape, as an edge, at both its ends
+        [Test]
+        public void ARevolvedShapeThatIsOpen_HasItsShapeAtBothEnds([Values(90, 200, 359)] int totalAngle, [Values(0, 30)] int startAngle)
+        {
+            var points     = new Vector2[] { new(1, 0), new(1, 2), new(2, 3), new(3, 0) };
+            var definition = RevolvedShape(totalAngle, points);
+            definition.settings.startAngle = startAngle;
+            var handles = Edited(definition);
+            foreach (var angle in new[] { startAngle, startAngle + totalAngle })
+            {
+                var turn = Quaternion.AngleAxis(angle, Vector3.up);
+                for (int i = 0; i < points.Length; i++)
+                {
+                    Vector3 from = turn * points[i], to = turn * points[(i + 1) % points.Length];
+                    var drawn = handles.strokes.FindAll(stroke => stroke.mode == LineMode.ZTest &&
+                                                                  ((Vector3.Distance(stroke.from, from) < 1e-3f && Vector3.Distance(stroke.to, to)   < 1e-3f) ||
+                                                                   (Vector3.Distance(stroke.from, to)   < 1e-3f && Vector3.Distance(stroke.to, from) < 1e-3f)));
+                    Assert.That(drawn, Has.Count.EqualTo(1), $"{from} - {to} at {angle}");
+                    Assert.That(drawn[0].dashSize, Is.Zero);
+                    Assert.That(drawn[0].color, Is.EqualTo(Color.white), "an edge");
+                }
+            }
         }
 
         [Test]

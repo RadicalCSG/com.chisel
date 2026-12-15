@@ -164,7 +164,9 @@ namespace Chisel.Core.Tests
         public bool      backfaced     { get; set; }
         public bool      IsIn2DMode    => false;
         public Color GetStateColor(Color baseColor, bool hasFocus, bool isBackfaced) { return baseColor; }
-        public void RenderBox(Bounds bounds) { }
+        // the boxes drawn by RenderBox, in the matrix's space
+        public readonly List<Bounds> boxes = new();
+        public void RenderBox(Bounds bounds) { boxes.Add(bounds); }
         // how often the lengths of a box were shown, only drawn or to type in
         public int boxMeasurements;
         public void RenderBoxMeasurements(Bounds bounds) { boxMeasurements++; }
@@ -208,24 +210,28 @@ namespace Chisel.Core.Tests
         }
 
         // IChiselHandleAllocation
+        // when set, what makes the handles, to have the ones a scene view draws
+        public IChiselHandleAllocation allocation;
         public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360) { return CreateCircleHandle(center, normal, diameter, startAngle, angles); }
         public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360)
         {
+            if (allocation != null) return allocation.CreateCircleHandle(center, normal, diameter, startAngle, angles);
             return new Handle { Center = center, Normal = normal, Diameter = diameter, DiameterX = diameter, DiameterZ = diameter, StartAngle = startAngle, TotalAngles = angles };
         }
         public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, Color color, float rotation = 0, float startAngle = 0, float angles = 360) { return CreateEllipsoidHandle(center, normal, diameterX, diameterZ, rotation, startAngle, angles); }
         public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, float rotation = 0, float startAngle = 0, float angles = 360)
         {
+            if (allocation != null) return allocation.CreateEllipsoidHandle(center, normal, diameterX, diameterZ, rotation, startAngle, angles);
             return new Handle { Center = center, Normal = normal, DiameterX = diameterX, DiameterZ = diameterZ, Rotation = rotation, StartAngle = startAngle, TotalAngles = angles };
         }
         public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, Color color, bool highlightOnly = false) { return CreateLineHandle(from, to, highlightOnly); }
-        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, bool highlightOnly = false) { return new Handle { From = from, To = to }; }
+        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, bool highlightOnly = false) { return allocation != null ? allocation.CreateLineHandle(from, to, highlightOnly) : new Handle { From = from, To = to }; }
         public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, Color color) { return CreateLineLoopHandle(vertices, 0, vertices.Length); }
         public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices) { return CreateLineLoopHandle(vertices, 0, vertices.Length); }
         public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, Color color) { return CreateLineLoopHandle(vertices, offset, count); }
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count) { return new Handle { Vertices = vertices, Offset = offset, Count = count }; }
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count) { return allocation != null ? allocation.CreateLineLoopHandle(vertices, offset, count) : new Handle { Vertices = vertices, Offset = offset, Count = count }; }
         public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, Color color, float dashSize = 0) { return CreateNormalHandle(origin, normal, dashSize); }
-        public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, float dashSize = 0) { return new Handle { Origin = origin, Normal = normal, DashSize = dashSize }; }
+        public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, float dashSize = 0) { return allocation != null ? allocation.CreateNormalHandle(origin, normal, dashSize) : new Handle { Origin = origin, Normal = normal, DashSize = dashSize }; }
 
         // IChiselHandles
         public bool    modified             { get; private set; }

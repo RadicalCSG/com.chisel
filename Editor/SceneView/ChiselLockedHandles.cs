@@ -6,7 +6,9 @@ namespace Chisel.Editors
 {
     /// <summary>
     /// The handles a locked generator edits itself with, and a generator is placed with: what it draws and measures is shown, as by the handles it wraps,
-    /// but nothing that could change it: no handle is shown or reacts, and measurements are labels that can't be typed in.
+    /// but nothing that could change it: no handle reacts, and measurements are labels that can't be typed in. Of its handles
+    /// only the lines that are its outline are drawn: a box's edges, circles and the lines on a horizon. A shape's
+    /// sides are drawn by its generator.
     /// A handle added to <see cref="IChiselHandles"/> has to be given a locked behavior here.
     /// </summary>
     sealed class ChiselLockedHandles : IChiselHandles
@@ -69,8 +71,36 @@ namespace Chisel.Editors
         public bool isEditingMeasurement => false;
         public bool IsSufaceBackFaced(Vector3 point, Vector3 normal) => handles.IsSufaceBackFaced(point, normal);
 
-        // the shapes handles highlight while they are used
-        public void DoRenderHandles(IChiselHandle[] handleArray) { }
+        // the line or circle a handle is dragged by; a point to drag isn't part of the outline
+        void Draw(IChiselHandle handle)
+        {
+            if (handle is IChiselNormalHandle || handle is not ChiselEditorHandles.IChiselEditorHandle drawable)
+                return;
+            var prevColor = color;
+            drawable.Draw(this, focus: false);
+            color = prevColor;
+        }
+
+        void Draw(IChiselHandle[] handleArray)
+        {
+            if (handleArray == null)
+                return;
+            foreach (var handle in handleArray)
+                Draw(handle);
+        }
+
+        // an edge with a thickness is drawn over the outline, to be dragged
+        void DrawEdge(Vector3 from, Vector3 to, bool renderLine, float thickness)
+        {
+            if (!renderLine || thickness > 0)
+                return;
+            var prevColor = color;
+            color = GetStateColor(prevColor, false, false);
+            this.RenderLine(from, to);
+            color = prevColor;
+        }
+
+        public void DoRenderHandles(IChiselHandle[] handleArray) { Draw(handleArray); }
 
         // measurements: shown, not typed in
         public bool DoBoxMeasurements(ref Bounds bounds, string undoMessage = null) { handles.RenderBoxMeasurements(bounds); return false; }
@@ -80,16 +110,16 @@ namespace Chisel.Editors
             return false;
         }
 
-        // handles: none
-        public bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle[] handleArray, float snappingStep = 0, string undoMessage = null) => false;
-        public bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null) => false;
-        public bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle[] handleArray, float snappingStep = 0, string undoMessage = null) => false;
-        public bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null) => false;
-        public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null) => false;
-        public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle[] handleArray, string undoMessage = null) => false;
-        public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null) => false;
-        public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle[] handleArray, string undoMessage = null) => false;
-        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false) => false;
+        // handles: what they are dragged by is drawn, when it is part of the outline
+        public bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle[] handleArray, float snappingStep = 0, string undoMessage = null) { Draw(handleArray); return false; }
+        public bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null) { Draw(handle); return false; }
+        public bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle[] handleArray, float snappingStep = 0, string undoMessage = null) { Draw(handleArray); return false; }
+        public bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null) { Draw(handle); return false; }
+        public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null) { Draw(handle); return false; }
+        public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle[] handleArray, string undoMessage = null) { Draw(handleArray); return false; }
+        public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null) { Draw(handle); return false; }
+        public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle[] handleArray, string undoMessage = null) { Draw(handleArray); return false; }
+        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false) { RenderBox(bounds); return false; }
         public bool DoShapeHandle(ref Curve2D shape, string undoMessage = null) => false;
         public bool DoShapeHandle(ref Curve2D shape, Matrix4x4 transformation, string undoMessage = null) => false;
         public bool DoPathHandle(ref ChiselPath path, Curve2D endShape = null, string undoMessage = null) => false;
@@ -101,9 +131,9 @@ namespace Chisel.Editors
         public bool DoAngleRingHandle(ref float position, Vector3 center, Vector3 axis, Vector3 zeroDirection, RingOutline outline, string undoMessage = null, string name = null, Vector3? lineFrom = null, int ring = 0) => false;
         public bool DoTurnHandle(ref Bounds bounds, string undoMessage = null) => false;
         public bool DoLabelButton(Vector3 position, Vector3 direction, string text, string undoMessage = null) => false;
-        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 0) { offset = 0; return false; }
-        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 0) { offset = Vector3.zero; return false; }
-        public bool DoEdgeHandle1DOffset(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null) { offset = 0; return false; }
+        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 0) { DrawEdge(from, to, true, thickness); offset = 0; return false; }
+        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 0) { DrawEdge(from, to, renderLine, thickness); offset = Vector3.zero; return false; }
+        public bool DoEdgeHandle1DOffset(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null) { DrawEdge(from, to, renderLine, 0); offset = 0; return false; }
         public bool DoMoveGizmo(Vector3 point) => false;
         public bool DoPathPointHandle(ref ChiselPathPoint pathPoint, string undoMessage = null) => false;
         public bool DoPositionHandle(ref Vector3 position, Quaternion rotation, string undoMessage = null) => false;

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Chisel.Core.Tests
@@ -111,6 +113,62 @@ namespace Chisel.Core.Tests
             {
                 UnityEngine.Object.DestroyImmediate(tool);
             }
+        }
+
+        // its curved side and rounded corner as they are built, not straight across them
+        [Test]
+        public void AnExtrudedShapesOutline_IsWhereItsSidesAre()
+        {
+            var definition = new ChiselExtrudedShapeDefinition();
+            definition.Reset();
+            definition.shape = new Curve2D(new[]
+            {
+                new CurveControlPoint2D(0, 0),
+                new CurveControlPoint2D(4, 0) { constraint1 = ControlPointConstraint.Rounded, constraint2 = ControlPointConstraint.Rounded, radius = 1 },
+                new CurveControlPoint2D(4, 4) { constraint2 = ControlPointConstraint.Broken, tangent2 = new Vector2(0, 2) },
+                new CurveControlPoint2D(0, 4) { constraint1 = ControlPointConstraint.Broken, tangent1 = new Vector2(0, 2) }
+            });
+            definition.Validate();
+
+            using var built = new NativeList<SegmentVertex>(Allocator.Temp);
+            using (var blob = ChiselCurve2DBlob.Convert(definition.shape, Allocator.Temp))
+                blob.Value.AddPathVertices(definition.settings.curveSegments, built);
+            Assume.That(built.Length, Is.GreaterThan(8));
+            int IndexOf(Vector3 point)
+            {
+                for (int i = 0; i < built.Length; i++)
+                {
+                    if (math.distance(built[i].position, new float2(point.x, point.y)) < 1e-4f)
+                        return i;
+                }
+                return -1;
+            }
+
+            var handles = new FakeChiselHandles();
+            definition.OnEdit(handles);
+            // the path goes straight, so each line is in the plane of the shape, or along the path
+            var sides   = new HashSet<int>();
+            var lengthways = 0;
+            using var pathBlob = ChiselPathBlob.Convert(definition.path, Allocator.Temp);
+            var matrices = pathBlob.Value.GetUnsafeMatrices(Allocator.Temp);
+            var inverse  = math.inverse(matrices[0]);
+            matrices.Dispose();
+            foreach (var (from, to) in handles.outlines)
+            {
+                int a = IndexOf(math.transform(inverse, from)), b = IndexOf(math.transform(inverse, to));
+                Assert.That(a, Is.GreaterThanOrEqualTo(0), $"{from} isn't on its outline");
+                Assert.That(b, Is.GreaterThanOrEqualTo(0), $"{to} isn't on its outline");
+                if (a == b)
+                    lengthways++;
+                else
+                {
+                    Assert.That((a + 1) % built.Length, Is.EqualTo(b), $"{from} - {to} goes across its outline");
+                    sides.Add(a);
+                }
+            }
+            Assert.That(sides, Has.Count.EqualTo(built.Length), "all the way round");
+            // three points, and where the rounded one's arc meets its sides
+            Assert.That(lengthways, Is.EqualTo(5));
         }
     }
 }

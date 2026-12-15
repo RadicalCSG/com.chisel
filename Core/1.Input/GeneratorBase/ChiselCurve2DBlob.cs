@@ -65,6 +65,22 @@ namespace Chisel.Core
             vertices.Dispose();
         }
 
+        // Where the sides of the outline meet: its points, and a rounded one's where its arc meets its sides
+        public void AddCornerPoints(NativeList<float2> cornerPoints)
+        {
+            using var corners = new NativeArray<Corner>(controlPoints.Length, Allocator.Temp);
+            GetCorners(corners);
+            for (int i = 0; i < corners.Length; i++)
+            {
+                if (corners[i].rounded)
+                {
+                    cornerPoints.Add(corners[i].start);
+                    cornerPoints.Add(corners[i].end);
+                } else
+                    cornerPoints.Add(controlPoints[i].position);
+            }
+        }
+
         const int kTurnSamples = 64;
 
         // The path with each curved side and rounded corner cut into as many parts as it needs for none to turn more than
