@@ -151,7 +151,7 @@ namespace Chisel.Editors
             if (item.guid == selectedGuid)
                 EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.45f));
             var thumbRect = new Rect(rect.x + 4, rect.y + 4, thumbSize, thumbSize);
-            if (evt.type == EventType.Repaint)
+            if (evt.type is EventType.Layout or EventType.Repaint)
             {
                 EditorGUI.DrawRect(thumbRect, ChiselEditorColors.ThumbnailBackground);
                 // its materials side by side, two by two
@@ -198,6 +198,11 @@ namespace Chisel.Editors
                 case EventType.MouseDown when evt.button == 0:
                     // a click on the name of the one already selected: renamed when the mouse then stays still
                     pendingRenameGuid = null;
+                    if (evt.clickCount == 2)
+                    {
+                        evt.Use();
+                        SelectAsset(preset);
+                    }
                     if (evt.clickCount == 1 && item.guid == selectedGuid && nameRect.Contains(evt.mousePosition) && IsEditable(item.path))
                     {
                         pendingRenameGuid  = item.guid;
@@ -208,6 +213,7 @@ namespace Chisel.Editors
                     partsFocused = false;
                     Select(item.guid);
                     ApplyPresetOnSelection(preset);
+                    ShowAsset(preset);
                     GUIUtility.hotControl = 0;
                     evt.Use();
                     break;
@@ -225,6 +231,7 @@ namespace Chisel.Editors
             menu.AddItem(new GUIContent("Select in Inspector"), false, () => Selection.activeObject = preset);
             menu.AddItem(new GUIContent("Show in Project Tab"), false, () => EditorGUIUtility.PingObject(preset));
             menu.AddItem(new GUIContent("Show In Explorer"), false, () => EditorUtility.RevealInFinder(item.path));
+            menu.AddItem(new GUIContent(kRefreshText), false, () => RefreshThumbnails(MaterialsShown(preset)));
             var editable = IsEditable(item.path);
             if (editable)
                 menu.AddItem(new GUIContent("Rename"), false, () => StartRename(item));
@@ -293,8 +300,7 @@ namespace Chisel.Editors
                     var part = preset.parts[i];
                     var rect = GUILayoutUtility.GetRect(new GUIContent(part.name), EditorStyles.label, GUILayout.ExpandWidth(true), GUILayout.Height(20));
                     var thumb = new Rect(rect.x + 2, rect.y + 2, 16, 16);
-                    if (Event.current.type == EventType.Repaint)
-                        MaterialThumbGUI(thumb, part.material);
+                    MaterialThumbGUI(thumb, part.material);
                     GUI.Label(new Rect(thumb.xMax + 4, rect.y, rect.width * 0.45f - thumb.width - 4, rect.height), new GUIContent(part.name, part.name));
                     var field = new Rect(rect.x + rect.width * 0.45f, rect.y + 1, rect.width * 0.55f, EditorGUIUtility.singleLineHeight);
                     EditorGUI.BeginChangeCheck();

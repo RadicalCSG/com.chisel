@@ -98,8 +98,11 @@ namespace Chisel.Editors
             Rebuild();
         }
 
+        internal ChiselKeptPreviews previews;
+
         void OnEnable()
         {
+            previews = new ChiselKeptPreviews();
             // also when the editor opens it again with its layout
             titleContent = new GUIContent("Surface Browser", ChiselEditorResources.LoadIconImages(ChiselIcon.SurfaceBrowser)?[0]);
             model.isFavorite  = item => ChiselSurfaceBrowserPrefs.IsFavorite(item.guid);
@@ -139,6 +142,7 @@ namespace Chisel.Editors
             if (metadataEditor) DestroyImmediate(metadataEditor);
             if (previewEditor)  DestroyImmediate(previewEditor);
             DestroyDecalResources();
+            previews.Dispose();
             ChiselOutlineRenderer.ShowSelectedSurfaces = false;
             UnhoverPart();
         }
@@ -472,6 +476,8 @@ namespace Chisel.Editors
             if (showDetails) EditorGUI.DrawRect(new Rect(details.x - 1, body.y, 1, body.height), ChiselEditorColors.Separator);
             EditorGUI.DrawRect(new Rect(0, footer.y, full.width, 1), ChiselEditorColors.Separator);
             HoverPartUnderMouse(eventType);
+            if (eventType == EventType.Repaint)
+                previews.EndPaint();
         }
 
         internal static float ToolbarHeight => EditorGUIUtility.singleLineHeight + 6;
@@ -840,6 +846,9 @@ namespace Chisel.Editors
             return $"{what}  -  {shown.Count} {kind}{(shown.Count == 1 ? "" : "s")}";
         }
 
+        // what the Project window draws behind its files
+        const string kGridBackgroundStyle = "ProjectBrowserIconAreaBg";
+
         void GridGUI(Rect rect)
         {
             GUI.Label(new Rect(rect.x + 8, rect.y + 2, rect.width - 16, kHeaderHeight), HeaderText(), EditorStyles.boldLabel);
@@ -849,6 +858,8 @@ namespace Chisel.Editors
             var columns = Mathf.Max(1, Mathf.FloorToInt((area.width - 16) / cell));
             var rows = Mathf.CeilToInt(shown.Count / (float)columns);
             var content = new Rect(0, 0, area.width - 16, rows * cellHeight + 8);
+            if (Event.current.type == EventType.Repaint)
+                GUI.skin.FindStyle(kGridBackgroundStyle)?.Draw(area, false, false, false, false);
             // a click in the grid that no card takes, left of its scrollbar, deselects
             var evt = Event.current;
             var clickInGrid = evt.type == EventType.MouseDown && evt.button == 0 &&
@@ -876,6 +887,12 @@ namespace Chisel.Editors
                 evt.Use();
             }
             GUI.EndScrollView();
+            // no card took it
+            if (evt.type == EventType.ContextClick && area.Contains(evt.mousePosition))
+            {
+                GridMenu(MaterialsOf(firstRow * columns, (lastRow + 1) * columns)).ShowAsContext();
+                evt.Use();
+            }
             KeyboardGUI(columns);
         }
 
@@ -899,11 +916,8 @@ namespace Chisel.Editors
             }
             var thumbRect = new Rect(rect.x + 4, rect.y + 4, thumbSize, thumbSize);
             var material = Load(item);
-            if (evt.type == EventType.Repaint)
-            {
-                EditorGUI.DrawRect(thumbRect, ChiselEditorColors.ThumbnailBackground);
-                DrawThumbnail(thumbRect, material);
-            }
+            EditorGUI.DrawRect(thumbRect, ChiselEditorColors.ThumbnailBackground);
+            DrawThumbnail(thumbRect, material);
 
             // indicators: a hotspot layout, a decal material, a favorite, its use in the scene
             var metadata = MetadataOf(material);
@@ -957,13 +971,17 @@ namespace Chisel.Editors
                     case EventType.MouseUp:
                         GUIUtility.hotControl = 0;
                         evt.Use();
-                        if (rect.Contains(evt.mousePosition) &&
-                            StayedStill(pressedCardMouse, GUIUtility.GUIToScreenPoint(evt.mousePosition)) &&
-                            ClickCard(item.guid, item.path, material, pressedCardOnName))
+                        if (!rect.Contains(evt.mousePosition) ||
+                            !StayedStill(pressedCardMouse, GUIUtility.GUIToScreenPoint(evt.mousePosition)))
+                            return;
+                        if (pressedCardTwice)
+                            SelectAsset(material);
+                        if (ClickCard(item.guid, item.path, material, pressedCardOnName))
                         {
                             pendingRenameTime  = EditorApplication.timeSinceStartup;
                             pendingRenameMouse = pressedCardMouse;
                         }
+                        ShowAsset(material);
                         return;
                 }
             }
@@ -975,6 +993,8 @@ namespace Chisel.Editors
                     GUIUtility.hotControl = id;
                     pressedCardMouse  = GUIUtility.GUIToScreenPoint(evt.mousePosition);
                     pressedCardOnName = evt.clickCount == 1 && nameRect.Contains(evt.mousePosition);
+                    pressedCardTwice  = evt.clickCount == 2;
+                    pendingRenameGuid = null;
                     draggedCardGuid   = null;
                     evt.Use();
                     break;
@@ -1015,12 +1035,36 @@ namespace Chisel.Editors
         // starts the drag; a test sees what starting it is asked for without the operating system's drag taking the mouse
         internal Action<string> startDrag = DragAndDrop.StartDrag;
 
+        // shows an asset in the Project window; a test sees which
+        internal Action<UnityEngine.Object> pingAsset = EditorGUIUtility.PingObject;
+
         static readonly int kCardHash = "ChiselSurfaceBrowserCard".GetHashCode();
         const string kCardDragKey = "ChiselSurfaceBrowserCard";
 
-        // where the card the mouse holds (the hot control) was pressed, and whether on its name
+        // a card clicked once: its asset is shown in the Project window, and what is selected that uses it in the scene
+        void ShowAsset(UnityEngine.Object asset)
+        {
+            if (asset == null)
+                return;
+            pingAsset(asset);
+            if (asset is Material material)
+                ChiselMaterialPing.Outline(material);
+        }
+
+        // a card clicked twice: its asset is selected, as its menu does
+        static void SelectAsset(UnityEngine.Object asset)
+        {
+            if (asset == null)
+                return;
+            Selection.activeObject = asset;
+            // the panels depend on what is selected
+            GUIUtility.ExitGUI();
+        }
+
+        // where the card the mouse holds (the hot control) was pressed, whether on its name, and whether as the second
+        // click in a row
         Vector2 pressedCardMouse;
-        bool    pressedCardOnName;
+        bool    pressedCardOnName, pressedCardTwice;
 
         // the card a drag was started from, marked until the drag ends (its data is cleared then)
         string  draggedCardGuid;
@@ -1042,6 +1086,7 @@ namespace Chisel.Editors
             menu.AddItem(new GUIContent("Select in Inspector"), false, () => Selection.activeObject = material);
             menu.AddItem(new GUIContent("Show in Project Tab"), false, () => EditorGUIUtility.PingObject(material));
             menu.AddItem(new GUIContent("Show In Explorer"), false, () => EditorUtility.RevealInFinder(item.path));
+            menu.AddItem(new GUIContent(kRefreshText), false, () => RefreshThumbnails(new[] { material }));
             if (IsEditable(item.path))
                 menu.AddItem(new GUIContent("Rename"), false, () => StartRename(item));
             else
@@ -1060,6 +1105,36 @@ namespace Chisel.Editors
         }
 
         const string kAddParametersText = "Set up material";
+        const string kRefreshText       = "Refresh";
+
+        // the menu where there is no card: for the thumbnails in view
+        internal GenericMenu GridMenu(IReadOnlyCollection<Material> inView)
+        {
+            var menu = new GenericMenu();
+            menu.AddItem(new GUIContent(kRefreshText), false, () => RefreshThumbnails(inView));
+            return menu;
+        }
+
+        // the different materials the cards from first up to end show
+        internal HashSet<Material> MaterialsOf(int first, int end)
+        {
+            var materials = new HashSet<Material>();
+            for (int i = first; i < Mathf.Min(end, shown.Count); i++)
+            {
+                if (shown[i].preset)
+                    materials.UnionWith(MaterialsShown(LoadPreset(shown[i])));
+                else if (Load(shown[i]) is { } material && material != null)
+                    materials.Add(material);
+            }
+            return materials;
+        }
+
+        // makes the thumbnails showing these materials anew
+        void RefreshThumbnails(IReadOnlyCollection<Material> materials)
+        {
+            ChiselMaterialThumbnail.Refresh(materials);
+            Repaint();
+        }
 
         /// <summary>Gives a material Chisel's surface parameters (its metadata), undoably; false when it has them or
         /// can't be changed</summary>

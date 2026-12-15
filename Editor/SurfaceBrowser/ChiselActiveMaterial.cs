@@ -79,6 +79,10 @@ namespace Chisel.Editors
             return RowRect(count - 1);
         }
 
+        // the one preview drawn last
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly ChiselKeptPreviews s_Previews = new();
+
         static void ThumbnailGUI(Rect thumbnail, Material material, bool mixed)
         {
             var id = GUIUtility.GetControlID(kRowHash, FocusType.Passive, thumbnail);
@@ -91,6 +95,9 @@ namespace Chisel.Editors
                     else ChiselSurfaceBrowserWindow.Open();
                     GUIUtility.ExitGUI();
                     break;
+                case EventType.Layout when !mixed:
+                    ChiselMaterialThumbnail.Draw(thumbnail, material, null, s_Previews);
+                    break;
                 case EventType.Repaint:
                 {
                     // the frame's own background first, the preview on it
@@ -98,8 +105,9 @@ namespace Chisel.Editors
                     var inner = new Rect(thumbnail.x + 2, thumbnail.y + 2, thumbnail.width - 4, thumbnail.height - 4);
                     EditorGUI.DrawRect(inner, ChiselEditorColors.ThumbnailBackground);
                     // painted again until the preview has loaded
-                    if (!mixed && material != null && !ChiselMaterialThumbnail.Draw(inner, material, null))
+                    if (!mixed && !ChiselMaterialThumbnail.Draw(inner, material, null, s_Previews))
                         HandleUtility.Repaint();
+                    s_Previews.EndPaint();
                     break;
                 }
             }

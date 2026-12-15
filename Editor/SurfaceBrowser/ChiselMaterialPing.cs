@@ -14,8 +14,11 @@ namespace Chisel.Editors
             if (material == null)
                 return;
             EditorGUIUtility.PingObject(material);
-            ChiselOutlineRenderer.PingSurfaces(SelectedSurfacesUsing(material));
+            Outline(material);
         }
+
+        /// <summary>Outlines what is selected that uses it in the scene, for a moment</summary>
+        public static void Outline(Material material) => ChiselOutlineRenderer.PingSurfaces(SelectedSurfacesUsing(material));
 
         /// <summary>Clicked twice: opens it, which selects it</summary>
         public static void Open(Material material)

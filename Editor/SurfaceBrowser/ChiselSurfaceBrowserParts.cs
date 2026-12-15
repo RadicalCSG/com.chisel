@@ -448,7 +448,7 @@ namespace Chisel.Editors
 
             // the material itself, as in the grid: its preview, or a decal's image flat
             var thumb = new Rect(rect.x + 6 + indent, rect.y + 2, 16, 16);
-            if (evt.type == EventType.Repaint && material != null)
+            if (evt.type is EventType.Layout or EventType.Repaint && material != null)
             {
                 if (ChiselSurfaceBrowserDecals.IsDecal(material))
                     DrawImage(thumb, material, 0);
@@ -456,10 +456,12 @@ namespace Chisel.Editors
                 {
                     // never the generic material icon: nothing until the preview has loaded
                     var sheetTexture = ChiselMaterialThumbnail.IsSheet(material) ? ChiselTextureScale.MainTextureOf(material) : null;
-                    var preview = sheetTexture != null ? sheetTexture : AssetPreview.GetAssetPreview(material);
+                    if (sheetTexture == null && evt.type == EventType.Layout)
+                        previews.Ask(material);
+                    var preview = sheetTexture != null ? sheetTexture : previews.Of(material);
                     if (preview != null)
                         GUI.DrawTexture(thumb, preview, ScaleMode.ScaleToFit);
-                    else if (AssetPreview.IsLoadingAssetPreview(material.GetEntityId()))
+                    if (sheetTexture == null && AssetPreview.IsLoadingAssetPreview(material.GetEntityId()))
                         Repaint();
                 }
             }
