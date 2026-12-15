@@ -69,7 +69,7 @@ namespace Chisel.Components
         public const string kImageTileName  = nameof(imageTile);
         public const string kRepeatName     = nameof(repeat);
 
-        public const string kTrimNeedsTwoMessage = "A trim decal lies on the edge between two surfaces: place it on one from the surface browser";
+        public const string kTrimNeedsTwoMessage = "A trim decal lies on the edge between two surfaces: put it on one with Pick Edge";
         public const string kTrimNoEdgeMessage   = "The trim's surfaces don't meet in an edge, so it draws nothing";
 
         // the last update found its surfaces share no edge (ChiselDecalManager); false when it didn't look
