@@ -26,8 +26,8 @@ namespace Chisel.Core
         public virtual float MinimumSize => ChiselGeneratorLimits.kMinSize;
         /// <summary>The generator runs along its depth (z): drawn wider than deep, it is turned to run along the long side</summary>
         public virtual bool AlongLongSide => false;
-        /// <summary>The generator runs to the back of its depth (-z): it is turned to run the way its depth is drawn, from
-        /// where its base is started</summary>
+        /// <summary>The generator runs from the front of its depth (z) to its back: it is turned to start where its depth is
+        /// drawn to, and run back to where its base is started</summary>
         public virtual bool TheWayDrawn => false;
         /// <summary>The generator is built around its origin along y, not upwards from it: it is lifted by half its height</summary>
         public virtual bool CenteredOnY => false;
@@ -39,16 +39,18 @@ namespace Chisel.Core
         public abstract PlacementFlags PlacementFlags { get; }
         public virtual void OnCreate(ref PlacementToolType definition) { }
         public abstract void OnUpdate(ref PlacementToolType definition, Bounds bounds);
-        public abstract void OnPaint(IChiselHandleRenderer renderer, Bounds bounds);
+        /// <summary>Draws what is being placed as it is drawn while it's edited, with the sizes that are drawn. The handles
+        /// only show: nothing drawn with them can be dragged or typed in</summary>
+        public abstract void OnPaint(IChiselHandles handles, Bounds bounds);
 
         /// <summary>While its base is drawn, thinner than it can be built: its base's outline with segments sides, as a
         /// cylinder's (its own outline would lie flat as rings and spokes). True when it was drawn.</summary>
-        protected bool PaintRoundBase(IChiselHandleRenderer renderer, Bounds bounds, int segments)
+        protected bool PaintRoundBase(IChiselHandles handles, Bounds bounds, int segments, string diameterName = "Diameter")
         {
             if (Mathf.Abs(bounds.size[(int)Axis.Y]) >= MinimumSize)
                 return false;
-            renderer.RenderCylinder(bounds, segments);
-            renderer.RenderBoxMeasurements(bounds);
+            handles.RenderCylinder(bounds, segments);
+            handles.DoRoundMeasurements(ref bounds, diameterName: diameterName);
             return true;
         }
     }
@@ -62,6 +64,6 @@ namespace Chisel.Core
         public virtual bool CreateAsBrush { get; set; } = false;
         public virtual void OnCreate(ref PlacementToolType definition, Curve2D shape) { }
         public abstract void OnUpdate(ref PlacementToolType definition, float height);
-        public abstract void OnPaint(IChiselHandleRenderer renderer, Curve2D shape, float height);
+        public abstract void OnPaint(IChiselHandles handles, Curve2D shape, float height);
     }
 }

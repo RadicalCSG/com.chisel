@@ -138,15 +138,9 @@ namespace Chisel.Core
         //
 
 
-        const float kLineDash					= 2.0f;
-        const float kVertLineThickness			= 0.75f;
-        const float kHorzLineThickness			= 1.0f;
-        const float kCapLineThickness			= 2.0f;
-
         // its base, its rings and the lines from its base to its top through them, of vertices from
         // BrushMeshFactory.GenerateHemisphereVertices
-        // dotted, as a placement preview: drawn as the cylinder's is
-        internal static void DrawOutline(IChiselHandleRenderer renderer, int sides, int verticalSegments, Vector3[] vertices, LineMode lineMode, bool dotted = false)
+        internal static void DrawOutline(IChiselHandleRenderer renderer, int sides, int verticalSegments, Vector3[] vertices)
         {
             var topSegments		= math.max(verticalSegments,    0);
             var bottomCap		= false;
@@ -158,38 +152,26 @@ namespace Chisel.Core
             var rings			= (vertices.Length - extraVertices) / sides;
             var bottomRing		= 0;
 
-            var prevColor = renderer.color;
-            var color = prevColor;
-            color.a *= 0.6f;
+            var edgeColor    = renderer.color;
+            var segmentColor = ChiselHandleColors.Segment(edgeColor);
 
             for (int i = 0, j = extraVertices; i < rings; i++, j += sides)
             {
-                renderer.color = ((i == bottomRing) ? prevColor : color);
-                if (dotted)
-                    renderer.RenderOutline(vertices, j, sides);
-                else
-                    renderer.DrawLineLoop(vertices, j, sides, lineMode: lineMode, thickness: ((i == bottomRing) ? kCapLineThickness : kHorzLineThickness), dashSize: ((i == bottomRing) ? 0 : kLineDash));
+                renderer.color = (i == bottomRing) ? edgeColor : segmentColor;
+                renderer.RenderOutline(vertices, j, sides);
             }
 
-            renderer.color = color;
+            renderer.color = segmentColor;
             for (int k = 0; k < sides; k++)
             {
                 for (int i = 0, j = extraVertices; i < rings - 1; i++, j += sides)
-                    Line(renderer, vertices[j + k], vertices[j + k + sides], lineMode, dotted);
+                    renderer.RenderLine(vertices[j + k], vertices[j + k + sides]);
                 if (topCap)
-                    Line(renderer, vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)], lineMode, dotted);
+                    renderer.RenderLine(vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)]);
             }
-            renderer.color = prevColor;
+            renderer.color = edgeColor;
         }
 
-        static void Line(IChiselHandleRenderer renderer, Vector3 from, Vector3 to, LineMode lineMode, bool dotted)
-        {
-            if (dotted)
-                renderer.RenderLine(from, to);
-            else
-                renderer.DrawLine(from, to, lineMode: lineMode, thickness: kVertLineThickness);
-        }
-        
 
         static Vector3[] vertices = null;
         readonly static System.Collections.Generic.List<Vector3> cubeLines = new();
@@ -202,15 +184,14 @@ namespace Chisel.Core
             if (settings.shape == SphereShape.CubeSphere)
             {
                 BrushMeshFactory.GetCubeSphereLines(settings.Cube, 0, settings.CubeRadius, cubeLines);
-                CubeSphereOutline.Draw(handles, cubeLines, baseColor);
+                handles.color = handles.GetStateColor(baseColor, false, false);
+                CubeSphereOutline.Draw(handles, cubeLines);
+                handles.color = baseColor;
             } else
             if (BrushMeshFactory.GenerateHemisphereVertices(ref settings, ref vertices))
             {
                 handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, settings.horizontalSegments, settings.verticalSegments, vertices, lineMode: LineMode.ZTest);
-
-                handles.color = handles.GetStateColor(baseColor, false, true);
-                DrawOutline(handles, settings.horizontalSegments, settings.verticalSegments, vertices, lineMode: LineMode.NoZTest);
+                DrawOutline(handles, settings.horizontalSegments, settings.verticalSegments, vertices);
                 handles.color = baseColor;
             }
             
@@ -257,10 +238,10 @@ namespace Chisel.Core
                 settings.diameterXYZ = diameter;
             }
 
-            // the sizes of the box around it, as when it was placed
+            // its sizes, as when it was placed
             var box        = new Bounds(new Vector3(0, settings.diameterXYZ.y * 0.5f, 0), math.abs(settings.diameterXYZ));
             var sizeBefore = box.size;
-            if (handles.DoBoxMeasurements(ref box))
+            if (handles.DoRoundMeasurements(ref box))
             {
                 // a typed size changes that size alone
                 var size     = box.size;

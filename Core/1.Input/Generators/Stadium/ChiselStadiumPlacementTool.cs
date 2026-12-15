@@ -37,9 +37,8 @@ namespace Chisel.Core
 
         // the stadium that is made in the box, in its base's outline as the cylinder is; its vertices are where it stands,
         // put in the box by the matrix
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
-            renderer.RenderBaseOutline(bounds);
             // as drawn, not as validated: a base drawn as a line is a line, not the smallest stadium
             previewDefinition ??= new ChiselStadiumDefinition();
             previewDefinition.settings = ChiselStadium.DefaultSettings;
@@ -48,17 +47,18 @@ namespace Chisel.Core
             if (BrushMeshFactory.GenerateStadiumVertices(previewDefinition, ref previewVertices))
             {
                 var sides  = previewDefinition.settings.Sides;
-                var matrix = renderer.matrix;
-                renderer.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
-                renderer.RenderOutline(previewVertices, 0, sides);
+                var matrix = handles.matrix;
+                handles.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
                 if (Mathf.Abs(bounds.size[(int)Axis.Y]) >= MinimumSize)
                 {
-                    renderer.RenderOutline(previewVertices, sides, sides);
-                    ChiselStadiumDefinition.DrawOutline(renderer, previewDefinition, previewVertices, LineMode.NoZTest, dotted: true);
-                }
-                renderer.matrix = matrix;
+                    previewDefinition.DrawEnd(handles, previewVertices, 0,     handles.color);
+                    previewDefinition.DrawEnd(handles, previewVertices, sides, handles.color);
+                    ChiselStadiumDefinition.DrawOutline(handles, previewDefinition, previewVertices);
+                } else
+                    handles.RenderOutline(previewVertices, 0, sides);
+                handles.matrix = matrix;
             }
-            renderer.RenderBoxMeasurements(bounds);
+            handles.RenderBoxMeasurements(bounds);
         }
 
         [NonSerialized] ChiselStadiumDefinition previewDefinition;

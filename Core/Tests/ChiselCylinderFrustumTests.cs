@@ -264,5 +264,63 @@ namespace Chisel.Core.Tests
                 Assert.That(face.surface, Is.EqualTo(nearest.surface), $"the face at {FaceCenter(face)}");
             }
         }
+
+        // Edited, the edges drawn are those of the brushes it's made of, a fold in a side out of its plane included; not
+        // those that meet in the middle of its ends, which are between faces in one plane
+        [Test]
+        public void TheEdgesDrawnAreItsBrushes([Values(3, 5, 6, 16)] int sides, [Values] bool fitToBounds, [Values(-2, 2)] float height,
+                                               [Values(CylinderShapeType.Cylinder, CylinderShapeType.Cone, CylinderShapeType.ConicalFrustum)] CylinderShapeType type)
+        {
+            var settings = Frustum(new float2(1, 3), new float2(4, 2), sides);
+            settings.type        = type;
+            settings.fitToBounds = fitToBounds;
+            settings.height      = height;
+            AssertTheEdgesDrawnAreItsBrushes(settings);
+        }
+
+        // a side bent by very little is folded as one bent further is
+        [Test]
+        public void TheEdgesDrawnOfAFrustumWarpedByVeryLittle_AreItsBrushes([Values(0, 1e-6f, 1e-5f, 1e-4f, 1e-3f)] float more, [Values(5, 16)] int sides)
+        {
+            AssertTheEdgesDrawnAreItsBrushes(Frustum(new float2(1, 0.5f + more), new float2(2, 1), sides));
+        }
+
+        static void AssertTheEdgesDrawnAreItsBrushes(ChiselCylinder settings)
+        {
+            UnityEngine.Vector3[] vertices = null;
+            settings.GetVertices(ref vertices);
+            var handles = new FakeChiselHandles();
+            ChiselCylinderDefinition.DrawOutline(handles, in settings, vertices);
+
+            var edges = new List<(float3 from, float3 to)>();
+            foreach (var brush in Brushes(settings))
+            {
+                foreach (var face in brush)
+                {
+                    if (!face.shown)
+                        continue;
+                    for (int i = 0; i < face.corners.Length; i++)
+                    {
+                        var from = face.corners[i];
+                        var to   = face.corners[(i + 1) % face.corners.Length];
+                        if (settings.type != CylinderShapeType.ConicalFrustum || (math.any(math.abs(from.xz) > 1e-4f) && math.any(math.abs(to.xz) > 1e-4f)))
+                            edges.Add((from, to));
+                    }
+                }
+            }
+
+            static bool Same((float3 from, float3 to) a, (float3 from, float3 to) b)
+            {
+                const float kNear = 1e-4f;
+                return (math.distance(a.from, b.from) < kNear && math.distance(a.to, b.to)   < kNear) ||
+                       (math.distance(a.from, b.to)   < kNear && math.distance(a.to, b.from) < kNear);
+            }
+            var drawn = handles.outlines.ConvertAll(line => ((float3)line.from, (float3)line.to));
+            foreach (var edge in edges)
+                Assert.That(drawn.Exists(line => Same(line, edge)), Is.True, $"not drawn: {edge}");
+            foreach (var line in drawn)
+                Assert.That(edges.Exists(edge => Same(line, edge)), Is.True, $"not an edge: {line}");
+            Assert.That(drawn.Count, Is.EqualTo(edges.Count / 2), "each once");
+        }
     }
 }

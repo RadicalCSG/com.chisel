@@ -63,7 +63,7 @@ namespace Chisel.Core.Tests
                 var renderer = new FakeChiselHandles();
                 tool.OnPaint(renderer, bounds);
 
-                var lines = renderer.ShapeOutlines(bounds);
+                var lines = renderer.outlines;
                 Assert.That(lines, Is.Not.Empty, "a preview is drawn");
                 var top = float.NegativeInfinity;
                 foreach (var (from, to) in lines)

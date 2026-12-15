@@ -40,9 +40,9 @@ namespace Chisel.Core
 
         // while its base is drawn, its outer ring; then the torus that is made in the box, in its base's outline, as the
         // cylinder is. Its vertices are around its middle, put in the box by the matrix
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
-            if (PaintRoundBase(renderer, bounds, horizontalSegments))
+            if (PaintRoundBase(handles, bounds, horizontalSegments, "Outer Diameter"))
                 return;
             previewDefinition ??= new ChiselTorusDefinition();
             previewDefinition.settings = ChiselTorus.DefaultSettings;
@@ -51,13 +51,12 @@ namespace Chisel.Core
             previewDefinition.settings.Validate();
             if (BrushMeshFactory.GenerateTorusVertices(previewDefinition, ref previewVertices))
             {
-                var matrix = renderer.matrix;
-                renderer.matrix = matrix * Matrix4x4.Translate(bounds.center);
-                ChiselTorusDefinition.DrawOutline(renderer, previewDefinition, previewVertices, LineMode.NoZTest, dotted: true);
-                renderer.matrix = matrix;
+                var matrix = handles.matrix;
+                handles.matrix = matrix * Matrix4x4.Translate(bounds.center);
+                ChiselTorusDefinition.DrawOutline(handles, previewDefinition, previewVertices);
+                handles.matrix = matrix;
             }
-            renderer.RenderBaseOutline(bounds);
-            renderer.RenderBoxMeasurements(bounds);
+            handles.DoRoundMeasurements(ref bounds, diameterName: "Outer Diameter");
         }
 
         [NonSerialized] ChiselTorusDefinition previewDefinition;

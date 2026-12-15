@@ -5,7 +5,8 @@ using UnityEngine;
 
 namespace Chisel.Core.Tests
 {
-    // While stairs are placed, their base shows which way they go: an arrow up linear stairs, and for spiral stairs where
+    // While stairs are placed, their base shows which way they go: an arrow to the lowest step
+    // of linear stairs, and for spiral stairs where
     // the lowest step is and an arrow round the way they wind, as the stairs that are made go
     [TestFixture]
     public class ChiselStairsDirectionPreviewTests
@@ -42,9 +43,15 @@ namespace Chisel.Core.Tests
             return (tip.point, ends);
         }
 
+        // the lines flat on the base of bounds: the stairs' own outline goes up from there
+        static List<(Vector3 from, Vector3 to)> OnTheBase(List<(Vector3 from, Vector3 to)> lines, Bounds bounds)
+        {
+            return lines.FindAll(line => math.abs(line.from.y - bounds.min.y) < kEpsilon && math.abs(line.to.y - bounds.min.y) < kEpsilon);
+        }
+
         [TestCase(0)]
         [TestCase(2)]
-        public void LinearStairs_TheArrowOnTheirBaseGoesUpThem(float height)
+        public void LinearStairs_TheArrowOnTheirBaseGoesToTheirLowestStep(float height)
         {
             var tool = ScriptableObject.CreateInstance<ChiselLinearStairsPlacementTool>();
             try
@@ -53,13 +60,10 @@ namespace Chisel.Core.Tests
                 var renderer = new FakeChiselHandles();
                 tool.OnPaint(renderer, bounds);
 
-                foreach (var (from, to) in renderer.outlines)
-                    foreach (var point in new[] { from, to })
-                        Assert.That(point.y, Is.EqualTo(bounds.min.y).Within(kEpsilon), "on its base");
-                var (tip, ends) = Tip(renderer.outlines);
+                var (tip, ends) = Tip(OnTheBase(renderer.ShapeOutlines(bounds), bounds));
                 Assert.That(ends.Count, Is.GreaterThanOrEqualTo(1), "its tail");
 
-                // the stairs made in a box as high as it is deep: their top is at the side the arrow points to
+                // the stairs made in a box as high as it is deep: their top is at the side the arrow points away from
                 var built = new Bounds(bounds.center, new Vector3(2, 4, 4));
                 var definition = new ChiselLinearStairsDefinition();
                 tool.OnUpdate(ref definition, built);
@@ -75,7 +79,7 @@ namespace Chisel.Core.Tests
                 var climb = math.sign(topZ - bounds.center.z);
                 Assert.That(climb, Is.Not.Zero, "the stairs climb along their depth");
                 foreach (var tail in ends)
-                    Assert.That(math.sign(tip.z - tail.z), Is.EqualTo(climb), $"the arrow from {tail} to {tip} goes up the stairs");
+                    Assert.That(math.sign(tip.z - tail.z), Is.EqualTo(-climb), $"the arrow from {tail} to {tip} goes to where the stairs start");
             }
             finally
             {
@@ -96,13 +100,14 @@ namespace Chisel.Core.Tests
                 var renderer = new FakeChiselHandles();
                 tool.OnPaint(renderer, bounds);
 
-                foreach (var (from, to) in renderer.outlines)
-                    foreach (var point in new[] { from, to })
-                        Assert.That(point.y, Is.EqualTo(bounds.min.y).Within(kEpsilon), "on its base");
-                var start = renderer.outlines.Find(line => Vector3.Distance(line.from, center) < kEpsilon || Vector3.Distance(line.to, center) < kEpsilon);
+                var onTheBase = OnTheBase(renderer.outlines, bounds);
+                var start = onTheBase.Find(line => Vector3.Distance(line.from, center) < kEpsilon || Vector3.Distance(line.to, center) < kEpsilon);
                 Assert.That(start.from != start.to, Is.True, "a line from its middle to its lowest step");
                 var startPoint = Vector3.Distance(start.from, center) < kEpsilon ? start.to : start.from;
-                var (tip, _) = Tip(renderer.outlines);
+                // without the circle it's in, which meets the line to the lowest step
+                bool OnCircle(Vector3 point) => math.abs(Vector3.Distance(point, center) - bounds.extents.x) < kEpsilon;
+                onTheBase.RemoveAll(line => OnCircle(line.from) && OnCircle(line.to));
+                var (tip, _) = Tip(onTheBase);
 
                 // the stairs made in a box as high as their steps go round: the lowest step, and the one above it
                 var built = new Bounds(new Vector3(0, 1, 0), new Vector3(4, 2, 4));

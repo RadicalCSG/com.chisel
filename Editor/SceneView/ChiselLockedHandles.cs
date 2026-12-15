@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Chisel.Editors
 {
     /// <summary>
-    /// The handles a locked generator edits itself with: what it draws and measures is shown, as by the handles it wraps,
+    /// The handles a locked generator edits itself with, and a generator is placed with: what it draws and measures is shown, as by the handles it wraps,
     /// but nothing that could change it: no handle is shown or reacts, and measurements are labels that can't be typed in.
     /// A handle added to <see cref="IChiselHandles"/> has to be given a locked behavior here.
     /// </summary>
@@ -27,10 +27,8 @@ namespace Chisel.Editors
         public void RenderBox(Bounds bounds) => handles.RenderBox(bounds);
         public void RenderBoxMeasurements(Bounds bounds) => handles.RenderBoxMeasurements(bounds);
         public void RenderCylinder(Bounds bounds, int segments) => handles.RenderCylinder(bounds, segments);
-        public void RenderOutline(Vector3[] points, int startIndex, int count) => handles.RenderOutline(points, startIndex, count);
-        public void RenderLine(Vector3 from, Vector3 to) => handles.RenderLine(from, to);
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to) => handles.RenderDistanceMeasurement(from, to);
-        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null) => handles.RenderDistanceMeasurement(from, to, forceValue, name);
+        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null, Vector3 offsetDirection = default) => handles.RenderDistanceMeasurement(from, to, forceValue, name, offsetDirection);
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name, float secondValue, string secondName) => handles.RenderDistanceMeasurement(from, to, forceValue, name, secondValue, secondName);
         public void RenderLabel(Vector3 position, Vector3 toward, string text) => handles.RenderLabel(position, toward, text);
         public void RenderShape(Curve2D shape, float height) => handles.RenderShape(shape, height);
@@ -45,16 +43,16 @@ namespace Chisel.Editors
         public void DrawLineLoop(Vector3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1, float dashSize = 0) => handles.DrawLineLoop(points, startIndex, length, lineMode, thickness, dashSize);
         public void DrawLineLoop(float3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1, float dashSize = 0) => handles.DrawLineLoop(points, startIndex, length, lineMode, thickness, dashSize);
 
-        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360, float dashSize = 0) => handles.CreateCircleHandle(center, normal, diameter, color, startAngle, angles, dashSize);
-        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360, float dashSize = 0) => handles.CreateCircleHandle(center, normal, diameter, startAngle, angles, dashSize);
-        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, Color color, float rotation = 0, float startAngle = 0, float angles = 360, float dashSize = 0) => handles.CreateEllipsoidHandle(center, normal, diameterX, diameterZ, color, rotation, startAngle, angles, dashSize);
-        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, float rotation = 0, float startAngle = 0, float angles = 360, float dashSize = 0) => handles.CreateEllipsoidHandle(center, normal, diameterX, diameterZ, rotation, startAngle, angles, dashSize);
-        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, Color color, float dashSize = 0, bool highlightOnly = false) => handles.CreateLineHandle(from, to, color, dashSize, highlightOnly);
-        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, float dashSize = 0, bool highlightOnly = false) => handles.CreateLineHandle(from, to, dashSize, highlightOnly);
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, Color color, float dashSize = 0) => handles.CreateLineLoopHandle(vertices, color, dashSize);
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, float dashSize = 0) => handles.CreateLineLoopHandle(vertices, dashSize);
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, Color color, float dashSize = 0) => handles.CreateLineLoopHandle(vertices, offset, count, color, dashSize);
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, float dashSize = 0) => handles.CreateLineLoopHandle(vertices, offset, count, dashSize);
+        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360) => handles.CreateCircleHandle(center, normal, diameter, color, startAngle, angles);
+        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360) => handles.CreateCircleHandle(center, normal, diameter, startAngle, angles);
+        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, Color color, float rotation = 0, float startAngle = 0, float angles = 360) => handles.CreateEllipsoidHandle(center, normal, diameterX, diameterZ, color, rotation, startAngle, angles);
+        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, float rotation = 0, float startAngle = 0, float angles = 360) => handles.CreateEllipsoidHandle(center, normal, diameterX, diameterZ, rotation, startAngle, angles);
+        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, Color color, bool highlightOnly = false) => handles.CreateLineHandle(from, to, color, highlightOnly);
+        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, bool highlightOnly = false) => handles.CreateLineHandle(from, to, highlightOnly);
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, Color color) => handles.CreateLineLoopHandle(vertices, color);
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices) => handles.CreateLineLoopHandle(vertices);
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, Color color) => handles.CreateLineLoopHandle(vertices, offset, count, color);
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count) => handles.CreateLineLoopHandle(vertices, offset, count);
         public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, Color color, float dashSize = 0) => handles.CreateNormalHandle(origin, normal, color, dashSize);
         public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, float dashSize = 0) => handles.CreateNormalHandle(origin, normal, dashSize);
 
@@ -78,7 +76,7 @@ namespace Chisel.Editors
         public bool DoBoxMeasurements(ref Bounds bounds, string undoMessage = null) { handles.RenderBoxMeasurements(bounds); return false; }
         public bool DoDistanceMeasurement(ref float distance, Vector3 from, Vector3 to, string undoMessage = null, Vector3 offsetDirection = default, string name = null)
         {
-            handles.RenderDistanceMeasurement(from, to, distance, name);
+            handles.RenderDistanceMeasurement(from, to, distance, name, offsetDirection);
             return false;
         }
 
@@ -103,8 +101,8 @@ namespace Chisel.Editors
         public bool DoAngleRingHandle(ref float position, Vector3 center, Vector3 axis, Vector3 zeroDirection, RingOutline outline, string undoMessage = null, string name = null, Vector3? lineFrom = null, int ring = 0) => false;
         public bool DoTurnHandle(ref Bounds bounds, string undoMessage = null) => false;
         public bool DoLabelButton(Vector3 position, Vector3 direction, string text, string undoMessage = null) => false;
-        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 3) { offset = 0; return false; }
-        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 3) { offset = Vector3.zero; return false; }
+        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 0) { offset = 0; return false; }
+        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 0) { offset = Vector3.zero; return false; }
         public bool DoEdgeHandle1DOffset(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null) { offset = 0; return false; }
         public bool DoMoveGizmo(Vector3 point) => false;
         public bool DoPathPointHandle(ref ChiselPathPoint pathPoint, string undoMessage = null) => false;

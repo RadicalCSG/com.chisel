@@ -301,17 +301,9 @@ namespace Chisel.Core
                 return at - Inward(part) * (handles.GetHandleSize(at) * ChiselLinearStairsDefinition.kBaseLineOffset);
             }
 
-            // whole where nothing is in front, dashed where something is
             var color  = handles.color;
             var hidden = ChiselHandleColors.Hidden(color);
-            var subtle = color; subtle.a *= 0.35f;
-            void Line(Vector3 from, Vector3 to)
-            {
-                handles.color = hidden;
-                handles.DrawLine(from, to, lineMode: LineMode.NoZTest, thickness: 0.5f, dashSize: 2.0f);
-                handles.color = color;
-                handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: 1.0f);
-            }
+            var subtle = ChiselHandleColors.Subtle(color);
 
             // on every cutting plane the stairs' profile: up the front to the base, along the slope of the steps, across
             // the flat top to the back, down it and back along the floor. The slope is dragged across itself to move the
@@ -335,10 +327,10 @@ namespace Chisel.Core
                     continue;
                 }
                 if (baseHeight > 0)
-                    Line(Point(i), front);
-                Line(slope, top);
-                Line(top, Offset(i, depth));
-                Line(Offset(i, depth), Point(i));
+                    handles.RenderLine(Point(i), front);
+                handles.RenderLine(slope, top);
+                handles.RenderLine(top, Offset(i, depth));
+                handles.RenderLine(Offset(i, depth), Point(i));
 
                 var across = Vector3.Cross(slope - front, Vector3.Cross(up, slope - front)).normalized;
                 if (Vector3.Dot(across, up) < 0)
@@ -358,10 +350,8 @@ namespace Chisel.Core
                 if ((Point(j) - Point(i)).sqrMagnitude <= 0)
                     continue;
                 var inward = Inward(i);
-                // inside a curve, lines without a handle point on each short part
-                var withPoint = isControlPoint[i] && isControlPoint[j % count];
                 // inside a curve, the top at the back between its profiles
-                if (!withPoint)
+                if (!isControlPoint[i] || !isControlPoint[j % count])
                 {
                     handles.color = subtle;
                     handles.DrawLine(Offset(i, depth) + up * height, Offset(j, depth) + up * height, lineMode: LineMode.ZTest, thickness: 1.0f);
@@ -370,12 +360,12 @@ namespace Chisel.Core
 
                 // the base alone: the steps share what's left of the height, so they change height, not number. Its line
                 // is a little in front of the path, which it would be on without a base
-                if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.Y, BaseLine(i), BaseLine(j, i), up, renderLine: withPoint, undoMessage: "Change Base Height", thickness: kThickLine))
+                if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.Y, BaseLine(i), BaseLine(j, i), up, undoMessage: "Change Base Height", thickness: kThickLine))
                     SetBaseHeight(baseHeight + moved.y);
                 baseFocused |= handles.lastHandleHadFocus;
-                if (handles.DoEdgeHandle1DOffset(out moved, Axis.Z, Offset(i, depth), Offset(j, depth), inward, snappingStep: stepDepth, renderLine: withPoint, undoMessage: "Change Depth"))
+                if (handles.DoEdgeHandle1DOffset(out moved, Axis.Z, Offset(i, depth), Offset(j, depth), inward, snappingStep: stepDepth, undoMessage: "Change Depth"))
                     SetSize(ref stairs.bounds, 2, math.max(stepDepth, depth + Vector3.Dot(moved, inward)));
-                if (handles.DoEdgeHandle1DOffset(out moved, Axis.Z, Offset(i, run) + up * height, Offset(j, run) + up * height, inward, renderLine: withPoint, undoMessage: "Change Step Depth", thickness: kThickLine))
+                if (handles.DoEdgeHandle1DOffset(out moved, Axis.Z, Offset(i, run) + up * height, Offset(j, run) + up * height, inward, undoMessage: "Change Step Depth", thickness: kThickLine))
                     stairs.stepDepth = math.clamp(run + Vector3.Dot(moved, inward), ChiselLinearStairs.kMinStepDepth * stepCount, depth) / stepCount;
                 topFocused |= handles.lastHandleHadFocus;
             }

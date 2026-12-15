@@ -165,6 +165,69 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // the outline shown while it's placed is where the generator is that is made, also of one built around its middle,
+        // drawn up, pushed down or from its middle
+        [Test]
+        public void ATorus_IsMadeInTheOutlineShown([Values(3f, -3f)] float height, [Values] bool fromMiddle)
+        {
+            AssertIsMadeInItsOutline<ChiselTorusPlacementTool, ChiselTorusDefinition, ChiselTorusComponent>(height, fromMiddle);
+        }
+
+        [Test]
+        public void ASphere_IsMadeInTheOutlineShown([Values(3f, -3f)] float height, [Values] bool fromMiddle)
+        {
+            AssertIsMadeInItsOutline<ChiselSpherePlacementTool, ChiselSphereDefinition, ChiselSphereComponent>(height, fromMiddle);
+        }
+
+        static void AssertIsMadeInItsOutline<ToolDefinition, Definition, Component>(float height, bool fromMiddle)
+            where ToolDefinition : ChiselBoundsPlacementTool<Definition>
+            where Definition     : IChiselNodeGenerator, new()
+            where Component      : ChiselNodeGeneratorComponent<Definition>
+        {
+            var tool = ChiselGeneratorManager.s_GeneratorModes.OfType<ChiselBoundsPlacementToolInstance<ToolDefinition, Definition, Component>>().FirstOrDefault();
+            Assert.That(tool, Is.Not.Null, "its create tool");
+            var activeModel = ChiselModelManager.Instance.ActiveModel;
+            var model       = Model(subtractiveWorkflow: false);
+            var toolDefinition = ScriptableObject.CreateInstance<ToolDefinition>();
+            Undo.IncrementCurrentGroup();
+            try
+            {
+                var frame  = Matrix4x4.TRS(new Vector3(5, 2, -3), Quaternion.Euler(30, 40, 0), Vector3.one);
+                var bounds = new Bounds(fromMiddle ? Vector3.zero : new Vector3(0, height * 0.5f, 0), new Vector3(8, height, 8));
+                var shown  = new Chisel.Core.Tests.FakeChiselHandles { matrix = frame };
+                toolDefinition.OnPaint(shown, bounds);
+
+                var made   = tool.Create(frame, bounds, height, model, fromMiddle ? PlacementFlags.GenerateFromCenterY : PlacementFlags.None);
+                var edited = new Chisel.Core.Tests.FakeChiselHandles { matrix = made.transform.localToWorldMatrix };
+                made.definition.OnEdit(edited);
+
+                var expected = Around(edited.outlines);
+                var outline  = Around(shown.outlines);
+                Assert.That(Vector3.Distance(outline.center, expected.center), Is.LessThan(1e-3f), $"{outline} shown, {expected} made");
+                Assert.That(Vector3.Distance(outline.size,   expected.size),   Is.LessThan(1e-3f), $"{outline} shown, {expected} made");
+            }
+            finally
+            {
+                Object.DestroyImmediate(toolDefinition);
+                tool.StopDrawing();
+                Object.DestroyImmediate(model.gameObject);
+                if (activeModel)
+                    ChiselModelManager.Instance.ActiveModel = activeModel;
+            }
+        }
+
+        static Bounds Around(System.Collections.Generic.List<(Vector3 from, Vector3 to)> lines)
+        {
+            Assert.That(lines, Is.Not.Empty, "an outline");
+            var bounds = new Bounds(lines[0].from, Vector3.zero);
+            foreach (var (from, to) in lines)
+            {
+                bounds.Encapsulate(from);
+                bounds.Encapsulate(to);
+            }
+            return bounds;
+        }
+
         static T Tool<T>() where T : ScriptableObject { return ScriptableObject.CreateInstance<T>(); }
 
         [Test]

@@ -227,35 +227,21 @@ namespace Chisel.Core
         //
 
 
-        const float kLineDash					= 2.0f;
-        const float kVertLineThickness			= 0.75f;
-        const float kHorzLineThickness			= 1.0f;
-        const float kCapLineThickness			= 2.0f;
-        const float kCapLineThicknessSelected   = 2.5f;
-
-        static Color Faint(Color color) { color.a *= 0.3f; return color; }
-
         // The loop at an end, side by side: seen from inside the capsule, the sides behind where its outline turns fainter
-        static void DrawEndLoop(IChiselHandles handles, Vector3[] vertices, int offset, int sides, Vector3 center, Vector3 outward, Color baseColor, bool hasFocus, float thickness)
+        static void DrawEndLoop(IChiselHandles handles, Vector3[] vertices, int offset, int sides, Vector3 center, Vector3 outward, Color color)
         {
             for (int j = sides - 1, i = 0; i < sides; j = i, i++)
             {
-                var from   = vertices[offset + j];
-                var to     = vertices[offset + i];
-                var behind = handles.IsEdgeBehind(from, to, center, outward);
-                var hidden = handles.GetStateColor(baseColor, hasFocus, true);
-                var shown  = handles.GetStateColor(baseColor, hasFocus, false);
-                handles.color = behind ? Faint(hidden) : hidden;
-                handles.DrawLine(from, to, lineMode: LineMode.NoZTest, thickness: thickness);
-                handles.color = behind ? Faint(shown) : shown;
-                handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: thickness);
+                var from = vertices[offset + j];
+                var to   = vertices[offset + i];
+                handles.color = handles.IsEdgeBehind(from, to, center, outward) ? ChiselHandleColors.Behind(color) : color;
+                handles.RenderLine(from, to);
             }
         }
 
         // its rings and the lines from end to end through them, of vertices from BrushMeshFactory.GenerateCapsuleVertices;
         // the loops at its ends only with drawEnds (they're drawn with the handles when it's edited)
-        // dotted, as a placement preview: drawn as the cylinder's is
-        internal static void DrawOutline(IChiselHandleRenderer renderer, in ChiselCapsule settings, Vector3[] vertices, LineMode lineMode, bool drawEnds = false, bool dotted = false)
+        internal static void DrawOutline(IChiselHandleRenderer renderer, in ChiselCapsule settings, Vector3[] vertices, bool drawEnds = false)
         {
             var sides			    = settings.sides;
 
@@ -272,41 +258,29 @@ namespace Chisel.Core
             var bottomRing			= (bottomHemisphere) ? (rings - bottomSegments) : rings - 1;
             var topRing				= (topHemisphere   ) ? (topSegments - 1) : 0;
 
-            var prevColor = renderer.color;
-            var color = prevColor;
-            color.a *= 0.6f;
+            var edgeColor    = renderer.color;
+            var segmentColor = ChiselHandleColors.Segment(edgeColor);
 
             for (int i = 0, j = extraVertices; i < rings; i++, j += sides)
             {
                 bool isCapRing = (i == topRing || i == bottomRing);
                 if (isCapRing && !drawEnds)
                     continue;
-                renderer.color = (isCapRing ? prevColor : color);
-                if (dotted)
-                    renderer.RenderOutline(vertices, j, sides);
-                else
-                    renderer.DrawLineLoop(vertices, j, sides, lineMode: lineMode, thickness: (isCapRing ? kCapLineThickness : kHorzLineThickness), dashSize: (isCapRing ? 0 : kLineDash));
+                renderer.color = isCapRing ? edgeColor : segmentColor;
+                renderer.RenderOutline(vertices, j, sides);
             }
 
-            renderer.color = color;
+            renderer.color = segmentColor;
             for (int k = 0; k < sides; k++)
             {
                 if (topHemisphere)
-                    Line(renderer, vertices[topVertex], vertices[extraVertices + k], lineMode, dotted);
+                    renderer.RenderLine(vertices[topVertex], vertices[extraVertices + k]);
                 for (int i = 0, j = extraVertices; i < rings - 1; i++, j += sides)
-                    Line(renderer, vertices[j + k], vertices[j + k + sides], lineMode, dotted);
+                    renderer.RenderLine(vertices[j + k], vertices[j + k + sides]);
                 if (bottomHemisphere)
-                    Line(renderer, vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)], lineMode, dotted);
+                    renderer.RenderLine(vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)]);
             }
-            renderer.color = prevColor;
-        }
-
-        static void Line(IChiselHandleRenderer renderer, Vector3 from, Vector3 to, LineMode lineMode, bool dotted)
-        {
-            if (dotted)
-                renderer.RenderLine(from, to);
-            else
-                renderer.DrawLine(from, to, lineMode: lineMode, thickness: kVertLineThickness);
+            renderer.color = edgeColor;
         }
 
         static Vector3[] vertices = null;
@@ -320,11 +294,7 @@ namespace Chisel.Core
             if (BrushMeshFactory.GenerateCapsuleVertices(ref settings, ref vertices))
             {
                 handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, settings, vertices, lineMode: LineMode.ZTest);
-
-                handles.color = handles.GetStateColor(baseColor, false, true);
-                DrawOutline(handles, settings, vertices, lineMode: LineMode.NoZTest);
-
+                DrawOutline(handles, settings, vertices);
                 handles.color = baseColor;
             }
 
@@ -380,7 +350,6 @@ namespace Chisel.Core
                         var from = vertices[j + settings.TopVertexOffset];
                         var to = vertices[i + settings.TopVertexOffset];
 
-                        handles.color = handles.IsEdgeBehind(from, to, topPoint, normal) ? Faint(baseColor) : baseColor;
                         if (handles.DoEdgeHandle1DOffset(out var edgeOffset, Chisel.Core.Axis.Y, from, to, renderLine: false))
                             topHeight = math.clamp(topHeight - edgeOffset * heightSign, 0, maxTopHeight);
                         topLoopHasFocus = topLoopHasFocus || handles.lastHandleHadFocus;
@@ -394,9 +363,8 @@ namespace Chisel.Core
 
                     topLoopHasFocus = topLoopHasFocus || (topHasFocus && !settings.HaveRoundedTop);
 
-                    var thickness = topLoopHasFocus ? kCapLineThicknessSelected : kCapLineThickness;
-
-                    DrawEndLoop(handles, vertices, settings.TopVertexOffset, settings.sides, topPoint, normal, baseColor, topLoopHasFocus, thickness);
+                    DrawEndLoop(handles, vertices, settings.TopVertexOffset, settings.sides, topPoint, normal, handles.GetStateColor(baseColor, topLoopHasFocus, false));
+                    handles.color = baseColor;
                 }
                 
                 {
@@ -408,7 +376,6 @@ namespace Chisel.Core
                         var from    = vertices[j + settings.BottomVertexOffset];
                         var to      = vertices[i + settings.BottomVertexOffset];
 
-                        handles.color = handles.IsEdgeBehind(from, to, bottomPoint, -normal) ? Faint(baseColor) : baseColor;
                         if (handles.DoEdgeHandle1DOffset(out var edgeOffset, Chisel.Core.Axis.Y, from, to, renderLine: false))
                             bottomHeight = math.clamp(bottomHeight + edgeOffset * heightSign, 0, maxBottomHeight);
                         bottomLoopHasFocus = bottomLoopHasFocus || handles.lastHandleHadFocus;
@@ -421,9 +388,8 @@ namespace Chisel.Core
 
                     bottomLoopHasFocus = bottomLoopHasFocus || (bottomHasFocus && !settings.HaveRoundedBottom);
 
-                    var thickness = bottomLoopHasFocus ? kCapLineThicknessSelected : kCapLineThickness;
-
-                    DrawEndLoop(handles, vertices, settings.BottomVertexOffset, settings.sides, bottomPoint, -normal, baseColor, bottomLoopHasFocus, thickness);
+                    DrawEndLoop(handles, vertices, settings.BottomVertexOffset, settings.sides, bottomPoint, -normal, handles.GetStateColor(baseColor, bottomLoopHasFocus, false));
+                    handles.color = baseColor;
                 }
             }
             if (prevModified != handles.modified)

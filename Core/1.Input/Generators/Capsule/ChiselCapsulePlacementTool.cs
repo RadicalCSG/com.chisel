@@ -42,9 +42,9 @@ namespace Chisel.Core
 
         // the capsule that is made in the box, its rings and end loops in its base's outline, as the cylinder is; its
         // vertices are where it stands, put in the box by the matrix
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
-            if (PaintRoundBase(renderer, bounds, sides))
+            if (PaintRoundBase(handles, bounds, sides))
                 return;
             previewDefinition ??= new ChiselCapsuleDefinition();
             previewDefinition.settings = ChiselCapsule.DefaultSettings;
@@ -54,13 +54,12 @@ namespace Chisel.Core
             settings.Validate();
             if (BrushMeshFactory.GenerateCapsuleVertices(ref settings, ref previewVertices))
             {
-                var matrix = renderer.matrix;
-                renderer.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
-                ChiselCapsuleDefinition.DrawOutline(renderer, settings, previewVertices, LineMode.NoZTest, drawEnds: true, dotted: true);
-                renderer.matrix = matrix;
+                var matrix = handles.matrix;
+                handles.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+                ChiselCapsuleDefinition.DrawOutline(handles, settings, previewVertices, drawEnds: true);
+                handles.matrix = matrix;
             }
-            renderer.RenderBaseOutline(bounds);
-            renderer.RenderBoxMeasurements(bounds);
+            handles.DoRoundMeasurements(ref bounds);
         }
 
         [NonSerialized] ChiselCapsuleDefinition previewDefinition;

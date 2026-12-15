@@ -22,10 +22,10 @@ namespace Chisel.Core
             definition.settings.bounds = bounds.ToAABB(); 
         }
          
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
-            renderer.RenderBox(bounds);
-            renderer.RenderBoxMeasurements(bounds);
+            handles.RenderBox(bounds);
+            handles.RenderBoxMeasurements(bounds);
         }
     }
 }

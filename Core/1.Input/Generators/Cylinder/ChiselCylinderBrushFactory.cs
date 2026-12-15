@@ -256,6 +256,21 @@ namespace Chisel.Core
             return false;
         }
 
+        // The line a side of a warped conical frustum is folded along (GenerateWarpedConicalFrustum), from a corner v of the
+        // lower ring or the next one to the other one's on the higher ring; false where its piece has the side flat. The
+        // vertices are those of GetConicalFrustumVertices
+        internal static bool TryGetConicalFrustumFold(Vector3[] vertices, int segments, int v, out Vector3 from, out Vector3 to)
+        {
+            var n = (v + 1) % segments;
+            Vector3 lower0 = vertices[v], lower1 = vertices[n], higher0 = vertices[v + segments], higher1 = vertices[n + segments];
+            // the other corners of its piece, the middles of the rings, are no further out than these
+            using var corners = new NativeArray<float3>(4, Allocator.Temp, NativeArrayOptions.UninitializedMemory) { [0] = lower0, [1] = lower1, [2] = higher0, [3] = higher1 };
+            double3 a = corners[0], b = corners[1], c = corners[2], d = corners[3];
+            // out of the frustum is positive, with the corners in this order
+            (from, to) = math.dot(math.cross(c - a, b - a), d - a) > 0 ? (lower0, higher1) : (lower1, higher0);
+            return !ConvexPiece.AreFlat(a, b, c, d, ConvexPiece.EpsilonOf(corners));
+        }
+
         /// <summary>The brushes a warped conical frustum is made of: one for each side</summary>
         public static int GetWarpedConicalFrustumBrushCount(int segments) { return segments; }
 
@@ -438,27 +453,6 @@ namespace Chisel.Core
             }
         }
 
-        public static void FitXZ(Vector3[] vertices, int offset, int count, float diameterX, float diameterZ)
-        {
-            float2 min = ((float3)vertices[offset]).xz, max = ((float3)vertices[offset]).xz;
-            var last = offset + count;
-            for (int v = offset + 1; v < last; v++)
-            {
-                var vert = (float3)vertices[v];
-                min = math.min(min, vert.xz);
-                max = math.min(max, vert.xz);
-            }
-
-            var expectedSize = new float2(diameterX, diameterZ);
-            var size = math.abs(max - min);
-            for (int v = offset; v < last; v++)
-            {
-                var vert = vertices[v];
-                var newXZ = (((float3)vert).xz / size) * expectedSize;
-                vertices[v] = new Vector3(newXZ.x, vert.y, newXZ.y);
-            }
-        }
-
         public static void GetCircleVertices(float radiusX, float radiusZ, int segments, ref float3[] vertices, bool fitToBounds = false)
         {
             var circleAxisX = Vector3.right	* radiusX;
@@ -484,40 +478,13 @@ namespace Chisel.Core
         
         public static Vector3[] GetConicalFrustumVertices(ChiselCircleDefinition  bottom, ChiselCircleDefinition  top, int segments, ref Vector3[] vertices, bool fitToBounds = false)
         {
-            if (top.height > bottom.height) { var temp = top; top = bottom; bottom = temp; }
-
-            var topAxisX	= Vector3.right	* top.diameterX * 0.5f;
-            var topAxisZ	= Vector3.forward	* top.diameterZ * 0.5f;
-            var bottomAxisX = Vector3.right	* bottom.diameterX * 0.5f;
-            var bottomAxisZ = Vector3.forward	* bottom.diameterZ * 0.5f;
-            var topY		= Vector3.up * top.height;
-            var bottomY		= Vector3.up * bottom.height;
-
             if (vertices == null ||
                 vertices.Length != segments * 2)
                 vertices = new Vector3[segments * 2];
 
-            float angleOffset = ((segments & 1) == 1) ? 0.0f : ((360.0f / segments) * 0.5f);
-
-            for (int v = 0; v < segments; v++)
-            {
-                var r = (((v * 360.0f) / (float)segments) + angleOffset) * Mathf.Deg2Rad;
-                var s = Mathf.Sin(r);
-                var c = Mathf.Cos(r);
-
-                var topVertex = (topAxisX * c) + (topAxisZ * s);
-                var bottomVertex = (bottomAxisX * c) + (bottomAxisZ * s);
-                topVertex += topY;
-                bottomVertex += bottomY;
-                vertices[v] = topVertex;
-                vertices[v + segments] = bottomVertex;
-            }
-
-            if (fitToBounds)
-            {
-                FitXZ(vertices, 0, segments, top.diameterX, top.diameterZ);
-                FitXZ(vertices, segments, segments, bottom.diameterX, bottom.diameterZ);
-            }
+            using var rings = new NativeArray<float3>(segments * 2, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            ConicalFrustumRings(new float2(top.diameterX, top.diameterZ), top.height, new float2(bottom.diameterX, bottom.diameterZ), bottom.height, segments, fitToBounds, rings);
+            rings.Reinterpret<Vector3>().CopyTo(vertices);
 
             return vertices;
         }

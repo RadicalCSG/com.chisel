@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Chisel.Core.Tests
+{
+    // The outlines of all generators look the same, while they're edited and while they're placed: whole where nothing is
+    // in front, dashed and darker where something is
+    [TestFixture]
+    public class ChiselOutlineStyleTests
+    {
+        static IEnumerable<TestCaseData> Definitions()
+        {
+            static TestCaseData Case(string name, Func<IChiselNodeGenerator> create) { return new TestCaseData(create).SetName($"{nameof(Edited_ItsOutlineIsDrawnAsEveryOutline)}({name})"); }
+            static T Create<T>(Action<T> change = null) where T : IChiselNodeGenerator, new()
+            {
+                var definition = new T();
+                definition.Reset();
+                change?.Invoke(definition);
+                return definition;
+            }
+            yield return Case("Capsule",               () => Create<ChiselCapsuleDefinition>());
+            yield return Case("Elliptical capsule",    () => Create<ChiselCapsuleDefinition>(d => { d.settings.isElliptical = true; d.settings.diameterX = 3; }));
+            yield return Case("Cylinder",              () => Create<ChiselCylinderDefinition>());
+            yield return Case("Extruded shape",        () => Create<ChiselExtrudedShapeDefinition>());
+            yield return Case("Hemisphere",            () => Create<ChiselHemisphereDefinition>());
+            yield return Case("Linear stairs",         () => Create<ChiselLinearStairsDefinition>());
+            yield return Case("Pathed stairs",         () => Create<ChiselPathedStairsDefinition>());
+            yield return Case("Revolved shape",        () => Create<ChiselRevolvedShapeDefinition>());
+            yield return Case("Sphere",                () => Create<ChiselSphereDefinition>());
+            yield return Case("Spiral stairs",         () => Create<ChiselSpiralStairsDefinition>());
+            yield return Case("Stadium",               () => Create<ChiselStadiumDefinition>());
+            yield return Case("Torus",                 () => Create<ChiselTorusDefinition>());
+        }
+
+        // a line along the axis something turns around, which isn't a line of its outline
+        static bool IsAxis(FakeChiselHandles.Stroke stroke)
+        {
+            return stroke.mode == LineMode.NoZTest && Vector3.Cross(stroke.to - stroke.from, Vector3.up).sqrMagnitude < 1e-8f;
+        }
+
+        // the sides of the spiral stairs' cylinders, inside the whole circles that are dragged, are dashed all round
+        static bool IsFacet(FakeChiselHandles.Stroke stroke)
+        {
+            return stroke.dashSize == 2 && Mathf.Abs(stroke.to.y - stroke.from.y) < 1e-4f;
+        }
+
+        [TestCaseSource(nameof(Definitions))]
+        public void Edited_ItsOutlineIsDrawnAsEveryOutline(Func<IChiselNodeGenerator> create)
+        {
+            var definition = create();
+            var handles    = new FakeChiselHandles();
+            definition.OnEdit(handles);
+            definition.OnEdit(handles);
+
+            var others = handles.StrokesNotOfAnOutline();
+            others.RemoveAll(IsAxis);
+            if (definition is ChiselSpiralStairsDefinition)
+                others.RemoveAll(IsFacet);
+            Assert.That(others, Is.Empty);
+            Assert.That(handles.outlines, Is.Not.Empty, "an outline");
+            Assert.That(handles.color, Is.EqualTo(Color.white), "the color it was given");
+        }
+
+        // the lines between the segments are fainter than the edges, and there's nothing else they differ in
+        [Test]
+        public void Edited_ItsOutlineHasItsColorOrIsFainter([ValueSource(nameof(RoundTypes))] Type type)
+        {
+            var definition = (IChiselNodeGenerator)Activator.CreateInstance(type);
+            definition.Reset();
+            var handles = new FakeChiselHandles();
+            definition.OnEdit(handles);
+            var segment = ChiselHandleColors.Segment(Color.white);
+            foreach (var stroke in handles.strokes)
+            {
+                if (stroke.mode == LineMode.ZTest)
+                    Assert.That(stroke.color == Color.white || stroke.color == segment || stroke.color == ChiselHandleColors.Behind(Color.white), Is.True, stroke.ToString());
+            }
+            Assert.That(handles.strokes.Exists(stroke => stroke.color == segment), Is.True, "lines between its segments");
+        }
+
+        static readonly Type[] RoundTypes = { typeof(ChiselCapsuleDefinition), typeof(ChiselHemisphereDefinition), typeof(ChiselSphereDefinition),
+                                              typeof(ChiselStadiumDefinition), typeof(ChiselTorusDefinition), typeof(ChiselRevolvedShapeDefinition) };
+
+        [TestCase(typeof(ChiselCapsulePlacementTool))]
+        [TestCase(typeof(ChiselSpherePlacementTool))]
+        [TestCase(typeof(ChiselHemispherePlacementTool))]
+        [TestCase(typeof(ChiselTorusPlacementTool))]
+        [TestCase(typeof(ChiselStadiumPlacementTool))]
+        [TestCase(typeof(ChiselLinearStairsPlacementTool))]
+        [TestCase(typeof(ChiselSpiralStairsPlacementTool))]
+        public void Placed_ItsOutlineIsDrawnAsEveryOutline(Type type)
+        {
+            var tool = ScriptableObject.CreateInstance(type);
+            try
+            {
+                foreach (var height in new[] { 0.0f, 3.0f })
+                {
+                    var bounds   = new Bounds(new Vector3(2, height * 0.5f, -1), new Vector3(2, height, 4));
+                    var renderer = new FakeChiselHandles();
+                    type.GetMethod("OnPaint").Invoke(tool, new object[] { renderer, bounds });
+                    var others = renderer.StrokesNotOfAnOutline();
+                    if (type == typeof(ChiselSpiralStairsPlacementTool))
+                        others.RemoveAll(IsFacet);
+                    Assert.That(others, Is.Empty, $"{height} high");
+                    Assert.That(renderer.color, Is.EqualTo(Color.white), "the color it was given");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tool);
+            }
+        }
+    }
+}

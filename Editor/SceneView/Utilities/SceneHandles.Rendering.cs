@@ -238,25 +238,6 @@ namespace Chisel.Editors
             SceneHandles.DrawDottedLine(v3, v0, 1.0f);
         }
 
-        public static void RenderSquareXZ(Matrix4x4 transformation, Bounds bounds)
-        {
-            using (new SceneHandles.DrawingScope(transformation))
-            {
-                var min = bounds.min;
-                var max = bounds.max;
-                float minX = min.x, minY = min.y, minZ = min.z;
-                float maxX = max.x,               maxZ = max.z;
-                var v0 = new Vector3(minX, minY, minZ);
-                var v1 = new Vector3(minX, minY, maxZ);
-                var v2 = new Vector3(maxX, minY, maxZ);
-                var v3 = new Vector3(maxX, minY, minZ);
-                SceneHandles.DrawDottedLine(v0, v1, 1.0f);
-                SceneHandles.DrawDottedLine(v1, v2, 1.0f);
-                SceneHandles.DrawDottedLine(v2, v3, 1.0f);
-                SceneHandles.DrawDottedLine(v3, v0, 1.0f);
-            }
-        }
-
         public static void RenderBox(Extents3D extents)
         {
             RenderSquareXZ(extents, extents.min.y);
@@ -310,32 +291,22 @@ namespace Chisel.Editors
             }
         }
         
-        public static void RenderBox(Matrix4x4 transformation, Bounds bounds)
+        public static void RenderBox(IChiselHandleRenderer renderer, Bounds bounds)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
 
-            using (new SceneHandles.DrawingScope(transformation * Matrix4x4.TRS(bounds.center, Quaternion.identity, bounds.extents)))
-            {
-                SceneHandles.DrawDottedLine(kBoxVertices[0], kBoxVertices[1], 1.0f);
-                SceneHandles.DrawDottedLine(kBoxVertices[1], kBoxVertices[2], 1.0f);
-                SceneHandles.DrawDottedLine(kBoxVertices[2], kBoxVertices[3], 1.0f);
-                SceneHandles.DrawDottedLine(kBoxVertices[3], kBoxVertices[0], 1.0f);
-                
-                SceneHandles.DrawDottedLine(kBoxVertices[4], kBoxVertices[5], 1.0f);
-                SceneHandles.DrawDottedLine(kBoxVertices[5], kBoxVertices[6], 1.0f);
-                SceneHandles.DrawDottedLine(kBoxVertices[6], kBoxVertices[7], 1.0f);
-                SceneHandles.DrawDottedLine(kBoxVertices[7], kBoxVertices[4], 1.0f);
-                
-                SceneHandles.DrawDottedLine(kBoxVertices[0], kBoxVertices[4], 1.0f);
-                SceneHandles.DrawDottedLine(kBoxVertices[1], kBoxVertices[5], 1.0f);
-                SceneHandles.DrawDottedLine(kBoxVertices[2], kBoxVertices[6], 1.0f);
-                SceneHandles.DrawDottedLine(kBoxVertices[3], kBoxVertices[7], 1.0f);			
-            }
+            var matrix = renderer.matrix;
+            renderer.matrix = matrix * Matrix4x4.TRS(bounds.center, Quaternion.identity, bounds.extents);
+            renderer.RenderOutline(kBoxVertices, 0, 4);
+            renderer.RenderOutline(kBoxVertices, 4, 4);
+            for (int i = 0; i < 4; i++)
+                renderer.RenderLine(kBoxVertices[i], kBoxVertices[i + 4]);
+            renderer.matrix = matrix;
         }
         
         
-        public static void RenderShape(Matrix4x4 transformation, Curve2D shape, float height)
+        public static void RenderShape(IChiselHandleRenderer renderer, Curve2D shape, float height)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
@@ -345,28 +316,25 @@ namespace Chisel.Editors
                 shape.controlPoints.Length == 1)
                 return;
 
-            using (new SceneHandles.DrawingScope(transformation))
+            for (int j = shape.controlPoints.Length - 1, i = 0; i < shape.controlPoints.Length; j = i, i++)
             {
-                for (int j = shape.controlPoints.Length - 1, i = 0; i < shape.controlPoints.Length; j = i, i++)
-                {
-                    var controlPointJ = shape.controlPoints[j].position;
-                    var controlPointI = shape.controlPoints[i].position;
-                    var pointJ0 = new Vector3(controlPointJ.x, 0, controlPointJ.y);
-                    var pointI0 = new Vector3(controlPointI.x, 0, controlPointI.y);
-                    var pointJ1 = new Vector3(controlPointJ.x, height, controlPointJ.y);
-                    var pointI1 = new Vector3(controlPointI.x, height, controlPointI.y);
+                var controlPointJ = shape.controlPoints[j].position;
+                var controlPointI = shape.controlPoints[i].position;
+                var pointJ0 = new Vector3(controlPointJ.x, 0, controlPointJ.y);
+                var pointI0 = new Vector3(controlPointI.x, 0, controlPointI.y);
+                var pointJ1 = new Vector3(controlPointJ.x, height, controlPointJ.y);
+                var pointI1 = new Vector3(controlPointI.x, height, controlPointI.y);
 
-                    SceneHandles.DrawDottedLine(pointJ0, pointI0, 1.0f);
-                    SceneHandles.DrawDottedLine(pointJ1, pointI1, 1.0f);
-                    SceneHandles.DrawDottedLine(pointI0, pointI1, 1.0f);
-                }
+                renderer.RenderLine(pointJ0, pointI0);
+                renderer.RenderLine(pointJ1, pointI1);
+                renderer.RenderLine(pointI0, pointI1);
             }
         }
         
         static Vector3[]	s_CylinderVertices	 = null;
         static int			s_PrevCylinderSegments = 0;
 
-        public static void RenderCylinder(Matrix4x4 transformation, Bounds bounds, int segments)
+        public static void RenderCylinder(IChiselHandleRenderer renderer, Bounds bounds, int segments)
         {
             if (Event.current.type != EventType.Repaint ||
                 segments < 3)
@@ -397,41 +365,17 @@ namespace Chisel.Editors
                 }
             }
 
-            RenderSquareXZ(transformation, bounds);
-
-            using (new SceneHandles.DrawingScope(transformation * Matrix4x4.TRS(bounds.center, Quaternion.identity, bounds.extents)))
-            {
-                for (int n0 = segments-1, n1 = 0; n1 < segments; n0 = n1, n1++)
-                {
-                    SceneHandles.DrawDottedLine(s_CylinderVertices[           n0], s_CylinderVertices[           n1], 1.0f);
-                    SceneHandles.DrawDottedLine(s_CylinderVertices[segments + n0], s_CylinderVertices[segments + n1], 1.0f);
-                    SceneHandles.DrawDottedLine(s_CylinderVertices[           n1], s_CylinderVertices[segments + n1], 1.0f);
-                }
-            }
+            var matrix = renderer.matrix;
+            var color  = renderer.color;
+            renderer.matrix = matrix * Matrix4x4.TRS(bounds.center, Quaternion.identity, bounds.extents);
+            renderer.RenderOutline(s_CylinderVertices, 0, segments);
+            renderer.RenderOutline(s_CylinderVertices, segments, segments);
+            renderer.color = ChiselHandleColors.Segment(color);
+            for (int i = 0; i < segments; i++)
+                renderer.RenderLine(s_CylinderVertices[i], s_CylinderVertices[segments + i]);
+            renderer.color  = color;
+            renderer.matrix = matrix;
         }
-
-        public static void RenderLine(Matrix4x4 transformation, Vector3 from, Vector3 to)
-        {
-            if (Event.current.type != EventType.Repaint)
-                return;
-
-            using (new SceneHandles.DrawingScope(transformation))
-                SceneHandles.DrawDottedLine(from, to, 1.0f);
-        }
-
-        public static void RenderOutline(Matrix4x4 transformation, Vector3[] points, int startIndex, int count)
-        {
-            if (Event.current.type != EventType.Repaint ||
-                points == null || count < 2)
-                return;
-
-            using (new SceneHandles.DrawingScope(transformation))
-            {
-                for (int n0 = count - 1, n1 = 0; n1 < count; n0 = n1, n1++)
-                    SceneHandles.DrawDottedLine(points[startIndex + n0], points[startIndex + n1], 1.0f);
-            }
-        }
-
 
         public static void RenderDistance(Matrix4x4 transformation, Vector3 from, Vector3 to)
         {

@@ -351,6 +351,24 @@ namespace Chisel.Editors
 		public static bool DoLength(UnityEngine.Vector3 from, UnityEngine.Vector3 to, ref float distance, UnityEngine.Vector3 offsetDirection = default, string name = null)
 		{
 			var prevColor = SceneHandles.Color;
+			DrawLengthLine(from, to, offsetDirection, out var center, out var labelSide);
+			var taken = DoUnitLabel(center, labelSide, 2, ref distance, name);
+			SceneHandles.Color = prevColor;
+			return taken;
+		}
+
+		// The same, only to read
+		public static void DrawLengthBeside(UnityEngine.Vector3 from, UnityEngine.Vector3 to, float distance, UnityEngine.Vector3 offsetDirection, string name = null)
+		{
+			var prevColor = SceneHandles.Color;
+			DrawLengthLine(from, to, offsetDirection, out var center, out var labelSide);
+			DrawUnitLabel(center, labelSide, 2, distance, name);
+			SceneHandles.Color = prevColor;
+		}
+
+		// Leaves the color its label has
+		static void DrawLengthLine(UnityEngine.Vector3 from, UnityEngine.Vector3 to, UnityEngine.Vector3 offsetDirection, out UnityEngine.Vector3 center, out UnityEngine.Vector3 labelSide)
+		{
 			var color     = SceneHandles.StateColor(SceneHandles.MeasureColor);
 			var camPos    = SceneHandles.InverseMatrix.MultiplyPoint(UnityEngine.Camera.current.transform.position);
 			var offset    = offsetDirection * (UnityEditor.HandleUtility.GetHandleSize(SceneHandleUtility.ProjectPointLine(camPos, from, to)) * 0.25f);
@@ -361,7 +379,7 @@ namespace Chisel.Editors
 			var camDir    = (SceneHandleUtility.ProjectPointLine(camPos, fromOfs, toOfs) - camPos).normalized;
 			var fromSize  = Mathf.Min(length / 3.0f, UnityEditor.HandleUtility.GetHandleSize(fromOfs) * 0.2f);
 			var toSize    = Mathf.Min(length / 3.0f, UnityEditor.HandleUtility.GetHandleSize(toOfs)   * 0.2f);
-			var labelSide = offsetDirection == default ? Vector3.Cross(forward, camDir) : offset;
+			labelSide     = offsetDirection == default ? Vector3.Cross(forward, camDir) : offset;
 
 			if (offsetDirection != default)
 			{
@@ -374,9 +392,7 @@ namespace Chisel.Editors
 			SceneHandles.DrawLine(fromOfs, toOfs);
 			DrawFlatArrow(fromOfs,  forward, camDir, fromSize);
 			DrawFlatArrow(toOfs,   -forward, camDir, toSize);
-			var taken = DoUnitLabel((toOfs + fromOfs) * 0.5f, labelSide, 2, ref distance, name);
-			SceneHandles.Color = prevColor;
-			return taken;
+			center = (toOfs + fromOfs) * 0.5f;
 		}
 
 		public static void DrawLengthsXY(Rect rect, Axes activeAxes = Axes.XYZ, Axes visibleAxes = Axes.XYZ, Axes selectedAxes = Axes.None)

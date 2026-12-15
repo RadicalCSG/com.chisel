@@ -609,14 +609,13 @@ namespace Chisel.Core
             handles.RenderDistanceMeasurement(center + outward * inner, center + outward * outer, outer - inner, "Step Width");
         }
 
-        // A cylinder's outline: the sides facing the camera drawn clearly over a dark edge, the ones facing away fainter,
-        // and every line dashed where something in front of it hides it, so its shape reads. Its ends are dashed all round,
-        // inside the whole circles that are dragged
+        // A cylinder's outline: the sides facing the camera drawn clearly, the ones facing away fainter. Its ends are dashed
+        // all round, inside the whole circles that are dragged
         // returns the corners on its horizon, the last one found second
-        static int2 DrawCylinder(IChiselHandles handles, Vector3[] vertices, int sides, Vector3 center, bool inward, Color color, Color outlineColor, bool uprights = true)
+        static int2 DrawCylinder(IChiselHandles handles, Vector3[] vertices, int sides, Vector3 center, Color color, bool uprights = true)
         {
             var horizon = new int2(-1, 0);
-            var faint  = color; faint.a *= 0.6f;
+            var faint  = ChiselHandleColors.Segment(color);
             // a ring seen from inside the cylinder: its part behind the horizon fainter still
             var behind = color; behind.a *= 0.2f;
             var cameraY = Camera.current != null ? handles.inverseMatrix.MultiplyPoint(Camera.current.transform.position).y : 0;
@@ -632,13 +631,12 @@ namespace Chisel.Core
                 return !handles.IsSufaceBackFaced(middle, normal);
             }
 
-            // dashed through everything first, then whole where nothing is in front, which covers the dashes there
-            void Line(Vector3 from, Vector3 to, Color lineColor, float thickness, float dashSize = 0)
+            void EndLine(Vector3 from, Vector3 to, Color lineColor)
             {
                 handles.color = hidden;
                 handles.DrawLine(from, to, lineMode: LineMode.NoZTest, thickness: 0.5f, dashSize: kHiddenDashSize);
                 handles.color = lineColor;
-                handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: thickness, dashSize: dashSize);
+                handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: 1.0f, dashSize: kHiddenDashSize);
             }
 
             for (int i = 0, j = sides - 1; i < sides; j = i, i++)
@@ -648,33 +646,26 @@ namespace Chisel.Core
                 var b0 = vertices[i + sides];
                 var b1 = vertices[j + sides];
                 var k  = (i + 1) % sides;
-                // a side's edges, and the upright between it and the next, which shows when either side does
-                var sideFacing    = Facing(i, j);
-                var uprightFacing = sideFacing || Facing(k, i);
+                // a side's edges, and the upright between it and the next
+                var sideFacing = Facing(i, j);
 
-                // without all uprights only those on its horizon: between a side facing the camera and one facing away
-                var onHorizon   = sideFacing != Facing(k, i);
-                if (onHorizon)
+                // the upright on the horizon is between a side facing the camera and one facing away; the others are subtle
+                if (sideFacing != Facing(k, i))
                 {
                     if (horizon.x < 0) horizon.x = i;
                     horizon.y = i;
-                }
-                var drawUpright = onHorizon;
-                // the others subtle
-                if (uprights && !onHorizon)
+                    handles.color = color;
+                    handles.RenderLine(t0, b0);
+                } else
+                if (uprights)
                 {
                     var subtle = color; subtle.a *= 0.25f;
                     handles.color = subtle;
-                    handles.DrawLine(t0, b0, lineMode: LineMode.NoZTest, thickness: 0.5f, dashSize: kHiddenDashSize);
-                    handles.DrawLine(t0, b0, lineMode: LineMode.ZTest, thickness: 0.5f);
+                    handles.RenderLine(t0, b0);
                 }
-                if (drawUpright && uprightFacing) { handles.color = outlineColor; handles.DrawLine(t0, b0, lineMode: LineMode.ZTest, thickness: 1.0f); }
-                if (sideFacing)    { handles.color = outlineColor; handles.DrawLine(t0, t1, lineMode: LineMode.ZTest, thickness: 1.0f, dashSize: kHiddenDashSize); handles.DrawLine(b0, b1, lineMode: LineMode.ZTest, thickness: 1.0f, dashSize: kHiddenDashSize); }
 
-                if (drawUpright)
-                    Line(t0, b0, uprightFacing ? color : faint, 1.0f);
-                Line(t0, t1, sideFacing ? color : (topInside ? behind : faint), 1.0f, kHiddenDashSize);
-                Line(b0, b1, sideFacing ? color : (bottomInside ? behind : faint), 1.0f, kHiddenDashSize);
+                EndLine(t0, t1, sideFacing ? color : (topInside ? behind : faint));
+                EndLine(b0, b1, sideFacing ? color : (bottomInside ? behind : faint));
             }
             if (horizon.x < 0) horizon.x = horizon.y;
             return horizon;
@@ -711,7 +702,7 @@ namespace Chisel.Core
             DrawSpiral(handles, color, apothem, sides, line - below, math.min(0, low));
 
             // upright where each of its pieces starts and ends
-            var hidden    = ChiselHandleColors.Hidden(color);
+            handles.color = color;
             var floor     = math.min(0, low);
             var start     = math.radians(settings.startAngle);
             var perStep   = math.radians(settings.AnglePerStep);
@@ -719,14 +710,6 @@ namespace Chisel.Core
             var split     = built.SideFloorAngle(start, perStep, side);
             var firstStep = start + perStep;
             var angle     = start;
-
-            void RailLine(Vector3 lineFrom, Vector3 lineTo)
-            {
-                handles.color = hidden;
-                handles.DrawLine(lineFrom, lineTo, lineMode: LineMode.NoZTest, thickness: 0.5f, dashSize: kHiddenDashSize);
-                handles.color = color;
-                handles.DrawLine(lineFrom, lineTo, lineMode: LineMode.ZTest, thickness: 1.0f);
-            }
 
             // the piece in front of the first step: straight on from the rail's first piece, flat on top and at the bottom
             if (settings.sideFrontOffset > 0 && ChiselSpiralStairs.NotYetAt(start, end))
@@ -742,9 +725,9 @@ namespace Chisel.Core
                 var railLow = new Vector3(rail.x, bottom, rail.y);
                 var frontTop = new Vector3(front.x, top, front.y);
                 var frontLow = new Vector3(front.x, bottom, front.y);
-                RailLine(frontLow, frontTop);
-                RailLine(railTop, frontTop);
-                RailLine(railLow, frontLow);
+                handles.RenderLine(frontLow, frontTop);
+                handles.RenderLine(railTop, frontTop);
+                handles.RenderLine(railLow, frontLow);
             }
 
             for (int piece = 0; piece < sides * 64; piece++)
@@ -757,10 +740,7 @@ namespace Chisel.Core
                 var z       = settings.origin.z + math.cos(angle) * radius;
                 var from    = new Vector3(x, bottom, z);
                 var to      = new Vector3(x, y + above, z);
-                handles.color = hidden;
-                handles.DrawLine(from, to, lineMode: LineMode.NoZTest, thickness: 0.5f, dashSize: kHiddenDashSize);
-                handles.color = color;
-                handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: 1.0f);
+                handles.RenderLine(from, to);
                 if (!ChiselSpiralStairs.NotYetAt(angle, end))
                     break;
                 angle = ChiselSpiralStairs.NextSidePieceEnd(angle, end, sides, split);
@@ -787,7 +767,6 @@ namespace Chisel.Core
         void DrawSpiral(IChiselHandles handles, Color color, float apothem, int sides, float bottom, float floor = float.NegativeInfinity)
         {
             const int kSamplesPerSide = 4;
-            var hidden    = ChiselHandleColors.Hidden(color);
             var start     = math.radians(settings.startAngle);
             var stepCount = settings.StepCount;
             var turn      = math.radians(settings.AnglePerStep) * stepCount;
@@ -800,15 +779,46 @@ namespace Chisel.Core
                 var radius = ChiselSpiralStairs.RadiusOnSide(angle, angle, apothem, sides);
                 return new Vector3(settings.origin.x + math.sin(angle) * radius, math.max(floor, bottom + rise * t), settings.origin.z + math.cos(angle) * radius);
             }
+            handles.color = color;
             var from = At(0);
             for (int i = 1; i <= samples; i++)
             {
                 var to = At(i);
-                handles.color = hidden;
-                handles.DrawLine(from, to, lineMode: LineMode.NoZTest, thickness: 0.5f, dashSize: kHiddenDashSize);
-                handles.color = color;
-                handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: 1.0f);
+                handles.RenderLine(from, to);
                 from = to;
+            }
+        }
+
+        // Its cylinders, which reach down to the ground also when the stairs start higher up, the line up its steps and its
+        // guard rails, all as they are built. Returns the corners of the outer cylinder on its horizon (DrawCylinder)
+        internal int2 DrawOutline(IChiselHandles handles)
+        {
+            var built  = settings.AsBuilt;
+            var color  = handles.color;
+            var top    = new BrushMeshFactory.ChiselCircleDefinition { height = settings.origin.y + built.height };
+            var ground = new BrushMeshFactory.ChiselCircleDefinition { height = math.min(0, settings.origin.y) };
+
+            top.diameterX = top.diameterZ = ground.diameterX = ground.diameterZ = built.innerDiameter;
+            BrushMeshFactory.GetConicalFrustumVertices(ground, top, settings.innerSegments, ref s_InnerVertices);
+            top.diameterX = top.diameterZ = ground.diameterX = ground.diameterZ = built.outerDiameter;
+            BrushMeshFactory.GetConicalFrustumVertices(ground, top, settings.outerSegments, ref s_OuterVertices);
+
+            var horizon = DrawCylinder(handles, s_OuterVertices, settings.outerSegments, settings.origin, color, uprights: false);
+            DrawSpirals(handles, color, in built);
+            DrawCylinder(handles, s_InnerVertices, settings.innerSegments, settings.origin, color, uprights: built.HaveColumn);
+            handles.color = color;
+            return horizon;
+        }
+
+        // The whole circles of its cylinders, which are dragged while it's edited
+        internal void DrawCircles(IChiselHandleRenderer renderer)
+        {
+            var built  = settings.AsBuilt;
+            var center = new Vector3(settings.origin.x, 0, settings.origin.z);
+            foreach (var y in stackalloc float[] { settings.origin.y + built.height, math.min(0, settings.origin.y) })
+            {
+                renderer.RenderEllipse(center + Vector3.up * y, built.outerDiameter * 0.5f);
+                renderer.RenderEllipse(center + Vector3.up * y, built.innerDiameter * 0.5f);
             }
         }
 
@@ -906,7 +916,7 @@ namespace Chisel.Core
                 var midRadius  = (outerDiameter + innerDiameter) * 0.25f;
                 var basePoint  = lowCenter + front * midRadius;
                 if (handles.DoEdgeHandle1DOffset(out Vector3 raised, Axis.Y, lowCenter + front * (innerDiameter * 0.5f), lowCenter + front * (outerDiameter * 0.5f), normal,
-                                                 snappingStep: originalStepHeight, undoMessage: "Change Base Height"))
+                                                 snappingStep: originalStepHeight, undoMessage: "Change Base Height", thickness: 3.0f))
                     lowPoint.y = math.clamp(originalLowPoint.y + raised.y, math.min(0, originalLowPoint.y), topPoint.y - originalStepHeight);
                 // while it's hovered or dragged, only the base height is measured; with none, what it is, below it
                 var baseEdgeFocus = handles.lastHandleHadFocus;
@@ -983,26 +993,14 @@ namespace Chisel.Core
 
 
 
-                // the cylinders reach down to the ground, also when the stairs start higher up
-                cylinderLow.height = math.min(0, originalOrigin.y);
-
-                cylinderTop.diameterZ = cylinderTop.diameterX = cylinderLow.diameterZ = cylinderLow.diameterX = originalInnerDiameter;
-                BrushMeshFactory.GetConicalFrustumVertices(cylinderLow, cylinderTop, settings.innerSegments, ref s_InnerVertices);
-
-                cylinderTop.diameterZ = cylinderTop.diameterX = cylinderLow.diameterZ = cylinderLow.diameterX = originalOuterDiameter;
-                BrushMeshFactory.GetConicalFrustumVertices(cylinderLow, cylinderTop, settings.outerSegments, ref s_OuterVertices);
-                
                 var originalColor	= handles.color;
-                var color			= handles.color;
-                var outlineColor	= Color.black;
-                outlineColor.a = color.a;
 
-                var horizon = DrawCylinder(handles, s_OuterVertices, settings.outerSegments, settings.origin, inward: false, color, outlineColor, uprights: false);
+                var horizon = DrawOutline(handles);
 
                 // the total height, base included, just outside a line on the horizon; can be typed in
                 if (editing || (!angleDragged && !circleFocus && !baseEdgeFocus && !horizonFocus))
                 {
-                    var ground     = cylinderLow.height;
+                    var ground     = groundPoint.y;
                     var totalTop   = originalOrigin.y + originalHeight;
                     var corner     = s_OuterVertices[horizon.y];
                     var outside    = new Vector3(corner.x, 0, corner.z);
@@ -1011,9 +1009,6 @@ namespace Chisel.Core
                         topPoint.y = math.max(lowPoint.y + originalStepHeight, ground + typedTotal);
                     handles.color = originalColor;
                 }
-                DrawSpirals(handles, color, in built);
-                var innerHorizon = DrawCylinder(handles, s_InnerVertices, settings.innerSegments, settings.origin, inward: true,  color, outlineColor, uprights: built.HaveColumn);
-                handles.color = originalColor;
 
                 // a button to wind the other way, an arrow turning that way: outside the stairs, half way up, across from the
                 // height's side. The same place for either winding, so it stays under the mouse
@@ -1021,7 +1016,7 @@ namespace Chisel.Core
                 {
                     var corner   = s_OuterVertices[horizon.x != horizon.y ? horizon.x : (horizon.y + settings.outerSegments / 2) % settings.outerSegments];
                     var sideways = new Vector3(corner.x, 0, corner.z);
-                    var middle   = normal * ((cylinderLow.height + cylinderTop.height) * 0.5f);
+                    var middle   = normal * ((groundPoint.y + originalTopPoint.y) * 0.5f);
                     otherWinding = handles.DoLabelButton(sideways + middle, sideways.normalized, WindingButtonText(settings.winding), "Change Winding");
                 }
 

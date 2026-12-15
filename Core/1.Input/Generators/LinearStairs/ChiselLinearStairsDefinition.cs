@@ -398,6 +398,29 @@ namespace Chisel.Core
                    bounds.Max.y - bounds.Min.y >= ChiselGeneratorLimits.kMinSize;
         }
 
+        // Each side's profile as the pathed stairs draw theirs: whole where nothing is in front, dashed where something is
+        internal void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            var min        = math.min(settings.bounds.Min, settings.bounds.Max);
+            var max        = math.max(settings.bounds.Min, settings.bounds.Max);
+            var edgeHeight = max.y - settings.stepHeight * settings.StepCount;
+            var slopeDepth = min.z + settings.StepDepthOffset;
+            for (int side = 0; side < 2; side++)
+            {
+                var x          = side == 0 ? min.x : max.x;
+                var floorFront = new Vector3(x, min.y, max.z);
+                var baseFront  = new Vector3(x, edgeHeight, max.z);
+                var slopeTop   = new Vector3(x, max.y, slopeDepth);
+                var backTop    = new Vector3(x, max.y, min.z);
+                var backFloor  = new Vector3(x, min.y, min.z);
+                renderer.RenderLine(floorFront, baseFront);
+                renderer.RenderLine(baseFront, slopeTop);
+                renderer.RenderLine(slopeTop, backTop);
+                renderer.RenderLine(backTop, backFloor);
+                renderer.RenderLine(backFloor, floorFront);
+            }
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             {
@@ -440,32 +463,7 @@ namespace Chisel.Core
                 if (handles.DoTurnHandle(ref bounds))
                     settings.bounds = bounds;
 
-                // each side's profile as the pathed stairs draw theirs: whole where nothing is in front, dashed where something is
-                {
-                    var color  = handles.color;
-                    var hidden = ChiselHandleColors.Hidden(color);
-                    void Line(Vector3 from, Vector3 to)
-                    {
-                        handles.color = hidden;
-                        handles.DrawLine(from, to, lineMode: LineMode.NoZTest, thickness: 0.5f, dashSize: 2.0f);
-                        handles.color = color;
-                        handles.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: 1.0f);
-                    }
-                    foreach (var x in new[] { min.x, max.x })
-                    {
-                        var floorFront = new Vector3(x, min.y, max.z);
-                        var baseFront  = new Vector3(x, edgeHeight, max.z);
-                        var slopeTop   = new Vector3(x, max.y, depthStart + stepDepthOffset);
-                        var backTop    = new Vector3(x, max.y, depthStart);
-                        var backFloor  = new Vector3(x, min.y, depthStart);
-                        Line(floorFront, baseFront);
-                        Line(baseFront, slopeTop);
-                        Line(slopeTop, backTop);
-                        Line(backTop, backFloor);
-                        Line(backFloor, floorFront);
-                    }
-                    handles.color = color;
-                }
+                DrawOutline(handles);
 
                 var baseLineOut = handles.GetHandleSize((pHeight0 + pHeight1) * 0.5f) * kBaseLineOffset;
                 var baseLine0   = pHeight0 + Vector3.forward * baseLineOut;

@@ -7,7 +7,7 @@ namespace Chisel.Core.Tests
     // Handles without a scene view, for a generator's edit handles and a placement tool's preview: what is drawn is kept
     // as lines (through the matrix), and one drag can be made along an axis: the first slider or direction handle that
     // moves along it is moved by an amount, and the handles are then modified
-    sealed class FakeChiselHandles : IChiselHandles
+    public sealed class FakeChiselHandles : IChiselHandles
     {
         public sealed class Handle : IChiselCircleHandle, IChiselEllipsoidHandle, IChiselLineHandle, IChiselLineLoopHandle, IChiselNormalHandle
         {
@@ -29,12 +29,6 @@ namespace Chisel.Core.Tests
             public int       Count       { get; set; }
             public Vector3   Origin      { get; set; }
 
-            public Vector3 GetPointAtDegree(float degree)
-            {
-                var radians = math.radians(degree);
-                return Center + new Vector3(math.cos(radians) * DiameterX * 0.5f, 0, math.sin(radians) * DiameterZ * 0.5f);
-            }
-
             public bool TryGetClosestPoint(out Vector3 closestPoint, bool interpolate = true) { closestPoint = Center; return false; }
         }
 
@@ -43,10 +37,46 @@ namespace Chisel.Core.Tests
         public readonly List<(Vector3 from, Vector3 to)> wholeLines = new();
         // the cylinders drawn by RenderCylinder, in the matrix's space
         public readonly List<(Bounds bounds, int segments)> cylinders = new();
-        // the lines of the outlines drawn by RenderOutline, through the matrix
-        public readonly List<(Vector3 from, Vector3 to)> outlines = new();
+        // every line as it was drawn, through the matrix
+        public readonly List<Stroke> strokes = new();
+        public readonly struct Stroke
+        {
+            public Stroke(Vector3 from, Vector3 to, Color color, LineMode mode, float thickness, float dashSize)
+            {
+                this.from = from; this.to = to; this.color = color; this.mode = mode; this.thickness = thickness; this.dashSize = dashSize;
+            }
+            public readonly Vector3  from, to;
+            public readonly Color    color;
+            public readonly LineMode mode;
+            public readonly float    thickness, dashSize;
+            public override string ToString() { return $"{from} - {to} {mode} thickness {thickness} dash {dashSize} {color}"; }
+        }
 
-        // the outlines but the sides of the base of bounds (RenderBaseOutline): the lines of the shape drawn in it
+        // the lines not drawn as a generator's outline is: dashed through everything, and where nothing is in front whole
+        // (RenderLine) or, inside a flat part, dashed (RenderFlatLine)
+        public List<Stroke> StrokesNotOfAnOutline()
+        {
+            var left = new List<Stroke>(strokes);
+            foreach (var whole in strokes)
+            {
+                if (whole.mode != LineMode.ZTest || whole.thickness != 1 || (whole.dashSize != 0 && whole.dashSize != 2))
+                    continue;
+                var hidden = left.FindIndex(dashed => dashed.mode == LineMode.NoZTest && dashed.thickness == 0.5f && dashed.dashSize == 2 &&
+                                                      dashed.from == whole.from && dashed.to == whole.to && dashed.color == ChiselHandleColors.Hidden(whole.color));
+                if (hidden < 0)
+                    continue;
+                left.RemoveAt(hidden);
+                left.Remove(whole);
+            }
+            return left;
+        }
+
+        // the lines of the generator's outline, through the matrix
+        public readonly List<(Vector3 from, Vector3 to)> outlines = new();
+        // its lines that are no edges, inside a flat part, through the matrix
+        public readonly List<(Vector3 from, Vector3 to)> flatLines = new();
+
+        // the outlines but the sides of the base of bounds
         public List<(Vector3 from, Vector3 to)> ShapeOutlines(Bounds bounds)
         {
             const float kEpsilon = 1e-4f;
@@ -109,7 +139,22 @@ namespace Chisel.Core.Tests
             return true;
         }
 
-        void Line(Vector3 from, Vector3 to) { lines.Add((matrix.MultiplyPoint(from), matrix.MultiplyPoint(to))); }
+        void Line(Vector3 from, Vector3 to, LineMode lineMode, float thickness, float dashSize)
+        {
+            from = matrix.MultiplyPoint(from);
+            to   = matrix.MultiplyPoint(to);
+            strokes.Add(new Stroke(from, to, color, lineMode, thickness, dashSize));
+            lines.Add((from, to));
+            if (dashSize != 0)
+            {
+                if (lineMode == LineMode.ZTest)
+                    flatLines.Add((from, to));
+                return;
+            }
+            wholeLines.Add((from, to));
+            if (lineMode == LineMode.ZTest && thickness == 1)
+                outlines.Add((from, to));
+        }
 
         // IChiselHandleRenderer
         public Matrix4x4 matrix        { get; set; } = Matrix4x4.identity;
@@ -120,69 +165,65 @@ namespace Chisel.Core.Tests
         public bool      IsIn2DMode    => false;
         public Color GetStateColor(Color baseColor, bool hasFocus, bool isBackfaced) { return baseColor; }
         public void RenderBox(Bounds bounds) { }
-        public void RenderLine(Vector3 from, Vector3 to) { outlines.Add((matrix.MultiplyPoint(from), matrix.MultiplyPoint(to))); }
-        public void RenderOutline(Vector3[] points, int startIndex, int count)
-        {
-            for (int i = 0; i < count; i++)
-                outlines.Add((matrix.MultiplyPoint(points[startIndex + i]), matrix.MultiplyPoint(points[startIndex + (i + 1) % count])));
-        }
-        public void RenderBoxMeasurements(Bounds bounds) { }
+        // how often the lengths of a box were shown, only drawn or to type in
+        public int boxMeasurements;
+        public void RenderBoxMeasurements(Bounds bounds) { boxMeasurements++; }
         public void RenderCylinder(Bounds bounds, int segments) { cylinders.Add((bounds, segments)); }
         // the names of the measurements only drawn, not typed in
         public readonly List<string> renderedMeasurements = new();
+        // which way the last of them was off what it measures
+        public Vector3 renderedOffset;
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to) { renderedMeasurements.Add(null); }
-        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null) { renderedMeasurements.Add(name); }
+        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null, Vector3 offsetDirection = default) { renderedMeasurements.Add(name); renderedOffset = offsetDirection; }
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name, float secondValue, string secondName) { renderedMeasurements.Add(name); }
         public void RenderLabel(Vector3 position, Vector3 toward, string text) { }
         public void RenderShape(Curve2D shape, float height) { }
         public void DrawLine(Vector3 from, Vector3 to, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f)
         {
-            Line(from, to);
-            if (dashSize == 0)
-                wholeLines.Add((matrix.MultiplyPoint(from), matrix.MultiplyPoint(to)));
+            Line(from, to, lineMode, thickness, dashSize);
         }
         public void DrawContinuousLines(Vector3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { DrawContinuousLines(points, 0, points.Length, lineMode, thickness, dashSize); }
         public void DrawContinuousLines(float3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { DrawContinuousLines(points, 0, points.Length, lineMode, thickness, dashSize); }
         public void DrawContinuousLines(Vector3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f)
         {
             for (int i = startIndex + 1; i < startIndex + length; i++)
-                Line(points[i - 1], points[i]);
+                Line(points[i - 1], points[i], lineMode, thickness, dashSize);
         }
         public void DrawContinuousLines(float3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f)
         {
             for (int i = startIndex + 1; i < startIndex + length; i++)
-                Line(points[i - 1], points[i]);
+                Line(points[i - 1], points[i], lineMode, thickness, dashSize);
         }
         public void DrawLineLoop(Vector3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { DrawLineLoop(points, 0, points.Length, lineMode, thickness, dashSize); }
         public void DrawLineLoop(float3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { DrawLineLoop(points, 0, points.Length, lineMode, thickness, dashSize); }
         public void DrawLineLoop(Vector3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f)
         {
             for (int i = 0; i < length; i++)
-                Line(points[startIndex + i], points[startIndex + (i + 1) % length]);
+                Line(points[startIndex + i], points[startIndex + (i + 1) % length], lineMode, thickness, dashSize);
         }
         public void DrawLineLoop(float3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f)
         {
             for (int i = 0; i < length; i++)
-                Line(points[startIndex + i], points[startIndex + (i + 1) % length]);
+                Line(points[startIndex + i], points[startIndex + (i + 1) % length], lineMode, thickness, dashSize);
         }
 
         // IChiselHandleAllocation
-        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360, float dashSize = 0) { return CreateCircleHandle(center, normal, diameter, startAngle, angles, dashSize); }
-        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360, float dashSize = 0)
+        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360) { return CreateCircleHandle(center, normal, diameter, startAngle, angles); }
+        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360)
         {
-            return new Handle { Center = center, Normal = normal, Diameter = diameter, DiameterX = diameter, DiameterZ = diameter, StartAngle = startAngle, TotalAngles = angles, DashSize = dashSize };
+            return new Handle { Center = center, Normal = normal, Diameter = diameter, DiameterX = diameter, DiameterZ = diameter, StartAngle = startAngle, TotalAngles = angles };
         }
-        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, Color color, float rotation = 0, float startAngle = 0, float angles = 360, float dashSize = 0) { return CreateEllipsoidHandle(center, normal, diameterX, diameterZ, rotation, startAngle, angles, dashSize); }
-        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, float rotation = 0, float startAngle = 0, float angles = 360, float dashSize = 0)
+        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, Color color, float rotation = 0, float startAngle = 0, float angles = 360) { return CreateEllipsoidHandle(center, normal, diameterX, diameterZ, rotation, startAngle, angles); }
+        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, float rotation = 0, float startAngle = 0, float angles = 360)
         {
-            return new Handle { Center = center, Normal = normal, DiameterX = diameterX, DiameterZ = diameterZ, Rotation = rotation, StartAngle = startAngle, TotalAngles = angles, DashSize = dashSize };
+            return new Handle { Center = center, Normal = normal, DiameterX = diameterX, DiameterZ = diameterZ, Rotation = rotation, StartAngle = startAngle, TotalAngles = angles };
         }
-        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, Color color, float dashSize = 0, bool highlightOnly = false) { return CreateLineHandle(from, to, dashSize, highlightOnly); }
-        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, float dashSize = 0, bool highlightOnly = false) { return new Handle { From = from, To = to, DashSize = dashSize }; }
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, Color color, float dashSize = 0) { return CreateLineLoopHandle(vertices, 0, vertices.Length, dashSize); }
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, float dashSize = 0) { return CreateLineLoopHandle(vertices, 0, vertices.Length, dashSize); }
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, Color color, float dashSize = 0) { return CreateLineLoopHandle(vertices, offset, count, dashSize); }
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, float dashSize = 0) { return new Handle { Vertices = vertices, Offset = offset, Count = count, DashSize = dashSize }; }
+        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, Color color, bool highlightOnly = false) { return CreateLineHandle(from, to, highlightOnly); }
+        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, bool highlightOnly = false) { return new Handle { From = from, To = to }; }
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, Color color) { return CreateLineLoopHandle(vertices, 0, vertices.Length); }
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices) { return CreateLineLoopHandle(vertices, 0, vertices.Length); }
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, Color color) { return CreateLineLoopHandle(vertices, offset, count); }
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count) { return new Handle { Vertices = vertices, Offset = offset, Count = count }; }
         public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, Color color, float dashSize = 0) { return CreateNormalHandle(origin, normal, dashSize); }
         public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, float dashSize = 0) { return new Handle { Origin = origin, Normal = normal, DashSize = dashSize }; }
 
@@ -207,7 +248,9 @@ namespace Chisel.Core.Tests
         // a hovered handle has a point closest to the mouse
         public bool TryGetClosestPoint(IChiselHandle[] handles, out Vector3 closestPoint, bool interpolate = true) { closestPoint = default; return focused; }
         public bool TryGetClosestPoint(IChiselHandle handle, out Vector3 closestPoint, bool interpolate = true) { closestPoint = default; return focused; }
-        public void DoRenderHandles(IChiselHandle[] handles) { }
+        // the handles drawn
+        public readonly List<IChiselHandle> renderedHandles = new();
+        public void DoRenderHandles(IChiselHandle[] handles) { renderedHandles.AddRange(handles); }
 
         public bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle[] handles, float snappingStep = 0, string undoMessage = null) { return DoDirectionHandle(ref position, direction); }
         public bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null) { return DoDirectionHandle(ref position, direction); }
@@ -311,23 +354,29 @@ namespace Chisel.Core.Tests
             modified = true;
             return true;
         }
-        public bool DoBoxMeasurements(ref Bounds bounds, string undoMessage = null) { return false; }
+        public bool DoBoxMeasurements(ref Bounds bounds, string undoMessage = null) { boxMeasurements++; return false; }
         // the measurements that can be typed in, where they are and which way their line is off it
         public readonly List<(string name, Vector3 from, Vector3 to, Vector3 offset)> measurements = new();
+        // when set, what is typed in the measurement with this name
+        public (string name, float value)? measurementToType;
         public bool DoDistanceMeasurement(ref float distance, Vector3 from, Vector3 to, string undoMessage = null, Vector3 offsetDirection = default, string name = null)
         {
             measurements.Add((name, from, to, offsetDirection));
-            return false;
+            if (!measurementToType.HasValue || measurementToType.Value.name != name)
+                return false;
+            distance = measurementToType.Value.value;
+            modified = true;
+            return true;
         }
         // the lines of the edges dragged along an axis, in the order they were asked for, with what their undo is called
         public readonly List<(Axis axis, Vector3 from, Vector3 to, string undoMessage)> edgeLines = new();
-        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 3.0f)
+        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 0)
         {
             edgeLines.Add((axis, from, to, undoMessage));
             offset = 0;
             return false;
         }
-        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 3.0f)
+        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 0)
         {
             edgeLines.Add((axis, from, to, undoMessage));
             offset = default;

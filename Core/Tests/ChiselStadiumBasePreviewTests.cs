@@ -26,9 +26,8 @@ namespace Chisel.Core.Tests
                 var bounds   = new Bounds(new Vector3(2, 0, -1), new Vector3(2, 0, 6));
                 var renderer = Paint(tool, bounds);
 
-                Assert.That(renderer.lines, Is.Empty, "drawn as the other previews are");
-                var outline = renderer.ShapeOutlines(bounds);
-                Assert.That(renderer.outlines.Count - outline.Count, Is.EqualTo(4), "in its base's outline");
+                Assert.That(renderer.StrokesNotOfAnOutline(), Is.Empty, "drawn as the other previews are");
+                var outline = renderer.outlines;
                 var definition = new ChiselStadiumDefinition();
                 definition.settings = ChiselStadium.DefaultSettings;
                 tool.OnCreate(ref definition);
