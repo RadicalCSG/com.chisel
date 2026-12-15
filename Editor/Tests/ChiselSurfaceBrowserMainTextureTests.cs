@@ -19,7 +19,8 @@ namespace Chisel.Editors.Tests
             Assume.That(material.HasTexture("_MainTex"), Is.False, "its shader has no main texture");
 
             Assert.That(Chisel.Core.ChiselTextureScale.MainTextureOf(material), Is.Null);
-            ChiselMaterialThumbnail.PreviewOf(material, flat: true);
+            using (var previews = new ChiselKeptPreviews())
+                ChiselMaterialThumbnail.PreviewOf(material, flat: true, previews);
             ChiselSurfaceBrowserDecals.ImageTextureOf(material);
             Assert.That(Chisel.Components.ChiselDecalComponent.ImageAspectOf(material, 0), Is.EqualTo(1), "the shape of no image");
             LogAssert.NoUnexpectedReceived();

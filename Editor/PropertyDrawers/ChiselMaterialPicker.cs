@@ -295,6 +295,7 @@ namespace Chisel.Editors
         Vector2 scroll;
         bool focused;
         Texture2D checker;
+        ChiselKeptPreviews previews;
 
         public ChiselMaterialPicker(Material current, bool decals, Action<Material> pick, Action eyedropper = null)
         {
@@ -379,12 +380,14 @@ namespace Chisel.Editors
         {
             editorWindow.wantsMouseMove = true;
             checker = HotspotSheetView.CreateChecker();
+            previews = new ChiselKeptPreviews();
         }
 
         public override void OnClose()
         {
             if (checker != null)
                 UnityEngine.Object.DestroyImmediate(checker);
+            previews?.Dispose();
         }
 
         public override void OnGUI(Rect rect)
@@ -445,6 +448,8 @@ namespace Chisel.Editors
             Header(new Rect(rect.x, y, rect.width, kHeader), title);
             y += kHeader;
             GridGUI(new Rect(rect.x, y, rect.width, kGridRows * kCell), currentEvent);
+            if (currentEvent.type == EventType.Repaint)
+                previews.EndPaint();
             y += kGridRows * kCell + kPad;
 
             // None and the browser
@@ -490,8 +495,8 @@ namespace Chisel.Editors
                         EditorGUI.DrawRect(frame, ChiselEditorColors.ChosenRow);
                     else if (over)
                         EditorGUI.DrawRect(frame, ChiselEditorColors.RowHover);
-                    Thumbnail(cell, material);
                 }
+                Thumbnail(cell, material);
                 GUI.Label(cell, new GUIContent(string.Empty, material != null ? material.name : paths[i]));
                 if (currentEvent.type == EventType.MouseDown && currentEvent.button == 0 && over)
                     Choose(material);
@@ -531,8 +536,8 @@ namespace Chisel.Editors
                         else if (over)
                             EditorGUI.DrawRect(cell, ChiselEditorColors.RowHover);
                         EditorGUI.DrawRect(thumb, ChiselEditorColors.ThumbnailBackground);
-                        Thumbnail(thumb, material);
                     }
+                    Thumbnail(thumb, material);
                     if (HotspotTransformGUI.LayoutOf(material) != null)
                     {
                         var icon = new Rect(thumb.xMax - 15, thumb.y + 1, 14, 14);
@@ -561,7 +566,7 @@ namespace Chisel.Editors
         // painted again until the previews have loaded
         void Thumbnail(Rect rect, Material material)
         {
-            if (!ChiselMaterialThumbnail.Draw(rect, material, checker))
+            if (!ChiselMaterialThumbnail.Draw(rect, material, checker, previews))
                 editorWindow.Repaint();
         }
 

@@ -502,7 +502,7 @@ namespace Chisel.Editors
         // a material's thumbnail; painted again until its preview has loaded
         void DrawThumbnail(Rect rect, Material material)
         {
-            if (!ChiselMaterialThumbnail.Draw(rect, material, Checker))
+            if (!ChiselMaterialThumbnail.Draw(rect, material, Checker, previews))
                 Repaint();
         }
 
