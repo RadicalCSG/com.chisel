@@ -138,6 +138,36 @@ namespace Chisel.Editors
 
         protected ChiselEditorHandles handles = new ChiselEditorHandles();
 
+        /// <summary>The generator made of the shape drawn (its center moved to the origin), height high, in the model
+        /// beneath it (else the active one); null where none can be added. Drawn on a Chisel surface (surfaceBeneath), it
+        /// takes its material and UV scale (ChiselMatchSurface).</summary>
+        internal ChiselNodeGeneratorComponent<DefinitionType> Create(Matrix4x4 transformation, Curve2D shape, float height, ChiselModelComponent modelBeneathCursor,
+                                                                     ChiselSurface surfaceBeneath = null)
+        {
+            this.surfaceBeneath = surfaceBeneath;
+            var center2D = shape.Center;
+            var center3D = new Vector3(center2D.x, 0, center2D.y);
+            var parentTransform = ParentFor(modelBeneathCursor);
+            generatedComponent = ChiselComponentFactory.Create(generatorType, ToolName, parentTransform,
+                                                                  transformation * Matrix4x4.TRS(center3D, Quaternion.identity, Vector3.one))
+                                as ChiselNodeGeneratorComponent<DefinitionType>;
+            if (!generatedComponent)
+            {
+                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parentTransform));
+                return null;
+            }
+            shape.Center = Vector2.zero;
+            generatedComponent.definition.Reset();
+            generatedComponent.SurfaceDefinition?.Reset();
+            generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
+            PlacementToolDefinition.OnCreate(ref generatedComponent.definition, shape);
+            PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, height);
+            generatedComponent.OnValidate();
+            ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
+            generatedComponent.ResetTreeNodes();
+            return generatedComponent;
+        }
+
         public override void OnSceneGUI(SceneView sceneView, Rect dragArea)
         {
             switch (ShapeExtrusionHandle.Do(dragArea, out Curve2D shape, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, Axis.Y))
@@ -151,27 +181,7 @@ namespace Chisel.Editors
                     if (!generatedComponent)
                     {
                         if (!flat)
-                        {
-                            var center2D = shape.Center;
-                            var center3D = new Vector3(center2D.x, 0, center2D.y);
-                            var parentTransform = ParentFor(modelBeneathCursor);
-                            generatedComponent = ChiselComponentFactory.Create(generatorType, ToolName, parentTransform,
-                                                                                  transformation * Matrix4x4.TRS(center3D, Quaternion.identity, Vector3.one))
-                                                as ChiselNodeGeneratorComponent<DefinitionType>;
-                            if (!generatedComponent)
-                            {
-                                ChiselLockGUI.ShowRefused(ChiselEditability.AddLockReason(parentTransform));
-                                break;
-                            }
-                            shape.Center = Vector2.zero;
-                            surfaceBeneath = PointDrawing.SurfaceBeneath;
-                            generatedComponent.definition.Reset();
-                            generatedComponent.SurfaceDefinition?.Reset();
-                            generatedComponent.Operation = forceOperation ?? CSGOperationType.Additive;
-                            PlacementToolDefinition.OnCreate(ref generatedComponent.definition, shape);
-                            PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, height);
-                            generatedComponent.ResetTreeNodes();
-                        }
+                            Create(transformation, shape, height, modelBeneathCursor, PointDrawing.SurfaceBeneath);
                     } else
                     {
                         if (generatedComponent.gameObject.activeSelf == flat)

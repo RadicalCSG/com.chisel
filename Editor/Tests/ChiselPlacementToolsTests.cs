@@ -134,6 +134,37 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // a drawn shape has the operation it is drawn with when it is made, not first when its height is next dragged
+        [TestCase( 1, false, CSGOperationType.Additive)]
+        [TestCase(-1, false, CSGOperationType.Subtractive)]
+        [TestCase( 1, true,  CSGOperationType.Subtractive)]
+        [TestCase(-1, true,  CSGOperationType.Additive)]
+        public void ADrawnShape_HasTheOperationItIsDrawnWithFromTheStart(float height, bool subtractiveWorkflow, CSGOperationType expected)
+        {
+            var tool = ChiselGeneratorManager.s_GeneratorModes.OfType<ChiselShapePlacementToolInstance<ChiselExtrudedShapePlacementTool, ChiselExtrudedShapeDefinition, ChiselExtrudedShapeComponent>>().FirstOrDefault();
+            Assert.That(tool, Is.Not.Null, "Free Draw");
+            var activeModel = ChiselModelManager.Instance.ActiveModel;
+            var model       = Model(subtractiveWorkflow);
+            Undo.IncrementCurrentGroup();
+            try
+            {
+                var shape = new Curve2D(new CurveControlPoint2D(0, 0), new CurveControlPoint2D(0, 2), new CurveControlPoint2D(2, 2), new CurveControlPoint2D(2, 0));
+
+                var drawn = tool.Create(Matrix4x4.identity, shape, height, model);
+
+                Assert.That(drawn, Is.Not.Null);
+                Assert.That(drawn.Operation, Is.EqualTo(expected));
+            }
+            finally
+            {
+                // takes the shape back out of the undo history too, or a later redo makes it again
+                tool.StopDrawing();
+                Object.DestroyImmediate(model.gameObject);
+                if (activeModel)
+                    ChiselModelManager.Instance.ActiveModel = activeModel;
+            }
+        }
+
         static T Tool<T>() where T : ScriptableObject { return ScriptableObject.CreateInstance<T>(); }
 
         [Test]
