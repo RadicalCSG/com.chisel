@@ -256,6 +256,7 @@ namespace Chisel.Core
                     var settings = decal.settings;
                     decalBuffer.Reset();
                     decalBuffer.Add(decal.decalToTree);
+                    decalBuffer.Add(decal.joins);
                     decalBuffer.Add(settings.center);
                     decalBuffer.Add(settings.size);
                     decalBuffer.Add((int)settings.projection);

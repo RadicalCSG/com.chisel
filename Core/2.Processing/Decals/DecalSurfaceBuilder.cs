@@ -49,11 +49,12 @@ namespace Chisel.Core
         }
 
         // decalVolume == null for the surface itself: its texture coordinates are left for the caller.
-        public unsafe void AddTriangle(in DecalPiece piece, in DecalTriangleSource source, DecalVolume* decalVolume, float offset)
+        public unsafe void AddTriangle(in DecalPiece piece, in DecalTriangleSource source, DecalVolume* decalVolume, float offset,
+                                       in UnsafeList<DecalEdgeJoin> joins = default)
         {
-            var a = AddVertex(piece.v0, source, decalVolume, offset);
-            var b = AddVertex(piece.v1, source, decalVolume, offset);
-            var c = AddVertex(piece.v2, source, decalVolume, offset);
+            var a = AddVertex(piece.v0, source, decalVolume, offset, joins);
+            var b = AddVertex(piece.v1, source, decalVolume, offset, joins);
+            var c = AddVertex(piece.v2, source, decalVolume, offset, joins);
             if (a == b || b == c || c == a)
                 return;
             indices.Add(a);
@@ -61,7 +62,8 @@ namespace Chisel.Core
             indices.Add(c);
         }
 
-        unsafe int AddVertex(in DecalClipVertex vertex, in DecalTriangleSource source, DecalVolume* decalVolume, float offset)
+        unsafe int AddVertex(in DecalClipVertex vertex, in DecalTriangleSource source, DecalVolume* decalVolume, float offset,
+                             in UnsafeList<DecalEdgeJoin> joins)
         {
             // Keyed on the position before any offset, so a lifted decal still shares its vertices
             if (lookup.TryGetValue(vertex.position, out var index))
@@ -72,7 +74,12 @@ namespace Chisel.Core
                                               (float3)source.faceNormal);
             var position = (float3)vertex.position;
             if (offset > 0)
-                position = (float3)(vertex.position + source.faceNormal * offset);
+            {
+                var lift = joins.Length > 0    ? Lift(joins, vertex.position, source.faceNormal, offset) :
+                           decalVolume != null ? decalVolume->Lift(vertex.position, source.faceNormal, offset) :
+                                                 source.faceNormal * offset;
+                position = (float3)(vertex.position + lift);
+            }
             var uv0 = decalVolume == null ? float2.zero : decalVolume->ProjectUV(vertex.position);
 
             index = colliderVertices.Length;
@@ -81,6 +88,25 @@ namespace Chisel.Core
             selectVertices.Add(new SelectVertex { position = position, entityID = source.entityID });
             renderVertices.Add(new RenderVertex { position = position, normal = normal, uv0 = uv0 });
             return index;
+        }
+
+        // At a corner of the surface two others turn away from it; several joins along an edge can be one surface's
+        static double3 Lift(in UnsafeList<DecalEdgeJoin> joins, double3 position, double3 normal, double offset)
+        {
+            double3 first = double3.zero, second = double3.zero;
+            for (int i = 0; i < joins.Length; i++)
+            {
+                var other = joins[i].normal;
+                if (math.lengthsq(other - first) < 1e-8 || !joins[i].IsOn(position))
+                    continue;
+                if (math.any(first != double3.zero))
+                {
+                    second = other;
+                    break;
+                }
+                first = other;
+            }
+            return DecalVolume.Lift(normal, first, second, offset);
         }
 
         public void Dispose()
@@ -141,17 +167,21 @@ namespace Chisel.Core
             public DecalTriangleSource* source;
             public DecalVolume*         volume;
             public float                offset;
+            public UnsafeList<DecalEdgeJoin> joins;
 
             public void Add(in DecalPiece piece, bool inside)
             {
                 if (inside)
-                    output->AddTriangle(piece, *source, volume, offset);
+                    output->AddTriangle(piece, *source, volume, offset, joins);
             }
         }
 
+        // joins: where a candidate's pieces go on until they meet those on other surfaces, candidate j's from joinStart[j] to
+        // joinStart[j + 1]. joinStart is empty when no candidate has any.
         public bool Build(NativeList<int> triangles, NativeList<RenderVertex> renderVertices, NativeList<SelectVertex> selectVertices,
                           NativeArray<DecalVolume> volumes, NativeArray<DecalPlanes> parts, UnsafeList<int> candidates,
-                          UnsafeList<byte> targeted, SurfaceDestinationFlags surfaceFlags)
+                          UnsafeList<byte> targeted, SurfaceDestinationFlags surfaceFlags,
+                          UnsafeList<DecalEdgeJoin> joins = default, UnsafeList<int> joinStart = default)
         {
             this.parts = parts;
             surface.Clear();
@@ -242,7 +272,9 @@ namespace Chisel.Core
                         output = (DecalSurfaceOutput*)decals.Ptr + j,
                         source = &source,
                         volume = volume,
-                        offset = volume->surfaceOffset
+                        offset = volume->surfaceOffset,
+                        joins  = joinStart.Length == 0 ? default
+                               : new UnsafeList<DecalEdgeJoin>(joins.Ptr + joinStart[j], joinStart[j + 1] - joinStart[j])
                     };
                     for (int p = 0; p < pieces.Length; p++)
                     {

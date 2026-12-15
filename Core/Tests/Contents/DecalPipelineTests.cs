@@ -583,6 +583,43 @@ namespace Chisel.Core.Tests
             Assert.That(SurfaceArea(harness, new float3(0, 1, 0)), Is.EqualTo(16 + 15 + 8).Within(kAreaTolerance));
         }
 
+        // A lifted decal over a hole's rim: the wall's piece goes on to where the hole's starts. Removing a brush before them
+        // that touches the wall builds the wall again, and not the hole, which has another order now.
+        [Test]
+        public void RemovingABrushBeforeThem_LeavesADecalsPiecesMeeting()
+        {
+            const float kOffset = 0.01f;
+            var beside = Box("beside", new float3(2, -2, -1),  new float3(3, 2, 0));
+            var wall   = Box("wall",   new float3(-2, -2, -1), new float3(2, 2, 0));
+            var hole   = ContentsSceneNode.Brush(ContentsScene.BoxPlanes(new float3(-1, -1, -2), new float3(1, 1, 1)),
+                                                 operation: CSGOperationType.Subtractive, name: "hole");
+            var decal  = Decal(1, new float3(1, 0, 0), quaternion.LookRotation(math.normalize(new float3(1, 0, -1)), new float3(0, 1, 0)),
+                               new float3(1, 1, 2), transparent: true);
+            decal.settings.surfaceOffset = kOffset;
+            // as outside of tests: while it captures, the CSG keeps no faces to look up
+            using var harness = ContentsTreeHarness.Build(new ContentsScene().Add(beside).Add(wall).Add(hole), captureExact: false);
+            SetDecals(harness, decal);
+            Assert.That(harness.Update(), Is.True);
+
+            // the wall's piece, from where its surface ends at x 1 on to 0.99
+            double NearestToTheHole()
+            {
+                var least = double.MaxValue;
+                foreach (var triangle in harness.Triangles)
+                {
+                    if (triangle.material == kDecalMaterial && triangle.Normal.z > 0.99f)
+                        least = math.min(least, math.min(triangle.a.x, math.min(triangle.b.x, triangle.c.x)));
+                }
+                return least;
+            }
+            Assert.That(NearestToTheHole(), Is.EqualTo(1 - kOffset).Within(1e-4));
+
+            harness.Remove(beside, destroy: true);
+            Assert.That(harness.Update(), Is.True);
+            Assert.That(CompactHierarchyManager.TreeUpdate.s_LastExactCSGStats[(int)ExactCSGStat.Brushes], Is.EqualTo(1), "only the wall is built again");
+            Assert.That(NearestToTheHole(), Is.EqualTo(1 - kOffset).Within(1e-4), "after the brush beside it is gone");
+        }
+
         [Test]
         public void RemovingDecals_RestoresTheSurface()
         {

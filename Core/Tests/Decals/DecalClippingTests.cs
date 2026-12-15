@@ -42,6 +42,31 @@ namespace Chisel.Core.Tests
             return volume;
         }
 
+        // Two surfaces meeting on the X axis at an angle, a piece of one decal on each, lifted: both end on one line, as far
+        // above either surface. Away from the edge each is lifted straight up
+        [Test]
+        public void TwoJoinedPieces_LiftedOffTheirSurfaces_MeetAtTheirEdge([Values(30, 60, 90, 120, 150, 175)] float solidAngle)
+        {
+            const double offset = 0.01;
+            var turned  = math.radians(180 - solidAngle);
+            var up      = new float3(0, 1, 0);
+            var normal  = new float3(0, math.cos(turned), math.sin(turned));
+            // the second surface goes down from the edge, the first back from it
+            var first   = Decal(new float3(2, 2, 1), new float4x4(new float4(1, 0, 0, 0), new float4(0, 0, -1, 0), new float4(-up, 0), new float4(5, 6, 7, 1)));
+            var across  = new float3(0, -math.sin(turned), math.cos(turned));
+            var second  = Decal(new float3(2, 2, 1), new float4x4(new float4(1, 0, 0, 0), new float4(across, 0), new float4(-normal, 0), new float4(5, 6, 7, 1)));
+            first.joins.fold  = math.mul(normal, new float3x3(first.decalToTree));
+            second.joins.fold = math.mul(up, new float3x3(second.decalToTree));
+
+            var edge = new double3(5.5, 6, 7);
+            var a = Volume(first).Lift(edge, up, offset);
+            var b = Volume(second).Lift(edge, normal, offset);
+            Assert.That(math.distance(a, b), Is.LessThan(1e-6), $"{a} and {b}");
+            Assert.That(math.dot(a, up), Is.EqualTo(offset).Within(1e-6));
+            Assert.That(math.dot(a, normal), Is.EqualTo(offset).Within(1e-6));
+            Assert.That(math.distance(Volume(first).Lift(edge - new double3(0, 0, 0.1), up, offset), new double3(0, offset, 0)), Is.LessThan(1e-9));
+        }
+
         static DecalVolume UnitBox(bool transparent = true) => Volume(Decal(new float3(1, 1, 1), float4x4.identity, transparent));
 
         static DecalPiece Triangle(double3 a, double3 b, double3 c)

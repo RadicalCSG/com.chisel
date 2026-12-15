@@ -20,6 +20,7 @@ namespace Chisel.Core
 		[NoAlias, ReadOnly] public NativeList<NodeTransformations> transformationCache;
 		[NoAlias, ReadOnly] public NativeList<MinMaxAABB> brushTreeSpaceBounds;    // by node order
 		[NoAlias, ReadOnly] public NativeList<BlobAssetReference<BrushesTouchedByBrush>> brushesTouchedByBrushCache;
+		[NoAlias, ReadOnly] public NativeList<ExactFaceCache> exactFaceCache;      // by node order
 
 		[NoAlias, ReadOnly] public NativeStream.Reader input;
 		[NoAlias, ReadOnly] public NativeArray<MeshQuery> meshQueries;
@@ -219,6 +220,10 @@ namespace Chisel.Core
 				var anyOmni    = false;
 				for (int k = 0; k < candidateCount && !anyOmni; k++)
 					anyOmni = decalVolumes[candidates[k]].IsOmni;
+				UnsafeList<DecalEdgeJoin> decalJoins = default;
+				UnsafeList<int> decalJoinStart = default;
+				FindDecalJoins(surf, brushNodeOrder, drawnNormal, surfaceIndexList, uniqueVertexMapper.surfaceRenderVertices,
+							   candidates, targeted, ref decalJoins, ref decalJoinStart);
 				NativeArray<DecalVolume> onSurface = default;
 				UnsafeList<int> onSurfaceIndices = default;
 				if (anyOmni && uniqueVertexMapper.surfaceRenderVertices.Length > 0)
@@ -240,7 +245,12 @@ namespace Chisel.Core
 					candidates = onSurfaceIndices;
 				}
 				decalCut = decalBuilder.Build(surfaceIndexList, uniqueVertexMapper.surfaceRenderVertices,
-											  uniqueVertexMapper.surfaceSelectVertices, volumes, decalParts, candidates, targeted, flags);
+											  uniqueVertexMapper.surfaceSelectVertices, volumes, decalParts, candidates, targeted, flags, decalJoins, decalJoinStart);
+				if (decalJoinStart.IsCreated)
+				{
+					decalJoins.Dispose();
+					decalJoinStart.Dispose();
+				}
 				if (onSurface.IsCreated)
 				{
 					onSurface.Dispose();
@@ -1017,6 +1027,75 @@ namespace Chisel.Core
 			{
 				decalBuilder.Dispose();
 				vertices.Dispose();
+			}
+		}
+
+		// An omni-directional decal has an image of its own on each surface, and a trim says itself where its pieces meet
+		static bool JoinsAtEdges(in DecalVolume volume, byte targeted)
+		{
+			return targeted != 0 && volume.IsTransparent && volume.surfaceOffset > 0 && !volume.IsOmni && !volume.HasJoins;
+		}
+
+		// For each candidate, where its pieces on this surface go on until they meet those on another (DecalSurfaceBuilder.Build).
+		// Leaves the lists uncreated when there is nowhere.
+		void FindDecalJoins(int surf, int brushNodeOrder, float3 drawnNormal, NativeList<int> surfaceIndexList, NativeList<RenderVertex> renderVertices,
+							UnsafeList<int> candidates, UnsafeList<byte> targeted, ref UnsafeList<DecalEdgeJoin> joins, ref UnsafeList<int> joinStart)
+		{
+			if (renderVertices.Length == 0)
+				return;
+			BoundsOf(renderVertices, out var surfaceMin, out var surfaceMax);
+			var box = new MinMaxAABB { Min = float.PositiveInfinity, Max = float.NegativeInfinity };
+			for (int k = 0; k < candidates.Length; k++)
+			{
+				var volume = decalVolumes[candidates[k]];
+				if (!JoinsAtEdges(volume, targeted[k]) || !volume.Overlaps(surfaceMin, surfaceMax))
+					continue;
+				box.Min = math.min(box.Min, volume.boundsMin);
+				box.Max = math.max(box.Max, volume.boundsMax);
+			}
+			if (math.any(box.Min > box.Max))
+				return;
+
+			var finder = new DecalEdgeJoins
+			{
+				basePolygonCache           = basePolygonCache,
+				transformationCache        = transformationCache,
+				brushTreeSpaceBounds       = brushTreeSpaceBounds,
+				brushesTouchedByBrushCache = brushesTouchedByBrushCache,
+				faceCache                  = exactFaceCache,
+				entityIDLookup             = entityIDLookup,
+				subtractiveWorkflow        = subtractiveWorkflow
+			};
+			var found = new UnsafeList<DecalEdgeJoin>(8, Allocator.Temp);
+			finder.Find(brushNodeOrder, surf, surfaceIndexList, renderVertices, math.normalizesafe((double3)drawnNormal), box, ref found);
+			if (found.Length > 0)
+			{
+				joins     = new UnsafeList<DecalEdgeJoin>(found.Length, Allocator.Temp);
+				joinStart = new UnsafeList<int>(candidates.Length + 1, Allocator.Temp);
+				for (int k = 0; k < candidates.Length; k++)
+				{
+					joinStart.Add(joins.Length);
+					var volume = decalVolumes[candidates[k]];
+					if (!JoinsAtEdges(volume, targeted[k]))
+						continue;
+					for (int j = 0; j < found.Length; j++)
+					{
+						if (DecalEdgeJoins.Crosses(volume, decalParts, decalTargets, found[j]))
+							joins.Add(found[j]);
+					}
+				}
+				joinStart.Add(joins.Length);
+			}
+			found.Dispose();
+		}
+
+		static void BoundsOf(NativeList<RenderVertex> vertices, out float3 min, out float3 max)
+		{
+			min = max = vertices[0].position;
+			for (int v = 1; v < vertices.Length; v++)
+			{
+				min = math.min(min, vertices[v].position);
+				max = math.max(max, vertices[v].position);
 			}
 		}
 

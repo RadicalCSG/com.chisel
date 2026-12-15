@@ -98,6 +98,10 @@ namespace Chisel.Core
         public double                   omniReach;
         public double3x3                omniAxes;
         public DecalPlanes              planes;
+        // The planes of the surfaces where other pieces of the decal join this one (ChiselDecalJoins), all zero for none
+        public double4                  foldJoin;
+        public double4                  startJoin;
+        public double4                  endJoin;
         public float3                   boundsMin;
         public float3                   boundsMax;
 
@@ -327,12 +331,74 @@ namespace Chisel.Core
                 axis            = math.normalizesafe(math.mul(decalToTree, new double4(0, 0, 1, 0)).xyz),
                 apex            = perspective ? math.mul(decalToTree, new double4(center.xy, apexZ, 1)).xyz : double3.zero,
                 planes          = planes,
+                foldJoin        = JoinPlane(instance.decalToTree, instance.joins.fold,  double3.zero),
+                startJoin       = JoinPlane(instance.decalToTree, instance.joins.start, new double3(center.x - halfSize.x, 0, 0)),
+                endJoin         = JoinPlane(instance.decalToTree, instance.joins.end,   new double3(center.x + halfSize.x, 0, 0)),
                 boundsMin       = (float3)(boundsMin - kPlaneEpsilon),
                 boundsMax       = (float3)(boundsMax + kPlaneEpsilon),
                 partStart       = partStart,
                 partCount       = isPolygon ? convexParts.Length : 0
             };
             return true;
+        }
+
+        // The plane in tree space through a point of the decal
+        static double4 JoinPlane(double4x4 decalToTree, double3 normal, double3 point)
+        {
+            var n = math.normalizesafe(math.mul(decalToTree, new double4(normal, 0)).xyz);
+            return new double4(n, -math.dot(n, math.mul(decalToTree, new double4(point, 1)).xyz));
+        }
+
+        // Whether the decal itself says where other pieces join it, and not its surfaces' edges (DecalEdgeJoins)
+        public readonly bool HasJoins => math.any(foldJoin.xyz != double3.zero) || math.any(startJoin.xyz != double3.zero) ||
+                                         math.any(endJoin.xyz != double3.zero);
+
+        readonly bool IsOn(double4 join, double3 point)
+        {
+            return math.any(join.xyz != double3.zero) && math.abs(math.dot(join.xyz, point) + join.w) <= kPlaneEpsilon;
+        }
+
+        // the furthest a piece reaches past its surface's edge to meet the next, in offsets: edges sharper than about 28
+        // degrees stay open
+        const double kMaxReach = 4;
+
+        /// <summary>From a point on a surface to where it is drawn, offset above it. Where another piece of the decal joins
+        /// this one, both go to the line (or with two others, the point) their lifted surfaces meet on.</summary>
+        public readonly double3 Lift(double3 point, double3 normal, double offset)
+        {
+            double3 first = double3.zero, second = double3.zero;
+            if (IsOn(foldJoin, point))
+                first = foldJoin.xyz;
+            var end = IsOn(startJoin, point) ? startJoin.xyz : IsOn(endJoin, point) ? endJoin.xyz : double3.zero;
+            if (math.all(first == double3.zero))
+                first = end;
+            else
+                second = end;
+            return Lift(normal, first, second, offset);
+        }
+
+        // Offset above a surface where up to two others join it (their normals, zero for none)
+        public static double3 Lift(double3 normal, double3 first, double3 second, double offset)
+        {
+            if (math.all(first == double3.zero))
+                return normal * offset;
+
+            // the point offset above all three surfaces, unless they all but share a line
+            var determinant = math.dot(normal, math.cross(first, second));
+            if (math.abs(determinant) > 1e-3)
+            {
+                var meeting = (math.cross(first, second) + math.cross(second, normal) + math.cross(normal, first)) / determinant;
+                if (math.lengthsq(meeting) <= 1 + 2 * kMaxReach * kMaxReach)
+                    return meeting * offset;
+            }
+            // the tangent of half the angle between the two surfaces, along this one
+            var facing  = math.dot(normal, first);
+            var outward = first - normal * facing;
+            var length  = math.length(outward);
+            if (!(length > 1e-6))
+                return normal * offset;
+            var reach = math.min(kMaxReach, length / math.max(1e-6, 1 + facing));
+            return (normal + outward * (reach / length)) * offset;
         }
 
         // Decal space planes in tree space: a point p in tree space is decal space treeToDecal * p, so a decal space
