@@ -48,6 +48,8 @@ namespace Chisel.Editors
         static float s_StartPosition;
         static float s_Turned;
         static float s_PrevMousePosition;
+        // where the drag's last step put it: what is given can be where it was when the drag began
+        static float s_LastPosition;
 
         readonly static Vector3[] s_ArcPoints   = new Vector3[kArcPoints];
         readonly static Vector3[] s_PathPoints  = new Vector3[kPathPoints];
@@ -199,6 +201,7 @@ namespace Chisel.Editors
                         break;
                     GUIUtility.hotControl = GUIUtility.keyboardControl = id;
                     s_StartPosition     = position;
+                    s_LastPosition      = position;
                     s_Turned            = 0;
                     s_PrevMousePosition = mousePosition;
                     evt.Use();
@@ -214,9 +217,10 @@ namespace Chisel.Editors
                         s_Turned            = AddTurn(in outline, s_Turned, s_PrevMousePosition, mousePosition);
                         s_PrevMousePosition = mousePosition;
                         var newPosition = Snap(in outline, Dragged(in outline, s_StartPosition, s_Turned), Snapping.RotateSnappingActive, Snapping.RotateSnappingStep);
-                        if (newPosition != position)
+                        position = newPosition;
+                        if (newPosition != s_LastPosition)
                         {
-                            position = newPosition;
+                            s_LastPosition = newPosition;
                             GUI.changed = true;
                         }
                     }

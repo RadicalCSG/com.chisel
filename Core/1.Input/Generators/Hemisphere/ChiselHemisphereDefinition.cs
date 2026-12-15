@@ -228,6 +228,7 @@ namespace Chisel.Core
             var diameterZ = settings.diameterXYZ.z;
             IChiselHandleRendererExtensions.PlaceEllipseQuarters(quarters, Vector3.zero, normal, -normal, diameterX, diameterZ);
 
+            var heightDragged = false;
             bool previousModified;
             previousModified = handles.modified;
             {
@@ -238,7 +239,7 @@ namespace Chisel.Core
                     var isTopBackfaced		= false;
                     
                     handles.backfaced = isTopBackfaced;
-                    handles.DoDirectionHandle(ref topPoint, normal);
+                    heightDragged |= handles.DoDirectionHandle(ref topPoint, normal);
                     handles.backfaced = false;
                 }
             }
@@ -248,6 +249,9 @@ namespace Chisel.Core
                 // a drag that would make it flat isn't taken
                 if (math.abs(topPoint.y) >= ChiselGeneratorLimits.kMinSize)
                     diameter.y = topPoint.y;
+                else
+                if (heightDragged)
+                    handles.RefuseChange();
                 diameter.x = diameterX;
                 diameter.z = diameterZ;
                 settings.diameterXYZ = diameter;

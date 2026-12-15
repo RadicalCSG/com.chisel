@@ -414,7 +414,10 @@ namespace Chisel.Core
                 if (handles.DoBoundsHandle(ref bounds, snappingSteps: steps))
                 {
                     if (!Buildable(bounds))
+                    {
                         bounds = boundsBefore;
+                        handles.RefuseChange();
+                    }
                     settings.bounds = bounds;
                 }
 

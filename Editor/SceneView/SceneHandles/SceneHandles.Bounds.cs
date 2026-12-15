@@ -251,15 +251,11 @@ namespace Chisel.Editors
 
                     if (GUI.changed)
                     {
+                        // also by nothing: dragged back to where it started
                         offset = Quaternion.Inverse(rotation) * offset;
-                        if (Mathf.Abs(offset[offset1_dir]) > 0.000001f ||
-                            Mathf.Abs(offset[offset2_dir]) > 0.000001f)
-                        {
-                            s_BoundsValues[offset1] += offset[offset1_dir];
-                            s_BoundsValues[offset2] += offset[offset2_dir];
-                            haveChanged = true;
-                        } else
-                            GUI.changed = false;
+                        s_BoundsValues[offset1] += offset[offset1_dir];
+                        s_BoundsValues[offset2] += offset[offset2_dir];
+                        haveChanged = true;
                     }
                 }
             

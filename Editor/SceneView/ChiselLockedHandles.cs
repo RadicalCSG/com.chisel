@@ -59,6 +59,7 @@ namespace Chisel.Editors
         public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, float dashSize = 0) => handles.CreateNormalHandle(origin, normal, dashSize);
 
         public bool modified => false;
+        public void RefuseChange() { }
         public bool lastHandleHadFocus => false;
         public bool lastHandleIsDragged => false;
         public Vector3 moveSnappingSteps => handles.moveSnappingSteps;
@@ -98,7 +99,6 @@ namespace Chisel.Editors
         public bool DoRadius2DHandle(ref Vector3 radius1, ref Vector3 radius2, Vector3 center, Vector3 up, float minRadius1 = 0, float minRadius2 = 0, float maxRadius1 = float.PositiveInfinity, float maxRadius2 = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null) => false;
         public bool DoRadius2DHandle(ref Vector3 radius, Vector3 center, Vector3 up, float minRadius = 0, float maxRadius = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null) => false;
         public bool DoDirectionHandle(ref Vector3 position, Vector3 direction, float snappingStep = 0, string undoMessage = null) => false;
-        public bool DoRotatableLineHandle(ref float angle, Vector3 origin, float diameter, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, string undoMessage = null, float lineStart = 0) => false;
         public bool DoAngleRingHandle(ref float angle, Vector3 center, Vector3 axis, Vector3 zeroDirection, float radius, string undoMessage = null, string name = null, Vector3? lineFrom = null, float sideRadius = 0) => false;
         public bool DoAngleRingHandle(ref float position, Vector3 center, Vector3 axis, Vector3 zeroDirection, RingOutline outline, string undoMessage = null, string name = null, Vector3? lineFrom = null, int ring = 0) => false;
         public bool DoTurnHandle(ref Bounds bounds, string undoMessage = null) => false;

@@ -750,14 +750,9 @@ namespace Chisel.Editors
         public bool Move(Vector2 currentMousePosition)
         {
             var distanceOnLine	= SceneHandleUtility.CalcLineTranslation(this.startMousePosition, currentMousePosition, this.slideStart, this.slideDirection);
-            if (distanceOnLine == 0)
-                return false;
-
             var delta = this.slideDirection * distanceOnLine;
-            if (delta.sqrMagnitude == 0)
-                return false;
 
-            
+            // also when it is exactly where the drag started again: it was somewhere else before this
             this.slidePosition	= this.slideOrigin + delta;
 
             var newSnappedPosition  = this.slidePosition;            
@@ -930,9 +925,8 @@ namespace Chisel.Editors
                 return false;
 
             var worldDelta = worldPlanePosition - this.startWorldPlanePosition;
-            if ((snappingMode != SnappingMode.Always) && worldDelta.sqrMagnitude == 0)
-                return false;
             
+            // also when it is exactly where the drag started again: it was somewhere else before this
             this.worldSlidePosition = this.worldSlideOrigin + worldDelta;
             var newWorldPosition	= (snappingMode == SnappingMode.Never) ? worldSlidePosition :
                     this.worldSlideGrid.SnapExtents3D(this.gridSlideExtents, this.worldSlidePosition, this.worldSlideOrigin, this.worldSlideGrid, out this.snapResult, ignoreStartPoint: (snappingMode == SnappingMode.Always) || !snapToStart);

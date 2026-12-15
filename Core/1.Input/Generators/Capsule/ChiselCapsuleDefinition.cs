@@ -344,6 +344,7 @@ namespace Chisel.Core
             if (settings.height < 0)
                 normal = -normal;
 
+            var heightDragged = false;
             var prevModified = handles.modified;
             {
                 handles.color = baseColor;
@@ -387,7 +388,7 @@ namespace Chisel.Core
 
 
                     handles.color = baseColor;
-                    handles.DoDirectionHandle(ref topPoint, normal);
+                    heightDragged |= handles.DoDirectionHandle(ref topPoint, normal);
                     var topHasFocus = handles.lastHandleHadFocus;
                     handles.backfaced = false;
 
@@ -414,7 +415,7 @@ namespace Chisel.Core
                     }
 
                     handles.color = baseColor;
-                    handles.DoDirectionHandle(ref bottomPoint, -normal);
+                    heightDragged |= handles.DoDirectionHandle(ref bottomPoint, -normal);
                     var bottomHasFocus = handles.lastHandleHadFocus;
                     handles.backfaced = false;
 
@@ -437,7 +438,9 @@ namespace Chisel.Core
                 {
                     settings.height     = topPoint.y - bottomPoint.y;
                     settings.offsetY    = bottomPoint.y;
-                }
+                } else
+                if (heightDragged)
+                    handles.RefuseChange();
                 settings.topHeight      = topHeight;
                 settings.bottomHeight   = bottomHeight;
             }
@@ -473,7 +476,9 @@ namespace Chisel.Core
                         settings.topHeight    *= scale;
                         settings.bottomHeight *= scale;
                     }
-                }
+                } else
+                if (changed)
+                    handles.RefuseChange();
                 return;
             }
 

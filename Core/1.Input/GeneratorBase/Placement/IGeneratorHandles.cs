@@ -458,6 +458,9 @@ namespace Chisel.Core
         bool modified { get; }
         bool lastHandleHadFocus { get; }
         bool lastHandleIsDragged { get; }
+        // the change a handle just made isn't taken: a drag leaves what is edited as its last step did, not as it was when
+        // the drag began
+        void RefuseChange();
 
         Vector3 moveSnappingSteps { get; }
 
@@ -492,7 +495,6 @@ namespace Chisel.Core
         bool DoRadius2DHandle(ref Vector3 radius1, ref Vector3 radius2, Vector3 center, Vector3 up, float minRadius1 = 0, float minRadius2 = 0, float maxRadius1 = float.PositiveInfinity, float maxRadius2 = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null);
         bool DoRadius2DHandle(ref Vector3 radius, Vector3 center, Vector3 up, float minRadius = 0, float maxRadius = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null);
         bool DoDirectionHandle(ref Vector3 position, Vector3 direction, float snappingStep = 0, string undoMessage = null);
-        bool DoRotatableLineHandle(ref float angle, Vector3 origin, float diameter, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, string undoMessage = null, float lineStart = 0);
         // an angle around an axis, at zero along zeroDirection: a knob to drag around a ring just outside the radius,
         // with the angle, and its name, beside the knob while it's hovered or dragged
         // round an ellipse, sideRadius is its radius square to zeroDirection; lineFrom is where a line to the knob starts

@@ -121,9 +121,12 @@ namespace Chisel.Core
         {
             // a drag that would make the box flat isn't taken
             var before = settings.bounds;
-            handles.DoBoundsHandle(ref settings.bounds);
-            if (math.any(math.abs(settings.bounds.Max - settings.bounds.Min) < ChiselBox.kMinSize))
+            if (handles.DoBoundsHandle(ref settings.bounds) &&
+                math.any(math.abs(settings.bounds.Max - settings.bounds.Min) < ChiselBox.kMinSize))
+            {
                 settings.bounds = before;
+                handles.RefuseChange();
+            }
             before = settings.bounds;
             if (handles.DoBoxMeasurements(ref settings.bounds) &&
                 math.any(math.abs(settings.bounds.Max - settings.bounds.Min) < ChiselBox.kMinSize))

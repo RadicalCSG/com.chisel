@@ -206,6 +206,25 @@ namespace Chisel.Core.Tests
             Assert.That(definition.settings.tubeWidth, Is.EqualTo(1).Within(kEpsilon));
         }
 
+        // the same in a later drag, where each step starts from the torus as it was when that drag began
+        [Test]
+        public void ItsTube_IsItsOwnWidthAgain_InALaterDrag()
+        {
+            var definition = Torus();
+            var first = new FakeChiselHandles { circleToDrag = (4, 1) };
+            definition.OnEdit(first);
+            definition.Validate();
+            var start = definition.settings;
+
+            definition.OnEdit(new FakeChiselHandles { circleToDrag = (1, 1.5f), generatorState = first.generatorState });
+            definition.Validate();
+            Assert.That(definition.settings.tubeWidth, Is.EqualTo(0.75f).Within(kEpsilon), "some room");
+            definition.settings = start;
+            definition.OnEdit(new FakeChiselHandles { circleToDrag = (1, 5), generatorState = first.generatorState });
+            definition.Validate();
+            Assert.That(definition.settings.tubeWidth, Is.EqualTo(1).Within(kEpsilon), "room");
+        }
+
         // its outside is 6 by 4, its tube 1 wide along x and 0.5 along z: a hole of 4 by 3
         [TestCase(6, 8, 'x', 8, 4, 1,    0.5f)]
         [TestCase(6, 1, 'x', 1, 4, 0.5f, 0.5f)]
