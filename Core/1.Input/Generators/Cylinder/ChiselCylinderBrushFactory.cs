@@ -88,9 +88,9 @@ namespace Chisel.Core
                 var localVertices = GetConeFrustumVertices(topHeight,
                                                            bottomDiameter, bottomHeight,
                                                            segments,
-                                                           in builder, ref root, inverse: false, fitToBounds: fitToBounds);
+                                                           in builder, ref root, fitToBounds: fitToBounds);
 
-                return CreateConeSubMesh(segments, localVertices, in surfaceDefinitionBlob, in builder, ref root);
+                return CreateConeSubMesh(segments, topHeight > bottomHeight, localVertices, in surfaceDefinitionBlob, in builder, ref root);
             }
 
             if (math.all(bottomDiameter == 0))
@@ -98,9 +98,9 @@ namespace Chisel.Core
                 var localVertices = GetConeFrustumVertices(bottomHeight,
                                                            topDiameter, topHeight,
                                                            segments,
-                                                           in builder, ref root, inverse: true, fitToBounds: fitToBounds);
+                                                           in builder, ref root, fitToBounds: fitToBounds);
 
-                return CreateConeSubMesh(segments, localVertices, in surfaceDefinitionBlob, in builder, ref root);
+                return CreateConeSubMesh(segments, bottomHeight > topHeight, localVertices, in surfaceDefinitionBlob, in builder, ref root);
             }
 
             {
@@ -113,9 +113,11 @@ namespace Chisel.Core
             }
         }
 
+        // The corners of a cone: its tip, then the ring of its base. The ring goes round the other way when the tip is below
+        // it, so that the faces CreateConeSubMesh makes of them face out either way up
         public static BlobBuilderArray<float3> GetConeFrustumVertices(float topHeight, float2 bottomDiameter, float bottomHeight, int segments,
                                                                       in BlobBuilder builder, ref BrushMeshBlob root,
-                                                                      bool inverse = false, bool fitToBounds = false)
+                                                                      bool fitToBounds = false)
         {
             var bottomRadiusX	= new float3(bottomDiameter.x * 0.5f, 0, 0);
             var bottomRadiusZ	= new float3(0, 0, bottomDiameter.y * 0.5f);
@@ -124,6 +126,7 @@ namespace Chisel.Core
 
             var localVertices = builder.Allocate(ref root.localVertices, segments + 1);
             localVertices[0] = topY;
+            var tipUp = topHeight > bottomHeight;
 
             const float doublePI = (math.PI * 2);
             var angleStep     = doublePI / segments;
@@ -137,7 +140,7 @@ namespace Chisel.Core
                 var bottomVertex = (bottomRadiusX * c) + (bottomRadiusZ * s);
                 bottomVertex += bottomY;
 
-                var vi = inverse ? (segments - v) : (v + 1);
+                var vi = tipUp ? (v + 1) : (segments - v);
                 localVertices[vi] = bottomVertex;
             }
 
@@ -231,9 +234,10 @@ namespace Chisel.Core
         const float kSideOutOfPlane = 0.001f;
 
         /// <summary>
-        /// Whether a side of the conical frustum between these ellipses is out of its plane (more than
-        /// <see cref="kSideOutOfPlane"/>): the top isn't the bottom scaled the same along x and z. Then the frustum isn't
-        /// convex, and is made of several brushes (<see cref="GenerateWarpedConicalFrustum"/>). A cone never is.
+        /// Whether a side of the conical frustum between these ellipses isn't flat, as the pieces it would be made of take it
+        /// (<see cref="ConvexPiece.Epsilon"/>): the top isn't the bottom scaled the same along x and z. Then the frustum
+        /// isn't convex, which no brush can be however little it is, and is made of several brushes
+        /// (<see cref="GenerateWarpedConicalFrustum"/>). A cone never is.
         /// </summary>
         public static bool IsWarpedConicalFrustum(float2 topDiameter, float topHeight, float2 bottomDiameter, float bottomHeight,
                                                   int segments, bool fitToBounds)
@@ -242,21 +246,14 @@ namespace Chisel.Core
                 return false;
             using var rings = new NativeArray<float3>(segments * 2, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             ConicalFrustumRings(topDiameter, topHeight, bottomDiameter, bottomHeight, segments, fitToBounds, rings);
+            var epsilon = ConvexPiece.EpsilonOf(rings);
             for (int v = 0; v < segments; v++)
             {
                 var n = (v + 1) % segments;
-                if (math.abs(OutOfPlane(rings[v], rings[n], rings[v + segments], rings[n + segments])) > kSideOutOfPlane)
+                if (!ConvexPiece.AreFlat(rings[v], rings[n], rings[v + segments], rings[n + segments], epsilon))
                     return true;
             }
             return false;
-        }
-
-        // How far d is from the plane through a, b and c (0 when they are on a line)
-        static double OutOfPlane(double3 a, double3 b, double3 c, double3 d)
-        {
-            var normal = math.cross(b - a, c - a);
-            var length = math.length(normal);
-            return length > 1e-12 ? math.dot(normal, d - a) / length : 0;
         }
 
         /// <summary>The brushes a warped conical frustum is made of: one for each side</summary>
@@ -348,13 +345,15 @@ namespace Chisel.Core
             return false;
         }
 
-        static BrushMeshArrays CreateConeSubMesh(int segments,
+        // A cone from GetConeFrustumVertices. Its faces have the surfaces they have on a frustum: the base the lower cap's
+        // when the tip is up, else the higher cap's, and each side that of the ring's corner it starts at
+        static BrushMeshArrays CreateConeSubMesh(int segments, bool tipUp,
                                                  BlobBuilderArray<float3>                           localVertices,
                                                  in BlobAssetReference<InternalChiselSurfaceArray>  surfaceDefinitionBlob,
                                                  in BlobBuilder builder, ref BrushMeshBlob root)
         {
             ref var surfaceDefinition   = ref surfaceDefinitionBlob.Value;
-            const int descriptionIndex0 = 0;
+            var descriptionIndex0       = tipUp ? 0 : 1;
             ref var chiselSurface0      = ref surfaceDefinition.surfaces[descriptionIndex0];
 
             var polygons = builder.Allocate(ref root.polygons, segments + 1);
@@ -362,7 +361,8 @@ namespace Chisel.Core
 
             for (int s = 0, surfaceID = 1; s < segments; s++)
             {
-                var descriptionIndex = s + 2;
+                var from             = tipUp ? (s + segments - 1) % segments : segments - 1 - s;
+                var descriptionIndex = from + 2;
                 polygons[surfaceID] = new BrushMeshBlob.Polygon 
                 { 
                     firstEdge           = segments + (s * 3), 

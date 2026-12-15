@@ -110,13 +110,22 @@ namespace Chisel.Core
             /// different edges would disagree on which corners they have</summary>
             public double Epsilon
             {
-                get
-                {
-                    var extent = 1.0;
-                    for (int i = 0; i < corners.Length; i++)
-                        extent = math.max(extent, math.cmax(math.abs((double3)corners[i])));
-                    return 1e-6 * extent;
-                }
+                get { return EpsilonOf(corners.AsArray()); }
+            }
+
+            /// <summary>The <see cref="Epsilon"/> of a piece with these corners</summary>
+            public static double EpsilonOf(NativeArray<float3> corners)
+            {
+                var extent = 1.0;
+                for (int i = 0; i < corners.Length; i++)
+                    extent = math.max(extent, math.cmax(math.abs((double3)corners[i])));
+                return 1e-6 * extent;
+            }
+
+            /// <summary>Whether a piece takes these four corners to be in one plane</summary>
+            public static bool AreFlat(double3 a, double3 b, double3 c, double3 d, double epsilon)
+            {
+                return Side(a, b, c, math.cross(b - a, c - a), d, epsilon) == 0;
             }
 
             /// <summary>

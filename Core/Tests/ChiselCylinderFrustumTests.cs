@@ -196,5 +196,73 @@ namespace Chisel.Core.Tests
             Assert.That(along, Is.EqualTo(0.5f).Within(kEpsilon), "the top is as wide as it was set");
             Assert.That(across, Is.EqualTo(ChiselGeneratorLimits.kMinSize * 0.5f).Within(kEpsilon), "and the smallest size across");
         }
+
+        // Its sides fold by less the smaller its top is
+        [Test]
+        public void AWarpedFrustumWithASmallTop_IsMadeOfConvexBrushes([Values(0.01f, 0.05f, 0.2f)] float top, [Values(16, 64)] int sides, [Values(2, 20)] float width)
+        {
+            var brushes = Brushes(Frustum(new float2(top, top), new float2(width, width * 0.5f), sides));
+            Assert.That(brushes.Count, Is.EqualTo(sides), "it isn't convex: a brush for each side");
+            AssertConvexAndPlanar(brushes);
+            AssertTheSurfaces(brushes, sides);
+        }
+
+        [Test]
+        public void AFrustumWarpedByVeryLittle_IsMadeOfConvexBrushes([Values(1e-6f, 1e-5f, 1e-4f, 1e-3f, 1e-2f)] float more, [Values(5, 16, 64)] int sides)
+        {
+            var brushes = Brushes(Frustum(new float2(1, 0.5f + more), new float2(2, 1), sides));
+            AssertConvexAndPlanar(brushes);
+            AssertTheSurfaces(brushes, sides);
+        }
+
+        // A cone, or a frustum whose top is 0, with a given height and base
+        static ChiselCylinder Cone(CylinderShapeType type, float2 bottom, float height, int sides)
+        {
+            var settings = Frustum(float2.zero, bottom, sides);
+            settings.type         = type;
+            settings.isElliptical = bottom.x != bottom.y;
+            settings.height       = height;
+            return settings;
+        }
+
+        static float3 FaceCenter(Face face)
+        {
+            var center = float3.zero;
+            foreach (var corner in face.corners)
+                center += corner;
+            return center / face.corners.Length;
+        }
+
+        [Test]
+        public void ACone_IsOneBrush_WhoseFacesFaceOut([Values(CylinderShapeType.Cone, CylinderShapeType.ConicalFrustum)] CylinderShapeType type,
+                                                       [Values(3, 4, 16)] int sides, [Values(2, -2)] float height, [Values] bool elliptical)
+        {
+            var brushes = Brushes(Cone(type, elliptical ? new float2(2, 1) : new float2(2, 2), height, sides));
+            Assert.That(brushes.Count, Is.EqualTo(1));
+            Assert.That(brushes[0].Count, Is.EqualTo(sides + 1), "its base and its sides");
+            AssertConvexAndPlanar(brushes);
+
+            var (min, max) = Extents(brushes);
+            Assert.That(min.y, Is.EqualTo(math.min(height, 0)).Within(kEpsilon));
+            Assert.That(max.y, Is.EqualTo(math.max(height, 0)).Within(kEpsilon));
+        }
+
+        // Making a frustum's top smaller until it is a point leaves every other face its surface
+        [Test]
+        public void AConesFaces_HaveTheSurfacesOfAFrustumWithASmallTop([Values(3, 4, 16)] int sides, [Values(2, -2)] float height)
+        {
+            var cone    = Brushes(Cone(CylinderShapeType.Cone, new float2(2, 2), height, sides))[0];
+            var settings = Cone(CylinderShapeType.ConicalFrustum, new float2(2, 2), height, sides);
+            settings.topDiameterX = settings.topDiameterZ = 0.01f;
+            var frustum = Brushes(settings)[0];
+            foreach (var face in cone)
+            {
+                var nearest = frustum[0];
+                foreach (var other in frustum)
+                    if (math.distancesq(FaceCenter(other), FaceCenter(face)) < math.distancesq(FaceCenter(nearest), FaceCenter(face)))
+                        nearest = other;
+                Assert.That(face.surface, Is.EqualTo(nearest.surface), $"the face at {FaceCenter(face)}");
+            }
+        }
     }
 }
