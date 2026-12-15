@@ -131,6 +131,14 @@ namespace Chisel.Components
             edgeFrom = edges[own].start;
             edgeTo   = edges[own].start + edges[own].direction * edges[own].length;
 
+            for (int i = 0; i < edgeCount; i++)
+            {
+                if (!FoldsAway(edges[i]))
+                    continue;
+                edges[i].joinsA.fold = edges[i].faceB.normal;
+                edges[i].joinsB.fold = edges[i].faceA.normal;
+            }
+
             // where two edges meet on a surface they share, its pieces are cut where the corner is halved
             // (a chain that closes on itself has a corner between its last edge and its first too)
             for (int i = 0; i < edgeCount && edgeCount > 1; i++)
@@ -146,13 +154,13 @@ namespace Chisel.Components
                 for (int h = 0; h < 2; h++)
                 {
                     var face = h == 0 ? edges[i].faceA : edges[i].faceB;
-                    var side = math.dot(math.cross(edges[i].direction, h == 0 ? edges[i].acrossA : edges[i].acrossB), face.normal) > 0;
+                    var side = IsLeft(edges[i], h);
+                    Join(ref edges[i], h, ref edges[n], IsLeft(edges[n], 0) == side ? 0 : 1);
                     var meets = -1;
                     for (int k = 0; k < 2 && meets < 0; k++)
                     {
                         var nextFace = k == 0 ? edges[n].faceA : edges[n].faceB;
-                        if (InOnePlane(face, nextFace) &&
-                            math.dot(math.cross(edges[n].direction, k == 0 ? edges[n].acrossA : edges[n].acrossB), nextFace.normal) > 0 == side)
+                        if (InOnePlane(face, nextFace) && IsLeft(edges[n], k) == side)
                             meets = k;
                     }
                     if (meets >= 0)
@@ -228,9 +236,9 @@ namespace Chisel.Components
                         shown  = -shown;
                     }
                     halves.Add(MakeHalf(edge.faceA, edge.acrossA, targets[pairOf[i] * 2],     pieceStart, edge.direction, span, uStart, shown,
-                                        first ? edge.slantStartA : 0, last ? edge.slantEndA : 0, rect, settings, id,               renderMaterial, destinationFlags, lower: true));
+                                        first ? edge.slantStartA : 0, last ? edge.slantEndA : 0, JoinsOf(edge.joinsA, first, last), rect, settings, id,               renderMaterial, destinationFlags, lower: true));
                     halves.Add(MakeHalf(edge.faceB, edge.acrossB, targets[pairOf[i] * 2 + 1], pieceStart, edge.direction, span, uStart, shown,
-                                        first ? edge.slantStartB : 0, last ? edge.slantEndB : 0, rect, settings, id | kSecondHalf, renderMaterial, destinationFlags, lower: decal.TrimMirror));
+                                        first ? edge.slantStartB : 0, last ? edge.slantEndB : 0, JoinsOf(edge.joinsB, first, last), rect, settings, id | kSecondHalf, renderMaterial, destinationFlags, lower: decal.TrimMirror));
                 }
                 along += edge.length;
             }
@@ -304,6 +312,8 @@ namespace Chisel.Components
             public float  length;
             public float3 acrossA, acrossB;
             public float  slantStartA, slantEndA, slantStartB, slantEndB;
+            // in the space of the tree
+            public ChiselDecalJoins joinsA, joinsB;
         }
 
         /// <summary>Whether a trim of this size has an image: a length along its edge and a height across it (its depth
@@ -472,6 +482,45 @@ namespace Chisel.Components
             }
         }
 
+        // Which side of the chain a half is on, seen from in front of its surface
+        static bool IsLeft(in ChainEdge edge, int h)
+        {
+            return math.dot(math.cross(edge.direction, h == 0 ? edge.acrossA : edge.acrossB), h == 0 ? edge.faceA.normal : edge.faceB.normal) > 0;
+        }
+
+        // Whether an edge's two surfaces turn away from each other: lifted off them its halves would move apart. Facing each
+        // other, they run into each other
+        static bool FoldsAway(in ChainEdge edge) => math.dot(edge.faceB.normal, edge.acrossA) < -kEpsilon;
+
+        // Where an edge's half h ends at a corner and the next one's half k, on the same side of the chain, starts
+        static void Join(ref ChainEdge edge, int h, ref ChainEdge next, int k)
+        {
+            var normal     = h == 0 ? edge.faceA.normal : edge.faceB.normal;
+            var nextNormal = k == 0 ? next.faceA.normal : next.faceB.normal;
+            float3 end = float3.zero, start = float3.zero;
+            if (math.dot(normal, nextNormal) > kNearlyParallel)
+            {
+                // on one surface both also meet the other halves there
+                if (FoldsAway(next)) end   = k == 0 ? next.faceB.normal : next.faceA.normal;
+                if (FoldsAway(edge)) start = h == 0 ? edge.faceB.normal : edge.faceA.normal;
+            } else
+            if (math.dot(nextNormal, edge.direction) > kEpsilon)
+            {
+                end   = nextNormal;
+                start = normal;
+            }
+            if (h == 0) edge.joinsA.end   = end;   else edge.joinsB.end   = end;
+            if (k == 0) next.joinsA.start = start; else next.joinsB.start = start;
+        }
+
+        // a piece along the edge meets the next edges only at the edge's own ends
+        static ChiselDecalJoins JoinsOf(ChiselDecalJoins joins, bool first, bool last)
+        {
+            if (!first) joins.start = float3.zero;
+            if (!last)  joins.end   = float3.zero;
+            return joins;
+        }
+
         // The ends of two halves that meet at a corner on one surface (this edge's half h ends there, the next one's half k
         // starts there), cut along the line halving the corner; halves on two surfaces meet on their own edge, square
         static void Mitre(ref ChainEdge edge, int h, ref ChainEdge next, int k)
@@ -598,7 +647,7 @@ namespace Chisel.Components
         }
 
         static Half MakeHalf(in Face face, float3 across, ChiselDecalSurfaceTarget surface, float3 start, float3 direction, float length,
-                             float uStart, float shown, float slantStart, float slantEnd, Rect rect, ChiselDecalSettings settings,
+                             float uStart, float shown, float slantStart, float slantEnd, ChiselDecalJoins joins, Rect rect, ChiselDecalSettings settings,
                              ulong entityID, ulong renderMaterial, SurfaceDestinationFlags destinationFlags, bool lower)
         {
             var height = math.abs(settings.size.y);
@@ -629,6 +678,12 @@ namespace Chisel.Components
                     entityID         = entityID,
                     decalToTree      = decalToTree,
                     settings         = half,
+                    joins            = new ChiselDecalJoins
+                    {
+                        fold  = math.mul(joins.fold,  new float3x3(direction, across, -face.normal)),
+                        start = math.mul(joins.start, new float3x3(direction, across, -face.normal)),
+                        end   = math.mul(joins.end,   new float3x3(direction, across, -face.normal))
+                    },
                     renderMaterial   = renderMaterial,
                     destinationFlags = destinationFlags
                 },

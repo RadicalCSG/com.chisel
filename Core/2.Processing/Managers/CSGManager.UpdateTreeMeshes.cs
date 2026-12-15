@@ -507,6 +507,7 @@ namespace Chisel.Core
                 brushOutlineManagerJobHandle,
                 decalVolumesJobHandle,
                 exactBrushCacheJobHandle,
+                exactFaceCacheJobHandle,
                 Count
             }
 
@@ -1236,6 +1237,7 @@ namespace Chisel.Core
                             brushesTouchedByBrushCache      = chiselLookupValues.brushesTouchedByBrushCache,
                             exactBrushCache                 = chiselLookupValues.exactBrushCache,
                             exactBoundsCache                = chiselLookupValues.exactBoundsCache,
+                            exactFaceCache                  = chiselLookupValues.exactFaceCache,
 
                             // Write
                             brushesThatNeedIndirectUpdateHashMap    = Temporaries.brushesThatNeedIndirectUpdateHashMap,
@@ -1257,6 +1259,7 @@ namespace Chisel.Core
                                 JobHandleType.brushTreeSpaceBoundCacheJobHandle,
                                 JobHandleType.brushesTouchedByBrushCacheJobHandle,
                                 JobHandleType.exactBrushCacheJobHandle,
+                                JobHandleType.exactFaceCacheJobHandle,
                                 JobHandleType.brushesThatNeedIndirectUpdateHashMapJobHandle,
                                 JobHandleType.needRemappingRefJobHandle));
                     }
@@ -2165,6 +2168,7 @@ namespace Chisel.Core
                             JobHandleType.brushesTouchedByBrushCacheJobHandle,
                             JobHandleType.routingTableCacheJobHandle),
                         JobHandles.Write(
+                            JobHandleType.exactFaceCacheJobHandle,
                             JobHandleType.dataStream2JobHandle));
                 }
 				#endregion
@@ -2185,6 +2189,7 @@ namespace Chisel.Core
                         transformationCache       = chiselLookupValues.transformationCache,
                         brushTreeSpaceBounds      = chiselLookupValues.brushTreeSpaceBoundCache,
                         brushesTouchedByBrushCache = chiselLookupValues.brushesTouchedByBrushCache,
+                        exactFaceCache            = chiselLookupValues.exactFaceCache,
                         input                     = dataStream2.AsReader(),
                         meshQueries               = Temporaries.meshQueries,
 						entityIDLookup            = GetReadOnlyEntityIDLookup(),
@@ -2207,6 +2212,7 @@ namespace Chisel.Core
                             JobHandleType.transformationCacheJobHandle,
                             JobHandleType.brushTreeSpaceBoundCacheJobHandle,
                             JobHandleType.brushesTouchedByBrushCacheJobHandle,
+                            JobHandleType.exactFaceCacheJobHandle,
                             JobHandleType.dataStream2JobHandle,
                             JobHandleType.meshQueriesJobHandle,
                             JobHandleType.decalVolumesJobHandle,

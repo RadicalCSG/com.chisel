@@ -36,6 +36,17 @@ namespace Chisel.Core
             old.Dispose();
         }
 
+        // The faces go with their brush: one that isn't built again is still looked up by those beside it (DecalEdgeJoins)
+        static void Remap(NativeList<ExactFaceCache> cache, NativeArray<int2> remap)
+        {
+            for (int n = 0; n < remap.Length; n++)
+            {
+                if (remap[n].y < 0)
+                    cache[n].Dispose();
+            }
+            RemapValues(cache, remap);
+        }
+
         static void RemapValues<T>(NativeList<T> cache, NativeArray<int2> remap) where T : unmanaged
         {
             var old = new NativeArray<T>(remap.Length, Allocator.Temp);
@@ -71,6 +82,7 @@ namespace Chisel.Core
         [NoAlias] public NativeList<BlobAssetReference<BrushesTouchedByBrush>>      brushesTouchedByBrushCache;
         [NoAlias] public NativeList<BlobAssetReference<ExactBrush>>                 exactBrushCache;
         [NoAlias] public NativeList<MinMaxAABB>                                     exactBoundsCache;
+        [NoAlias] public NativeList<ExactFaceCache>                                 exactFaceCache;
 
         // Write
         [NoAlias, WriteOnly] public NativeParallelHashSet<IndexOrder>   brushesThatNeedIndirectUpdateHashMap;
@@ -170,6 +182,8 @@ namespace Chisel.Core
 						exactBrushCache.Resize(maxCount, NativeArrayOptions.ClearMemory);
 					if (exactBoundsCache.Length < exactBrushCache.Length)
 						exactBoundsCache.Resize(exactBrushCache.Length, NativeArrayOptions.ClearMemory);
+					if (exactFaceCache.Length < maxCount)
+						exactFaceCache.Resize(maxCount, NativeArrayOptions.ClearMemory);
 
 					// every entry to its new order, those of removed brushes disposed
 					Remap(basePolygonCache, remapOldOrderToNewOrder);
@@ -181,6 +195,7 @@ namespace Chisel.Core
 					Remap(brushesTouchedByBrushCache, remapOldOrderToNewOrder);
 					Remap(exactBrushCache, remapOldOrderToNewOrder);
 					RemapValues(exactBoundsCache, remapOldOrderToNewOrder);
+					Remap(exactFaceCache, remapOldOrderToNewOrder);
 				}
             }
 

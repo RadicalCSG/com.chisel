@@ -315,6 +315,22 @@ namespace Chisel.Core
         public override readonly int GetHashCode() => (int)math.hash(new uint3((uint)brushEntityID, (uint)(brushEntityID >> 32), (uint)surfaceIndex));
     }
 
+    /// <summary>
+    /// Where a decal that is a piece of a larger one (half a trim) meets the others on surfaces turning away from its own:
+    /// their unit normals, in the decal's space, zero for none. Lifted off its surface it still meets them there.
+    /// </summary>
+    public struct ChiselDecalJoins : IEquatable<ChiselDecalJoins>
+    {
+        /// <summary>The surface met along the decal's X axis</summary>
+        public float3 fold;
+        /// <summary>The surfaces met where the box starts and ends on that axis</summary>
+        public float3 start, end;
+
+        public readonly bool Equals(ChiselDecalJoins other) => math.all(fold == other.fold) && math.all(start == other.start) && math.all(end == other.end);
+        public override readonly bool Equals(object obj) => obj is ChiselDecalJoins other && Equals(other);
+        public override readonly int GetHashCode() => (int)math.hash(new float3x3(fold, start, end));
+    }
+
     /// <summary>One decal as a tree receives it: the settings, where the decal is and what it draws with.</summary>
     public struct ChiselDecalInstance : IEquatable<ChiselDecalInstance>
     {
@@ -326,6 +342,8 @@ namespace Chisel.Core
         public float4x4 decalToTree;
 
         public ChiselDecalSettings settings;
+
+        public ChiselDecalJoins joins;
 
         /// <summary>The material the decal draws with: the EntityId of a Material, as a ulong. A decal without one
         /// draws nothing, and removes nothing.</summary>
@@ -358,6 +376,7 @@ namespace Chisel.Core
             return entityID == other.entityID &&
                    decalToTree.Equals(other.decalToTree) &&
                    settings.Equals(other.settings) &&
+                   joins.Equals(other.joins) &&
                    renderMaterial == other.renderMaterial &&
                    destinationFlags == other.destinationFlags &&
                    targetStart == other.targetStart &&
@@ -372,7 +391,7 @@ namespace Chisel.Core
         {
             var hash = math.hash(new uint2((uint)entityID, (uint)(entityID >> 32)));
             hash = math.hash(new uint2(hash, math.hash(decalToTree)));
-            hash = math.hash(new uint2(hash, (uint)settings.GetHashCode()));
+            hash = math.hash(new uint3(hash, (uint)settings.GetHashCode(), (uint)joins.GetHashCode()));
             hash = math.hash(new uint4(hash, (uint)renderMaterial, (uint)(renderMaterial >> 32), (uint)destinationFlags));
             hash = math.hash(new uint3(hash, (uint)targetStart, (uint)targetCount));
             hash = math.hash(new uint3(hash, (uint)outlineStart, (uint)outlineCount));

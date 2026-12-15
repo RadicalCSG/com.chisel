@@ -770,11 +770,109 @@ namespace Chisel.Components.Tests
         {
             var model = Model();
             var box = Box(model, new float3(-1, -1, -1), new float3(1, 1, 1));
-            TrimRoundTheTop(model, box);
+            TrimRoundTheTop(model, box).SurfaceOffset = 0;
+            Update();
             var triangles = DecalTriangles(model);
             Assert.That(AreaFacing(triangles, new float3(0, 1, 0)), Is.EqualTo(3.0).Within(kTolerance), "a mitred frame on the top");
             foreach (var side in new[] { new float3(1, 0, 0), new float3(0, 0, 1), new float3(-1, 0, 0), new float3(0, 0, -1) })
                 Assert.That(AreaFacing(triangles, side), Is.EqualTo(1.0).Within(kTolerance), $"the side facing {side}");
+        }
+
+        static bool HasCorner(List<DecalTriangle> triangles, float3 normal, float3 point)
+        {
+            foreach (var t in triangles)
+            {
+                if (math.dot(t.normal, normal) > 0.999f &&
+                    (math.distance(t.a, point) < 1e-4f || math.distance(t.b, point) < 1e-4f || math.distance(t.c, point) < 1e-4f))
+                    return true;
+            }
+            return false;
+        }
+
+        // Lifted off a 2 m box, its halves still meet on every edge and corner: the only open sides are its borders
+        [TestCase(0.001f)]
+        [TestCase(0.05f)]
+        public void ALiftedTrim_HasNoGaps_WhereItsPiecesMeet(float offset)
+        {
+            var model = Model();
+            var box = Box(model, new float3(-1, -1, -1), new float3(1, 1, 1));
+            TrimRoundTheTop(model, box).SurfaceOffset = offset;
+            Update();
+            var sides = new Dictionary<(int3, int3), int>();
+            static int3 Key(float3 p) => (int3)math.round(p * 5000);
+            void Count(float3 a, float3 b) => sides[(Key(a), Key(b))] = sides.GetValueOrDefault((Key(a), Key(b))) + 1;
+            var triangles = DecalTriangles(model);
+            foreach (var t in triangles)
+            {
+                Count(t.a, t.b);
+                Count(t.b, t.c);
+                Count(t.c, t.a);
+            }
+            Assert.That(triangles, Is.Not.Empty);
+            foreach (var ((a, b), count) in sides)
+            {
+                Assert.That(count, Is.EqualTo(1), $"{(float3)a / 5000} {(float3)b / 5000} drawn twice");
+                if (sides.ContainsKey((b, a)))
+                    continue;
+                var middle = ((float3)a + b) * 0.5f / 5000;
+                var onTopsBorder  = math.abs(middle.y - (1 + offset)) < 1e-3f && math.abs(math.cmax(math.abs(middle.xz)) - 0.5f) < 1e-3f;
+                var onSidesBorder = math.abs(middle.y - 0.5f) < 1e-3f;
+                Assert.That(onTopsBorder || onSidesBorder, Is.True, $"open between {(float3)a / 5000} and {(float3)b / 5000}");
+            }
+        }
+
+        // Two boxes in an L: the trim along the top's inside corner
+        [Test]
+        public void ALiftedTrim_MeetsInAnInsideCorner()
+        {
+            const float offset = 0.01f;
+            var up = new float3(0, 1, 0);
+            var model = Model();
+            var a = Box(model, new float3(-2, -1, -1), new float3(0, 1, 1));
+            var b = Box(model, new float3( 0, -1, -1), new float3(2, 1, 3));
+            var decal = Trim(model, a, SurfaceFacing(a, up), a, SurfaceFacing(a, new float3(0, 0, 1)));
+            decal.Transparent   = true;
+            decal.SurfaceOffset = offset;
+            decal.SetTargets(new[]
+            {
+                new ChiselDecalSurfaceTarget { brush = a, surfaceIndex = SurfaceFacing(a, up) }, new ChiselDecalSurfaceTarget { brush = a, surfaceIndex = SurfaceFacing(a, new float3( 0, 0, 1)) },
+                new ChiselDecalSurfaceTarget { brush = b, surfaceIndex = SurfaceFacing(b, up) }, new ChiselDecalSurfaceTarget { brush = b, surfaceIndex = SurfaceFacing(b, new float3(-1, 0, 0)) },
+            });
+            Update();
+            var triangles = DecalTriangles(model);
+            var corner = new float3(-offset, 1 + offset, 1 + offset);
+            var found = 0;
+            foreach (var t in triangles)
+            {
+                if (math.dot(t.normal, up) < 0.999f)
+                    continue;
+                foreach (var p in new[] { t.a, t.b, t.c })
+                {
+                    // the corner itself, nowhere else near it
+                    if (math.distance(p, corner) > offset * 3)
+                        continue;
+                    Assert.That(math.distance(p, corner), Is.LessThan(1e-4f), $"{p}");
+                    found++;
+                }
+            }
+            Assert.That(found, Is.GreaterThanOrEqualTo(2), "both tops reach the corner");
+            Assert.That(HasCorner(triangles, new float3(0, 0, 1), new float3(-2, 1 + offset, 1 + offset)), Is.True, "the side meets the top");
+        }
+
+        // Where surfaces face each other the halves run into each other: nothing is moved
+        [Test]
+        public void ALiftedTrim_WhereAWallStandsOnAFloor_KeepsItsSize()
+        {
+            var model = Model();
+            var floor = Box(model, new float3(-2, -1, -2), new float3(2, 0, 2));
+            var wall  = Box(model, new float3(-1, 0, -1), new float3(1, 2, 0));
+            var decal = Trim(model, floor, SurfaceFacing(floor, new float3(0, 1, 0)), wall, SurfaceFacing(wall, new float3(0, 0, 1)));
+            decal.Transparent   = true;
+            decal.SurfaceOffset = 0.05f;
+            Update();
+            var triangles = DecalTriangles(model);
+            Assert.That(AreaFacing(triangles, new float3(0, 1, 0)), Is.EqualTo(1.0).Within(kTolerance), "on the floor");
+            Assert.That(AreaFacing(triangles, new float3(0, 0, 1)), Is.EqualTo(1.0).Within(kTolerance), "on the wall");
         }
 
         [Test]
