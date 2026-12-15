@@ -84,6 +84,37 @@ namespace Chisel.Editors
             SceneView.RepaintAll();
         }
 
+        // as long as Unity outlines what uses a material clicked on
+        const double kPingSeconds   = 1;
+        const float  kPingThickness = 2;
+
+        [System.NonSerialized] readonly HashSet<GeneratorSurface> pingedSurfaces = new();
+        [System.NonSerialized] double pingStart;
+        [System.NonSerialized] bool   pingDrawn;
+
+        /// <summary>The surfaces outlined for a moment, such as those using a material that was clicked on</summary>
+        public static IReadOnlyCollection<GeneratorSurface> PingedSurfaces => Instance.pingedSurfaces;
+
+        /// <summary>Outlines these surfaces in every tool, fading out, instead of the ones before; null or none ends it.
+        /// Kept apart from the highlighted ones, which come and go with the mouse</summary>
+        public static void PingSurfaces(ICollection<GeneratorSurface> surfaces)
+        {
+            var instance = Instance;
+            if (instance.pingedSurfaces.Count == 0 && (surfaces == null || surfaces.Count == 0))
+                return;
+            instance.pingedSurfaces.Clear();
+            instance.pingedBorders.Clear();
+            if (surfaces != null)
+                instance.pingedSurfaces.UnionWith(surfaces);
+            instance.pingStart = EditorApplication.timeSinceStartup;
+            instance.pingDrawn = false;
+            s_UpdatePingLines = true;
+            SceneView.RepaintAll();
+        }
+
+        // How much of the outline is left this long after it was asked for
+        internal static float PingAlpha(double seconds) => Mathf.SmoothStep(1, 0, (float)(seconds / kPingSeconds));
+
         /// <summary>Whether surface outlines are drawn: always in the surface tools, elsewhere the selected surfaces while
         /// asked for and the highlighted ones whenever there are some</summary>
         internal static bool DrawsSurfaces(bool surfaceTool, bool showSelected, int selected, int highlighted)
@@ -117,6 +148,7 @@ namespace Chisel.Editors
 
         ChiselRenderer	brushOutlineRenderer;
         ChiselRenderer	surfaceOutlineRenderer;
+        ChiselRenderer	pingOutlineRenderer;
 
         readonly static Dictionary<SurfaceReference, ChiselWireframe> s_SurfaceOutlineCache = new();
 
@@ -128,6 +160,8 @@ namespace Chisel.Editors
         readonly HashSet<GeneratorSurface>                   outlinedSurfaces       = new();
         readonly Dictionary<ChiselGeneratorComponent, ChiselSurfaceBorders> surfaceBorders = new();
         readonly List<ChiselGeneratorComponent>              unusedBorders          = new();
+        // those of the generators the pinged surfaces are of, until the ping ends
+        readonly Dictionary<ChiselGeneratorComponent, ChiselSurfaceBorders> pingedBorders = new();
 
         readonly Dictionary<BrushOutline, ChiselWireframe>   brushOutlines		    = new();
         readonly Dictionary<BrushOutline, ChiselWireframe>   brushOutlineFixes	    = new();
@@ -209,6 +243,7 @@ namespace Chisel.Editors
         static bool s_UpdateSurfaceWireframe = false;
         static bool s_UpdateSurfaceLineCache = false;
         static bool s_ClearSurfaceCache	     = false;
+        static bool s_UpdatePingLines        = false;
 
         static VisualizationMode s_VisualizationMode = VisualizationMode.Outline;
         public static VisualizationMode VisualizationMode
@@ -227,6 +262,7 @@ namespace Chisel.Editors
         {
             brushOutlineRenderer	= new ChiselRenderer();
             surfaceOutlineRenderer	= new ChiselRenderer();
+            pingOutlineRenderer	    = new ChiselRenderer();
             handleRenderers.Clear();
             outlineNodeIDs          = new NativeList<NodeID>(Allocator.Persistent);
             outlineStates           = new NativeList<BrushOutlineState>(Allocator.Persistent);
@@ -241,10 +277,13 @@ namespace Chisel.Editors
             handleRenderers.Clear();
             brushOutlineRenderer	.Destroy();
             surfaceOutlineRenderer	.Destroy();
+            pingOutlineRenderer	    .Destroy();
 
             brushOutlines	.Clear();
             outlinedSurfaces.Clear();
             surfaceBorders	.Clear();
+            pingedSurfaces  .Clear();
+            pingedBorders   .Clear();
             if (outlineNodeIDs.IsCreated) outlineNodeIDs.Dispose();
             if (outlineStates.IsCreated)  outlineStates.Dispose();
             if (outlineLines.IsCreated)    outlineLines.Dispose();
@@ -306,6 +345,7 @@ namespace Chisel.Editors
             // also, not everything might be set up correctly just yet.
             s_UpdateBrushWireframe = true;
             s_UpdateSurfaceWireframe = true;
+            s_UpdatePingLines = true;
             s_ClearSurfaceCache = true;
             // a brush made again, or its operation changed; a generator made again from other nodes; a problem found or gone
             s_UpdateBrushSelection = true;
@@ -321,6 +361,7 @@ namespace Chisel.Editors
         {
             s_UpdateBrushLineCache = true;
             s_UpdateSurfaceLineCache = true;
+            s_UpdatePingLines = true;
         }
 
         internal void OnTransformationChanged()
@@ -329,6 +370,7 @@ namespace Chisel.Editors
             // also, not everything might be set up correctly just yet.
             s_UpdateBrushLineCache = true;
             s_UpdateSurfaceLineCache = true;
+            s_UpdatePingLines = true;
             s_ClearSurfaceCache = true;
         }
 
@@ -337,6 +379,8 @@ namespace Chisel.Editors
         {
             outlinedSurfaces.Clear();
             surfaceBorders.Clear();
+            pingedBorders.Clear();
+            s_UpdatePingLines = true;
 
             brushOutlines.Clear();
             brushOutlineFixes.Clear();
@@ -712,7 +756,9 @@ namespace Chisel.Editors
         }
 
         // A surface's border, in its generator's space; null when it has none to draw
-        ChiselWireframe BorderOf(GeneratorSurface surface)
+        ChiselWireframe BorderOf(GeneratorSurface surface) => BorderOf(surface, surfaceBorders);
+
+        static ChiselWireframe BorderOf(GeneratorSurface surface, Dictionary<ChiselGeneratorComponent, ChiselSurfaceBorders> surfaceBorders)
         {
             var generator = surface.generator;
             if (!generator)
@@ -1122,20 +1168,57 @@ namespace Chisel.Editors
                         if (wireframe == null)
                             continue;
 
-                        var node           = surface.generator.TopTreeNode;
-                        var modelTransform = ChiselNodeHierarchyManager.FindModelTransformOfTransform(surface.generator.hierarchyItem.Transform);
-                        Matrix4x4 transformation = node.NodeToTreeSpaceMatrix;
-                        if (modelTransform)
-                            transformation = modelTransform.localToWorldMatrix * transformation;
-
                         var color = !isHovered ? ColorManager.SelectedOutlineColor
                                   : isSelected ? ColorManager.SelectedHoverOutlineColor
                                                : ColorManager.PreSelectedOutlineColor;
-                        surfaceOutlineRenderer.DrawOutlines(transformation, wireframe, color, thickness: 1.0f);
+                        surfaceOutlineRenderer.DrawOutlines(ToWorld(surface.generator), wireframe, color, thickness: 1.0f);
                     }
                 }
                 surfaceOutlineRenderer.End();
             }
+        }
+
+        // from a generator's space, which its surfaces' borders are in
+        static Matrix4x4 ToWorld(ChiselGeneratorComponent generator)
+        {
+            var modelTransform = ChiselNodeHierarchyManager.FindModelTransformOfTransform(generator.hierarchyItem.Transform);
+            Matrix4x4 transformation = generator.TopTreeNode.NodeToTreeSpaceMatrix;
+            return modelTransform ? modelTransform.localToWorldMatrix * transformation : transformation;
+        }
+
+        // The lines are made once and fade as they're drawn
+        void DrawPing(Camera camera)
+        {
+            if (pingedSurfaces.Count == 0)
+                return;
+            var alpha = PingAlpha(EditorApplication.timeSinceStartup - pingStart);
+            if (alpha <= 0)
+            {
+                PingSurfaces(null);
+                return;
+            }
+            if (s_UpdatePingLines)
+            {
+                s_UpdatePingLines = false;
+                pingOutlineRenderer.Begin();
+                foreach (var surface in pingedSurfaces)
+                {
+                    var wireframe = BorderOf(surface, pingedBorders);
+                    if (wireframe != null)
+                        pingOutlineRenderer.DrawOutlines(ToWorld(surface.generator), wireframe, ColorManager.PreSelectedOutlineColor, thickness: kPingThickness);
+                }
+                pingOutlineRenderer.End();
+                // the borders of many surfaces take a while to make the first time: it fades from when it's seen
+                if (!pingDrawn)
+                {
+                    pingDrawn = true;
+                    pingStart = EditorApplication.timeSinceStartup;
+                    alpha     = 1;
+                }
+            }
+            SceneHandleMaterialManager.LineAlphaMultiplier = alpha;
+            pingOutlineRenderer.RenderAll(camera);
+            SceneView.RepaintAll();
         }
 
         int prevFocus = 0;
@@ -1171,6 +1254,8 @@ namespace Chisel.Editors
                     surfaceOutlineRenderer.RenderAll(camera);
                 }
             }
+
+            DrawPing(camera);
 
             var handleRenderer = GetHandleRenderer(camera);
             handleRenderer.End();

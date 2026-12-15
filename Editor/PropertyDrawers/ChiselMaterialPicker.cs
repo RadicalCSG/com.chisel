@@ -9,10 +9,11 @@ using UnityEngine;
 
 namespace Chisel.Editors
 {
-    // Chisel's material field: the material's thumbnail and name; a click opens ChiselMaterialPicker, a material dragged
-    // onto it is taken. A decal's field takes only decal materials, a surface's any other. What the picker or the
-    // eyedropper picks reaches the field on its next draw, inside the caller's change check, so it is applied and undone
-    // as any edit of the field is
+    // Chisel's material field: at its left the material, its thumbnail and name, clicked on as in Unity's own field
+    // (ChiselMaterialPing); at its right a button that opens ChiselMaterialPicker. A material dragged onto it is taken.
+    // A decal's field takes only decal materials, a surface's any other. What the picker or the eyedropper picks
+    // reaches the field on its next draw, inside the caller's change check, so it is applied and undone as any edit of
+    // the field is
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -83,12 +84,25 @@ namespace Chisel.Editors
         }
 
         static readonly GUIContent kNoneContent = new("None");
+        const float kButtonWidth = 20;
+        const float kButtonGap   = 2;
 
         static void Field(Rect position, Material material, bool mixed, bool decals, GUIContent noMaterial, Action open, Action<Material> dropped)
         {
             var id = GUIUtility.GetControlID(kFieldHash, FocusType.Keyboard, position);
             var current = Event.current;
-            switch (current.type)
+            var button  = new Rect(position.xMax - kButtonWidth, position.y, kButtonWidth, position.height);
+            var shown   = new Rect(position.x, position.y, position.width - kButtonWidth - kButtonGap, position.height);
+            var type    = current.type;
+            // greyed out, its material can still be looked at; enabled, the event is only ignored where the field is out of
+            // sight
+            if (!GUI.enabled && current.rawType == EventType.MouseDown && shown.Contains(current.mousePosition))
+            {
+                GUI.enabled = true;
+                type = current.type;
+                GUI.enabled = false;
+            }
+            switch (type)
             {
                 case EventType.DragUpdated:
                 case EventType.DragPerform:
@@ -105,11 +119,27 @@ namespace Chisel.Editors
                         current.Use();
                     }
                     break;
-                case EventType.MouseDown when current.button == 0 && position.Contains(current.mousePosition):
+                case EventType.MouseDown when current.button == 0 && button.Contains(current.mousePosition):
                     GUIUtility.keyboardControl = id;
                     open();
                     current.Use();
                     break;
+                case EventType.MouseDown when current.button == 0 && shown.Contains(current.mousePosition):
+                {
+                    GUIUtility.keyboardControl = id;
+                    current.Use();
+                    if (mixed || material == null)
+                        break;
+                    if (current.clickCount == 1)
+                        ChiselMaterialPing.Show(material);
+                    else if (current.clickCount == 2)
+                    {
+                        ChiselMaterialPing.Open(material);
+                        // what is selected changed, and with it what is drawn here
+                        GUIUtility.ExitGUI();
+                    }
+                    break;
+                }
                 case EventType.KeyDown when GUIUtility.keyboardControl == id &&
                                             (current.keyCode == KeyCode.Return || current.keyCode == KeyCode.KeypadEnter || current.keyCode == KeyCode.Space):
                     open();
@@ -120,7 +150,8 @@ namespace Chisel.Editors
                     var content = mixed ? new GUIContent(HotspotTileChoice.kDash) : material != null
                         ? new GUIContent(material.name, AssetPreview.GetMiniThumbnail(material))
                         : noMaterial;
-                    EditorStyles.popup.Draw(position, content, id, false, position.Contains(current.mousePosition));
+                    EditorStyles.objectField.Draw(shown, content, id, false, shown.Contains(current.mousePosition));
+                    EditorStyles.popup.Draw(button, GUIContent.none, id, false, button.Contains(current.mousePosition));
                     break;
                 }
             }
