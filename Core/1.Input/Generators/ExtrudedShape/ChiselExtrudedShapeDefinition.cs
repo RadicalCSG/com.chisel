@@ -260,14 +260,11 @@ namespace Chisel.Core
         //
 
 
-        const float kLineDash					= 2.0f;
-        const float kCapLineThickness			= 1.0f;
-
         public override void OnEdit(IChiselHandles handles)
         {
-            var baseColor		= handles.color;            
-            var noZTestcolor	= handles.GetStateColor(baseColor, false, true);
-            var zTestcolor		= handles.GetStateColor(baseColor, false, false);
+            var baseColor		= handles.color;
+            var edgeColor		= handles.GetStateColor(baseColor, false, false);
+            var segmentColor	= ChiselHandleColors.Segment(edgeColor);
 
             path.UpgradeIfNecessary();
 
@@ -292,27 +289,24 @@ namespace Chisel.Core
                 // the shape's corners along every step of the path
                 var controlPoints = shape.controlPoints;
                 var cornerLine    = new Vector3[matrices.Length];
+                handles.color = edgeColor;
                 for (int c = 0; c < controlPoints.Length; c++)
                 {
                     var corner = new float3(controlPoints[c].position, 0);
                     for (int n = 0; n < matrices.Length; n++)
                         cornerLine[n] = math.transform(matrices[n], corner);
-                    handles.color = noZTestcolor;
-                    handles.DrawContinuousLines(cornerLine, lineMode: LineMode.NoZTest, thickness: kCapLineThickness, dashSize: kLineDash);
-                    handles.color = zTestcolor;
-                    handles.DrawContinuousLines(cornerLine, lineMode: LineMode.ZTest,   thickness: kCapLineThickness, dashSize: kLineDash);
+                    handles.RenderLines(cornerLine, 0, cornerLine.Length);
                 }
 
                 // the shape's outline at every step, where one ends and the next starts
                 var outline = new Vector3[controlPoints.Length];
                 for (int n = 0; n < matrices.Length; n++)
                 {
+                    var atEnd = !path.closed && (n == 0 || n == matrices.Length - 1);
                     for (int c = 0; c < controlPoints.Length; c++)
                         outline[c] = math.transform(matrices[n], new float3(controlPoints[c].position, 0));
-                    handles.color = noZTestcolor;
-                    handles.DrawLineLoop(outline, lineMode: LineMode.NoZTest, thickness: kCapLineThickness, dashSize: kLineDash);
-                    handles.color = zTestcolor;
-                    handles.DrawLineLoop(outline, lineMode: LineMode.ZTest,   thickness: kCapLineThickness, dashSize: kLineDash);
+                    handles.color = atEnd ? edgeColor : segmentColor;
+                    handles.RenderOutline(outline, 0, outline.Length);
                 }
             }
             finally

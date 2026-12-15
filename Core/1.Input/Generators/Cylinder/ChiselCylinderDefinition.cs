@@ -247,10 +247,19 @@ namespace Chisel.Core
 
         // A conical frustum whose top isn't its bottom scaled the same along x and z isn't convex: it is made of a brush
         // for each side and one more (BrushMeshFactory.GenerateWarpedConicalFrustum); otherwise it is one brush
-        readonly bool IsWarped()
+        internal readonly bool IsWarped()
         {
             GetShape(out var topDiameter, out var topHeight, out var bottomDiameter, out var bottomHeight);
             return BrushMeshFactory.IsWarpedConicalFrustum(topDiameter, topHeight, bottomDiameter, bottomHeight, sides, fitToBounds);
+        }
+
+        // The corners it is built with: the lower ring's, then the higher ring's. A cone has all of one ring in its tip
+        internal readonly void GetVertices(ref Vector3[] vertices)
+        {
+            GetShape(out var topDiameter, out var topHeight, out var bottomDiameter, out var bottomHeight);
+            BrushMeshFactory.GetConicalFrustumVertices(new BrushMeshFactory.ChiselCircleDefinition { diameterX = bottomDiameter.x, diameterZ = bottomDiameter.y, height = bottomHeight },
+                                                       new BrushMeshFactory.ChiselCircleDefinition { diameterX = topDiameter.x,    diameterZ = topDiameter.y,    height = topHeight },
+                                                       sides, ref vertices, fitToBounds);
         }
 
         public int PrepareAndCountRequiredBrushMeshes()
@@ -452,8 +461,11 @@ namespace Chisel.Core
             public Vector3 normal = Vector3.up;
             public IChiselEllipsoidHandle  fullBottomCircleHandle;
             public IChiselEllipsoidHandle fullTopCircleHandle;
-            public IChiselLineHandle verticalHandle1;
-            public IChiselLineHandle verticalHandle2;
+            // the lines on its horizon, horizonCount of them
+            public readonly IChiselLineHandle[] horizonHandles = new IChiselLineHandle[IChiselHandleRendererExtensions.kMaxHorizonLines];
+            public int horizonCount;
+            readonly Vector3[] horizonFrom = new Vector3[IChiselHandleRendererExtensions.kMaxHorizonLines];
+            readonly Vector3[] horizonTo   = new Vector3[IChiselHandleRendererExtensions.kMaxHorizonLines];
             public IChiselNormalHandle topHandle;
             public IChiselNormalHandle bottomHandle;
 
@@ -461,6 +473,9 @@ namespace Chisel.Core
             public IChiselHandle[] bottomHandles;
             public IChiselEllipsoidHandle[] topRadiusHandles;
             public IChiselEllipsoidHandle[] bottomRadiusHandles;
+
+            // its corners as it is built
+            public Vector3[] vertices;
 
             public float topY;
             public float bottomY;
@@ -476,8 +491,8 @@ namespace Chisel.Core
                 fullBottomCircleHandle  = handles.CreateEllipsoidHandle(Vector3.zero, Vector3.zero, 0, 0);
                 fullTopCircleHandle     = handles.CreateEllipsoidHandle(Vector3.zero, Vector3.zero, 0, 0);
 
-                verticalHandle1          = handles.CreateLineHandle(Vector3.zero, Vector3.zero);
-                verticalHandle2          = handles.CreateLineHandle(Vector3.zero, Vector3.zero);
+                for (int i = 0; i < horizonHandles.Length; i++)
+                    horizonHandles[i]   = handles.CreateLineHandle(Vector3.zero, Vector3.zero);
 
                 topHandle               = handles.CreateNormalHandle(Vector3.zero, Vector3.zero);
                 bottomHandle            = handles.CreateNormalHandle(Vector3.zero, Vector3.zero);
@@ -514,12 +529,18 @@ namespace Chisel.Core
                 normal          = (topY < bottomY) ? -Vector3.up : Vector3.up;
                 topPoint        = Vector3.up * topY;
                 bottomPoint     = Vector3.up * bottomY;
-            
-            
-                // placed first: the horizon below is looked for on them
+
+                horizonCount = handles.HorizonLines(bottomPoint, new float2(tempBottomDiameterX, tempBottomDiameterZ) * 0.5f,
+                                                    topPoint,    new float2(tempTopDiameterX,    tempTopDiameterZ)    * 0.5f, horizonFrom, horizonTo);
+                for (int i = 0; i < horizonCount; i++)
+                {
+                    horizonHandles[i].From = horizonFrom[i];
+                    horizonHandles[i].To   = horizonTo[i];
+                }
+
                 fullTopCircleHandle.Center       = topPoint;
                 fullBottomCircleHandle.Center    = bottomPoint;
-
+                
                 fullTopCircleHandle.DiameterX    = tempTopDiameterX;
                 fullTopCircleHandle.DiameterZ    = tempTopDiameterZ;
                 fullBottomCircleHandle.DiameterX = tempBottomDiameterX;
@@ -531,106 +552,6 @@ namespace Chisel.Core
                 fullTopCircleHandle.Outward = normal;
                 fullBottomCircleHandle.Outward = -normal;
 
-                // Render vertical horizon of cylinder
-                Vector3 bottomPointA, topPointA;
-                Vector3 bottomPointB, topPointB;
-                var camera = UnityEngine.Camera.current;
-                var cameraTransform = camera.transform;
-                var cameraPosition = handles.inverseMatrix.MultiplyPoint(cameraTransform.position);
-                const float degreeStep = 5;
-                var pointA      = fullTopCircleHandle.GetPointAtDegree(360 - degreeStep);
-                var pointB      = fullBottomCircleHandle.GetPointAtDegree(360 - degreeStep);
-                var camOrtho    = camera.orthographic;
-                var camForward  = handles.inverseMatrix.MultiplyVector(cameraTransform.forward).normalized;
-                var camDir      = camOrtho ? camForward : (pointA - cameraPosition).normalized;
-
-            
-                var delta       = (pointA - pointB).normalized;
-                var normal3     = -Vector3.Cross(delta, Vector3.Cross((pointB - bottomPoint).normalized, delta)).normalized;
-                var prevDot     = Vector3.Dot(normal3, camDir) < 0;
-
-                bool renderHorizon = false;
-                //*
-                bottomPointA    = Vector3.zero;
-                topPointA       = Vector3.zero;
-                bottomPointB    = Vector3.zero;
-                topPointB       = Vector3.zero;
-                var lineCount = 0;
-                for (float degree = 0; degree < 360; degree += degreeStep)
-                {
-                    pointA = fullTopCircleHandle.GetPointAtDegree(degree);
-                    pointB = fullBottomCircleHandle.GetPointAtDegree(degree);
-
-                    delta   = (pointA - pointB).normalized;
-                    normal3 = -Vector3.Cross(delta, Vector3.Cross((pointB - bottomPoint).normalized, delta)).normalized;
-
-                    camDir = camOrtho ? camForward : (pointB - cameraPosition).normalized;
-                    var currDot = Vector3.Dot(normal3, camDir) < 0;
-
-                    if (prevDot != currDot)
-                    {
-                        lineCount++;
-                        if (lineCount == 1)
-                        {
-                            topPointA = pointA;
-                            bottomPointA = pointB;
-                        } else
-                        //if (lineCount == 2)
-                        {
-                            topPointB = pointA;
-                            bottomPointB = pointB;
-                            renderHorizon = true;
-                            break;
-                        }
-                    }
-                    prevDot = currDot;
-                }
-
-
-				/*/
-                if (camera.orthographic)
-                {
-                    {
-                        var radius = definition.bottomDiameterX * 0.5f;
-                        var center = bottomPoint;
-                        bottomPointA = center + (cameraTransform.right * radius);
-                        bottomPointB = center - (cameraTransform.right * radius);
-                    }
-                    {
-                        var radius = definition.topDiameterX * 0.5f;
-                        var center = topPoint;
-                        topPointA = center + (cameraTransform.right * radius);
-                        topPointB = center - (cameraTransform.right * radius);
-                    }
-                } else
-                {
-                    var handleMatrix = handles.matrix;
-                    renderHorizon = MathExtensions.FindCircleHorizon(handleMatrix, definition.bottomDiameterX, bottomPoint, -normal, out bottomPointB, out bottomPointA);
-                    renderHorizon = MathExtensions.FindCircleHorizon(handleMatrix, definition.topDiameterX,    topPoint,     normal, out topPointA,    out topPointB) && renderHorizon;
-
-                    if (renderHorizon && definition.bottomDiameterX != definition.topDiameterX)
-                    {
-                        renderHorizon = !(MathExtensions.PointInCameraCircle(handleMatrix, bottomPointA, definition.topDiameterX,    topPoint,     normal) ||
-                                          MathExtensions.PointInCameraCircle(handleMatrix, topPointA,    definition.bottomDiameterX, bottomPoint, -normal) ||
-                                          MathExtensions.PointInCameraCircle(handleMatrix, bottomPointB, definition.topDiameterX,    topPoint,     normal) ||
-                                          MathExtensions.PointInCameraCircle(handleMatrix, topPointB,    definition.bottomDiameterX, bottomPoint, -normal));
-                    }
-                }
-                //*/
-
-				if (!renderHorizon)
-                {
-                    bottomPointA = Vector3.zero;
-                    topPointA = Vector3.zero;
-                    bottomPointB = Vector3.zero;
-                    topPointB = Vector3.zero;
-                }
-
-                verticalHandle1.From = bottomPointA;
-                verticalHandle1.To   = topPointA;
-                verticalHandle2.From = bottomPointB;
-                verticalHandle2.To   = topPointB;
-                
                 topHandle   .Origin = topPoint;
                 bottomHandle.Origin = bottomPoint;
 
@@ -679,6 +600,47 @@ namespace Chisel.Core
             }
         }
 
+        // The smooth ellipses of its ends and the lines on its horizon: what is dragged while it's edited
+        internal static void DrawSmoothOutline(IChiselHandleRenderer renderer, in ChiselCylinder settings)
+        {
+            var bottomRadii = new float2(settings.BottomDiameterX, settings.isElliptical ? settings.BottomDiameterZ : settings.BottomDiameterX) * 0.5f;
+            var topRadii    = settings.type switch
+            {
+                CylinderShapeType.Cone     => float2.zero,
+                CylinderShapeType.Cylinder => bottomRadii,
+                _                          => new float2(settings.TopDiameterX, settings.isElliptical ? settings.TopDiameterZ : settings.TopDiameterX) * 0.5f
+            };
+            var bottom = Vector3.up * settings.bottomOffset;
+            var top    = Vector3.up * (settings.bottomOffset + settings.height);
+            renderer.RenderEllipse(bottom, bottomRadii);
+            renderer.RenderEllipse(top, topRadii);
+
+            Span<Vector3> from = stackalloc Vector3[IChiselHandleRendererExtensions.kMaxHorizonLines];
+            Span<Vector3> to   = stackalloc Vector3[IChiselHandleRendererExtensions.kMaxHorizonLines];
+            var count = renderer.HorizonLines(bottom, bottomRadii, top, topRadii, from, to);
+            for (int i = 0; i < count; i++)
+                renderer.RenderLine(from[i], to[i]);
+        }
+
+        // its edges as it is built, of vertices from ChiselCylinder.GetVertices
+        internal static void DrawOutline(IChiselHandleRenderer renderer, in ChiselCylinder settings, Vector3[] vertices)
+        {
+            var sides = settings.sides;
+            for (int ring = 0; ring < 2; ring++)
+            {
+                // a cone's tip has no edges
+                if (vertices[ring * sides] != vertices[ring * sides + 1])
+                    renderer.RenderOutline(vertices, ring * sides, sides);
+            }
+            var isWarped = settings.IsWarped();
+            for (int i = 0; i < sides; i++)
+            {
+                renderer.RenderLine(vertices[i], vertices[sides + i]);
+                if (isWarped && BrushMeshFactory.TryGetConicalFrustumFold(vertices, sides, i, out var from, out var to))
+                    renderer.RenderLine(from, to);
+            }
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             // Store our allocated handles in generatorState to avoid reallocating them every frame
@@ -692,18 +654,23 @@ namespace Chisel.Core
             cylinderHandles.Update(handles, this);
 
 
+            // Its edges, subtle: its corners are a little outside the smooth ellipses that are dragged, which have its size
+            var baseColor = handles.color;
+            settings.GetVertices(ref cylinderHandles.vertices);
+            handles.color = ChiselHandleColors.Subtle(handles.GetStateColor(baseColor, false, false));
+            DrawOutline(handles, settings, cylinderHandles.vertices);
+            handles.color = baseColor;
+
             // Render vertical lines at the horizon of the cylinder
-            handles.DoRenderHandles(new[] { cylinderHandles.verticalHandle1, cylinderHandles.verticalHandle2 });
+            var horizonLines = new ReadOnlySpan<IChiselLineHandle>(cylinderHandles.horizonHandles, 0, cylinderHandles.horizonCount);
+            handles.DoRenderHandles(horizonLines.ToArray());
 
             // round, they're dragged out or in to resize it: a frustum's two circles by as much
             if (!settings.isElliptical)
             {
                 var change = 0.0f;
-                foreach (var line in new[] { cylinderHandles.verticalHandle1, cylinderHandles.verticalHandle2 })
-                {
-                    if (line.From != line.To)
-                        change += handles.DoHorizonLineHandle(line.From, line.To, Vector3.zero);
-                }
+                foreach (var line in horizonLines)
+                    change += handles.DoHorizonLineHandle(line.From, line.To, Vector3.zero, renderLine: false);
                 if (change != 0)
                 {
                     settings.bottomDiameterX = math.max(0, settings.bottomDiameterX + change);
@@ -782,17 +749,16 @@ namespace Chisel.Core
                 settings.bottomDiameterZ = settings.bottomDiameterX;
                 settings.topDiameterZ    = settings.topDiameterX;
 
-                Vector3 from = cylinderHandles.verticalHandle1.From, to = cylinderHandles.verticalHandle1.To;
-                var otherFrom = cylinderHandles.verticalHandle2.From;
-                var otherTo   = cylinderHandles.verticalHandle2.To;
-                var camera    = UnityEngine.Camera.current;
-                if (camera != null && Vector3.Dot(handles.inverseMatrix.MultiplyVector(camera.transform.right), otherFrom - from) > 0)
+                // two when it's round, or none
+                if (horizonLines.Length > 1)
                 {
-                    from = otherFrom;
-                    to   = otherTo;
-                }
-                if (from != to)
-                {
+                    Vector3 from = horizonLines[0].From, to = horizonLines[0].To;
+                    var camera   = UnityEngine.Camera.current;
+                    if (Vector3.Dot(handles.inverseMatrix.MultiplyVector(camera.transform.right), horizonLines[1].From - from) > 0)
+                    {
+                        from = horizonLines[1].From;
+                        to   = horizonLines[1].To;
+                    }
                     var typedHeight = math.abs(settings.height);
                     var outwards    = new Vector3(from.x, 0, from.z).normalized;
                     if (handles.DoDistanceMeasurement(ref typedHeight, from, new Vector3(from.x, to.y, from.z), "Change Height", offsetDirection: outwards, name: "Height"))

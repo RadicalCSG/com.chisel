@@ -192,12 +192,30 @@ namespace Chisel.Core
         //
 
 
-        const float kLineDash					= 2.0f;
-        const float kHorzLineThickness			= 1.0f;
-
-        public override void OnEdit(IChiselHandles handles)
+        // Whether the outline goes straight on at a point of it: what goes round there is inside flat parts, not an edge.
+        // along is the way it goes there
+        static bool GoesStraightOn(NativeList<SegmentVertex> outline, float2 point, out float2 along)
         {
-            var baseColor		= handles.color;
+            along = float2.zero;
+            const float kSamePoint = 1e-5f;
+            const float kStraight  = 1e-4f;
+            var count = outline.Length;
+            for (int i = 0; i < count; i++)
+            {
+                if (math.distance(outline[i].position, point) > kSamePoint)
+                    continue;
+                var before = math.normalizesafe(outline[i].position - outline[(i + count - 1) % count].position);
+                var after  = math.normalizesafe(outline[(i + 1) % count].position - outline[i].position);
+                along = after;
+                return math.dot(before, after) > 0 && math.abs(before.x * after.y - before.y * after.x) < kStraight;
+            }
+            return false;
+        }
+
+        // Its segments as they are built; returns the box it fills when it goes all the way round
+        internal Bounds DrawOutline(IChiselHandleRenderer renderer)
+        {
+            var baseColor		= renderer.color;
             var normal			= Vector3.up;
 
             // the outline as it is built, and where it goes round: its points, a rounded one's where its arc meets its sides
@@ -219,54 +237,104 @@ namespace Chisel.Core
                 }
                 corners.Dispose();
             }
+            // which way round the outline goes: its outside is on the right of the way it goes, or on the left
+            var area = 0.0f;
+            for (int v0 = shapeVertices.Length - 1, v1 = 0; v1 < shapeVertices.Length; v0 = v1, v1++)
+                area += shapeVertices[v0].position.x * shapeVertices[v1].position.y - shapeVertices[v1].position.x * shapeVertices[v0].position.y;
+            var outside = area < 0 ? -1.0f : 1.0f;
+            float3 Outward(float2 along) => new float3(along.y, -along.x, 0) * outside;
 
-            
+            // where a ring is inside flat parts, the way those face at no angle; else zero
+            using var ringOutward = new NativeList<float3>(ringPoints.Length, Allocator.Temp);
+            for (int p = 0; p < ringPoints.Length; p++)
+                ringOutward.Add(GoesStraightOn(shapeVertices, ringPoints[p], out var along) ? Outward(along) : float3.zero);
+
             var horzSegments			= settings.revolveSegments;
             var horzDegreePerSegment	= settings.totalAngle / horzSegments;
             var horzOffset				= settings.startAngle;
             
-            var noZTestcolor = handles.GetStateColor(baseColor, false, true);
-            var zTestcolor	 = handles.GetStateColor(baseColor, false, false);
+            // all the way round it has no sides where it starts
+            var isClosed     = math.abs(settings.totalAngle) >= 360;
+            var edgeColor	 = renderer.GetStateColor(baseColor, false, false);
+            var segmentColor = ChiselHandleColors.Segment(edgeColor);
             for (int h = 1, pr = 0; h < horzSegments + 1; pr = h, h++)
             {
                 var hDegree0	= math.radians((pr * horzDegreePerSegment) + horzOffset);
                 var hDegree1	= math.radians((h  * horzDegreePerSegment) + horzOffset);
                 var rotation0	= quaternion.AxisAngle(normal, hDegree0);
                 var rotation1	= quaternion.AxisAngle(normal, hDegree1);
+                var rotationMiddle = quaternion.AxisAngle(normal, (hDegree0 + hDegree1) * 0.5f);
                 for (int p = 0; p < ringPoints.Length; p++)
                 {
+                    var isFlat  = math.any(ringOutward[p] != 0);
                     var point0	= ringPoints[p];
                     var vertexA	= math.mul(rotation0, new float3(point0.x, point0.y, 0));
                     var vertexB	= math.mul(rotation1, new float3(point0.x, point0.y, 0));
-
-                    handles.color = noZTestcolor;
-                    handles.DrawLine(vertexA, vertexB, lineMode: LineMode.NoZTest, thickness: kHorzLineThickness);//, dashSize: kLineDash);
-
-                    handles.color = zTestcolor;
-                    handles.DrawLine(vertexA, vertexB, lineMode: LineMode.ZTest,   thickness: kHorzLineThickness);//, dashSize: kLineDash);
+                    renderer.color = isFlat ? segmentColor : edgeColor;
+                    if (isFlat)
+                        renderer.RenderFlatLine(vertexA, vertexB, math.mul(rotationMiddle, ringOutward[p]));
+                    else
+                        renderer.RenderLine(vertexA, vertexB);
                 }
 
+                // where it starts is an edge, the others are between its segments: a level side makes one flat part all round
                 for (int v0 = shapeVertices.Length - 1, v1 = 0; v1 < shapeVertices.Length; v0=v1, v1++)
                 {
                     var point0	= shapeVertices[v0].position;
                     var point1	= shapeVertices[v1].position;
                     var vertexA	= math.mul(rotation0, new float3(point0.x, point0.y, 0));
                     var vertexB	= math.mul(rotation0, new float3(point1.x, point1.y, 0));
-
-                    handles.color = noZTestcolor;
-                    handles.DrawLine(vertexA, vertexB, lineMode: LineMode.NoZTest, thickness: kHorzLineThickness, dashSize: kLineDash);
-
-                    handles.color = zTestcolor;
-                    handles.DrawLine(vertexA, vertexB, lineMode: LineMode.ZTest,   thickness: kHorzLineThickness, dashSize: kLineDash);
+                    var isFlat  = point0.y == point1.y && (pr != 0 || isClosed);
+                    renderer.color = (pr == 0 && !isFlat) ? edgeColor : segmentColor;
+                    if (isFlat)
+                        renderer.RenderFlatLine(vertexA, vertexB, Outward(point1 - point0));
+                    else
+                        renderer.RenderLine(vertexA, vertexB);
                 }
             }
-            handles.color = baseColor;
+            renderer.color = baseColor;
+
+            float radius = 0, low = float.PositiveInfinity, high = float.NegativeInfinity;
+            for (int i = 0; i < shapeVertices.Length; i++)
+            {
+                var point = shapeVertices[i].position;
+                radius = math.max(radius, math.abs(point.x));
+                low    = math.min(low,  point.y);
+                high   = math.max(high, point.y);
+            }
+            return shapeVertices.Length == 0 ? default : new Bounds(new Vector3(0, (low + high) * 0.5f, 0), new Vector3(radius * 2, high - low, radius * 2));
+        }
+
+        // a copy, scaled sideways from the axis it turns around and up from a height
+        static Curve2D Scaled(Curve2D shape, Vector2 scale, float fromHeight)
+        {
+            var scaled = new Curve2D(shape);
+            for (int i = 0; i < scaled.controlPoints.Length; i++)
+            {
+                ref var point  = ref scaled.controlPoints[i];
+                point.position = new Vector2(point.position.x * scale.x, fromHeight + (point.position.y - fromHeight) * scale.y);
+                point.tangent1 *= scale;
+                point.tangent2 *= scale;
+            }
+            return scaled;
+        }
+
+        public override void OnEdit(IChiselHandles handles)
+        {
+            var normal = Vector3.up;
+            var box    = DrawOutline(handles);
 
             {
                 // edited where it starts, where its brushes begin
                 handles.DoShapeHandle(ref shape, float4x4.RotateY(math.radians(settings.startAngle)));
                 handles.DrawLine(normal * 10, normal * -10, dashSize: 4.0f);
             }
+
+            // a typed size scales its shape that way, its bottom staying where it is
+            var sizeBefore = box.size;
+            var bottom     = box.min.y;
+            if (handles.DoRoundMeasurements(ref box))
+                shape = Scaled(shape, new Vector2(box.size.x / sizeBefore.x, sizeBefore.y > 0 ? box.size.y / sizeBefore.y : 1), bottom);
         }
         #endregion
     }

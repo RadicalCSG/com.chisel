@@ -80,6 +80,17 @@ namespace Chisel.Editors.Tests
             Assert.That(recorder.calls, Does.Contain(nameof(IChiselHandles.RenderBoxMeasurements)), "measurements are shown");
         }
 
+        // as far beside what it measures as when it can be typed in
+        [Test]
+        public void ALockedMeasurement_IsWhereItIsWhenItCanBeTypedIn()
+        {
+            var shown    = new Chisel.Core.Tests.FakeChiselHandles();
+            var distance = 3.0f;
+            new ChiselLockedHandles(shown).DoDistanceMeasurement(ref distance, Vector3.zero, Vector3.up * 3, offsetDirection: Vector3.right, name: "Height");
+            Assert.That(shown.renderedMeasurements, Is.EqualTo(new[] { "Height" }));
+            Assert.That(shown.renderedOffset, Is.EqualTo(Vector3.right));
+        }
+
         [Test]
         public void ASelectedGeneratorChiselMayNotChange_IsOutlinedInTheLockedColor()
         {

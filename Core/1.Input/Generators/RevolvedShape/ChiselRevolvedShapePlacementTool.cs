@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Chisel.Core
@@ -37,10 +38,23 @@ namespace Chisel.Core
             return fitted;
         }
 
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
-            renderer.RenderCylinder(bounds, revolveSegments);
-            renderer.RenderBoxMeasurements(bounds);
+            if (PaintRoundBase(handles, bounds, revolveSegments))
+                return;
+            previewDefinition ??= new ChiselRevolvedShapeDefinition();
+            previewDefinition.settings = ChiselRevolvedShape.DefaultSettings;
+            OnCreate(ref previewDefinition);
+            OnUpdate(ref previewDefinition, bounds);
+            previewDefinition.Validate();
+            // its shape is as high as the box from its bottom, put in the box by the matrix
+            var matrix = handles.matrix;
+            handles.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+            previewDefinition.DrawOutline(handles);
+            handles.matrix = matrix;
+            handles.DoRoundMeasurements(ref bounds);
         }
+
+        [NonSerialized] ChiselRevolvedShapeDefinition previewDefinition;
     }
 }

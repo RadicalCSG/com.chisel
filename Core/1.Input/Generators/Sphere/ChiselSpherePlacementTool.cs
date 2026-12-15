@@ -38,27 +38,25 @@ namespace Chisel.Core
         }
 
         // the sphere that fills the box, in its base's outline, as the cylinder is
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
             var cube  = new CubeSphere(CubeSphere.ValidSegments(cubeSegments, dome: false), dome: false);
             var sides = shape == SphereShape.CubeSphere ? cube.segments * 4 : math.max(horizontalSegments, 3);
-            if (PaintRoundBase(renderer, bounds, sides))
+            if (PaintRoundBase(handles, bounds, sides))
                 return;
             if (shape == SphereShape.CubeSphere)
             {
                 BrushMeshFactory.GetCubeSphereLines(in cube, bounds.center, bounds.extents, previewLines);
-                CubeSphereOutline.DrawDotted(renderer, previewLines);
-                renderer.RenderBaseOutline(bounds);
-                renderer.RenderBoxMeasurements(bounds);
+                CubeSphereOutline.Draw(handles, previewLines);
+                handles.DoRoundMeasurements(ref bounds, isSphere: true);
                 return;
             }
             BrushMeshFactory.CreateSphereVertices(bounds.size, 0, false, sides, math.max(verticalSegments, 2), ref previewVertices);
-            var matrix = renderer.matrix;
-            renderer.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
-            ChiselSphereDefinition.DrawOutline(renderer, sides, previewVertices, LineMode.NoZTest, dotted: true);
-            renderer.matrix = matrix;
-            renderer.RenderBaseOutline(bounds);
-            renderer.RenderBoxMeasurements(bounds);
+            var matrix = handles.matrix;
+            handles.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+            ChiselSphereDefinition.DrawOutline(handles, sides, previewVertices);
+            handles.matrix = matrix;
+            handles.DoRoundMeasurements(ref bounds, isSphere: true);
         }
     }
 }

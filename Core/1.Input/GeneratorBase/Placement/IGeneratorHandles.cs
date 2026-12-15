@@ -26,13 +26,9 @@ namespace Chisel.Core
         void RenderBox(Bounds bounds);
         void RenderBoxMeasurements(Bounds bounds);
         void RenderCylinder(Bounds bounds, int segments);
-        /// <summary>A closed loop through count points from startIndex, drawn as RenderBox and RenderCylinder draw: the
-        /// shape a placement tool builds, inside its box</summary>
-        void RenderOutline(Vector3[] points, int startIndex, int count);
-        /// <summary>A line drawn as RenderOutline draws its lines</summary>
-        void RenderLine(Vector3 from, Vector3 to);
         void RenderDistanceMeasurement(Vector3 from, Vector3 to);
-        void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null);
+        // a direction keeps it off the two points, the same on screen
+        void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null, Vector3 offsetDirection = default);
         // with a second length on a line under the first in its label
         void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name, float secondValue, string secondName);
         // a text in the scene, next to a point on the side it's put toward
@@ -148,6 +144,37 @@ namespace Chisel.Core
 			return handles.DoDistanceMeasurement(ref height, from, to, undoMessage, offsetDirection: new Vector3(outline.x, 0, outline.z).normalized, name: "Height");
 		}
 
+		// the difference in width and depth, in meters, that something round can have from where its sides were drawn
+		const float kRoundTolerance = 1e-4f;
+
+		/// <summary>Whether something of this size is as deep as it is wide: then it has a diameter</summary>
+		public static bool IsRound(Vector3 size) { return math.abs(math.abs(size.x) - math.abs(size.z)) <= kRoundTolerance; }
+
+		/// <summary>The sizes of something round the up axis that fills a box: its diameter and its height, or of a ball
+		/// (isSphere, as high as it's wide) its diameter alone. The lengths of the box when it isn't as deep as it is wide.
+		/// Each can be typed in; only the box's size is changed then.</summary>
+		public static bool DoRoundMeasurements(this IChiselHandles handles, ref Bounds box, bool isSphere = false, string diameterName = "Diameter")
+		{
+			if (!IsRound(box.size))
+				return handles.DoBoxMeasurements(ref box);
+			var size     = (Vector3)math.abs(box.size);
+			var isBall   = isSphere && math.abs(size.y - size.x) <= kRoundTolerance;
+			var bottom   = box.center - new Vector3(0, size.y * 0.5f, 0);
+			var top      = box.center + new Vector3(0, size.y * 0.5f, 0);
+			var diameter = size.x;
+			handles.DoDiameterMeasurement(ref diameter, top, bottom, name: diameterName);
+			if (diameter != size.x)
+			{
+				box.size = new Vector3(diameter, isBall ? diameter : size.y, diameter);
+				return true;
+			}
+			var height = size.y;
+			if (isBall || height == 0 || !handles.DoHeightMeasurement(ref height, bottom, top, size.x * 0.5f))
+				return false;
+			box.size = new Vector3(size.x, height, size.z);
+			return true;
+		}
+
 		// Whether a side of a flat convex loop at an end of a shape is behind where the loop's outline turns, seen from inside
 		// the shape: past the end's plane on the side away from outward
 		public static bool IsEdgeBehind(this IChiselHandles handles, Vector3 from, Vector3 to, Vector3 center, Vector3 outward)
@@ -224,12 +251,100 @@ namespace Chisel.Core
 			return true;
 		}
 
+		/// <summary>The most lines HorizonLines finds: two ellipses have no more tangents in common</summary>
+		public const int kMaxHorizonLines = 4;
+
+		/// <summary>The lines from bottom to top on the horizon of the sides of a cylinder, cone or frustum round the up axis:
+		/// its ends are ellipses around bottom and top, their radii along x and z (zero for a cone's tip). Returns how many
+		/// lines it put in from (on the bottom) and to (on the top): most often two, none when only an end is seen or from
+		/// inside, and up to kMaxHorizonLines when its ends are seen crossing each other.</summary>
+		/// <param name="camera">where the camera is or, orthographic, the way it looks</param>
+		public static int HorizonLines(Vector3 bottom, float2 bottomRadii, Vector3 top, float2 topRadii, Vector3 camera, bool orthographic, Span<Vector3> from, Span<Vector3> to)
+		{
+			const int kSteps       = 72;
+			const int kBisections  = 24;
+			var height = top.y - bottom.y;
+			if (height == 0)
+				return 0;
+
+			// A plane through the camera that touches both ends has the horizon between where it touches them. Facing along
+			// angle seen from above, it touches both at the height of the camera that far out from the axis: as far as the
+			// two ends reach that way, carried on to that height
+			float2 position;
+			float  bottomPart, topPart;
+			if (orthographic)
+			{
+				position   = new float2(-camera.x, -camera.z);
+				bottomPart =  camera.y / height;
+				topPart    = -camera.y / height;
+			} else
+			{
+				var along  = (camera.y - bottom.y) / height;
+				position   = new float2(camera.x - bottom.x, camera.z - bottom.z);
+				bottomPart = 1 - along;
+				topPart    = along;
+			}
+			// positive where the camera is outside of that plane
+			float Outside(float angle)
+			{
+				math.sincos(angle, out var sin, out var cos);
+				var facing = new float2(cos, sin);
+				return math.dot(facing, position) - bottomPart * math.length(bottomRadii * facing) - topPart * math.length(topRadii * facing);
+			}
+			static Vector3 Touching(Vector3 center, float2 radii, float angle)
+			{
+				math.sincos(angle, out var sin, out var cos);
+				var facing = new float2(cos, sin);
+				var reach  = math.length(radii * facing);
+				var offset = reach > 0 ? radii * radii * facing / reach : float2.zero;
+				return center + new Vector3(offset.x, 0, offset.y);
+			}
+
+			// from where the camera is: there it's furthest outside, or straight across from there furthest inside
+			var start  = math.atan2(position.y, position.x);
+			var count  = 0;
+			var angle0 = start;
+			var outside0 = Outside(angle0);
+			for (int i = 1; i <= kSteps && count < kMaxHorizonLines; i++)
+			{
+				var angle1   = start + i * (2 * math.PI / kSteps);
+				var outside1 = Outside(angle1);
+				if ((outside0 > 0) != (outside1 > 0))
+				{
+					var low  = angle0;
+					var high = angle1;
+					for (int b = 0; b < kBisections; b++)
+					{
+						var middle = (low + high) * 0.5f;
+						if ((Outside(middle) > 0) == (outside0 > 0)) low = middle; else high = middle;
+					}
+					from[count] = Touching(bottom, bottomRadii, low);
+					to[count]   = Touching(top, topRadii, low);
+					count++;
+				}
+				angle0   = angle1;
+				outside0 = outside1;
+			}
+			return count;
+		}
+
+		/// <summary>The same as seen by the camera that is drawing, in the space handles are in</summary>
+		public static int HorizonLines(this IChiselHandleRenderer renderer, Vector3 bottom, float2 bottomRadii, Vector3 top, float2 topRadii, Span<Vector3> from, Span<Vector3> to)
+		{
+			var camera = Camera.current;
+			if (camera == null)
+				return 0;
+			var view = camera.orthographic ? renderer.inverseMatrix.MultiplyVector(camera.transform.forward)
+			                               : renderer.inverseMatrix.MultiplyPoint(camera.transform.position);
+			return HorizonLines(bottom, bottomRadii, top, topRadii, view, camera.orthographic, from, to);
+		}
+
 		// A line on the horizon of something round around the up axis, from its bottom to its top, dragged out or in to
 		// resize it; returns how much its diameter changes. While it has focus it's lit up, and given a radiusName, its radius
 		// is shown where the mouse is: for what shows no diameter meanwhile. On the axis (no size) it is dragged out along
-		// outwardOnAxis, and has no handle without it
+		// outwardOnAxis, and has no handle without it. Without renderLine it's only drawn while it has focus
 		public static float DoHorizonLineHandle(this IChiselHandles handles, Vector3 bottom, Vector3 top, Vector3 axisPoint, string radiusName = null, float innerRadius = 0, string innerName = null,
-		                                        Vector3 outwardOnAxis = default)
+		                                        Vector3 outwardOnAxis = default, bool renderLine = true)
 		{
 			var outward = bottom - axisPoint; outward.y = 0;
 			if (outward.sqrMagnitude < 1e-8f)
@@ -238,7 +353,7 @@ namespace Chisel.Core
 				return 0;
 			outward.Normalize();
 			var change = 0.0f;
-			if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.X, bottom, top, outward, undoMessage: "Change Diameter"))
+			if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.X, bottom, top, outward, renderLine: renderLine, undoMessage: "Change Diameter"))
 				change = 2 * Vector3.Dot(moved, outward);
 			if (!handles.lastHandleHadFocus)
 				return change;
@@ -330,11 +445,81 @@ namespace Chisel.Core
         public static void RenderBox(this IChiselHandleRenderer renderer, MinMaxAABB bounds)           { renderer.RenderBox(bounds.ToBounds()); }
         public static void RenderBoxMeasurements(this IChiselHandleRenderer renderer, MinMaxAABB bounds)   { renderer.RenderBoxMeasurements(bounds.ToBounds()); }
         public static void RenderCylinder(this IChiselHandleRenderer renderer, MinMaxAABB bounds, int segments) { renderer.RenderCylinder(bounds.ToBounds(), segments); }
+
+        // The look of every generator's outline, while it's edited and while it's placed: dashed through everything, then
+        // whole where nothing is in front, which covers the dashes there
+        const float kOutlineThickness = 1.0f;
+        const float kHiddenThickness  = 0.5f;
+        const float kHiddenDashSize   = 2.0f;
+
+        /// <summary>A line of a generator's outline, in the renderer's color</summary>
+        public static void RenderLine(this IChiselHandleRenderer renderer, Vector3 from, Vector3 to)
+        {
+            var color = renderer.color;
+            renderer.color = ChiselHandleColors.Hidden(color);
+            renderer.DrawLine(from, to, LineMode.NoZTest, kHiddenThickness, kHiddenDashSize);
+            renderer.color = color;
+            renderer.DrawLine(from, to, LineMode.ZTest, kOutlineThickness);
+        }
+
         public static void RenderLine(this IChiselHandleRenderer renderer, float3 from, float3 to) { renderer.RenderLine((Vector3)from, (Vector3)to); }
+
+        /// <summary>A line of a generator's outline that is no edge, as it is inside a flat part made of more segments:
+        /// dashed, also where nothing is in front of it. Not drawn when that part, which faces outward, faces away from the
+        /// camera</summary>
+        public static void RenderFlatLine(this IChiselHandleRenderer renderer, float3 from, float3 to, float3 outward)
+        {
+            var camera = Camera.current;
+            if (camera != null)
+            {
+                var view = camera.orthographic ? -renderer.inverseMatrix.MultiplyVector(camera.transform.forward)
+                                               : renderer.inverseMatrix.MultiplyPoint(camera.transform.position) - (Vector3)from;
+                if (math.dot(view, outward) <= 0)
+                    return;
+            }
+            var color = renderer.color;
+            renderer.color = ChiselHandleColors.Hidden(color);
+            renderer.DrawLine(from, to, LineMode.NoZTest, kHiddenThickness, kHiddenDashSize);
+            renderer.color = color;
+            renderer.DrawLine(from, to, LineMode.ZTest, kOutlineThickness, kHiddenDashSize);
+        }
+
+        /// <summary>Lines of a generator's outline from each of count points, from startIndex, to the next</summary>
+        public static void RenderLines(this IChiselHandleRenderer renderer, Vector3[] points, int startIndex, int count)
+        {
+            var color = renderer.color;
+            renderer.color = ChiselHandleColors.Hidden(color);
+            renderer.DrawContinuousLines(points, startIndex, count, LineMode.NoZTest, kHiddenThickness, kHiddenDashSize);
+            renderer.color = color;
+            renderer.DrawContinuousLines(points, startIndex, count, LineMode.ZTest, kOutlineThickness);
+        }
+
+        public static void RenderLines(this IChiselHandleRenderer renderer, float3[] points, int startIndex, int count)
+        {
+            var color = renderer.color;
+            renderer.color = ChiselHandleColors.Hidden(color);
+            renderer.DrawContinuousLines(points, startIndex, count, LineMode.NoZTest, kHiddenThickness, kHiddenDashSize);
+            renderer.color = color;
+            renderer.DrawContinuousLines(points, startIndex, count, LineMode.ZTest, kOutlineThickness);
+        }
+
+        /// <summary>A closed loop of a generator's outline, through count points from startIndex</summary>
+        public static void RenderOutline(this IChiselHandleRenderer renderer, Vector3[] points, int startIndex, int count)
+        {
+            var color = renderer.color;
+            renderer.color = ChiselHandleColors.Hidden(color);
+            renderer.DrawLineLoop(points, startIndex, count, LineMode.NoZTest, kHiddenThickness, kHiddenDashSize);
+            renderer.color = color;
+            renderer.DrawLineLoop(points, startIndex, count, LineMode.ZTest, kOutlineThickness);
+        }
+
         public static void RenderOutline(this IChiselHandleRenderer renderer, float3[] points, int startIndex, int count)
         {
-            for (int n0 = count - 1, n1 = 0; n1 < count; n0 = n1, n1++)
-                renderer.RenderLine((Vector3)points[startIndex + n0], (Vector3)points[startIndex + n1]);
+            var color = renderer.color;
+            renderer.color = ChiselHandleColors.Hidden(color);
+            renderer.DrawLineLoop(points, startIndex, count, LineMode.NoZTest, kHiddenThickness, kHiddenDashSize);
+            renderer.color = color;
+            renderer.DrawLineLoop(points, startIndex, count, LineMode.ZTest, kOutlineThickness);
         }
 
         /// <summary>An arrow from from to to, drawn as RenderLine draws: the sides of its head headSize long, spread along side</summary>
@@ -350,15 +535,27 @@ namespace Chisel.Core
             renderer.RenderLine(to, to + back - spread);
         }
 
-        /// <summary>The outline of the base of bounds, drawn as RenderOutline draws, as the cylinder's base is drawn</summary>
-        public static void RenderBaseOutline(this IChiselHandleRenderer renderer, Bounds bounds)
+        static readonly Vector3[] kUnitCircle = CreateUnitCircle(72);
+        static Vector3[] CreateUnitCircle(int segments)
         {
-            var min = bounds.min;
-            var max = bounds.max;
-            renderer.RenderLine(new Vector3(min.x, min.y, min.z), new Vector3(max.x, min.y, min.z));
-            renderer.RenderLine(new Vector3(max.x, min.y, min.z), new Vector3(max.x, min.y, max.z));
-            renderer.RenderLine(new Vector3(max.x, min.y, max.z), new Vector3(min.x, min.y, max.z));
-            renderer.RenderLine(new Vector3(min.x, min.y, max.z), new Vector3(min.x, min.y, min.z));
+            var points = new Vector3[segments];
+            for (int i = 0; i < segments; i++)
+            {
+                math.sincos(i * (2 * math.PI / segments), out var sin, out var cos);
+                points[i] = new Vector3(sin, 0, cos);
+            }
+            return points;
+        }
+
+        /// <summary>A smooth ellipse flat around center, drawn as RenderOutline draws; none without a size</summary>
+        public static void RenderEllipse(this IChiselHandleRenderer renderer, Vector3 center, float2 radii)
+        {
+            if (math.all(radii == 0))
+                return;
+            var matrix = renderer.matrix;
+            renderer.matrix = matrix * Matrix4x4.TRS(center, Quaternion.identity, new Vector3(radii.x, 1, radii.y));
+            renderer.RenderOutline(kUnitCircle, 0, kUnitCircle.Length);
+            renderer.matrix = matrix;
         }
         
         public static void RenderDistanceMeasurement(this IChiselHandleRenderer renderer, float3 from, float3 to) { renderer.RenderDistanceMeasurement((Vector3)from, (Vector3)to); }
@@ -381,9 +578,6 @@ namespace Chisel.Core
         float       Diameter    { get; set; }
         float       StartAngle  { get; set; }
         float       TotalAngles { get; set; }
-        float       DashSize    { get; set; }
-
-        Vector3 GetPointAtDegree(float degree);
     }
     
     public interface IChiselEllipsoidHandle : IChiselHandle
@@ -395,25 +589,20 @@ namespace Chisel.Core
         float       Rotation    { get; set; }
         float       StartAngle  { get; set; }
         float       TotalAngles { get; set; }
-        float       DashSize    { get; set; }
         // the side of the circle that's outside the shape it's an end of; seen from the other side, the part of it behind
         // where its outline turns is fainter. Zero for a circle that isn't an end of something
         Vector3     Outward     { get; set; }
-
-        Vector3 GetPointAtDegree(float degree);
     }
 
     public interface IChiselLineHandle : IChiselHandle
     {
         Vector3     From        { get; set; }
         Vector3     To          { get; set; }
-        float       DashSize    { get; set; }
     }
 
     public interface IChiselPolygonHandle : IChiselHandle
     {
         Vector3[]   Vertices    { get; set; }
-        float       DashSize    { get; set; }
     }
 
     public interface IChiselLineLoopHandle : IChiselHandle
@@ -421,7 +610,6 @@ namespace Chisel.Core
         Vector3[]   Vertices    { get; set; }
         int         Offset      { get; set; }
         int         Count       { get; set; }
-        float       DashSize    { get; set; }
     }
 
     public interface IChiselNormalHandle : IChiselHandle
@@ -434,20 +622,20 @@ namespace Chisel.Core
 
     public interface IChiselHandleAllocation
     {
-        IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360, float dashSize = 0);
-        IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360, float dashSize = 0);
+        IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360);
+        IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360);
 
-        IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, Color color, float rotation = 0, float startAngle = 0, float angles = 360, float dashSize = 0);
-        IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, float rotation = 0, float startAngle = 0, float angles = 360, float dashSize = 0);
+        IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, Color color, float rotation = 0, float startAngle = 0, float angles = 360);
+        IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, float rotation = 0, float startAngle = 0, float angles = 360);
 
-        IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, Color color, float dashSize = 0, bool highlightOnly = false);
-        IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, float dashSize = 0, bool highlightOnly = false);
+        IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, Color color, bool highlightOnly = false);
+        IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, bool highlightOnly = false);
 
-        IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, Color color, float dashSize = 0);
-        IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, float dashSize = 0);
+        IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, Color color);
+        IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices);
 
-        IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, Color color, float dashSize = 0);
-        IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, float dashSize = 0);
+        IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, Color color);
+        IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count);
 
         IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, Color color, float dashSize = 0);
         IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, float dashSize = 0);
@@ -511,8 +699,10 @@ namespace Chisel.Core
         // a length between two points, which can be clicked and typed in; a direction keeps it off them, the same on screen
         bool DoDistanceMeasurement(ref float distance, Vector3 from, Vector3 to, string undoMessage = null, Vector3 offsetDirection = default, string name = null);
 
-        bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 3.0f);
-        bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 3.0f);
+        // An edge dragged along an axis or a direction. Without a thickness it's drawn as a generator's outline is; without
+        // renderLine only while it has focus, for an edge that is already drawn
+        bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 0);
+        bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 0);
         bool DoEdgeHandle1DOffset(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null);
 
 

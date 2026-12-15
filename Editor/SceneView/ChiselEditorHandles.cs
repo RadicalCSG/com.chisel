@@ -236,7 +236,7 @@ namespace Chisel.Editors
 
         const float kVertexHandleSize = 0.005f;
 
-        interface IChiselEditorHandle
+        internal interface IChiselEditorHandle
         {
             float MouseDistance();
             void Draw(IChiselHandles handles, bool focus);
@@ -247,17 +247,12 @@ namespace Chisel.Editors
             public Vector3 From { get; set; }
             public Vector3 To { get; set; }
             public Color Color { get; set; }
-            public float DashSize { get; set; }
             public bool HighlightOnly { get; set; }
-
-            const float kDefaultThickness = 1.0f;
 
             public readonly void Draw(IChiselHandles handles, bool focus)
             {
                 handles.color = handles.GetStateColor(Color, focus, false);
-                ChiselOutlineRenderer.DrawLine(From, To, LineMode.ZTest, kDefaultThickness, DashSize);
-                handles.color = handles.GetStateColor(Color, focus, true);
-                ChiselOutlineRenderer.DrawLine(From, To, LineMode.NoZTest, kDefaultThickness, DashSize);
+                handles.RenderLine(From, To);
             }
 
             public readonly float MouseDistance()
@@ -298,9 +293,6 @@ namespace Chisel.Editors
                 set { SetVertices(value); }
             }
             public Color Color { get; set; }
-            public float DashSize { get; set; }
-
-            const float kDefaultThickness = 1.0f;
 
             void SetVertices(Vector3[] input)
             {
@@ -334,10 +326,7 @@ namespace Chisel.Editors
                     return;
 
                 handles.color = handles.GetStateColor(Color, focus, false);
-                ChiselOutlineRenderer.DrawLineLoop(Vertices, 0, Vertices.Length, LineMode.ZTest, kDefaultThickness, DashSize);
-
-                handles.color = handles.GetStateColor(Color, focus, true);
-                ChiselOutlineRenderer.DrawLineLoop(Vertices, 0, Vertices.Length, LineMode.NoZTest, kDefaultThickness, DashSize);
+                handles.RenderOutline(Vertices, 0, Vertices.Length);
             }
 
             public float MouseDistance()
@@ -412,18 +401,13 @@ namespace Chisel.Editors
             public int Offset { get; set; }
             public int Count { get; set; }
             public Color Color { get; set; }
-            public float DashSize { get; set; }
-
-            const float kDefaultThickness = 1.0f;
 
             public void Draw(IChiselHandles handles, bool focus)
             {
                 if (Vertices == null || Vertices.Length == 0)
                     return;
                 handles.color = handles.GetStateColor(Color, focus, false);
-                ChiselOutlineRenderer.DrawLineLoop(Vertices, Offset, Count, LineMode.ZTest, kDefaultThickness, DashSize);
-                handles.color = handles.GetStateColor(Color, focus, true);
-                ChiselOutlineRenderer.DrawLineLoop(Vertices, Offset, Count, LineMode.NoZTest, kDefaultThickness, DashSize);
+                handles.RenderOutline(Vertices, Offset, Count);
             }
 
             public float MouseDistance()
@@ -531,21 +515,17 @@ namespace Chisel.Editors
             public float StartAngle { get => startAngle; set => startAngle = value % 360.0f; }
             public float TotalAngles { get => totalAngles; set => totalAngles = Mathf.Clamp(value, 1, 360.0f); }
             public Color Color { get; set; }
-            public float DashSize { get; set; }
             public Vector3 Outward { get; set; }
-
-            const float kDefaultThickness = 1.0f;
 
             // Seen from inside the shape, the part of the circle behind the points where the lines from the camera just
             // touch it; in the circle's own space, where it's a circle of radius 1 around the origin
-            bool IsBehind(Matrix4x4 toWorld, out Vector3 toCamera, out float chord)
+            bool IsBehind(Matrix4x4 handlesMatrix, Matrix4x4 toWorld, out Vector3 toCamera, out float chord)
             {
                 toCamera = Vector3.zero;
                 chord = 0;
                 var camera = Camera.current;
                 if (camera == null || Outward == Vector3.zero)
                     return false;
-                var handlesMatrix = Handles.matrix;
                 var camInHandles  = handlesMatrix.inverse.MultiplyPoint(camera.transform.position);
                 var inside = camera.orthographic ? Vector3.Dot(handlesMatrix.inverse.MultiplyVector(camera.transform.forward), Outward) > 0
                                                  : Vector3.Dot(camInHandles - Center, Outward) < 0;
@@ -599,17 +579,6 @@ namespace Chisel.Editors
                 }
             }
 
-            public Vector3 GetPointAtDegree(float degree)
-            {
-                GenerateCircleVertices();
-                degree = degree % 360;
-                degree = (360 + degree) % 360;
-                var index = Mathf.RoundToInt((degree / 360) * s_CircleVertices.Length);
-
-                var transform = EllipsoidTransform;
-                return transform.MultiplyPoint(s_CircleVertices[index]);
-            }
-
             public void Draw(IChiselHandles handles, bool focus)
             {
                 GenerateCircleVertices();
@@ -617,48 +586,32 @@ namespace Chisel.Editors
                 var maxLines = s_CircleVertices.Length;
                 var count = Mathf.Clamp(Mathf.CeilToInt((maxLines / 360.0f) * totalAngles) + 1, 1, maxLines);
 
-                var prevMatrix = Handles.matrix;
+                var prevMatrix = handles.matrix;
                 var transform = this.EllipsoidTransform;
-                var hasBehind = IsBehind(prevMatrix * transform, out var toCamera, out var chord);
-                Handles.matrix = prevMatrix * transform;
+                var hasBehind = IsBehind(prevMatrix, prevMatrix * transform, out var toCamera, out var chord);
+                var color     = handles.GetStateColor(Color, focus, false);
+                handles.matrix = prevMatrix * transform;
+                handles.color  = color;
 
                 if (hasBehind)
                 {
                     // segment by segment: the part behind fainter, the rest as it always is
-                    var front  = handles.GetStateColor(Color, focus, false);
-                    var faint  = front; faint.a *= 0.3f;
-                    var hidden = handles.GetStateColor(Color, focus, true);
-                    var hiddenFaint = hidden; hiddenFaint.a *= 0.3f;
+                    var behind   = ChiselHandleColors.Behind(color);
                     var segments = count < maxLines ? count - 1 : maxLines;
                     for (int i = 0; i < segments; i++)
                     {
-                        var from   = s_CircleVertices[i];
-                        var to     = s_CircleVertices[(i + 1) % maxLines];
-                        var behind = Vector3.Dot((from + to) * 0.5f, toCamera) < chord;
-                        handles.color = behind ? faint : front;
-                        ChiselOutlineRenderer.DrawLine(from, to, LineMode.ZTest, kDefaultThickness, DashSize);
-                        handles.color = behind ? hiddenFaint : hidden;
-                        ChiselOutlineRenderer.DrawLine(from, to, LineMode.NoZTest, kDefaultThickness, DashSize);
+                        var from = s_CircleVertices[i];
+                        var to   = s_CircleVertices[(i + 1) % maxLines];
+                        handles.color = Vector3.Dot((from + to) * 0.5f, toCamera) < chord ? behind : color;
+                        handles.RenderLine(from, to);
                     }
-                    Handles.matrix = prevMatrix;
-                    return;
-                }
-
-                handles.color = handles.GetStateColor(Color, focus, false);
-                if (count < maxLines)
-                {
-                    ChiselOutlineRenderer.DrawContinuousLines(s_CircleVertices, 0, count, LineMode.ZTest, kDefaultThickness, DashSize);
                 } else
-                    ChiselOutlineRenderer.DrawLineLoop(s_CircleVertices, 0, count, LineMode.ZTest, kDefaultThickness, DashSize);
-
-                handles.color = handles.GetStateColor(Color, focus, true);
                 if (count < maxLines)
-                {
-                    ChiselOutlineRenderer.DrawContinuousLines(s_CircleVertices, 0, count, LineMode.NoZTest, kDefaultThickness, DashSize);
-                } else
-                    ChiselOutlineRenderer.DrawLineLoop(s_CircleVertices, 0, count, LineMode.NoZTest, kDefaultThickness, DashSize);
+                    handles.RenderLines(s_CircleVertices, 0, count);
+                else
+                    handles.RenderOutline(s_CircleVertices, 0, count);
 
-                Handles.matrix = prevMatrix;
+                handles.matrix = prevMatrix;
             }
 
             public float MouseDistance()
@@ -725,23 +678,23 @@ namespace Chisel.Editors
             }
         }
 
-        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, Color color, float rotation = 0, float startAngle = 0, float angles = 360, float dashSize = 0) { return new EllipsoidHandle { Center = center, Normal = normal, DiameterX = diameterX, DiameterZ = diameterZ, Color = color, Rotation = rotation, StartAngle = startAngle, TotalAngles = angles, DashSize = dashSize }; }
-        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, float rotation = 0, float startAngle = 0, float angles = 360, float dashSize = 0) { return new EllipsoidHandle { Center = center, Normal = normal, DiameterX = diameterX, DiameterZ = diameterZ, Color = color, Rotation = rotation, StartAngle = startAngle, TotalAngles = angles, DashSize = dashSize }; }
+        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, Color color, float rotation = 0, float startAngle = 0, float angles = 360) { return new EllipsoidHandle { Center = center, Normal = normal, DiameterX = diameterX, DiameterZ = diameterZ, Color = color, Rotation = rotation, StartAngle = startAngle, TotalAngles = angles }; }
+        public IChiselEllipsoidHandle CreateEllipsoidHandle(Vector3 center, Vector3 normal, float diameterX, float diameterZ, float rotation = 0, float startAngle = 0, float angles = 360) { return new EllipsoidHandle { Center = center, Normal = normal, DiameterX = diameterX, DiameterZ = diameterZ, Color = color, Rotation = rotation, StartAngle = startAngle, TotalAngles = angles }; }
 
-        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360, float dashSize = 0) { return new EllipsoidHandle { Center = center, Normal = normal, DiameterX = diameter, DiameterZ = diameter, Color = color, StartAngle = startAngle, TotalAngles = angles, DashSize = dashSize }; }
-        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360, float dashSize = 0) { return new EllipsoidHandle { Center = center, Normal = normal, DiameterX = diameter, DiameterZ = diameter, Color = color, StartAngle = startAngle, TotalAngles = angles, DashSize = dashSize }; }
+        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360) { return new EllipsoidHandle { Center = center, Normal = normal, DiameterX = diameter, DiameterZ = diameter, Color = color, StartAngle = startAngle, TotalAngles = angles }; }
+        public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360) { return new EllipsoidHandle { Center = center, Normal = normal, DiameterX = diameter, DiameterZ = diameter, Color = color, StartAngle = startAngle, TotalAngles = angles }; }
 
-        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, Color color, float dashSize = 0, bool highlightOnly = false) { return new LineHandle { From = from, To = to, Color = color, DashSize = dashSize, HighlightOnly = highlightOnly }; }
-        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, float dashSize = 0, bool highlightOnly = false) { return new LineHandle { From = from, To = to, Color = this.color, DashSize = dashSize, HighlightOnly = highlightOnly }; }
+        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, Color color, bool highlightOnly = false) { return new LineHandle { From = from, To = to, Color = color, HighlightOnly = highlightOnly }; }
+        public IChiselLineHandle CreateLineHandle(Vector3 from, Vector3 to, bool highlightOnly = false) { return new LineHandle { From = from, To = to, Color = this.color, HighlightOnly = highlightOnly }; }
 
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, Color color, float dashSize = 0) { return new LineLoopHandle { Vertices = vertices, Offset = 0, Count = vertices.Length, Color = color, DashSize = dashSize }; }
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, float dashSize = 0) { return new LineLoopHandle { Vertices = vertices, Offset = 0, Count = vertices.Length, Color = this.color, DashSize = dashSize }; }
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, Color color) { return new LineLoopHandle { Vertices = vertices, Offset = 0, Count = vertices.Length, Color = color }; }
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices) { return new LineLoopHandle { Vertices = vertices, Offset = 0, Count = vertices.Length, Color = this.color }; }
 
-        public IChiselPolygonHandle CreatePolygonHandle(Vector3[] vertices, Color color, float dashSize = 0) { return new PolygonHandle { Vertices = vertices, Color = color, DashSize = dashSize }; }
-        public IChiselPolygonHandle CreatePolygonHandle(Vector3[] vertices, float dashSize = 0) { return new PolygonHandle { Vertices = vertices, Color = this.color, DashSize = dashSize }; }
+        public IChiselPolygonHandle CreatePolygonHandle(Vector3[] vertices, Color color) { return new PolygonHandle { Vertices = vertices, Color = color }; }
+        public IChiselPolygonHandle CreatePolygonHandle(Vector3[] vertices) { return new PolygonHandle { Vertices = vertices, Color = this.color }; }
 
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, Color color, float dashSize = 0) { return new LineLoopHandle { Vertices = vertices, Offset = offset, Count = count, Color = color, DashSize = dashSize }; }
-        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, float dashSize = 0) { return new LineLoopHandle { Vertices = vertices, Offset = offset, Count = count, Color = this.color, DashSize = dashSize }; }
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count, Color color) { return new LineLoopHandle { Vertices = vertices, Offset = offset, Count = count, Color = color }; }
+        public IChiselLineLoopHandle CreateLineLoopHandle(Vector3[] vertices, int offset, int count) { return new LineLoopHandle { Vertices = vertices, Offset = offset, Count = count, Color = this.color }; }
 
         public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, Color color, float dashSize = 0) { return new NormalHandle { Origin = origin, Normal = normal, Color = color, DashSize = dashSize }; }
         public IChiselNormalHandle CreateNormalHandle(Vector3 origin, Vector3 normal, float dashSize = 0) { return new NormalHandle { Origin = origin, Normal = normal, Color = this.color, DashSize = dashSize }; }
@@ -1251,10 +1204,16 @@ namespace Chisel.Editors
 
 
 
-        public void RenderBox(Bounds bounds) { HandleRendering.RenderBox(matrix, bounds); }
+        public void RenderBox(Bounds bounds) { HandleRendering.RenderBox(this, bounds); }
         public void RenderBoxMeasurements(Bounds bounds) { HandleRendering.RenderBoxMeasurements(matrix, bounds); }
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to) { Measurements.DrawLength(from, to); }
-        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null) { Measurements.DrawLength(from, to, forceValue, name); }
+        public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name = null, Vector3 offsetDirection = default)
+        {
+            if (offsetDirection == default)
+                Measurements.DrawLength(from, to, forceValue, name);
+            else
+                Measurements.DrawLengthBeside(from, to, forceValue, offsetDirection, name);
+        }
         public void RenderDistanceMeasurement(Vector3 from, Vector3 to, float forceValue, string name, float secondValue, string secondName) { Measurements.DrawLength(from, to, forceValue, name, secondValue, secondName); }
         public void RenderLabel(Vector3 position, Vector3 toward, string text)
         {
@@ -1263,10 +1222,8 @@ namespace Chisel.Editors
             Measurements.DrawLabel(position, toward, 2, text);
             SceneHandles.Color = prevColor;
         }
-        public void RenderCylinder(Bounds bounds, int segments) { HandleRendering.RenderCylinder(matrix, bounds, segments); }
-        public void RenderOutline(Vector3[] points, int startIndex, int count) { HandleRendering.RenderOutline(matrix, points, startIndex, count); }
-        public void RenderLine(Vector3 from, Vector3 to) { HandleRendering.RenderLine(matrix, from, to); }
-        public void RenderShape(Curve2D shape, float height) { HandleRendering.RenderShape(matrix, shape, height); }
+        public void RenderCylinder(Bounds bounds, int segments) { HandleRendering.RenderCylinder(this, bounds, segments); }
+        public void RenderShape(Curve2D shape, float height) { HandleRendering.RenderShape(this, shape, height); }
 
         public Color GetStateColor(Color baseColor, bool hasFocus, bool isBackfaced)
         {
@@ -1337,7 +1294,7 @@ namespace Chisel.Editors
         public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false)
         {
             EditorGUI.BeginChangeCheck();
-            var newBounds = Chisel.Editors.SceneHandles.BoundsHandle(bounds, Quaternion.identity, snappingSteps: snappingSteps, fixedBottom: fixedBottom);
+            var newBounds = Chisel.Editors.SceneHandles.BoundsHandle(bounds, Quaternion.identity, this, snappingSteps: snappingSteps, fixedBottom: fixedBottom);
             if (!EditorGUI.EndChangeCheck())
                 return false;
 
@@ -1573,14 +1530,25 @@ namespace Chisel.Editors
             return false;
         }
 
-        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 3.0f)
+        // Sets the color of an edge handle, and draws it as an outline when it has no thickness of its own, which is drawn
+        // with the handle
+        void RenderEdge(Vector3 from, Vector3 to, bool renderLine, float thickness)
+        {
+            var outline = thickness <= 0;
+            // an outline is dashed where it's hidden, so it isn't made fainter for facing away
+            color = GetStateColor(color, lastHandleHadFocus, backfaced && !outline);
+            if (outline && (renderLine || lastHandleHadFocus))
+                this.RenderLine(from, to);
+        }
+
+        public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 0)
         {
             EditorGUI.BeginChangeCheck();
             var id = GUIUtility.GetControlID(kEdgeHandleHash, FocusType.Keyboard);
             this.lastHandleHadFocus = focusControl == id;
             // no point on it: the line itself lights up while it's hovered or dragged
             var prevColor = color;
-            color = GetStateColor(color, lastHandleHadFocus, backfaced);
+            RenderEdge(from, to, true, thickness);
             var position  = (from + to) * 0.5f;
             var direction = (Vector3)Matrix4x4.identity.GetColumn((int)axis);
             offset = SceneHandles.Edge1DHandleOffset(id, axis, from, to, position, direction, snappingStep, handleSize, capFunction: null, thickness)[(int)axis] + position[(int)axis];
@@ -1601,8 +1569,10 @@ namespace Chisel.Editors
             this.lastHandleHadFocus = focusControl == id;
             // no point on it: the line itself lights up while it's hovered or dragged
             var prevColor = color;
-            color = GetStateColor(color, lastHandleHadFocus, backfaced);
-            offset = SceneHandles.Edge1DHandleOffset(id, axis, from, to, snappingStep, handleSize, capFunction: null);
+            RenderEdge(from, to, renderLine, 0);
+            var position  = (from + to) * 0.5f;
+            var direction = (Vector3)Matrix4x4.identity.GetColumn((int)axis);
+            offset = SceneHandles.Edge1DHandleOffset(id, axis, from, to, position, direction, snappingStep, handleSize, capFunction: null, thickness: 0)[(int)axis];
             color = prevColor;
             if (!EditorGUI.EndChangeCheck())
                 return false;
@@ -1614,14 +1584,14 @@ namespace Chisel.Editors
         }
 
         readonly static int kEdgeHandleHash = "DoEdgeHandle1DOffset".GetHashCode();
-        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 3.0f)
+        public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 0)
         {
             EditorGUI.BeginChangeCheck();
             var id = GUIUtility.GetControlID(kEdgeHandleHash, FocusType.Keyboard);
             this.lastHandleHadFocus = focusControl == id;
             // no point on it: the line itself lights up while it's hovered or dragged
             var prevColor = color;
-            color = GetStateColor(color, lastHandleHadFocus, backfaced);
+            RenderEdge(from, to, renderLine, thickness);
             offset = SceneHandles.Edge1DHandleOffset(id, axis, from, to, (from + to) * 0.5f, direction, snappingStep, handleSize, capFunction: null, thickness);
             color = prevColor;
             if (!EditorGUI.EndChangeCheck())

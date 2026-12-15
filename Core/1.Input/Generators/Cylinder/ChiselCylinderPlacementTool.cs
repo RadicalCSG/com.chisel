@@ -1,3 +1,5 @@
+using System;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Chisel.Core
@@ -31,10 +33,33 @@ namespace Chisel.Core
             definition.settings.BottomDiameterZ  = bounds.size[(int)Axis.Z];
         }
 
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        // the cylinder that is made in the box, its edges subtle; around its axis, put in the box by the matrix
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
-            renderer.RenderCylinder(bounds, sides);
-            renderer.RenderBoxMeasurements(bounds);
+            previewDefinition ??= new ChiselCylinderDefinition();
+            previewDefinition.settings = ChiselCylinder.DefaultSettings;
+            OnCreate(ref previewDefinition);
+            OnUpdate(ref previewDefinition, bounds);
+            ref var settings = ref previewDefinition.settings;
+
+            var matrix = handles.matrix;
+            var color  = handles.color;
+            handles.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+            if (Mathf.Abs(settings.height) >= MinimumSize)
+            {
+                settings.Validate();
+                settings.GetVertices(ref previewVertices);
+                handles.color = ChiselHandleColors.Subtle(color);
+                ChiselCylinderDefinition.DrawOutline(handles, settings, previewVertices);
+                handles.color = color;
+                ChiselCylinderDefinition.DrawSmoothOutline(handles, settings);
+            } else
+                handles.RenderEllipse(Vector3.zero, new float2(bounds.extents.x, bounds.extents.z));
+            handles.matrix = matrix;
+            handles.DoRoundMeasurements(ref bounds);
         }
+
+        [NonSerialized] ChiselCylinderDefinition previewDefinition;
+        [NonSerialized] Vector3[] previewVertices;
     }
 }

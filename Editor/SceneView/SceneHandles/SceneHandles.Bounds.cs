@@ -62,13 +62,14 @@ namespace Chisel.Editors
 
         const float kShowPointThreshold = 0.00001f;
 
-        public static Bounds BoundsHandle(Bounds bounds, Quaternion rotation, Vector3? snappingSteps = null, bool fixedBottom = false)
+        public static Bounds BoundsHandle(Bounds bounds, Quaternion rotation, IChiselHandleRenderer renderer, Vector3? snappingSteps = null, bool fixedBottom = false)
         {
-            return BoundsHandle(bounds, rotation, Chisel.Editors.SceneHandles.NormalHandleCap, Chisel.Editors.SceneHandles.OutlinedDotHandleCap, snappingSteps, fixedBottom);
+            return BoundsHandle(bounds, rotation, renderer, Chisel.Editors.SceneHandles.NormalHandleCap, Chisel.Editors.SceneHandles.OutlinedDotHandleCap, snappingSteps, fixedBottom);
         }
 
+        // its edges are drawn by renderer, as a generator's outline is
         // with a fixed bottom it has no handle there, and dragging an edge along it only moves the edge's other side
-        public static Bounds BoundsHandle(Bounds bounds, Quaternion rotation, CapFunction sideCapFunction, CapFunction pointCapFunction, Vector3? snappingSteps = null, bool fixedBottom = false)
+        public static Bounds BoundsHandle(Bounds bounds, Quaternion rotation, IChiselHandleRenderer renderer, CapFunction sideCapFunction, CapFunction pointCapFunction, Vector3? snappingSteps = null, bool fixedBottom = false)
         {
             var hotControl = GUIUtility.hotControl;
             bool isControlHot = false;
@@ -222,9 +223,9 @@ namespace Chisel.Editors
                     if (Event.current.type == EventType.Repaint)
                     {
                         var highlight	 = (currentFocusControl == id) || (currentFocusControl == s_BoundsControlIds[offset1]) || (currentFocusControl == s_BoundsControlIds[offset2]);					
-                        var edgeColor	 = (s_BoundsBackfaced[offset1] && s_BoundsBackfaced[offset2]) ? backfacedColor : boundsColor;
                         var edgeDisabled = (s_BoundsAxisDisabled[offset1] && s_BoundsAxisDisabled[offset2]);
-                        SceneHandles.Color = SceneHandles.StateColor(edgeColor, edgeDisabled, highlight);
+                        SceneHandles.Color = SceneHandles.StateColor(boundsColor, edgeDisabled, highlight);
+                        renderer.RenderLine(point1, point2);
 
                         if (currentFocusControl == id)
                             selectedAxes = s_EdgeAxes[i];
@@ -241,12 +242,12 @@ namespace Chisel.Editors
                         pointSize	= UnityEditor.HandleUtility.GetHandleSize(midPoint) * HandleRendering.kPointScale;
                         offset		= Edge2DHandleOffset(id, point1, point2, midPoint, s_BoundsSlideDirs[offset3], 
                                                                                        s_BoundsSlideDirs[offset1_dir], 
-                                                                                       s_BoundsSlideDirs[offset2_dir], pointSize, pointCapFunction, s_EdgeAxes[i], snappingSteps: snappingSteps);
+                                                                                       s_BoundsSlideDirs[offset2_dir], pointSize, pointCapFunction, s_EdgeAxes[i], snappingSteps: snappingSteps, renderEdge: false);
                     } else
                     {
                         offset		= Edge2DHandleOffset(id, point1, point2, midPoint, s_BoundsSlideDirs[offset3], 
                                                                                        s_BoundsSlideDirs[offset1_dir], 
-                                                                                       s_BoundsSlideDirs[offset2_dir], 0, null, s_EdgeAxes[i], snappingSteps: snappingSteps);
+                                                                                       s_BoundsSlideDirs[offset2_dir], 0, null, s_EdgeAxes[i], snappingSteps: snappingSteps, renderEdge: false);
                     }
 
                     if (GUI.changed)

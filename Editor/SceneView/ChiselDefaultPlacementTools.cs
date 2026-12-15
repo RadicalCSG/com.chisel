@@ -21,13 +21,14 @@ namespace Chisel.Editors
             bounds = new Bounds(back * bounds.center, new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)));
         }
 
-        // A generator that runs to the back of its frame (-z) is turned half round up, to run the way its depth was drawn:
-        // from where the base was started to its other corner (drawn, in the space the frame is in). With nothing drawn along
-        // its depth, as when that is pulled out of a wall, it keeps its way
+        // A generator that starts at the front of its frame (z) and runs to the back is turned half round up, to start where
+        // its depth was drawn to: at the corner across from where the base was started (drawn: from that corner to this one,
+        // in the space the frame is in). With nothing drawn along its depth, as when that is pulled out of a wall, it is
+        // turned too
         public static void TheWayDrawn(ref Matrix4x4 transformation, ref Bounds bounds, Vector3 drawn)
         {
             const float kNothingDrawn = 1e-4f;
-            if (Vector3.Dot(transformation.GetColumn(2), drawn) < kNothingDrawn)
+            if (Vector3.Dot(transformation.GetColumn(2), drawn) >= kNothingDrawn)
                 return;
             // written out, so the frame's axes stay exact
             transformation = transformation * Matrix4x4.Scale(new Vector3(-1, 1, -1));
@@ -128,6 +129,7 @@ namespace Chisel.Editors
         {
             internalToolName = toolName;
             internalGroup = group;
+            shownHandles = new ChiselLockedHandles(handles);
         }
 
         readonly string internalToolName;
@@ -136,7 +138,9 @@ namespace Chisel.Editors
         public override string ToolName => internalToolName;
         public override string Group    => internalGroup;
 
-        protected ChiselEditorHandles handles = new ChiselEditorHandles();
+        readonly ChiselEditorHandles handles = new();
+        // what is placed only shows: there is nothing to drag until it's made
+        readonly ChiselLockedHandles shownHandles;
 
         /// <summary>The generator made of the shape drawn (its center moved to the origin), height high, in the model
         /// beneath it (else the active one); null where none can be added. Drawn on a Chisel surface (surfaceBeneath), it
@@ -207,9 +211,15 @@ namespace Chisel.Editors
             var temp = Handles.matrix;
             Handles.matrix *= transformation;
             handles.Start(null, sceneView);
-            PlacementToolDefinition.OnPaint(handles, shape, height);
-            handles.End();
-            Handles.matrix = temp;
+            // measurements in front of the lines, as while it's edited
+            Measurements.BeginLabels();
+            try { PlacementToolDefinition.OnPaint(shownHandles, shape, height); }
+            finally
+            {
+                Measurements.EndLabels();
+                handles.End();
+                Handles.matrix = temp;
+            }
         }
     }
     
@@ -225,6 +235,7 @@ namespace Chisel.Editors
         {
             internalToolName = toolName;
             internalGroup = group;
+            shownHandles = new ChiselLockedHandles(handles);
         }
 
         readonly string internalToolName;
@@ -236,7 +247,9 @@ namespace Chisel.Editors
         Vector3 componentPosition   = Vector3.zero;
         Vector3 upAxis              = Vector3.zero;
 
-        protected IChiselHandles handles = new ChiselEditorHandles();
+        readonly ChiselEditorHandles handles = new();
+        // what is placed only shows: there is nothing to drag until it's made
+        readonly ChiselLockedHandles shownHandles;
 
         // Drawn from its middle, a generator built upwards is moved down by half its height; one built around its
         // origin is moved up by half, unless drawn from its middle
@@ -345,8 +358,19 @@ namespace Chisel.Editors
 
             if (ChiselOutlineRenderer.VisualizationMode != VisualizationMode.SimpleOutline)
                 ChiselOutlineRenderer.VisualizationMode = VisualizationMode.SimpleOutline;
-            handles.matrix = transformation;
-            PlacementToolDefinition.OnPaint(handles, bounds);
+
+            var temp = Handles.matrix;
+            Handles.matrix = transformation;
+            handles.Start(null, sceneView);
+            // measurements in front of the lines, as while it's edited
+            Measurements.BeginLabels();
+            try { PlacementToolDefinition.OnPaint(shownHandles, bounds); }
+            finally
+            {
+                Measurements.EndLabels();
+                handles.End();
+                Handles.matrix = temp;
+            }
         }
     }
 

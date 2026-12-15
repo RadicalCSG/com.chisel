@@ -21,9 +21,9 @@ namespace Chisel.Core
             bounds = BoundsExtensions.CreateAABB(min: min, max: max);
         }
 
-        public override void OnPaint(IChiselHandleRenderer renderer, Curve2D shape, float height)
+        public override void OnPaint(IChiselHandles handles, Curve2D shape, float height)
         {
-            renderer.RenderShape(shape, height);
+            handles.RenderShape(shape, height);
         }
     }
 }

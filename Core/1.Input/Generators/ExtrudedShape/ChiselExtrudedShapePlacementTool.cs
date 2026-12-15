@@ -14,9 +14,9 @@
             definition.path.segments[1].position = ChiselPathPoint.DefaultDirection * height;
         }
 
-        public override void OnPaint(IChiselHandleRenderer renderer, Curve2D shape, float height)
+        public override void OnPaint(IChiselHandles handles, Curve2D shape, float height)
         {
-            renderer.RenderShape(shape, height);
+            handles.RenderShape(shape, height);
         }
     }
 }

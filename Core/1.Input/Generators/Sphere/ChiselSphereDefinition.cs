@@ -141,13 +141,8 @@ namespace Chisel.Core
         //
 
 
-        const float kLineDash					= 2.0f;
-        const float kVertLineThickness			= 0.75f;
-        const float kHorzLineThickness			= 1.0f;
-
         // its rings and the lines from pole to pole through them, of vertices from BrushMeshFactory.CreateSphereVertices
-        // dotted, as a placement preview: drawn as the cylinder's is
-        internal static void DrawOutline(IChiselHandleRenderer renderer, int sides, Vector3[] vertices, LineMode lineMode, bool dotted = false)
+        internal static void DrawOutline(IChiselHandleRenderer renderer, int sides, Vector3[] vertices)
         {
 
             var extraVertices	= 2;
@@ -157,34 +152,18 @@ namespace Chisel.Core
             var rings			= (vertices.Length - extraVertices) / sides;
 
             var prevColor = renderer.color;
-            var color = prevColor;
-            color.a *= 0.6f;
-
-            renderer.color = color;
+            renderer.color = ChiselHandleColors.Segment(prevColor);
             for (int i = 0, j = extraVertices; i < rings; i++, j += sides)
-            {
-                if (dotted)
-                    renderer.RenderOutline(vertices, j, sides);
-                else
-                    renderer.DrawLineLoop(vertices, j, sides, lineMode: lineMode, thickness: kHorzLineThickness, dashSize: kLineDash);
-            }
+                renderer.RenderOutline(vertices, j, sides);
 
             for (int k = 0; k < sides; k++)
             {
-                Line(renderer, vertices[topVertex], vertices[extraVertices + k], lineMode, dotted);
+                renderer.RenderLine(vertices[topVertex], vertices[extraVertices + k]);
                 for (int i = 0, j = extraVertices; i < rings - 1; i++, j += sides)
-                    Line(renderer, vertices[j + k], vertices[j + k + sides], lineMode, dotted);
-                Line(renderer, vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)], lineMode, dotted);
+                    renderer.RenderLine(vertices[j + k], vertices[j + k + sides]);
+                renderer.RenderLine(vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)]);
             }
             renderer.color = prevColor;
-        }
-
-        static void Line(IChiselHandleRenderer renderer, Vector3 from, Vector3 to, LineMode lineMode, bool dotted)
-        {
-            if (dotted)
-                renderer.RenderLine(from, to);
-            else
-                renderer.DrawLine(from, to, lineMode: lineMode, thickness: kVertLineThickness);
         }
 
         static Vector3[] vertices = null;
@@ -198,15 +177,14 @@ namespace Chisel.Core
             if (settings.shape == SphereShape.CubeSphere)
             {
                 BrushMeshFactory.GetCubeSphereLines(settings.Cube, settings.CubeCentre, settings.CubeRadius, cubeLines);
-                CubeSphereOutline.Draw(handles, cubeLines, baseColor);
+                handles.color = handles.GetStateColor(baseColor, false, false);
+                CubeSphereOutline.Draw(handles, cubeLines);
+                handles.color = baseColor;
             } else
             if (BrushMeshFactory.GenerateSphereVertices(this, ref vertices))
             {
                 handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, settings.horizontalSegments, vertices, lineMode: LineMode.ZTest);
-
-                handles.color = handles.GetStateColor(baseColor, false, true);
-                DrawOutline(handles, settings.horizontalSegments, vertices, lineMode: LineMode.NoZTest);
+                DrawOutline(handles, settings.horizontalSegments, vertices);
                 handles.color = baseColor;
             }
 
@@ -270,11 +248,11 @@ namespace Chisel.Core
                 settings.diameterXYZ = diameter;
             }
 
-            // the sizes of the box around it, as when it was placed
+            // its sizes, as when it was placed
             var boxCenterY = settings.generateFromCenter ? settings.offsetY : settings.offsetY + settings.diameterXYZ.y * 0.5f;
             var box        = new Bounds(new Vector3(0, boxCenterY, 0), math.abs(settings.diameterXYZ));
             var sizeBefore = box.size;
-            if (handles.DoBoxMeasurements(ref box))
+            if (handles.DoRoundMeasurements(ref box, isSphere: true))
             {
                 // a typed size changes that size alone
                 var size     = box.size;

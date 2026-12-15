@@ -135,56 +135,47 @@ namespace Chisel.Core
         //
 
 
-        const float kLineDash					= 2.0f;
-        const float kVertLineThickness			= 0.75f;
-        const float kSideLineThickness			= 1.0f;
-        const float kCapLineThickness			= 2.0f;
-        const float kCapLineThicknessSelected   = 2.5f;
-
-        // its lines up its sides; dotted, as a placement preview, drawn as the cylinder's are
-        internal static void DrawOutline(IChiselHandleRenderer renderer, ChiselStadiumDefinition definition, Vector3[] vertices, LineMode lineMode, bool dotted = false)
+        // its lines up its sides
+        internal static void DrawOutline(IChiselHandleRenderer renderer, ChiselStadiumDefinition definition, Vector3[] vertices)
         {
             var sides				= definition.settings.Sides;
-            var backSides			= math.max(definition.settings.backSides, 1) + 1;
-            var frontSides			= math.max(definition.settings.frontSides, 1) + 1;
 
             var haveRoundedBack		= definition.settings.HaveRoundedBack;
             var haveRoundedFront	= definition.settings.HaveRoundedFront;
             var haveCenter			= definition.settings.HaveCenter;
-            //renderer.DrawLineLoop(vertices,     0, sides, lineMode: lineMode, thickness: kCapLineThickness);
-            //renderer.DrawLineLoop(vertices, sides, sides, lineMode: lineMode, thickness: kCapLineThickness);
+
+            var edgeColor    = renderer.color;
+            var segmentColor = ChiselHandleColors.Segment(edgeColor);
 
             var firstBackSide = definition.settings.FirstBackSide;
             var lastBackSide  = definition.settings.LastBackSide;
             for (int k = firstBackSide; k <= lastBackSide; k++)
             {
-                var sideLine	= !haveRoundedBack || (k == firstBackSide) || (k == lastBackSide);
-                var thickness	= (sideLine ? kSideLineThickness : kVertLineThickness);
-                var dashSize	= (sideLine ? 0                  : kLineDash);
-                if (dotted)
-                    renderer.RenderLine(vertices[k], vertices[sides + k]);
-                else
-                    renderer.DrawLine(vertices[k], vertices[sides + k], lineMode: lineMode, thickness: thickness, dashSize: dashSize);
+                var sideLine = !haveRoundedBack || (k == firstBackSide) || (k == lastBackSide);
+                renderer.color = sideLine ? edgeColor : segmentColor;
+                renderer.RenderLine(vertices[k], vertices[sides + k]);
             }
 
             var firstFrontSide = definition.settings.FirstFrontSide;
             var lastFrontSide  = definition.settings.LastFrontSide;
             for (int k = firstFrontSide; k <= lastFrontSide; k++)
             {
-                var sideLine	= haveCenter && (!haveRoundedFront || (k == firstFrontSide) || (k == lastFrontSide));
-                var thickness	= (sideLine ? kSideLineThickness : kVertLineThickness);
-                var dashSize	= (sideLine ? 0                  : kLineDash);
-                if (dotted)
-                    renderer.RenderLine(vertices[k], vertices[sides + k]);
-                else
-                    renderer.DrawLine(vertices[k], vertices[sides + k], lineMode: lineMode, thickness: thickness, dashSize: dashSize);
+                var sideLine = haveCenter && (!haveRoundedFront || (k == firstFrontSide) || (k == lastFrontSide));
+                renderer.color = sideLine ? edgeColor : segmentColor;
+                renderer.RenderLine(vertices[k], vertices[sides + k]);
             }
+            renderer.color = edgeColor;
+        }
 
-            //renderer.DrawLine(vertices[firstFrontSide], vertices[lastFrontSide], lineMode: lineMode, thickness: kVertLineThickness);
-            //renderer.DrawLine(vertices[firstBackSide], vertices[lastBackSide], lineMode: lineMode, thickness: kVertLineThickness);
-
-            //renderer.DrawLine(vertices[sides + firstFrontSide], vertices[sides + lastFrontSide], lineMode: lineMode, thickness: kVertLineThickness);
-            //renderer.DrawLine(vertices[sides + firstBackSide], vertices[sides + lastBackSide], lineMode: lineMode, thickness: kVertLineThickness);
+        // the outline of its base (from offset 0) or its top (from offset Sides), and where its rounded ends start on it
+        internal void DrawEnd(IChiselHandles handles, Vector3[] vertices, int offset, Color color)
+        {
+            handles.color = color;
+            handles.RenderOutline(vertices, offset, settings.Sides);
+            if (settings.HaveRoundedBack)
+                handles.RenderLine(vertices[offset + settings.FirstBackSide], vertices[offset + settings.LastBackSide]);
+            if (settings.HaveRoundedFront && settings.HaveCenter)
+                handles.RenderLine(vertices[offset + settings.FirstFrontSide], vertices[offset + settings.LastFrontSide]);
         }
 
         // The edges where the straight part meets a rounded end, across its top and base and up its sides: dragged along
@@ -212,7 +203,7 @@ namespace Chisel.Core
             {
                 handles.color     = baseColor;
                 handles.backfaced = handles.IsSufaceBackFaced(center, normal);
-                if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.Z, center - half, center + half, Vector3.forward, undoMessage: "Change End Length", thickness: kCapLineThickness))
+                if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.Z, center - half, center + half, Vector3.forward, renderLine: false, undoMessage: "Change End Length"))
                     longer = moved.z * inwards;
                 handles.backfaced = false;
             }
@@ -256,26 +247,15 @@ namespace Chisel.Core
             if (BrushMeshFactory.GenerateStadiumVertices(this, ref vertices))
             {
                 handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, this, vertices, lineMode: LineMode.ZTest);
-
-                handles.color = handles.GetStateColor(baseColor, false, true);
-                DrawOutline(handles, this, vertices, lineMode: LineMode.NoZTest);
+                DrawOutline(handles, this, vertices);
                 handles.color = baseColor;
             }
 
             var height		        = settings.height;
             var length		        = settings.length;
             var diameter	        = settings.width;
-            var sides		        = settings.Sides;
-            
-            var firstBackSide	    = settings.FirstBackSide;
-            var lastBackSide		    = settings.LastBackSide;
-            var firstFrontSide     = settings.FirstFrontSide;
-            var lastFrontSide      = settings.LastFrontSide;
-
             var haveRoundedBack		= settings.HaveRoundedBack;
             var haveRoundedFront	= settings.HaveRoundedFront;
-            var haveCenter			= settings.HaveCenter;
             var backLength			= settings.backLength;
             var frontLength		= settings.frontLength;
             
@@ -303,24 +283,8 @@ namespace Chisel.Core
                     heightDragged = handles.DoDirectionHandle(ref topPoint, upVector);
                     var topHasFocus = handles.lastHandleHadFocus;
                     handles.backfaced = false;
-                    //if (settings.haveRoundedBack)
-                    {
-                        var thickness = topHasFocus ? kCapLineThicknessSelected : kCapLineThickness;
-
-                        handles.color = handles.GetStateColor(handles.color, topHasFocus, true);
-                        handles.DrawLineLoop(vertices, sides, sides, lineMode: LineMode.NoZTest, thickness: thickness);
-                        if (haveRoundedBack)
-                            handles.DrawLine(vertices[sides + firstBackSide], vertices[sides + lastBackSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
-                        if (haveRoundedFront && haveCenter)
-                            handles.DrawLine(vertices[sides + firstFrontSide], vertices[sides + lastFrontSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
-
-                        handles.color = handles.GetStateColor(handles.color, topHasFocus, false);
-                        handles.DrawLineLoop(vertices, sides, sides, lineMode: LineMode.ZTest,   thickness: thickness);
-                        if (haveRoundedBack)
-                            handles.DrawLine(vertices[sides + firstBackSide], vertices[sides + lastBackSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
-                        if (haveRoundedFront && haveCenter)
-                            handles.DrawLine(vertices[sides + firstFrontSide], vertices[sides + lastFrontSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
-                    }
+                    DrawEnd(handles, vertices, settings.Sides, handles.GetStateColor(baseColor, topHasFocus, false));
+                    handles.color = baseColor;
                 }
                 
                 {
@@ -330,24 +294,8 @@ namespace Chisel.Core
                     heightDragged |= handles.DoDirectionHandle(ref bottomPoint, -upVector);
                     var bottomHasFocus = handles.lastHandleHadFocus;
                     handles.backfaced = false;
-                    //if (settings.haveRoundedFront)
-                    {
-                        var thickness = bottomHasFocus ? kCapLineThicknessSelected : kCapLineThickness;
-
-                        handles.color = handles.GetStateColor(baseColor, bottomHasFocus, true);
-                        handles.DrawLineLoop(vertices,     0, sides, lineMode: LineMode.NoZTest, thickness: thickness);
-                        if (haveRoundedBack)
-                            handles.DrawLine(vertices[firstBackSide], vertices[lastBackSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
-                        if (haveRoundedFront && haveCenter)
-                            handles.DrawLine(vertices[firstFrontSide], vertices[lastFrontSide], lineMode: LineMode.NoZTest, thickness: kVertLineThickness);
-
-                        handles.color = handles.GetStateColor(baseColor, bottomHasFocus, false);
-                        handles.DrawLineLoop(vertices,     0, sides, lineMode: LineMode.ZTest,   thickness: thickness);
-                        if (haveRoundedBack)
-                            handles.DrawLine(vertices[firstBackSide], vertices[lastBackSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
-                        if (haveRoundedFront && haveCenter)
-                            handles.DrawLine(vertices[firstFrontSide], vertices[lastFrontSide], lineMode: LineMode.ZTest, thickness: kVertLineThickness);
-                    }
+                    DrawEnd(handles, vertices, 0, handles.GetStateColor(baseColor, bottomHasFocus, false));
+                    handles.color = baseColor;
                 }
 
                 {

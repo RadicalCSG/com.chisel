@@ -40,28 +40,26 @@ namespace Chisel.Core
 
         // the hemisphere that fills the box, in its base's outline, as the cylinder is; its vertices are made where it
         // stands and put in the box by the matrix (they don't take a move)
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
             var cube  = new CubeSphere(CubeSphere.ValidSegments(cubeSegments, dome: true), dome: true);
             var sides = shape == SphereShape.CubeSphere ? cube.segments * 4 : math.max(horizontalSegments, 3);
-            if (PaintRoundBase(renderer, bounds, sides))
+            if (PaintRoundBase(handles, bounds, sides))
                 return;
             if (shape == SphereShape.CubeSphere)
             {
                 BrushMeshFactory.GetCubeSphereLines(in cube, new float3(bounds.center.x, bounds.min.y, bounds.center.z), (float3)bounds.size * new float3(0.5f, 1, 0.5f), previewLines);
-                CubeSphereOutline.DrawDotted(renderer, previewLines);
-                renderer.RenderBaseOutline(bounds);
-                renderer.RenderBoxMeasurements(bounds);
+                CubeSphereOutline.Draw(handles, previewLines);
+                handles.DoRoundMeasurements(ref bounds);
                 return;
             }
             var segments = math.max(verticalSegments, 1);
             BrushMeshFactory.GenerateHemisphereVertices(bounds.size, Matrix4x4.identity, sides, segments, ref previewVertices);
-            var matrix = renderer.matrix;
-            renderer.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
-            ChiselHemisphereDefinition.DrawOutline(renderer, sides, segments, previewVertices, LineMode.NoZTest, dotted: true);
-            renderer.matrix = matrix;
-            renderer.RenderBaseOutline(bounds);
-            renderer.RenderBoxMeasurements(bounds);
+            var matrix = handles.matrix;
+            handles.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+            ChiselHemisphereDefinition.DrawOutline(handles, sides, segments, previewVertices);
+            handles.matrix = matrix;
+            handles.DoRoundMeasurements(ref bounds);
         }
     }
 }

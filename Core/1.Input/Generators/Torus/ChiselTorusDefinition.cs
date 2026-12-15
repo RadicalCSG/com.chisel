@@ -326,45 +326,39 @@ namespace Chisel.Core
         //
 
 
-        const float kVertLineThickness			= 0.75f;
-        const float kHorzLineThickness			= 1.0f;
-
-        // dotted, as a placement preview: drawn as the cylinder's is
         // the tube where each piece starts and ends, and the lines between them; closed, the last is the first
-        internal static void DrawOutline(IChiselHandleRenderer renderer, ChiselTorusDefinition definition, float3[] vertices, LineMode lineMode, bool dotted = false)
+        internal static void DrawOutline(IChiselHandleRenderer renderer, ChiselTorusDefinition definition, float3[] vertices)
         {
             var vertSegments	= definition.settings.verticalSegments;
             var ends            = vertices.Length / vertSegments;
-            var horzSegments	= BrushMeshFactory.TorusRing.IsClosed(in definition.settings) ? ends - 1 : ends;
+            var isClosed        = BrushMeshFactory.TorusRing.IsClosed(in definition.settings);
+            var horzSegments	= isClosed ? ends - 1 : ends;
+            var level           = 1e-5f * math.max(1, definition.settings.tubeHeight);
             
             var prevColor		= renderer.color;
-            prevColor.a *= 0.8f;
-            var color			= prevColor;
-            color.a *= 0.6f;
-
-            renderer.color = color;
+            renderer.color = ChiselHandleColors.Segment(prevColor);
             for (int i = 0, j = 0; i < horzSegments; i++, j += vertSegments)
             {
-                if (dotted)
-                    renderer.RenderOutline(vertices, j, vertSegments);
-                else
-                    renderer.DrawLineLoop(vertices, j, vertSegments, lineMode: lineMode, thickness: kVertLineThickness);
+                // an open ring's ends are sides, their outlines edges; elsewhere a level piece of the tube is flat on both
+                // sides of the line
+                var isEnd = !isClosed && (i == 0 || i == horzSegments - 1);
+                for (int k0 = vertSegments - 1, k1 = 0; k1 < vertSegments; k0 = k1, k1++)
+                {
+                    var from = vertices[j + k0];
+                    var to   = vertices[j + k1];
+                    if (!isEnd && math.abs(from.y - to.y) <= level)
+                        renderer.RenderFlatLine(from, to, from.y > definition.settings.offsetY ? math.up() : math.down());
+                    else
+                        renderer.RenderLine(from, to);
+                }
             }
 
             for (int k = 0; k < vertSegments; k++)
             {
                 for (int i = 0, j = 0; i < ends - 1; i++, j += vertSegments)
-                    Line(renderer, vertices[j + k], vertices[j + k + vertSegments], lineMode, dotted);
+                    renderer.RenderLine(vertices[j + k], vertices[j + k + vertSegments]);
             }
             renderer.color = prevColor;
-        }
-
-        static void Line(IChiselHandleRenderer renderer, float3 from, float3 to, LineMode lineMode, bool dotted)
-        {
-            if (dotted)
-                renderer.RenderLine(from, to);
-            else
-                renderer.DrawLine(from, to, lineMode: lineMode, thickness: kHorzLineThickness);
         }
 
         public override void OnEdit(IChiselHandles handles)
@@ -376,9 +370,7 @@ namespace Chisel.Core
             {
                 var baseColor = handles.color;
                 handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, this, vertices, lineMode: LineMode.ZTest);
-                handles.color = handles.GetStateColor(baseColor, false, true);
-                DrawOutline(handles, this, vertices, lineMode: LineMode.NoZTest);
+                DrawOutline(handles, this, vertices);
                 handles.color = baseColor;
             }
 

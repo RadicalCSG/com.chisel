@@ -99,6 +99,7 @@ namespace Chisel.Editors
             return Edge1DHandleOffset(id, axis, from, to, position, direction, snappingStep, handleSize, capFunction);
         }
 
+        // without a thickness the edge isn't drawn
         public static Vector3 Edge1DHandleOffset(int id, Axis axis, Vector3 from, Vector3 to, Vector3 position, Vector3 direction, float snappingStep, float handleSize, CapFunction capFunction, float thickness = 3.0f)
         {
             if (snappingStep == 0)
@@ -120,6 +121,8 @@ namespace Chisel.Editors
                 {
                     // the cursor shows the way the edge moves, which isn't always across it on screen
                     SetCursor(id, SceneHandleUtility.GetCursorForDirection(position, direction));
+                    if (thickness <= 0)
+                        break;
                     s_LinePoints[0] = from;
                     s_LinePoints[1] = to;
                     SceneHandles.DrawAAPolyLine(thickness, s_LinePoints);

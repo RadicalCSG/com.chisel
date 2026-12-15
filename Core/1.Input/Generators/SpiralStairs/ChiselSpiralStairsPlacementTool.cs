@@ -1,4 +1,5 @@
-﻿using Unity.Mathematics;
+﻿using System;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Chisel.Core
@@ -31,17 +32,30 @@ namespace Chisel.Core
             definition.settings.outerDiameter	= Mathf.Abs(bounds.size[(int)Axis.X]);
         }
 
-        // its round base, a line from its middle to where its lowest step is, and an arrow round the way it winds
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        // its round base, then the stairs that are made in the box; on it, a line from its middle to where its lowest step is, and an arrow round the way it winds
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
-            renderer.RenderCylinder(bounds, outerSegments);
+            if (!PaintRoundBase(handles, bounds, outerSegments, "Outer Diameter"))
+            {
+                previewDefinition ??= new ChiselSpiralStairsDefinition();
+                previewDefinition.settings = ChiselSpiralStairs.DefaultSettings;
+                OnCreate(ref previewDefinition);
+                OnUpdate(ref previewDefinition, bounds);
+                previewDefinition.Validate();
+                var matrix = handles.matrix;
+                handles.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+                previewDefinition.DrawOutline(handles);
+                previewDefinition.DrawCircles(handles);
+                handles.matrix = matrix;
+                handles.DoRoundMeasurements(ref bounds, diameterName: "Outer Diameter");
+            }
             var radius = Mathf.Abs(bounds.size[(int)Axis.X]) * 0.5f;
             if (radius > 0)
             {
                 ref readonly var defaults = ref ChiselSpiralStairs.DefaultSettings;
                 var center = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
                 var start  = math.radians(defaults.startAngle);
-                renderer.RenderLine(center, center + Around(start) * radius);
+                handles.RenderLine(center, center + Around(start) * radius);
 
                 // as far round as the stairs turn, at most a quarter, so it can't be taken for winding the other way
                 var turn      = math.radians(math.min(defaults.rotation, kArrowTurn)) * (winding == SpiralStairsWinding.Counterclockwise ? -1 : 1);
@@ -53,14 +67,15 @@ namespace Chisel.Core
                     var angle = start + turn * i / pieces;
                     var point = center + Around(angle) * arcRadius;
                     if (i < pieces)
-                        renderer.RenderLine(previous, point);
+                        handles.RenderLine(previous, point);
                     else
-                        renderer.RenderArrow(previous, point, Around(angle), radius * kArrowHead);
+                        handles.RenderArrow(previous, point, Around(angle), radius * kArrowHead);
                     previous = point;
                 }
             }
-            renderer.RenderBoxMeasurements(bounds);
         }
+
+        [NonSerialized] ChiselSpiralStairsDefinition previewDefinition;
 
         // where a step at this angle is from the middle, as the stairs are built
         static Vector3 Around(float angle) => new Vector3(math.sin(angle), 0, math.cos(angle));

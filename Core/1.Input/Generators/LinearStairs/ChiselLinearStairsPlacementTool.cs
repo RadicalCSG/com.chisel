@@ -1,3 +1,4 @@
+using System;
 using Unity.Mathematics;
 
 using UnityEngine;
@@ -19,10 +20,16 @@ namespace Chisel.Core
             definition.settings.bounds = bounds.ToAABB();
         }
 
-        // the box, and an arrow on its base up the stairs: they climb from its front to its back
-        public override void OnPaint(IChiselHandleRenderer renderer, Bounds bounds)
+        // the box with the stairs' sides, and an arrow on its base to their lowest step, at its front
+        public override void OnPaint(IChiselHandles handles, Bounds bounds)
         {
-            renderer.RenderBox(bounds);
+            handles.RenderBox(bounds);
+            if (Mathf.Abs(bounds.size[(int)Axis.Y]) >= MinimumSize)
+            {
+                previewDefinition ??= new ChiselLinearStairsDefinition();
+                OnUpdate(ref previewDefinition, bounds);
+                previewDefinition.DrawOutline(handles);
+            }
             var min   = bounds.min;
             var max   = bounds.max;
             var depth = max.z - min.z;
@@ -30,11 +37,13 @@ namespace Chisel.Core
             if (size > 0)
             {
                 var margin = depth * kArrowMargin;
-                renderer.RenderArrow(new Vector3(bounds.center.x, min.y, max.z - margin),
-                                     new Vector3(bounds.center.x, min.y, min.z + margin), Vector3.right, size * kArrowHead);
+                handles.RenderArrow(new Vector3(bounds.center.x, min.y, min.z + margin),
+                                     new Vector3(bounds.center.x, min.y, max.z - margin), Vector3.right, size * kArrowHead);
             }
-            renderer.RenderBoxMeasurements(bounds);
+            handles.RenderBoxMeasurements(bounds);
         }
+
+        [NonSerialized] ChiselLinearStairsDefinition previewDefinition;
 
         // how far from the ends of the box the arrow stays, and how long its head is, as parts of the box
         const float kArrowMargin = 0.15f;
