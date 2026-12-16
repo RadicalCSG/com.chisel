@@ -65,6 +65,8 @@ namespace Chisel.Components
         // the last update kept its mesh as it was (ChiselGeneratedObjects.FindRenderables)
         [System.NonSerialized] public bool meshKept;
         [System.NonSerialized] public bool containerInBakedLight;
+        // the next update gives it a new mesh, so its renderer is registered again (ChiselGeneratedObjects.ForgetWhatWasApplied)
+        [System.NonSerialized] internal bool replaceMesh;
         // the frame its mesh was made in; kTaken when that isn't known, as the GPU Resident Drawer may have it
         [System.NonSerialized] int meshFrame = kTaken;
         const int kTaken = -1;
@@ -952,8 +954,9 @@ namespace Chisel.Components
                 var subMeshCount    = vertexBufferContents.subMeshSections[contentsIndex].endIndex -
                                       vertexBufferContents.subMeshSections[contentsIndex].startIndex;
                 var foundIndex      = foundMeshes.IndexOf(sharedMesh);
-                if (foundIndex >= 0 && IndexCountsChange(sharedMesh, subMeshCount, triangleCount))
+                if (foundIndex >= 0 && (instance.replaceMesh || IndexCountsChange(sharedMesh, subMeshCount, triangleCount)))
                 {
+                    instance.replaceMesh = false;
                     var replacement = new Mesh { name = sharedMesh.name, hideFlags = sharedMesh.hideFlags };
                     foundMeshes[foundIndex] = replacement;
                     Retire(sharedMesh, instance.meshFrame);
@@ -1305,7 +1308,7 @@ namespace Chisel.Components
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += DestroyLightmappedMaterials;
         }
 
-        static void DestroyLightmappedMaterials()
+        internal static void DestroyLightmappedMaterials()
         {
             foreach (var pair in s_LightmappedMaterials)
                 ChiselObjectUtility.SafeDestroy(pair.Value.clone);

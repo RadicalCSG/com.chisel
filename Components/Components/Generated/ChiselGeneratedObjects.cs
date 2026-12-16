@@ -322,6 +322,25 @@ namespace Chisel.Components
         [NonSerialized] (bool, bool, MeshColliderCookingOptions) lastColliderSettings;
         [NonSerialized] (GameObject, Transform, MotionVectorGenerationMode, ReflectionProbeUsage, LightProbeUsage, bool, uint, ReceiveGI, bool, float, Material) lastRendererProperties;
 
+        // Before every mesh is made again: its objects are set up again too, and its renderers get new meshes
+        internal void ForgetWhatWasApplied()
+        {
+            hasAppliedState = false;
+            ReplaceMeshes(renderables);
+            ReplaceMeshes(debugVisualizationRenderables);
+        }
+
+        static void ReplaceMeshes(ChiselRenderObjects[] renderObjects)
+        {
+            if (renderObjects == null)
+                return;
+            foreach (var renderable in renderObjects)
+            {
+                if (renderable != null)
+                    renderable.replaceMesh = true;
+            }
+        }
+
         internal void UpdateContainersWhenModelStateChanged(ChiselModelComponent model)
         {
             if (!model || generatedDataContainer == null)

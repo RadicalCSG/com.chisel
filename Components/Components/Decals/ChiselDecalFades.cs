@@ -28,6 +28,9 @@ namespace Chisel.Components
                 s_Distances[ChiselDecalMeshes.FadeChunkOf(decal.entityID)] = decal.settings.fadeDistance;
         }
 
+        // Registered again when the decals are given to their models' trees
+        internal static void Clear() => s_Distances.Clear();
+
         public static bool TryGetDistances(uint chunk, out float2 distances) => s_Distances.TryGetValue(chunk, out distances);
 
         /// <summary>The height on screen, relative to the screen's, at which something this big this far away is</summary>

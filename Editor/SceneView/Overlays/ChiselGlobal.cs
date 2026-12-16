@@ -105,7 +105,7 @@ namespace Chisel.Editors
     class RebuildAllButton : EditorToolbarButton
     {
         public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(RebuildAllButton);
-        public const string kTooltip    = "Force rebuild all generated meshes";
+        public const string kTooltip    = "Rebuild everything: clears all of Chisel's caches and builds every model in the open scenes again";
         
 
         public RebuildAllButton() 

@@ -15,6 +15,10 @@ using ToolManager = UnityEditor.EditorTools;
 namespace Chisel.Editors
 {
 
+    // Whether scripts compile, and what waits for it, stays the same when play mode is entered without a domain reload
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public sealed class ChiselUnityEventsManager
     {
         [UnityEditor.InitializeOnLoadMethod]
@@ -28,6 +32,9 @@ namespace Chisel.Editors
             // Update loop
             UnityEditor.EditorApplication.update -= OnEditorApplicationUpdate;
             UnityEditor.EditorApplication.update += OnEditorApplicationUpdate;
+
+            UnityEditor.Compilation.CompilationPipeline.compilationStarted -= OnCompilationStarted;
+            UnityEditor.Compilation.CompilationPipeline.compilationStarted += OnCompilationStarted;
 
             // Called after prefab instances in the scene have been updated.
             UnityEditor.PrefabUtility.prefabInstanceUpdated -= OnPrefabInstanceUpdated;
@@ -227,7 +234,44 @@ namespace Chisel.Editors
             ChiselNodeHierarchyManager.OnPrefabInstanceUpdated(instance);
         }
 
-        private static void OnEditorApplicationUpdate()
+        // From the start of a script compilation until it is done Burst refuses to compile the jobs of an update, and logs an
+        // error for each. The editor's updates wait until then; what changes meanwhile stays queued for the first one after it
+        static bool s_ScriptsCompile;
+        // an update was skipped since the last one that ran
+        static bool s_UpdateWaits;
+
+        internal static void OnCompilationStarted(object context)
+        {
+            s_ScriptsCompile = true;
+            // called after Burst's own, which lets it compile again
+            UnityEditor.Compilation.CompilationPipeline.compilationFinished -= OnCompilationFinished;
+            UnityEditor.Compilation.CompilationPipeline.compilationFinished += OnCompilationFinished;
+        }
+
+        // What waited is built now, before the new scripts are loaded: a model changed back to how it was saved looks like it
+        // has the meshes it was saved with after that (ChiselModelManager.KeepsItsSavedMeshes), also when it has others
+        internal static void OnCompilationFinished(object context)
+        {
+            s_ScriptsCompile = false;
+            UpdateWaitingModels();
+        }
+
+        static void UpdateWaitingModels()
+        {
+            if (!s_UpdateWaits)
+                return;
+            try { UpdateModels(); }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        static void UpdateModels()
+        {
+            s_UpdateWaits = false;
+            ChiselNodeHierarchyManager.Update();
+            ChiselModelManager.Instance.UpdateModels();
+        }
+
+        internal static void OnEditorApplicationUpdate()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
                 return;
@@ -236,11 +280,13 @@ namespace Chisel.Editors
                 var interacting = GUIUtility.hotControl != 0;
                 ChiselColliderObjects.DeferBaking = interacting;
 
-                ChiselNodeHierarchyManager.Update();
-				ChiselModelManager.Instance.UpdateModels();
+                if (s_ScriptsCompile)
+                    s_UpdateWaits = true;
+                else
+                    UpdateModels();
                 ChiselNodeEditorBase.HandleCancelEvent();
 
-                if (!interacting)
+                if (!interacting && !s_ScriptsCompile)
                     ChiselColliderObjects.FlushDeferredBakes();
             }
             catch (Exception ex)
@@ -249,8 +295,12 @@ namespace Chisel.Editors
             }
         }
 
-        private static void OnPlayModeStateChanged(PlayModeStateChange state)
+        internal static void OnPlayModeStateChanged(PlayModeStateChange state)
         {
+            // the editor's updates stop in play mode, which starts with the meshes as they are now
+            if (state == PlayModeStateChange.ExitingEditMode)
+                UpdateWaitingModels();
+
             ChiselNodeHierarchyManager.firstStart = false;
 
             // OnEditorApplicationUpdate stops running once play mode is entered, so a bake deferred

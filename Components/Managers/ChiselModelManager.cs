@@ -241,7 +241,13 @@ namespace Chisel.Components
 		internal void OnTreeCreated(ChiselModelComponent model)
 		{
 #if UNITY_EDITOR
-			if (s_BuildEverything || !KeepsItsSavedMeshes(model))
+			if (s_BuildEverything)
+			{
+				model.UpdateModelSettingsLookup();
+				model.generated?.ForgetWhatWasApplied();
+				return;
+			}
+			if (!KeepsItsSavedMeshes(model))
 				return;
 			s_SavedOutputCandidates[model.Node] = model;
 			s_ModelsWithoutNodes.Add(model);
@@ -259,6 +265,7 @@ namespace Chisel.Components
 			// so clearing the sets is not enough: this flag keeps the answer.
 			s_BuildEverything = true;
 			s_SavedOutputCandidates.Clear();
+			s_SurfaceParameterIdentities.Clear();
 			BuildTheNodesOfEveryModel();
 #endif
 		}

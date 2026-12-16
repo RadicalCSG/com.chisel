@@ -149,6 +149,23 @@ namespace Chisel.Components
             ChiselNodeHierarchyManager.firstStart = false;
         }
 
+        // What was worked out from the materials and the paint profiles, to be worked out again
+        static void ForgetCaches()
+        {
+            ChiselTextureScale.Refresh(null);
+            ChiselMaterialLightmaps.Refresh(null);
+            ChiselPaintProfiles.SetDirty();
+            ChiselDecalManager.SetDirty();
+            ChiselDecalFades.Clear();
+#if UNITY_EDITOR
+            ChiselRenderObjects.DestroyLightmappedMaterials();
+#endif
+        }
+
+        /// <summary>
+        /// Builds every model in the open scenes again from its components, using nothing that was worked out before: no
+        /// nodes, meshes or caches. The baked lightmaps stay.
+        /// </summary>
         public static void Rebuild()
         {
             double endTime, startTime;
@@ -167,6 +184,7 @@ namespace Chisel.Components
 
                 startTime = fullStartTime;
                 Profiler.BeginSample("CSGManager.Clear");
+                ForgetCaches();
                 ChiselModelManager.Instance.ForgetSavedOutputs();
                 Chisel.Core.CompactHierarchyManager.Clear();
                 ChiselNodeHierarchyManager.FindAndReregisterAllNodes();
