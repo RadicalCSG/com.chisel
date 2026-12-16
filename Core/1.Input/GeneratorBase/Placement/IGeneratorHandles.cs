@@ -49,10 +49,10 @@ namespace Chisel.Core
     public static class IChiselHandleRendererExtensions
 	{
 
-		public static bool DoBoundsHandle(this IChiselHandles handles, ref MinMaxAABB box, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false)
+		public static bool DoBoundsHandle(this IChiselHandles handles, ref MinMaxAABB box, Vector3? snappingSteps = null, string undoMessage = null)
 		{
 			var bounds = box.ToBounds();
-			var result = handles.DoBoundsHandle(ref bounds, snappingSteps, undoMessage, fixedBottom);
+			var result = handles.DoBoundsHandle(ref bounds, snappingSteps, undoMessage);
 			box = bounds.ToMinMaxAABB();
 			return result;
 		}
@@ -668,15 +668,13 @@ namespace Chisel.Core
         bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null);
         bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle[] handles, float snappingStep = 0, string undoMessage = null);
         bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null);
-        bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null);
-        bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle[] handles, string undoMessage = null);
         bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null);
         bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle[] handles, string undoMessage = null);
 
 
         bool IsSufaceBackFaced(Vector3 point, Vector3 normal);
 
-        bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false);
+        bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null);
         bool DoShapeHandle(ref Curve2D shape, string undoMessage = null);
         bool DoShapeHandle(ref Curve2D shape, Matrix4x4 transformation, string undoMessage = null);
         bool DoRadiusHandle(ref float outerRadius, Vector3 direction, Vector3 position, bool renderDisc = true, string undoMessage = null);

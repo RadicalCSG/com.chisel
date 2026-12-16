@@ -146,7 +146,7 @@ namespace Chisel.Editors.Tests
             Assert.That(drawn.boxes, Is.EqualTo(new[] { kBounds }));
         }
 
-        public enum Dragged { Distance, Distances, Slider, Sliders, SliderPosition, SliderPositions, Turn, Turns, Shown }
+        public enum Dragged { Distance, Distances, Slider, Sliders, SliderPosition, SliderPositions, Shown }
 
         static void Drag(IChiselHandles handles, Dragged dragged, IChiselHandle handle)
         {
@@ -161,8 +161,6 @@ namespace Chisel.Editors.Tests
                 case Dragged.Sliders:         handles.DoSlider1DHandle(ref distance, Vector3.zero, Vector3.up, all); break;
                 case Dragged.SliderPosition:  handles.DoSlider1DHandle(ref position, Vector3.up, handle); break;
                 case Dragged.SliderPositions: handles.DoSlider1DHandle(ref position, Vector3.up, all); break;
-                case Dragged.Turn:            handles.DoCircleRotationHandle(ref distance, Vector3.zero, Vector3.up, handle); break;
-                case Dragged.Turns:           handles.DoCircleRotationHandle(ref distance, Vector3.zero, Vector3.up, all); break;
                 case Dragged.Shown:           handles.DoRenderHandles(all); break;
             }
             Assert.That(distance, Is.EqualTo(2));

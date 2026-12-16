@@ -585,30 +585,6 @@ namespace Chisel.Core
 
         const float kHiddenDashSize = 2.0f;
 
-        // Read only, along an angle line: how wide a step is there, the guard rails included: from the inside of an inner
-        // rail, or the inner cylinder, to the outer cylinder
-        void StepMeasurements(IChiselHandles handles, float angleInDegrees, bool atTheTop)
-        {
-            var low     = settings.origin.y;
-            var y       = atTheTop ? low + settings.height : low;
-            var angle   = math.radians(angleInDegrees);
-            var outward = new Vector3(math.sin(angle), 0, math.cos(angle));
-            var center  = new Vector3(settings.origin.x, y, settings.origin.z);
-
-            var outer   = ChiselSpiralStairs.RadiusOnSide(angle, angle, settings.outerDiameter * 0.5f * math.cos(math.PI / settings.outerSegments), settings.outerSegments);
-            var inner   = 0f;
-            if (settings.innerDiameter > 0)
-            {
-                var apothem = settings.innerDiameter * 0.5f * math.cos(math.PI / settings.innerSegments);
-                // beside a column the inner rail stands outside the cylinder, around an open middle inside it
-                if (settings.HaveInnerSide && !settings.HaveColumn)
-                    apothem = math.max(0, apothem - settings.sideWidth);
-                if (apothem > 0)
-                    inner = ChiselSpiralStairs.RadiusOnSide(angle, angle, apothem, settings.innerSegments);
-            }
-            handles.RenderDistanceMeasurement(center + outward * inner, center + outward * outer, outer - inner, "Step Width");
-        }
-
         // A cylinder's outline: the sides facing the camera drawn clearly, the ones facing away fainter. Its ends are dashed
         // all round, inside the whole circles that are dragged
         // returns the corners on its horizon, the last one found second

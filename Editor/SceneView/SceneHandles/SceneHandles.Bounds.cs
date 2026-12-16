@@ -62,14 +62,13 @@ namespace Chisel.Editors
 
         const float kShowPointThreshold = 0.00001f;
 
-        public static Bounds BoundsHandle(Bounds bounds, Quaternion rotation, IChiselHandleRenderer renderer, Vector3? snappingSteps = null, bool fixedBottom = false)
+        public static Bounds BoundsHandle(Bounds bounds, Quaternion rotation, IChiselHandleRenderer renderer, Vector3? snappingSteps = null)
         {
-            return BoundsHandle(bounds, rotation, renderer, Chisel.Editors.SceneHandles.NormalHandleCap, Chisel.Editors.SceneHandles.OutlinedDotHandleCap, snappingSteps, fixedBottom);
+            return BoundsHandle(bounds, rotation, renderer, Chisel.Editors.SceneHandles.NormalHandleCap, Chisel.Editors.SceneHandles.OutlinedDotHandleCap, snappingSteps);
         }
 
         // its edges are drawn by renderer, as a generator's outline is
-        // with a fixed bottom it has no handle there, and dragging an edge along it only moves the edge's other side
-        public static Bounds BoundsHandle(Bounds bounds, Quaternion rotation, IChiselHandleRenderer renderer, CapFunction sideCapFunction, CapFunction pointCapFunction, Vector3? snappingSteps = null, bool fixedBottom = false)
+        public static Bounds BoundsHandle(Bounds bounds, Quaternion rotation, IChiselHandleRenderer renderer, CapFunction sideCapFunction, CapFunction pointCapFunction, Vector3? snappingSteps = null)
         {
             var hotControl = GUIUtility.hotControl;
             bool isControlHot = false;
@@ -150,8 +149,6 @@ namespace Chisel.Editors
                 for (int i = 0; i < s_BoundsValues.Length; i++)
                 {
                     var id = s_BoundsControlIds[i];
-                    if (fixedBottom && i == 1)
-                        continue;
 
                     GUI.changed = false;
                     var localPoint	= s_BoundsSidePoint[i];
@@ -264,8 +261,6 @@ namespace Chisel.Editors
 
                 if (haveChanged)
                 {
-                    if (fixedBottom)
-                        s_BoundsValues[1] = min.y;
                     var size   = bounds.size;
 
                     center.x = (s_BoundsValues[3] + s_BoundsValues[0]) * 0.5f;

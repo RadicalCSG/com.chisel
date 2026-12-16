@@ -141,6 +141,65 @@ namespace Chisel.Editors.Tests
             Assert.That(previews.Count, Is.Zero);
         }
 
+        IEnumerator ShowUntilUpToDate(Material shown)
+        {
+            var until = EditorApplication.timeSinceStartup + kMaxSeconds;
+            do
+            {
+                previews.EndPaint();
+                previews.Ask(shown);
+                Assert.That(EditorApplication.timeSinceStartup, Is.LessThan(until), "its preview is made");
+                yield return null;
+            }
+            while (previews.Of(shown) == null || previews.IsBehind);
+        }
+
+        // Unity only makes a variant's preview again once the material it is a variant of is saved
+        [UnityTest]
+        public IEnumerator AVariant_IsShownAsItsUnsavedParentMakesIt()
+        {
+            SetColor(Color.red);
+            AssetDatabase.SaveAssetIfDirty(material);
+            var variant = new Material(material) { parent = material };
+            AssetDatabase.CreateAsset(variant, kFolder + "/Variant.mat");
+            AssetDatabase.SaveAssetIfDirty(variant);
+            var parent = material;
+            material = variant;
+            yield return Load();
+            yield return ShowUntilUpToDate(variant);
+            var before = MiddleOf(previews.Of(variant));
+            Assert.That(before.r, Is.GreaterThan(before.g), "as its parent was");
+
+            material = parent;
+            AssetDatabase.SaveAssetIfDirty(variant);
+            Assert.That(EditorUtility.IsDirty(variant), Is.False, "nothing of it is changed");
+            SetColor(Color.green);
+            var unitys = AssetPreview.GetAssetPreview(variant);
+            Assert.That(unitys == null || MiddleOf(unitys).r > MiddleOf(unitys).g, Is.True, "Unity doesn't follow the parent");
+            yield return ShowUntilUpToDate(variant);
+            var after = MiddleOf(previews.Of(variant));
+            Assert.That(after.g, Is.GreaterThan(after.r), "as its parent is now");
+            var picture = previews.Of(variant);
+            previews.Ask(variant);
+            Assert.That(previews.Of(variant), Is.SameAs(picture), "not made again while nothing changed");
+            Assert.That(EditorUtility.IsDirty(variant), Is.False, "it isn't changed itself");
+            // only read now: that marks a variant as changed when its parent was
+            Assert.That(variant.color, Is.EqualTo(Color.green), "it has its parent's color");
+
+            // saved, Unity makes its own; never the old one meanwhile
+            AssetDatabase.SaveAssetIfDirty(parent);
+            material = variant;
+            var until = EditorApplication.timeSinceStartup + 1;
+            while (EditorApplication.timeSinceStartup < until || IsLoading)
+            {
+                previews.EndPaint();
+                previews.Ask(variant);
+                var middle = MiddleOf(previews.Of(variant));
+                Assert.That(middle.g, Is.GreaterThan(middle.r));
+                yield return null;
+            }
+        }
+
         // a material changed again and again, as by dragging one of its values, takes no more memory each time
         [UnityTest]
         public IEnumerator NoCopiesAreLeftBehind()

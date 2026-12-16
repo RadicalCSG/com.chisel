@@ -461,7 +461,7 @@ namespace Chisel.Editors
                     var preview = sheetTexture != null ? sheetTexture : previews.Of(material);
                     if (preview != null)
                         GUI.DrawTexture(thumb, preview, ScaleMode.ScaleToFit);
-                    if (sheetTexture == null && AssetPreview.IsLoadingAssetPreview(material.GetEntityId()))
+                    if (sheetTexture == null && (previews.IsBehind || AssetPreview.IsLoadingAssetPreview(material.GetEntityId())))
                         Repaint();
                 }
             }

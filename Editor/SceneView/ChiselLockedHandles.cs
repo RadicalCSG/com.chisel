@@ -115,11 +115,9 @@ namespace Chisel.Editors
         public bool DoSlider1DHandle(ref Vector3 position, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null) { Draw(handle); return false; }
         public bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle[] handleArray, float snappingStep = 0, string undoMessage = null) { Draw(handleArray); return false; }
         public bool DoSlider1DHandle(ref float distance, Vector3 center, Vector3 direction, IChiselHandle handle, float snappingStep = 0, string undoMessage = null) { Draw(handle); return false; }
-        public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null) { Draw(handle); return false; }
-        public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle[] handleArray, string undoMessage = null) { Draw(handleArray); return false; }
         public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null) { Draw(handle); return false; }
         public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle[] handleArray, string undoMessage = null) { Draw(handleArray); return false; }
-        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false) { RenderBox(bounds); return false; }
+        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null) { RenderBox(bounds); return false; }
         public bool DoShapeHandle(ref Curve2D shape, string undoMessage = null) => false;
         public bool DoShapeHandle(ref Curve2D shape, Matrix4x4 transformation, string undoMessage = null) => false;
         public bool DoPathHandle(ref ChiselPath path, Curve2D endShape = null, string undoMessage = null) => false;

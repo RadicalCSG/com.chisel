@@ -8,13 +8,18 @@ namespace Chisel.Editors
     // The previews a view draws, each kept until the next one of its material is there: Unity destroys a preview as soon
     // as its material changes, and has none until it has rendered it again. Unity can render it while being asked for it,
     // which loses the rest of what is being painted, so it is only asked while laying out, and what is kept is painted.
+    // Unity doesn't make a variant's preview again for changes to its parent that aren't saved, so those are rendered here.
     // Holds copies of only what was drawn last
     sealed class ChiselKeptPreviews : IDisposable
     {
+        const string kName = "Chisel kept preview";
+
         struct Kept
         {
             public Texture2D copy;
-            public EntityId  source;    // the preview it is a copy of
+            public EntityId  source;    // Unity's preview when it was made
+            public bool      rendered;  // rendered here, not a copy of Unity's
+            public int       material;  // what the material was like when it was rendered here
             public int       paint;     // when it was drawn last
         }
 
@@ -22,7 +27,15 @@ namespace Chisel.Editors
         readonly List<EntityId> notDrawn = new();
         int paint;
 
+        // how long one paint may spend on rendering previews; the others wait for the next
+        const double kRenderSeconds = 0.008;
+        const int    kRenderSize    = 128;
+        double renderedSeconds;
+
         internal int Count => kept.Count;
+
+        /// <summary>Whether a preview couldn't be made yet, and the view should be painted again</summary>
+        public bool IsBehind { get; private set; }
 
         public ChiselKeptPreviews() { AssemblyReloadEvents.beforeAssemblyReload += Dispose; }
 
@@ -40,13 +53,38 @@ namespace Chisel.Editors
             var id      = material.GetEntityId();
             var preview = AssetPreview.GetAssetPreview(material);
             var known   = kept.TryGetValue(id, out var entry) && entry.copy != null;
-            if (preview == null && !known)
-                return;
-            if (preview != null && (!known || entry.source != preview.GetEntityId()))
+            var source  = preview != null ? preview.GetEntityId() : default;
+            if (HasUnsavedParent(material))
             {
-                entry.copy   = CopyOf(preview, known ? entry.copy : null);
-                entry.source = preview.GetEntityId();
+                var current = ChiselMaterialThumbnail.VersionOf(material);
+                if ((!known || !entry.rendered || entry.material != current) && Render(material) is { } texture)
+                {
+                    if (known)
+                        UnityEngine.Object.DestroyImmediate(entry.copy);
+                    entry = new Kept { copy = texture, source = source, rendered = true, material = current };
+                    known = true;
+                }
+                else if (!known && preview != null)
+                {
+                    // rather than none
+                    entry.copy   = CopyOf(preview, null);
+                    entry.source = source;
+                    known = true;
+                }
             }
+            else if (preview != null && known && entry.rendered && entry.source == source && entry.material == ChiselMaterialThumbnail.VersionOf(material))
+            {
+                // its parent was saved, and Unity still has the preview from before
+            }
+            else if (preview != null && (!known || entry.rendered || entry.source != source))
+            {
+                entry.copy     = CopyOf(preview, known ? entry.copy : null);
+                entry.source   = source;
+                entry.rendered = false;
+                known = true;
+            }
+            if (!known)
+                return;
             entry.paint = paint;
             kept[id] = entry;
         }
@@ -78,6 +116,47 @@ namespace Chisel.Editors
             }
             notDrawn.Clear();
             paint++;
+            renderedSeconds = 0;
+            IsBehind = false;
+        }
+
+        static bool HasUnsavedParent(Material material)
+        {
+            for (var parent = material.parent; parent != null; parent = parent.parent)
+            {
+                if (EditorUtility.IsDirty(parent))
+                    return true;
+            }
+            return false;
+        }
+
+        // null when this paint has spent its time, or the material has no preview
+        Texture2D Render(Material material)
+        {
+            if (renderedSeconds >= kRenderSeconds)
+            {
+                IsBehind = true;
+                return null;
+            }
+            var clock  = System.Diagnostics.Stopwatch.StartNew();
+            // a copy: an editor can change the material it is made for
+            var copy   = new Material(material) { hideFlags = HideFlags.HideAndDontSave };
+            var editor = UnityEditor.Editor.CreateEditor(copy);
+            try
+            {
+                var texture = editor.RenderStaticPreview(AssetDatabase.GetAssetPath(material), null, kRenderSize, kRenderSize);
+                if (texture == null)
+                    return null;
+                texture.name      = kName;
+                texture.hideFlags = HideFlags.HideAndDontSave;
+                return texture;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(editor);
+                UnityEngine.Object.DestroyImmediate(copy);
+                renderedSeconds += clock.Elapsed.TotalSeconds;
+            }
         }
 
         // on the GPU only, in the texture it had before when that fits
@@ -93,7 +172,7 @@ namespace Chisel.Editors
             {
                 reuse = new Texture2D(preview.width, preview.height, preview.format, preview.mipmapCount > 1, !preview.isDataSRGB)
                 {
-                    name      = "Chisel kept preview",
+                    name      = kName,
                     hideFlags = HideFlags.HideAndDontSave
                 };
                 reuse.Apply(false, true);
