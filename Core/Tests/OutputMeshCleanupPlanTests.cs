@@ -94,8 +94,14 @@ namespace Chisel.Core.Tests
                 foreach (var entry in cache)
                     entry.Value.Dispose();
                 work.Dispose(); neighbours.Dispose(); outlineBrushes.Dispose(); cache.Dispose(); memory.Dispose();
-                foreach (var o in outlines) o.Dispose();
+                FreeOutlines();
                 outlines.Dispose();
+            }
+
+            public void FreeOutlines()
+            {
+                foreach (var o in outlines) o.Dispose();
+                outlines.Clear();
             }
         }
 
@@ -109,6 +115,7 @@ namespace Chisel.Core.Tests
                 planned.work[i] = OutputMeshCleanup.CleanPlanned(planned.work[i], brushes.AsArray(), planned.neighbours.AsArray(), planned.outlines.AsArray(), planned.cache);
             using var patched = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(Allocator.Temp);
             OutputMeshCleanup.Finish(brushes, patched, planned.work, planned.cache, planned.memory);
+            planned.FreeOutlines(); // a later plan writes over them without freeing them
             Assert.That(patched.Length, Is.Zero, "every result kept by the cache");
         }
 

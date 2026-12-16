@@ -1120,6 +1120,8 @@ namespace Chisel.Components
             return hash;
         }
 
+        protected override bool MakesItsChildNodes => true;
+
         public override CSGTreeNode TopTreeNode 
         { 
             [MethodImpl(MethodImplOptions.AggressiveInlining)] get 

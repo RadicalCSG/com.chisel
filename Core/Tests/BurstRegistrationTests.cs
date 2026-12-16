@@ -93,9 +93,9 @@ namespace Chisel.Core.Tests
             Assert.That(definition.Validate(), Is.True, "the default definition is not valid");
             var pool = new GeneratorBranchJobPool<Generator>();
             var tree = CSGTree.Create(default(UnityEngine.EntityId));
+            var branch = tree.CreateBranch();
             try
             {
-                var branch = tree.CreateBranch();
                 pool.ScheduleUpdate(branch, definition.GetBranchGenerator(),
                                     BrushMeshManager.BuildInternalSurfaceArrayBlob(definition.RequiredSurfaceCount, Allocator.TempJob));
                 GeneratorJobPoolManager.ScheduleJobs(runInParallel: false).Complete();
@@ -105,6 +105,11 @@ namespace Chisel.Core.Tests
             {
                 GeneratorJobPoolManager.Clear();
                 pool.Dispose();
+                if (branch.Valid)
+                {
+                    branch.DestroyChildren(); // destroying the branch only detaches the brushes it was given
+                    branch.Destroy();
+                }
                 if (tree.Valid)
                     tree.Destroy();
             }

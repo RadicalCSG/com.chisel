@@ -210,7 +210,10 @@ namespace Chisel.Editors
 
                 // Destroy the treeNode that was part of the original Generator Component
                 if (topNode.Valid)
+                {
+                    topNode.DestroyChildren(); // destroying a node only detaches the nodes inside it
                     topNode.Destroy();
+                }
             }
             UnityEditor.Undo.SetCurrentGroupName(oneBrush ? $"Converted {nodeTypeName} to brush" : $"Converted {nodeTypeName} to multiple brushes");
             return result;

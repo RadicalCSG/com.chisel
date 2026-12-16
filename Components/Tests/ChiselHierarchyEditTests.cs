@@ -271,5 +271,50 @@ namespace Chisel.Components.Tests
             Update();
             Assert.That(TreeOrder(model), Is.EqualTo(SceneOrder(model.transform)));
         }
+
+        public enum Edit { OtherPlace, OtherParent, OtherModel, TheObjectBeforeItDeleted, ItsParentMoved }
+
+        // A generator's nodes are made again when its place in the hierarchy changes: the brushes it had go, also when it
+        // is made of several. What is in a composite that moves stays
+        [Test]
+        public void AGeneratorThatMoved_LeavesNoBrushesBehind([Values] Edit edit)
+        {
+            var model = Model("moved");
+            var other = Model("other");
+            Box("first", model.transform, new Vector3(9, 0, 0));
+            var group = Child("group", model.transform, Vector3.zero);
+            group.AddComponent<ChiselCompositeComponent>();
+            Box("in the group", group.transform, new Vector3(-9, 0, 0));
+            var stairs = Child("stairs", edit == Edit.ItsParentMoved ? group.transform : model.transform, Vector3.zero).AddComponent<ChiselLinearStairsComponent>();
+            Update();
+            var count = stairs.TopTreeNode.Count;
+            Assert.That(count, Is.GreaterThan(1), "stairs of several brushes");
+            var references = RegisteredMeshes.References();
+
+            for (int i = 0; i < 2; i++)
+            {
+                switch (edit)
+                {
+                    case Edit.OtherPlace:     stairs.transform.SetAsFirstSibling(); break;
+                    case Edit.OtherParent:    stairs.transform.SetParent(group.transform, false); break;
+                    case Edit.OtherModel:     stairs.transform.SetParent(other.transform, false); break;
+                    case Edit.ItsParentMoved: group.transform.SetAsFirstSibling(); break;
+                    case Edit.TheObjectBeforeItDeleted:
+                        Object.DestroyImmediate(model.transform.Find("first").gameObject);
+                        references--;
+                        break;
+                }
+                Update();
+                Assert.That(stairs.TopTreeNode.Count, Is.EqualTo(count), "the stairs have their brushes");
+                Assert.That(RegisteredMeshes.References(), Is.EqualTo(references), "brushes that still have a mesh");
+                if (edit == Edit.TheObjectBeforeItDeleted)
+                    break;
+                stairs.transform.SetParent(edit == Edit.ItsParentMoved ? group.transform : model.transform, false);
+                stairs.transform.SetAsLastSibling();
+                group.transform.SetAsLastSibling();
+                Update();
+                Assert.That(RegisteredMeshes.References(), Is.EqualTo(references), "brushes that still have a mesh, moved back");
+            }
+        }
     }
 }
