@@ -652,23 +652,9 @@ namespace Chisel.Editors
         #region Snapping
 
         internal static SnapSettings s_ToolSnapOverrides = SnapSettings.All;
-        internal static SnapSettings CurrentSnapSettings => SnapSettingsWith(Snapping.SnappingToggled, Snapping.SnapSettings, SnapsAngles) & s_ToolSnapOverrides;
-
-        static bool SnapsAngles => ChiselUVTool.Mode == ChiselUVMode.Rotate && Snapping.RotateSnappingEnabled;
-
-        // Toggled (Snapping.SnappingToggled), everything that snaps stops snapping; when nothing does, everything snaps
-        internal static SnapSettings SnapSettingsWith(bool toggled, SnapSettings settings, bool snapsAngles)
-        {
-            settings &= SnapSettings.AllUV;
-            if (!toggled)
-                return settings;
-            return settings != SnapSettings.None || snapsAngles ? SnapSettings.None : SnapSettings.AllUV;
-        }
-
-        internal static bool SnapsAnglesWith(bool toggled, SnapSettings settings, bool snapsAngles)
-        {
-            return toggled ? SnapSettingsWith(true, settings, snapsAngles) != SnapSettings.None : snapsAngles;
-        }
+        // What a point on a surface snaps to at the moment
+        internal static SnapSettings CurrentSnapSettings =>
+            Snapping.TranslateSnappingActive ? Snapping.SnapSettings & SnapSettings.AllUV & s_ToolSnapOverrides : SnapSettings.None;
 
         internal static bool s_PointHasSnapped     = false;
         internal static bool s_ForceVertexSnapping = false;
@@ -1090,7 +1076,7 @@ namespace Chisel.Editors
 
         internal static float SnapAngle(float rotatedAngle)
         {
-            if (!SnapsAnglesWith(Snapping.SnappingToggled, Snapping.SnapSettings, Snapping.RotateSnappingEnabled))
+            if (!Snapping.RotateSnappingActive)
                 return rotatedAngle;
             return ((int)(rotatedAngle / Snapping.RotateSnappingStep)) * Snapping.RotateSnappingStep;
         }
@@ -1431,7 +1417,7 @@ namespace Chisel.Editors
             var start   = s_SelectedHotspots[index];
             var details = surface.SurfaceDetails;
             var density = Mathf.Clamp(start.Density * Mathf.Sqrt(squaredScale), 1.0f / 64, 64);
-            if (GridSnapping)
+            if (Snapping.ScaleSnappingActive)
                 density = Mathf.Pow(2, Mathf.Round(Mathf.Log(density, 2)));
             details.hotspot.density = density;
             surface.SurfaceDetails = details;

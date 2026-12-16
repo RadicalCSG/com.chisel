@@ -10,6 +10,37 @@ namespace Chisel.Editors.Tests
     {
         const float kReach = 0.3f;
 
+        SnapToggles toggles;
+
+        [SetUp]
+        public void SetUp() => toggles = new SnapToggles(all: true);
+
+        [TearDown]
+        public void TearDown() => toggles.Dispose();
+
+        // in line with the second corner, then on it, then on the first, which closes the shape whether or not it snaps
+        [TestCase(3.9f, 2.6f, 4, 2.6f)]
+        [TestCase(3.9f, 0.1f, 4, 0)]
+        [TestCase(0.1f, 0.1f, 0, 0)]
+        public void OnlyTheFirstCorner_PullsWhenNothingSnaps(float x, float z, float snappedX, float snappedZ)
+        {
+            var points = new List<Vector3> { Vector3.zero, new(4, 0, 0), new(8, 0, 8), new(x, 0, z) };
+            Vector3 Snapped(bool held) => ChiselSnappingToggleTests.WithActionKey(held, () => PointDrawing.SnapToOwnCorners(points, kReach, out _, out _, out _));
+
+            Assert.That(Vector3.Distance(Snapped(held: false), new Vector3(snappedX, 0, snappedZ)), Is.LessThan(1e-5f), "snapping");
+            var closes = snappedX == 0;
+            Assert.That(Vector3.Distance(Snapped(held: true), closes ? Vector3.zero : points[3]), Is.LessThan(1e-5f), "the action key held");
+        }
+
+        // two corners don't make a shape to close
+        [Test]
+        public void WithTwoCorners_TheFirstDoesNotPull_WhenNothingSnaps()
+        {
+            var points = new List<Vector3> { Vector3.zero, new(4, 0, 0), new(0.1f, 0, 0.1f) };
+            var snapped = ChiselSnappingToggleTests.WithActionKey(true, () => PointDrawing.SnapToOwnCorners(points, kReach, out _, out _, out _));
+            Assert.That(snapped, Is.EqualTo(points[2]));
+        }
+
         [Test]
         public void NearAnEarlierCorner_TheCornerIsOnIt()
         {

@@ -85,7 +85,7 @@ namespace Chisel.Editors
         /// <summary>Puts the sliding decal at a point on a surface, facing it; with a grid, at the nearest point of that
         /// grid turned onto the surface (<see cref="Grid.SurfaceGridToWorld"/>). Returns the grid it snapped to on the
         /// surface, null when it didn't snap.</summary>
-        internal static Grid To(ChiselIntersection hit, Grid snapGrid = null)
+        internal static Grid To(in ChiselIntersection hit, Grid snapGrid = null)
         {
             var decal = s_Decal;
             if (decal == null || hit.treeNode == null)
@@ -97,11 +97,7 @@ namespace Chisel.Editors
             if (ChiselEditability.IsLocked(decal))
                 return null;
 
-            var point       = hit.worldPlaneIntersection;
-            var surfaceGrid = snapGrid != null ? new Grid(snapGrid.SurfaceGridToWorld(hit.worldPlane), snapGrid.Spacing) : null;
-            // the grid's up is the surface's normal: snapped along the other two, the point stays on the surface
-            if (surfaceGrid != null)
-                point = Snapping.SnapPoint(point, surfaceGrid, Axes.XZ);
+            var point = SnapOnSurface(hit, snapGrid, out var surfaceGrid);
 
             // the parent first: its undo record holds the decal's transform as it is now, which the move below would
             // otherwise leave out
@@ -127,6 +123,18 @@ namespace Chisel.Editors
             EditorUtility.SetDirty(decal);
             ChiselDecalManager.SetDirty();
             return surfaceGrid;
+        }
+
+        /// <summary>A grid turned onto a surface (<see cref="Grid.SurfaceGridToWorld"/>); null without a grid</summary>
+        internal static Grid SurfaceGrid(Grid grid, Plane surface) => grid != null ? new Grid(grid.SurfaceGridToWorld(surface), grid.Spacing) : null;
+
+        /// <summary>Where a decal goes on a surface: at the point that was hit, or with a grid at the nearest point of that
+        /// grid turned onto the surface, which surfaceGrid then is</summary>
+        internal static Vector3 SnapOnSurface(in ChiselIntersection hit, Grid snapGrid, out Grid surfaceGrid)
+        {
+            surfaceGrid = SurfaceGrid(snapGrid, hit.worldPlane);
+            // the grid's up is the surface's normal: snapped along the other two, the point stays on the surface
+            return surfaceGrid != null ? Snapping.SnapPoint(hit.worldPlaneIntersection, surfaceGrid, Axes.XZ) : hit.worldPlaneIntersection;
         }
 
         // The sliding decal under a brush, or back where it was in the hierarchy
@@ -179,12 +187,21 @@ namespace Chisel.Editors
             if (!same)
                 ChiselDecalEditor.SetEdge(trim, candidate);
 
-            var grid = snapGrid != null && trim.TrimFill == ChiselTrimFill.Single
-                     ? new Grid(snapGrid.SurfaceGridToWorld(candidate.plane), snapGrid.Spacing) : null;
-            transform.position = PlaceOnEdge(trim, candidate.at + s_GrabOnEdge, grid);
+            var grid = PutOnEdge(trim, candidate, candidate.at + s_GrabOnEdge, snapGrid);
             Undo.FlushUndoRecordObjects();
             EditorUtility.SetDirty(trim);
             ChiselDecalManager.SetDirty();
+            return grid;
+        }
+
+        /// <summary>Puts a trim decal at a point along the edge it lies on; one image goes where the edge crosses the lines
+        /// of a grid turned onto the surface, and stays whole on the edge. Returns the grid it snapped to, null when it
+        /// didn't.</summary>
+        internal static Grid PutOnEdge(ChiselDecalComponent trim, in ChiselDecalEditor.EdgeCandidate candidate, Vector3 at, Grid snapGrid)
+        {
+            // the place of an image that fills its edge shows nowhere
+            var grid = trim.TrimFill == ChiselTrimFill.Single ? SurfaceGrid(snapGrid, candidate.plane) : null;
+            trim.transform.position = PlaceOnEdge(trim, at, grid);
             return grid;
         }
 

@@ -169,9 +169,8 @@ namespace Chisel.Editors
                 return;
             var larger = key.x > 0 || key.y > 0;
             var step   = 1 + Mathf.Max(Snapping.ScaleSnappingStep, 0.01f);
-            // a hotspot's density snaps to powers of two with the grid, and is scaled by the square root of this
-            var snaps  = (ChiselUVToolCommon.CurrentSnapSettings & SnapSettings.UVGeometryGrid) != SnapSettings.None;
-            var hotspotStep = snaps ? 4 : step * step;
+            // a hotspot's density snaps to powers of two when scaling snaps, and is scaled by the square root of this
+            var hotspotStep = Snapping.ScaleSnappingActive ? 4 : step * step;
             ChiselUVToolCommon.ChangeSelectedSurfaces(() =>
                 ChiselUVScaleTool.ScaleSurfacesInWorldSpace(bounds.center, Vector3.up, larger ? 1 / step : step, larger ? 1.0f / hotspotStep : hotspotStep), FacesSceneView());
         }

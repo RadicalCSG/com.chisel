@@ -21,8 +21,7 @@ namespace Chisel.Editors.Tests
         FieldInfo duringSceneGui;
         System.Action<SceneView> sceneGuiHandlers;
         Vector3                 steps;
-        SnapSettings            snapSettings, snapMask;
-        ActiveTransformSnapping transformSettings;
+        SnapToggles             toggles;
         Matrix4x4               gridToWorld;
 
         [SetUp]
@@ -35,14 +34,9 @@ namespace Chisel.Editors.Tests
 
             // clicks snap onto the square's corners: snapping on, to a grid of 1 at the origin, whatever is set in the editor
             steps             = Snapping.MoveSnappingSteps;
-            snapSettings      = Snapping.SnapSettings;
-            snapMask          = Snapping.SnapMask;
-            transformSettings = Snapping.TransformSettings;
+            toggles           = new SnapToggles(all: true);
             gridToWorld       = Grid.DefaultGrid.GridToWorldSpace;
             Snapping.MoveSnappingSteps        = Vector3.one;
-            Snapping.SnapSettings             = SnapSettings.All;
-            Snapping.SnapMask                 = SnapSettings.All;
-            Snapping.TransformSettings        = ActiveTransformSnapping.All;
             Grid.DefaultGrid.GridToWorldSpace = Matrix4x4.identity;
 
             // Chisel's rect selection and drag and drop take part in a Layout only while the mouse is over the Scene view,
@@ -85,9 +79,7 @@ namespace Chisel.Editors.Tests
         {
             duringSceneGui.SetValue(null, sceneGuiHandlers);
             Snapping.MoveSnappingSteps        = steps;
-            Snapping.SnapSettings             = snapSettings;
-            Snapping.SnapMask                 = snapMask;
-            Snapping.TransformSettings        = transformSettings;
+            toggles.Dispose();
             Grid.DefaultGrid.GridToWorldSpace = gridToWorld;
             if (sceneView)
                 sceneView.Close();
@@ -191,7 +183,7 @@ namespace Chisel.Editors.Tests
             Snapping.MoveSnappingSteps        = new Vector3(3, 0.5f, 3);
             Snapping.SnapSettings             = SnapSettings.None;
             Snapping.SnapMask                 = SnapSettings.None;
-            Snapping.TransformSettings        = ActiveTransformSnapping.None;
+            EditorSnapSettings.snapEnabled    = false;
             Grid.DefaultGrid.GridToWorldSpace = grid;
 
             var other = new ChiselPolygonDecalDrawingTests();
@@ -201,7 +193,7 @@ namespace Chisel.Editors.Tests
                 Assert.That(Snapping.MoveSnappingSteps,        Is.EqualTo(Vector3.one));
                 Assert.That(Snapping.SnapSettings,             Is.EqualTo(SnapSettings.All));
                 Assert.That(Snapping.SnapMask,                 Is.EqualTo(SnapSettings.All));
-                Assert.That(Snapping.TransformSettings,        Is.EqualTo(ActiveTransformSnapping.All));
+                Assert.That(EditorSnapSettings.snapEnabled,    Is.True);
                 Assert.That(Grid.DefaultGrid.GridToWorldSpace, Is.EqualTo(Matrix4x4.identity));
             }
             finally
@@ -212,7 +204,7 @@ namespace Chisel.Editors.Tests
             Assert.That(Snapping.MoveSnappingSteps,        Is.EqualTo(new Vector3(3, 0.5f, 3)));
             Assert.That(Snapping.SnapSettings,             Is.EqualTo(SnapSettings.None));
             Assert.That(Snapping.SnapMask,                 Is.EqualTo(SnapSettings.None));
-            Assert.That(Snapping.TransformSettings,        Is.EqualTo(ActiveTransformSnapping.None));
+            Assert.That(EditorSnapSettings.snapEnabled,    Is.False);
             Assert.That(Grid.DefaultGrid.GridToWorldSpace, Is.EqualTo(grid));
         }
 
@@ -229,6 +221,28 @@ namespace Chisel.Editors.Tests
             Assert.That(decal, Is.Not.Null, "a decal is made");
 
             Assert.That(decal.Polygon.Count, Is.EqualTo(kSquare.Length));
+        }
+
+        // with snapping off the corners are where they're clicked, and near the first corner is still on it
+        [Test]
+        public void WithSnappingOff_ASquareIsDrawnWhereItIsClicked_AndCloses()
+        {
+            EditorSnapSettings.snapEnabled = false;
+            var floor = Floor();
+            foreach (var corner in kSquare)
+                Click(corner);
+            Click(kSquare[0] + new Vector3(0.1f, 0, 0));
+
+            var decal = DecalOf(floor);
+            Assert.That(decal, Is.Not.Null, "a decal is made");
+            Assert.That(decal.Polygon.Count, Is.EqualTo(kSquare.Length));
+            var corners = new List<Vector2>();
+            ChiselSurfaceShapes.Resolve(decal, out var frame, corners);
+            for (int i = 0; i < kSquare.Length; i++)
+            {
+                var clicked = kSquare[i] + kHandOffset;
+                Assert.That(corners.Exists(corner => Vector3.Distance(frame.MultiplyPoint3x4(corner), clicked) < 0.02f), Is.True, $"a corner at {clicked}");
+            }
         }
 
         const string kFolder = "Assets/__ChiselPolygonDecalDrawingTests";

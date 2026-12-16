@@ -47,6 +47,7 @@ namespace Chisel.Editors
             MaterialField(material);
             ReplaceSurfaceField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.transparent)));
             ChiselDecalEditor.FadeAndBorderFields(settings, targets);
+            ChiselDecalEditor.StackingField(targets);
 
             SurfaceFields(settings);
 
@@ -254,8 +255,6 @@ namespace Chisel.Editors
         static readonly int kCornerHandleHash = "ChiselDecalCorner".GetHashCode();
         static readonly List<Vector2> s_Corners = new();
         static readonly List<Vector3> s_Outline = new();
-        // How near (in pixels) the surface's corners and edges pull a dragged corner onto them
-        const float kSnapPixels = 10;
         const float kCornerSize = 0.06f;
 
         static readonly int kEdgeHandleHash = "ChiselDecalEdge".GetHashCode();
@@ -298,8 +297,8 @@ namespace Chisel.Editors
             return true;
         }
 
-        // A shape's corners where its surface has them: dragged along the surface (onto its edges and corners, where they
-        // stay), Ctrl-click takes one away; its edges dragged by their line, and with Shift held a dot on the edge under
+        // A shape's corners where its surface has them: dragged along the surface (when snapping onto its edges and corners,
+        // where they stay), Ctrl-click takes one away; its edges dragged by their line, and with Shift held a dot on the edge under
         // the mouse shows where a click adds a corner, which the drag then moves
         static void CornerHandles(ChiselPolygonDecalComponent decal)
         {
@@ -335,8 +334,7 @@ namespace Chisel.Editors
                 var moved = SceneHandles.Slider2DHandle(id, world, Vector3.zero, normal, right, up, size * kCornerSize, SceneHandles.DotHandleCap);
                 if (EditorGUI.EndChangeCheck())
                 {
-                    var reach = size * kSnapPixels / 80.0f;
-                    if (onSurface && ChiselSurfaceShapes.NearestOnOutline(s_Outline, moved, reach, reach * 1.5f, out var snapped))
+                    if (onSurface && ChiselPolygonDecalTool.TrySnapToOutline(s_Outline, moved, out var snapped))
                         moved = snapped;
                     s_Corners[i] = frame.inverse.MultiplyPoint3x4(moved);
                     SetCorners(decal, frame, "Move Polygon Decal Corner");

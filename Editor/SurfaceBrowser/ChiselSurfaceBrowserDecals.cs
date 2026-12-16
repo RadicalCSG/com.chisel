@@ -60,7 +60,7 @@ namespace Chisel.Editors
         // drag ends, leaves, is dropped, or anything else comes first (a reload, saving, play mode)
         public const string kPreviewName = "Decal Preview";
         static ChiselDecalComponent s_Preview;
-        static bool s_Every;
+        static bool s_Every, s_Snaps;
 
         public static ChiselDecalComponent PreviewDecal => s_Preview;
 
@@ -85,6 +85,7 @@ namespace Chisel.Editors
                 Object.DestroyImmediate(s_Preview.gameObject);
             s_Preview = null;
             s_HasEdge = false;
+            ShowGrid(null);
             ChiselDecalManager.SetDirty();
             SceneView.RepaintAll();
         }
@@ -112,14 +113,26 @@ namespace Chisel.Editors
         static void OnSceneSaving(UnityEngine.SceneManagement.Scene scene, string path) { ClearPreview(); }
         static void OnPlayModeChanged(PlayModeStateChange change) { ClearPreview(); }
 
-        // The preview where a drop at this point would place the decal; hidden where nothing would be placed
-        static void UpdatePreview(Image image, ChiselDecalShape shape, bool onSurface, ChiselIntersection hit, Vector2 mousePosition, bool every)
+        // the grid on the surface the preview snapped to, shown until the preview goes
+        static bool s_ShowsGrid;
+
+        static void ShowGrid(Grid surfaceGrid)
         {
+            if (surfaceGrid == null && !s_ShowsGrid)
+                return;
+            Grid.HoverGrid = surfaceGrid;
+            s_ShowsGrid    = surfaceGrid != null;
+        }
+
+        // The preview where a drop at this point would place the decal; hidden where nothing would be placed
+        static void UpdatePreview(Image image, ChiselDecalShape shape, bool onSurface, ChiselIntersection hit, Vector2 mousePosition, bool every, Grid snapGrid)
+        {
+            Grid surfaceGrid;
             if (shape == ChiselDecalShape.Trim)
             {
                 var decal = EnsurePreview(image);
                 ConfigureTrim(decal);
-                if (!ChiselDecalEditor.PlaceTrimAt(decal, mousePosition, recordUndo: false))
+                if (!ChiselDecalEditor.PlaceTrimAt(decal, mousePosition, snapGrid, out surfaceGrid, recordUndo: false))
                 {
                     ClearPreview();
                     // the edge under the mouse, which no trim can be put on
@@ -143,7 +156,7 @@ namespace Chisel.Editors
             } else if (onSurface)
             {
                 var decal = EnsurePreview(image);
-                ConfigureBox(decal, image.material, image.tile, hit.worldPlaneIntersection, hit.worldPlane.normal);
+                ConfigureBox(decal, image.material, image.tile, ChiselDecalSlide.SnapOnSurface(hit, snapGrid, out surfaceGrid), hit.worldPlane.normal);
                 OnPartOf(decal, hit, every);
                 // under the brush, as the placed decal will be
                 if (decal.transform.parent != hit.treeNode.transform)
@@ -156,6 +169,7 @@ namespace Chisel.Editors
                 ClearPreview();
                 return;
             }
+            ShowGrid(surfaceGrid);
             ChiselDecalManager.SetDirty();
         }
 
@@ -216,20 +230,22 @@ namespace Chisel.Editors
                 ClearPreview();
                 DragAndDrop.AcceptDrag();
                 DragAndDrop.SetGenericData(kDragKey, null);
-                // the drop may not say shift is down; what the drag last showed is what is placed
-                Drop(image, shape, onSurface, hit, evt.mousePosition, evt.shift || s_Every);
+                // the drop may not say which keys are down; what the drag last showed is what is placed
+                Drop(image, shape, onSurface, hit, evt.mousePosition, evt.shift || s_Every, s_Snaps ? Grid.ActiveGrid : null);
                 s_Every = false;
             } else
             {
                 s_Every = evt.shift;
-                UpdatePreview(image, shape, onSurface, hit, evt.mousePosition, evt.shift);
+                // snapped as a decal that is slid is
+                s_Snaps = Snapping.GridSnappingActive;
+                UpdatePreview(image, shape, onSurface, hit, evt.mousePosition, evt.shift, s_Snaps ? Grid.ActiveGrid : null);
                 sceneView.Repaint();
             }
             evt.Use();
         }
 
         // a box where it's dropped, a trim on the edge nearest to it; a polygon starts drawing
-        static void Drop(Image image, ChiselDecalShape shape, bool onSurface, ChiselIntersection hit, Vector2 mousePosition, bool every)
+        internal static void Drop(Image image, ChiselDecalShape shape, bool onSurface, ChiselIntersection hit, Vector2 mousePosition, bool every, Grid snapGrid)
         {
             ChiselSurfaceBrowserPrefs.MarkUsed(image.guid);
             switch (shape)
@@ -242,7 +258,7 @@ namespace Chisel.Editors
                     var decal = CreateTrim(image.material, image.tile);
                     if (decal == null)
                         return;
-                    if (!ChiselDecalEditor.PlaceTrimAt(decal, mousePosition))
+                    if (!ChiselDecalEditor.PlaceTrimAt(decal, mousePosition, snapGrid, out _))
                     {
                         ChiselEditability.TryDestroy(decal.gameObject);
                         return;
@@ -255,7 +271,7 @@ namespace Chisel.Editors
                 {
                     if (!onSurface)
                         return;
-                    var decal = CreateBoxAt(hit.treeNode.transform, image.material, image.tile, hit.worldPlaneIntersection, hit.worldPlane.normal);
+                    var decal = CreateBoxAt(hit.treeNode.transform, image.material, image.tile, ChiselDecalSlide.SnapOnSurface(hit, snapGrid, out _), hit.worldPlane.normal);
                     if (decal == null)
                         return;
                     OnPartOf(decal, hit, every);

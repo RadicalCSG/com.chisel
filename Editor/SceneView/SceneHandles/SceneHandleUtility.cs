@@ -187,52 +187,58 @@ namespace Chisel.Editors
             SceneHandles.Matrix = origMatrix;
         }
 
-        // Returns the parameter for the projection of the /point/ on the given line
-        public static float PointOnLineParameter(Vector3 point, Vector3 lineOrigin, Vector3 lineDirection)
+        // the sine of the angle to a plane below which the view is too flat to point at a place on it
+        const float kFlatView = 0.1f;
+
+        /// <summary>How far along a line the mouse moved, so that what is dragged along it stays under the mouse</summary>
+        /// <param name="start">where the mouse was when the drag began, in GUI space</param>
+        /// <param name="end">where the mouse is now, in GUI space</param>
+        /// <param name="origin">a point on the line, in world space</param>
+        /// <param name="direction">the direction of the line, of length 1, in world space</param>
+        /// <param name="across">the direction of a straight edge that is dragged along the line, which then stays under the
+        /// mouse wherever along the edge the mouse is. Without it the mouse counts as where it is on the line when moved
+        /// square to it on the screen.</param>
+        /// <returns>false when the line has no such place, as past the horizon, or when it is seen from its end</returns>
+        internal static bool TryCalcLineTranslation(Vector2 start, Vector2 end, Vector3 origin, Vector3 direction, out float distance, Vector3 across = default)
         {
-            return Vector3.Dot(lineDirection, (point - lineOrigin)) / lineDirection.sqrMagnitude;
+            distance = 0;
+            var camera   = Camera.current;
+            var startRay = HandleUtility.GUIPointToWorldRay(start);
+            var normal   = Vector3.Cross(direction, across).normalized;
+            if (Mathf.Abs(Vector3.Dot(normal, startRay.direction)) < kFlatView)
+            {
+                // the direction that is square to the line on the screen
+                var forward = camera.transform.forward;
+                var view    = camera.orthographic ? forward : (origin - camera.transform.position).normalized;
+                across = Vector3.ProjectOnPlane(Vector3.Cross(direction, view), forward);
+                if (across.sqrMagnitude < 1e-8f)
+                    return false;
+                normal = Vector3.Cross(direction, across).normalized;
+            }
+
+            var plane = new Plane(normal, origin);
+            if (!TryHit(plane, startRay, camera, out var from))
+            {
+                // dragged by a point beside the line's end: as far as from the line's origin
+                var originOnScreen = HandleUtility.WorldToGUIPoint(Handles.inverseMatrix.MultiplyPoint(origin));
+                end += originOnScreen - start;
+                from = origin;
+            }
+            if (!TryHit(plane, HandleUtility.GUIPointToWorldRay(end), camera, out var to))
+                return false;
+            var alongOnly = Vector3.Cross(across, normal);
+            distance = Vector3.Dot(alongOnly, to - from) / Vector3.Dot(alongOnly, direction);
+            return true;
         }
 
-        // Helper function for doing arrows.
-        public static float CalcLineTranslation(Vector2 start, Vector2 end, Vector3 origin, Vector3 direction)
+        // Where a ray hits a plane, no further away than the camera sees
+        static bool TryHit(Plane plane, Ray ray, Camera camera, out Vector3 point)
         {
-            // Apply handle matrix
-            //origin		= Handles.matrix.MultiplyPoint(origin);
-            //direction	= Handles.matrix.MultiplyVector(direction);
-
-
-            // The constrained direction is facing towards the camera, THATS BAD when the handle is close to the camera
-            // The origin goes through to the other side of the camera
-            float invert = 1.0F;
-            Vector3 cameraForward = Camera.current.transform.forward;
-            if (Vector3.Dot(direction, cameraForward) < 0.0F)
-                invert = -1.0F;
-
-            // Ok - Get the parametrization of the line
-            // p1 = start position, p2 = p1 + ConstraintDir.
-            // we then parametrize the perpendicular position of end into the line (p1-p2)
-            Vector3 cd = direction;
-            cd.y = -cd.y;
-            Camera cam = Camera.current;
-            Vector2 p1 = EditorGUIUtility.PixelsToPoints(cam.WorldToScreenPoint(origin));
-            Vector2 p2 = EditorGUIUtility.PixelsToPoints(cam.WorldToScreenPoint(origin + direction * invert));
-            Vector2 p3 = end;
-            Vector2 p4 = start;
-
-            if (p1 == p2)
-                return 0;
-
-            p3.y = -p3.y;
-            p4.y = -p4.y;
-
-            var lineDirection = p2 - p1;
-            float t0 = PointOnLineParameter(p4, p1, lineDirection);
-            float t1 = PointOnLineParameter(p3, p1, lineDirection);
-
-            float output = (t1 - t0) * invert;
-            return output;
+            var hit = plane.Raycast(ray, out var distance) && distance <= camera.farClipPlane;
+            point = hit ? ray.GetPoint(distance) : default;
+            return hit;
         }
-        
+
         //*
         public static Vector3 ProjectPointLine(Vector3 point, Vector3 lineStart, Vector3 lineEnd)
         {

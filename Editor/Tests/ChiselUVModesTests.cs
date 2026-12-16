@@ -502,26 +502,6 @@ namespace Chisel.Editors.Tests
             }
         }
 
-        // Control, when something snaps: nothing does. When nothing does: everything
-        [TestCase(SnapSettings.AllUV,          false, SnapSettings.AllUV,          SnapSettings.None)]
-        [TestCase(SnapSettings.UVGeometryGrid, false, SnapSettings.UVGeometryGrid, SnapSettings.None)]
-        [TestCase(SnapSettings.None,           false, SnapSettings.None,           SnapSettings.AllUV)]
-        [TestCase(SnapSettings.None,           true,  SnapSettings.None,           SnapSettings.None)]
-        public void Control_SwitchesSnapping(SnapSettings settings, bool snapsAngles, SnapSettings normal, SnapSettings toggled)
-        {
-            Assert.That(ChiselUVToolCommon.SnapSettingsWith(false, settings, snapsAngles), Is.EqualTo(normal));
-            Assert.That(ChiselUVToolCommon.SnapSettingsWith(true,  settings, snapsAngles), Is.EqualTo(toggled));
-        }
-
-        [TestCase(SnapSettings.None,  true,  false)]
-        [TestCase(SnapSettings.None,  false, true)]
-        [TestCase(SnapSettings.AllUV, false, false)]
-        public void Control_SwitchesSnappingOfAngles(SnapSettings settings, bool snapsAngles, bool toggled)
-        {
-            Assert.That(ChiselUVToolCommon.SnapsAnglesWith(false, settings, snapsAngles), Is.EqualTo(snapsAngles));
-            Assert.That(ChiselUVToolCommon.SnapsAnglesWith(true,  settings, snapsAngles), Is.EqualTo(toggled));
-        }
-
         ChiselBoxComponent SelectASurface()
         {
             var box = Box(Model(), Vector3.zero);

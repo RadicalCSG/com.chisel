@@ -56,10 +56,7 @@ namespace Chisel.Editors
         // what the clip tool keeps of the brushes it cuts
         public static ChiselClipMode	ClipMode                  { get; set; }
 
-        public static bool				RotateSnapping  { get { return Snapping.RotateSnappingEnabled; } set { Snapping.RotateSnappingEnabled = value; } }
         public static float 			RotateSnap      { get { return Snapping.RotateSnappingStep; } set { Snapping.RotateSnappingStep = value; } }
-
-        public static bool				ScaleSnapping   { get { return Snapping.ScaleSnappingEnabled; } set { Snapping.ScaleSnappingEnabled = value; } }
         public static float 			ScaleSnap       { get { return Snapping.ScaleSnappingStep; } set { Snapping.ScaleSnappingStep = value; } }
 
         readonly static Dictionary<string, bool> s_InToolBoxSettings = new();
@@ -82,12 +79,7 @@ namespace Chisel.Editors
             SelectBackFaces          = EditorPrefs.GetBool("SelectBackFaces",          false);
             ClipMode                 = (ChiselClipMode)EditorPrefs.GetInt("ClipMode", (int)ChiselClipMode.KeepBehind);
 
-            RotateSnapping	= EditorPrefs.GetBool ("RotateSnapping",	true);
-
-            ScaleSnapping	= EditorPrefs.GetBool ("ScaleSnapping",		true);
-
             Snapping.SnapSettings = (SnapSettings)EditorPrefs.GetInt("SnapSettings", (int)SnapSettings.All);
-            Snapping.TransformSettings = (ActiveTransformSnapping)EditorPrefs.GetInt("TransformSettings", (int)ActiveTransformSnapping.All);
 
             var toolBoxValues = EditorPrefs.GetString("InToolBox").Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
             s_InToolBoxSettings.Clear();
@@ -121,12 +113,7 @@ namespace Chisel.Editors
             EditorPrefs.SetBool("SelectBackFaces",          SelectBackFaces);
             EditorPrefs.SetInt("ClipMode",                  (int)ClipMode);
 
-            EditorPrefs.SetBool("RotateSnapping",	RotateSnapping);
-
-            EditorPrefs.SetBool("ScaleSnapping",	ScaleSnapping);
-
             EditorPrefs.SetInt("SnapSettings",	    (int)Snapping.SnapSettings);
-            EditorPrefs.SetInt("TransformSettings",	(int)Snapping.TransformSettings);
 
             var values = new StringBuilder();
             foreach (var pair in s_InToolBoxSettings)

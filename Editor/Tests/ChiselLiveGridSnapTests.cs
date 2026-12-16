@@ -8,9 +8,7 @@ namespace Chisel.Editors.Tests
     public class ChiselLiveGridSnapTests
     {
         Vector3                 m_Steps;
-        SnapSettings            m_SnapSettings;
-        SnapSettings            m_SnapMask;
-        ActiveTransformSnapping m_TransformSettings;
+        SnapToggles             m_Toggles;
         Matrix4x4               m_GridToWorld;
 
         // snapping on, to a grid at the origin, whatever is set in the editor
@@ -18,13 +16,8 @@ namespace Chisel.Editors.Tests
         public void SetUp()
         {
             m_Steps             = Snapping.MoveSnappingSteps;
-            m_SnapSettings      = Snapping.SnapSettings;
-            m_SnapMask          = Snapping.SnapMask;
-            m_TransformSettings = Snapping.TransformSettings;
+            m_Toggles           = new SnapToggles(all: true);
             m_GridToWorld       = Grid.DefaultGrid.GridToWorldSpace;
-            Snapping.SnapSettings             = SnapSettings.All;
-            Snapping.SnapMask                 = SnapSettings.All;
-            Snapping.TransformSettings        = ActiveTransformSnapping.All;
             Grid.DefaultGrid.GridToWorldSpace = Matrix4x4.identity;
         }
 
@@ -32,9 +25,7 @@ namespace Chisel.Editors.Tests
         public void TearDown()
         {
             Snapping.MoveSnappingSteps        = m_Steps;
-            Snapping.SnapSettings             = m_SnapSettings;
-            Snapping.SnapMask                 = m_SnapMask;
-            Snapping.TransformSettings        = m_TransformSettings;
+            m_Toggles.Dispose();
             Grid.DefaultGrid.GridToWorldSpace = m_GridToWorld;
         }
 

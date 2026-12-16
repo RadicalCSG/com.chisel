@@ -310,6 +310,7 @@ namespace Chisel.Core.Tests
                 Assert.That(ChiselEditability.TrySetParent(unsaved.transform, inLockedScene.transform, "Move"), Is.False,
                             "not into a locked scene either");
                 Assert.That(unsaved.transform.parent, Is.Null);
+                Assert.That(ChiselEditability.TrySetSiblingIndex(inLockedScene.transform, 0, "Reorder"), Is.False);
             }
             finally
             {
@@ -328,6 +329,9 @@ namespace Chisel.Core.Tests
 
             Assert.That(ChiselEditability.TrySetParent(child.transform, parent.transform, "Move"), Is.True);
             Assert.That(child.transform.parent, Is.EqualTo(parent.transform));
+            Assert.That(ChiselEditability.TrySetSiblingIndex(gone.transform, 0, "Reorder"), Is.True);
+            Assert.That(gone.transform.GetSiblingIndex(), Is.EqualTo(0));
+            Undo.IncrementCurrentGroup();
             Assert.That(ChiselEditability.TryDestroy(gone), Is.True);
             Assert.That(gone == null, Is.True);
             Undo.PerformUndo();

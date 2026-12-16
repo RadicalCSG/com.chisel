@@ -30,18 +30,6 @@ namespace Chisel.Editors
         All                     = ~0
     }
 
-    [Flags]
-    public enum ActiveTransformSnapping
-    {
-        None                    = 0,
-
-        Scale                   = 1,
-        Rotate                  = 2,
-        Translate               = 4,
-
-        All                     = ~0
-    }
-
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -91,22 +79,19 @@ namespace Chisel.Editors
         static bool IsFlagActive(SnapSettings flag) { return ((SnapSettings & SnapMask) & flag) == flag; }
         
 
-        public static ActiveTransformSnapping TransformSettings { get; set; } = ActiveTransformSnapping.All;
-        static bool IsFlagEnabled(ActiveTransformSnapping flag) { return (TransformSettings & flag) == flag; }
-        static void SetFlagEnabled(ActiveTransformSnapping flag, bool enabled)
-        {
-            var prevEnabled = IsFlagEnabled(flag);
-            if (prevEnabled == enabled)
-                return;
-            if (enabled)
-                TransformSettings |= flag;
-            else
-                TransformSettings &= ~flag;
-        }
-
-        // the action key toggles snapping, unless a tool uses it for something else while it is held
-        internal static bool	SnappingToggled			{ get { return EditorGUI.actionKey && !ActionKeyTaken; } }
+        // While a tool uses the action key for something else, it reverses nothing
         internal static bool    ActionKeyTaken;
+
+        // Unity's toggles, which read the other way round while the action key is held
+        static bool IsToggleActive(bool toggle) { return toggle != (ActionKeyTaken && EditorGUI.actionKey); }
+
+        /// <summary>Whether what is moved snaps: as Unity's snap toggle says, reversed while the action key is held.
+        /// <see cref="SnapSettings"/> says to what.</summary>
+        public static bool      TranslateSnappingActive { get { return IsToggleActive(EditorSnapSettings.snapEnabled); } }
+        /// <summary>Whether what is rotated snaps: as Unity's angle snap toggle says, reversed while the action key is held</summary>
+        public static bool      RotateSnappingActive    { get { return IsToggleActive(EditorSnapSettings.angleSnapEnabled); } }
+        /// <summary>Whether what is scaled snaps: as Unity's scale snap toggle says, reversed while the action key is held</summary>
+        public static bool      ScaleSnappingActive     { get { return IsToggleActive(EditorSnapSettings.scaleSnapEnabled); } }
 
         #region BoundsSnappingEnabled
         public static bool		BoundsSnappingEnabled
@@ -125,10 +110,8 @@ namespace Chisel.Editors
         {
             get
             {
-                if (!TranslateSnappingEnabled)
+                if (!TranslateSnappingActive)
                     return false;
-                if (SnappingToggled)
-                    return !(IsFlagActive(SnapSettings.GeometryBoundsToGrid) || IsFlagActive(SnapSettings.GeometryPivotToGrid));
                 return IsFlagActive(SnapSettings.GeometryBoundsToGrid);
             }
         }
@@ -150,10 +133,8 @@ namespace Chisel.Editors
         {
             get
             {
-                if (!TranslateSnappingEnabled)
+                if (!TranslateSnappingActive)
                     return false;
-                if (SnappingToggled)
-                    return !(IsFlagActive(SnapSettings.GeometryBoundsToGrid) || IsFlagActive(SnapSettings.GeometryPivotToGrid));
                 return IsFlagActive(SnapSettings.GeometryPivotToGrid);
             }
         }
@@ -186,7 +167,7 @@ namespace Chisel.Editors
         {
             get
             {
-                if (!TranslateSnappingEnabled)
+                if (!TranslateSnappingActive)
                     return false;
                 return IsFlagActive(SnapSettings.GeometryVertex);
             }
@@ -209,7 +190,7 @@ namespace Chisel.Editors
         {
             get
             {
-                if (!TranslateSnappingEnabled)
+                if (!TranslateSnappingActive)
                     return false;
                 return IsFlagActive(SnapSettings.GeometryEdge);
             }
@@ -232,7 +213,7 @@ namespace Chisel.Editors
         {
             get
             {
-                if (!TranslateSnappingEnabled)
+                if (!TranslateSnappingActive)
                     return false;
                 return IsFlagActive(SnapSettings.GeometrySurface);
             }
@@ -240,63 +221,6 @@ namespace Chisel.Editors
 
 
 
-        #region RotateSnappingEnabled
-        public static bool	RotateSnappingEnabled
-        {
-            get
-            {
-                return IsFlagEnabled(ActiveTransformSnapping.Rotate);
-            }
-            set
-            {
-                SetFlagEnabled(ActiveTransformSnapping.Rotate, value);
-            }
-        }
-        #endregion
-        public static bool	RotateSnappingActive
-        {
-            get
-            {
-                return RotateSnappingEnabled != SnappingToggled;
-            }
-        }
-        
-        #region ScaleSnappingEnabled
-        public static bool	ScaleSnappingEnabled
-        {
-            get
-            {
-                return IsFlagEnabled(ActiveTransformSnapping.Scale);
-            }
-            set
-            {
-                SetFlagEnabled(ActiveTransformSnapping.Scale, value);
-            }
-        }
-        #endregion
-        public static bool	ScaleSnappingActive
-        {
-            get
-            {
-                return ScaleSnappingEnabled != SnappingToggled;
-            }
-        }
-
-
-        #region TranslateSnappingEnabled
-        public static bool TranslateSnappingEnabled
-        {
-            get
-            {
-                return IsFlagEnabled(ActiveTransformSnapping.Translate);
-            }
-            set
-            {
-                SetFlagEnabled(ActiveTransformSnapping.Translate, value);
-            }
-        }
-        #endregion
-        
         #region UVGridSnappingEnabled
         public static bool UVGridSnappingEnabled
         {
@@ -314,7 +238,7 @@ namespace Chisel.Editors
         {
             get
             {
-                if (!TranslateSnappingEnabled)
+                if (!TranslateSnappingActive)
                     return false;
                 return UVGridSnappingEnabled;
             }
@@ -337,7 +261,7 @@ namespace Chisel.Editors
         {
             get
             {
-                if (!TranslateSnappingEnabled)
+                if (!TranslateSnappingActive)
                     return false;
                 return UVVertexSnappingEnabled;
             }
@@ -360,7 +284,7 @@ namespace Chisel.Editors
         {
             get
             {
-                if (!TranslateSnappingEnabled)
+                if (!TranslateSnappingActive)
                     return false;
                 return UVEdgeSnappingEnabled;
             }
@@ -581,7 +505,8 @@ namespace Chisel.Editors
         private Vector3			slidePosition;          // Current unsnapped position on the line, relative to slideOrigin
         private Vector3			snappedPosition;        // Current snapped position on the line, relative to slideOrigin
 
-        private Vector3			slideDirection;         // Direction of the line we're snapping on
+        private Vector3			slideDirection;
+        private Vector3			slideAcross;         // Direction of the edge that slides along it, zero for a point
         private float			snappingStep;           // Steps of the grid along the line
 
         private SnapResult1D	snapResult;
@@ -609,9 +534,12 @@ namespace Chisel.Editors
         public float			SnappingStep			{ get { return snappingStep; } set { snappingStep = value; } }
 
 
-        public void Initialize(Vector2 currentMousePosition, Vector3 slideStart, Vector3 slideDirection, float snappingStep)
+        /// <param name="slideAcross">the direction of a straight edge that slides, for which it stays under the mouse (see
+        /// <see cref="SceneHandleUtility.TryCalcLineTranslation"/>)</param>
+        public void Initialize(Vector2 currentMousePosition, Vector3 slideStart, Vector3 slideDirection, float snappingStep, Vector3 slideAcross = default)
         {
             this.slideDirection		= slideDirection.normalized;
+            this.slideAcross		= slideAcross;
             this.snappingStep		= snappingStep;
 
             this.slideStart         = slideStart;
@@ -749,7 +677,8 @@ namespace Chisel.Editors
 
         public bool Move(Vector2 currentMousePosition)
         {
-            var distanceOnLine	= SceneHandleUtility.CalcLineTranslation(this.startMousePosition, currentMousePosition, this.slideStart, this.slideDirection);
+            if (!SceneHandleUtility.TryCalcLineTranslation(this.startMousePosition, currentMousePosition, this.slideStart, this.slideDirection, out var distanceOnLine, this.slideAcross))
+                return false;
             var delta = this.slideDirection * distanceOnLine;
 
             // also when it is exactly where the drag started again: it was somewhere else before this

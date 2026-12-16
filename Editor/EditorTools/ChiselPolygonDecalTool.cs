@@ -125,7 +125,8 @@ namespace Chisel.Editors
                     CreateShape(surface, corners, transformation.GetColumn(0));
                 GUIUtility.ExitGUI();
             }
-            SnapToSurfaceOutline(transformation);
+            if (!SnapToFirstCorner(transformation))
+                SnapToSurfaceOutline(transformation);
 
             if (evt.type == EventType.Repaint && s_Points.Count > 1)
             {
@@ -177,8 +178,32 @@ namespace Chisel.Editors
         static int PlacedCorners(List<Vector3> points) => PointDrawing.PlacedCorners(points);
 
         static readonly List<Vector3> s_SurfaceOutline = new();
-        // How near (in pixels) the surface's corners and edges pull the corner being placed onto them
+        // How near (in pixels) a surface's corners and edges pull a decal's corner onto them
         const float kSnapPixels = 10;
+
+        /// <summary>When snapping, the corner or else the edge of a surface's outline that a decal's corner (in the world) is
+        /// near; false when it isn't near one</summary>
+        internal static bool TrySnapToOutline(List<Vector3> outline, Vector3 corner, out Vector3 snapped)
+        {
+            snapped = corner;
+            if (!Snapping.TranslateSnappingActive)
+                return false;
+            var reach = HandleUtility.GetHandleSize(corner) * kSnapPixels / 80.0f;
+            return ChiselSurfaceShapes.NearestOnOutline(outline, corner, reach, reach * 1.5f, out snapped);
+        }
+
+        // The corner following the mouse onto the first one it is near, which closes the shape, whether or not it snaps
+        static bool SnapToFirstCorner(Matrix4x4 transformation)
+        {
+            if (PlacedCorners(s_Points) < 3)
+                return false;
+            var first = transformation.MultiplyPoint3x4(s_Points[0]);
+            var mouse = transformation.MultiplyPoint3x4(s_Points[^1]);
+            if (Vector3.Distance(first, mouse) >= HandleUtility.GetHandleSize(first) * kSnapPixels / 80.0f)
+                return false;
+            s_Points[^1] = s_Points[0];
+            return true;
+        }
 
         // The corner following the mouse onto the surface's corner or edge it is near: a corner on an edge stays on it
         static void SnapToSurfaceOutline(Matrix4x4 transformation)
@@ -186,10 +211,8 @@ namespace Chisel.Editors
             if (s_Points.Count == 0 || !s_Surface.valid ||
                 !ChiselSurfaceShapes.SurfaceOutline(s_Surface.brush, s_Surface.surfaceIndex, s_SurfaceOutline, out _))
                 return;
-            var last  = s_Points.Count - 1;
-            var world = transformation.MultiplyPoint3x4(s_Points[last]);
-            var reach = HandleUtility.GetHandleSize(world) * kSnapPixels / 80.0f;
-            if (!ChiselSurfaceShapes.NearestOnOutline(s_SurfaceOutline, world, reach, reach * 1.5f, out var snapped))
+            var last = s_Points.Count - 1;
+            if (!TrySnapToOutline(s_SurfaceOutline, transformation.MultiplyPoint3x4(s_Points[last]), out var snapped))
                 return;
             s_Points[last] = transformation.inverse.MultiplyPoint3x4(snapped);
         }

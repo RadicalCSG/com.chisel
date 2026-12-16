@@ -45,6 +45,9 @@ namespace Chisel.Editors
             }
         }
 
+        // Unity's own handles snap to its grid in these tools too, as Chisel's do
+        public override bool gridSnapEnabled => true;
+
         public override GUIContent toolbarIcon => cachedToolbarContent;
 
         protected GUIContent cachedToolbarContent = new();

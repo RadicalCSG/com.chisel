@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using Chisel.Components;
 using Chisel.Core;
 using UnityEditor;
-using UnityEditor.IMGUI.Controls;
 using UnityEngine;
 
 namespace Chisel.Editors
@@ -15,37 +14,13 @@ namespace Chisel.Editors
     {
         const string kCreateMenuPath = "GameObject/Chisel/" + ChiselDecalComponent.kNodeTypeName;
 
-        // its dots only: the lines are the decal's gizmo's (ChiselDecalBoundsLines), with or without the dots
-        static readonly BoxBoundsHandle s_BoxHandle = new BoxBoundsHandle { wireframeColor = Color.clear, midpointHandleDrawFunction = SizeDotCap };
-
-        // in handle sizes
-        const float kSizeDotLine = 0.6f;
-
-        // A dot, and while the mouse is on it or drags it, a line out of the side it moves: so a dot isn't mistaken for
-        // the surface behind it, where a drag slides the decal
-        static void SizeDotCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
-        {
-            Handles.DotHandleCap(controlID, position, rotation, size, eventType);
-            if (eventType != EventType.Repaint ||
-                (GUIUtility.hotControl != controlID && (GUIUtility.hotControl != 0 || HandleUtility.nearestControl != controlID)))
-                return;
-            var outward = rotation * Vector3.forward;
-            if (Vector3.Dot(outward, position - s_BoxHandle.center) < 0)
-                outward = -outward;
-            using (new Handles.DrawingScope(SceneHandles.PreSelectionColor))
-            {
-                Handles.DotHandleCap(controlID, position, rotation, size, eventType);
-                Handles.DrawAAPolyLine(4.0f, position, position + outward * (HandleUtility.GetHandleSize(position) * kSizeDotLine));
-            }
-        }
-
         static readonly GUIContent kMaterialContent      = new GUIContent("Material", "What the decal draws with. A decal without a material draws nothing.");
         static readonly GUIContent kCenterContent        = new GUIContent("Center", "The center of the box, in the decal's own space.");
         static readonly GUIContent kRotateContent        = new GUIContent("Rotate", "Turns the image a quarter turn. A box decal's width and height swap with it, so the image keeps its shape; on a trim decal what ran along the edge runs across it.");
         static readonly GUIContent kRotateMinusContent   = new GUIContent("-90\u00B0", "A quarter turn counter-clockwise, as seen looking at the surface.");
         static readonly GUIContent kRotatePlusContent    = new GUIContent("+90\u00B0", "A quarter turn clockwise, as seen looking at the surface.");
-        static readonly GUIContent kSizeContent           = new GUIContent("Size", "X and Y are the image's width and height (for a perspective decal: at the center of the box), Z is how deep the decal reaches.");
-        static readonly GUIContent kOmniSizeContent       = new GUIContent("Size", "X and Y are the image's width and height on each surface; Z is the diameter of the sphere it reaches in, or its cube's edge.");
+        static readonly GUIContent kSizeContent           = new GUIContent("Size", "X and Y are the image's width and height (for a perspective decal: at the center of the box), Z is how deep the decal reaches. In the Scene view, drag the lines round the decal: they snap to the grid, Shift keeps the proportions and Alt moves both sides.");
+        static readonly GUIContent kOmniSizeContent       = new GUIContent("Size", "X and Y are the image's width and height on each surface; Z is the diameter of the sphere it reaches in, or its cube's edge. In the Scene view, drag the lines round the decal: they snap to the grid, Shift keeps the proportions and Alt moves both sides.");
         static readonly GUIContent kReachContent          = new GUIContent("Reach", "Sphere: every surface no further from the center than half of Size Z takes the decal. Cube: every surface passing through the cube of Size Z, turned with the decal.");
         static readonly GUIContent kSkewContent           = new GUIContent("Skew", "Shears the decal so its image is a parallelogram, in degrees: X leans the image's sides, Y its top and bottom. For slanted geometry such as stair stringers and ramps.");
         static readonly GUIContent kProjectionContent    = new GUIContent("Projection", "Orthographic keeps the image's size at every depth; perspective projects it from a point behind the box, like a projector. Omni goes out from the center in every direction: every surface it reaches takes the whole image, laid flat on it and turned as the decal is.");
@@ -77,7 +52,7 @@ namespace Chisel.Editors
         static readonly GUIContent kTrimEdgeContent      = new GUIContent("Edge", "The edge between two surfaces the trim lies on. In the Scene view the trim can also be dragged along its edge and onto others.");
         static readonly GUIContent kPickEdgeContent      = new GUIContent("Pick Edge", "Click an edge in the Scene view to put the trim on it. With Shift held every edge clicked is added, so the trim goes on round corners, until Shift is released. Escape stops.");
         static readonly GUIContent kTrimLengthContent    = new GUIContent("Edge Length", "The image's length along the edge.");
-        static readonly GUIContent kTrimHeightContent    = new GUIContent("Size", "The image's size across the edge, over both surfaces: each half reaches half of it into its surface.");
+        static readonly GUIContent kTrimHeightContent    = new GUIContent("Size", "The image's size across the edge, over both surfaces: each half reaches half of it into its surface. In the Scene view, drag the lines round the trim: they snap to the grid, and Shift keeps the proportions.");
         static readonly ChiselComponentInspectorMessageHandler s_Messages = new();
 
         // why the decals draw nothing, as the hierarchy shows it too
@@ -271,6 +246,7 @@ namespace Chisel.Editors
             MaterialFields(material, serializedObject.FindProperty(ChiselDecalComponent.kImageTileName),
                            isTrim ? serializedObject.FindProperty(ChiselDecalComponent.kTrimMirrorName) : null);
             FadeAndBorderFields(settings, targets);
+            StackingField(targets);
 
             var shape    = serializedObject.FindProperty(ChiselDecalComponent.kShapeName);
             EnumToggles(shape, kShapeContent, kShapeOptions, kShapeOptions.Length);
@@ -405,6 +381,12 @@ namespace Chisel.Editors
                 EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.hotspotBorder)), kHotspotBorderContent);
         }
 
+        internal static void StackingField(Object[] decals)
+        {
+            if (decals.Length == 1 && decals[0] is ChiselDecalBaseComponent decal)
+                ChiselDecalStacking.Field(decal);
+        }
+
         static void SurfaceOffsetField(SerializedProperty settings)
         {
             var offset = settings.FindPropertyRelative(nameof(ChiselDecalSettings.surfaceOffset));
@@ -490,28 +472,10 @@ namespace Chisel.Editors
                 ChiselDecalSlide.Handle(decal);
                 return;
             }
-            var settings = decal.Settings;
             var controlPoints = ChiselDecalSlide.ShowsControlPoints(Event.current);
             // with the Move tool Unity's move handle, unless shift hides it
             ChiselDecalMoveGizmo.HideUnityHandle(!controlPoints);
-            // the box handle in the decal's unsheared space, so a skewed decal's handle is its parallelogram
-            var skew = settings.projection == ChiselDecalProjection.Omni ? Unity.Mathematics.float2.zero : settings.skew;
-            if (controlPoints)
-            {
-                using (new Handles.DrawingScope(ChiselColors.DecalHandles.Value, decal.transform.localToWorldMatrix * (Matrix4x4)ChiselDecalSettings.SkewMatrix(skew)))
-                {
-                    s_BoxHandle.center = settings.center;
-                    s_BoxHandle.size   = settings.size;
-                    EditorGUI.BeginChangeCheck();
-                    s_BoxHandle.DrawHandle();
-                    if (EditorGUI.EndChangeCheck() && ChiselLockGUI.TryRecord(decal, "Resize Decal"))
-                    {
-                        settings.center = s_BoxHandle.center;
-                        settings.size   = s_BoxHandle.size;
-                        decal.Settings  = settings;
-                    }
-                }
-            }
+            ChiselDecalResizeHandle.Handle(decal);
             ChiselDecalRotateHandle.Handle(decal, ChiselEditGeneratorTool.IsActive());
             ChiselDecalSlide.Handle(decal);
             if (controlPoints)
@@ -530,6 +494,7 @@ namespace Chisel.Editors
                 DestroyImmediate(checker);
             EditorApplication.modifierKeysChanged -= RepaintSceneViews;
             keptPreviews?.Dispose();
+            ChiselDecalResizeHandle.End();
             ChiselDecalMoveGizmo.RestoreUnityHandle();
             // selecting something else stops picking, so it doesn't go on when the decal is selected again
             if (s_PickingFor != null && !Selection.Contains(s_PickingFor.gameObject))
@@ -563,15 +528,22 @@ namespace Chisel.Editors
         /// <summary>Whether there is an edge near a point of the scene view a trim decal can be put on</summary>
         internal static bool HasEdgeAt(Vector2 mousePosition) => FindEdge(mousePosition).valid;
 
-        /// <summary>Puts a trim decal on the edge nearest a point of the scene view; false when there is none</summary>
-        internal static bool PlaceTrimAt(ChiselDecalComponent decal, Vector2 mousePosition, bool recordUndo = true)
+        /// <summary>Puts a trim decal on the edge nearest a point of the scene view, one image where that edge crosses the
+        /// lines of a grid; false when there is none</summary>
+        internal static bool PlaceTrimAt(ChiselDecalComponent decal, Vector2 mousePosition, Grid snapGrid, out Grid surfaceGrid, bool recordUndo = true)
         {
-            var candidate = FindEdge(mousePosition);
+            return PlaceTrim(decal, FindEdge(mousePosition), snapGrid, out surfaceGrid, recordUndo);
+        }
+
+        internal static bool PlaceTrim(ChiselDecalComponent decal, in EdgeCandidate candidate, Grid snapGrid, out Grid surfaceGrid, bool recordUndo = true)
+        {
+            surfaceGrid = null;
             if (!candidate.valid)
                 return false;
             if (recordUndo && !ChiselLockGUI.TryRecord(new Object[] { decal, decal.transform }, "Place Trim Decal"))
                 return false;
             SetEdge(decal, candidate);
+            surfaceGrid = ChiselDecalSlide.PutOnEdge(decal, candidate, candidate.at, snapGrid);
             PutInModelOf(decal, candidate.a.brush, recordUndo);
             if (recordUndo)
                 EditorUtility.SetDirty(decal);
@@ -641,7 +613,7 @@ namespace Chisel.Editors
 
         /// <summary>An edge clicked while picking: the trim goes onto it, which ends picking; with shift the edge is
         /// added to the ones it lies on, and picking goes on. Without an edge there nothing happens.</summary>
-        internal static void ClickEdge(ChiselDecalComponent decal, in EdgeCandidate candidate, bool shift)
+        internal static void ClickEdge(ChiselDecalComponent decal, in EdgeCandidate candidate, bool shift, Grid snapGrid = null)
         {
             if (!candidate.valid)
                 return;
@@ -662,6 +634,7 @@ namespace Chisel.Editors
                 if (!ChiselLockGUI.TryRecord(new Object[] { decal, decal.transform }, kUndoName))
                     return;
                 SetEdge(decal, candidate);
+                ChiselDecalSlide.PutOnEdge(decal, candidate, candidate.at, snapGrid);
             }
             EditorUtility.SetDirty(decal);
             if (shift)
@@ -707,7 +680,7 @@ namespace Chisel.Editors
                 case EventType.MouseDown:
                     if (evt.button != 0 || evt.alt)
                         break;
-                    ClickEdge(decal, FindEdge(evt.mousePosition), evt.shift);
+                    ClickEdge(decal, FindEdge(evt.mousePosition), evt.shift, Snapping.GridSnappingActive ? Grid.ActiveGrid : null);
                     s_Candidate = default;
                     evt.Use();
                     break;

@@ -47,6 +47,9 @@ namespace Chisel.Components
 
         [SerializeField] Material material;
         [SerializeField] ChiselDecalSettings settings = ChiselDecalSettings.Default;
+
+        /// <summary>The settings as they are stored, without what <see cref="Settings"/> takes from the material</summary>
+        internal ref readonly ChiselDecalSettings StoredSettings => ref settings;
         // Empty: every surface the decal reaches. Otherwise only these, and nothing when none of them exists.
         [SerializeField] List<ChiselDecalSurfaceTarget> targets = new();
 

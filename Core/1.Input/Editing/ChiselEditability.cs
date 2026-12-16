@@ -272,6 +272,20 @@ namespace Chisel.Core
             return true;
         }
 
+        /// <summary>Puts transform at a place among its siblings, recorded for undo; false, with nothing moved, when it or
+        /// its parent is locked or checking them out fails</summary>
+        public static bool TrySetSiblingIndex(Transform transform, int index, string undoName)
+        {
+            if (!transform || !TryMakeEditable(transform.parent ? new Object[] { transform, transform.parent } : new Object[] { transform }))
+                return false;
+#if UNITY_EDITOR
+            Undo.SetSiblingIndex(transform, index, undoName);
+#else
+            transform.SetSiblingIndex(index);
+#endif
+            return true;
+        }
+
         /// <summary>Destroys obj, recorded for undo; false, with nothing destroyed, when it is locked or checking it out
         /// fails</summary>
         public static bool TryDestroy(Object obj)
