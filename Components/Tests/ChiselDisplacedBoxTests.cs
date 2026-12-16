@@ -95,6 +95,25 @@ namespace Chisel.Components.Tests
             AreEqual(Vector3.zero, DrawnBounds(model).min, "the bottom stays");
         }
 
+        // A displaced box is made of several brushes: they go when its nodes are made again, and it looks the same
+        [Test]
+        public void ADisplacedBoxThatMoved_LeavesNoBrushesBehind()
+        {
+            var box = Box(out var model);
+            box.SetSurfaceDisplacement(Top(0.5f));
+            var before = new GameObject("before");
+            before.transform.SetParent(model.transform, false);
+            Update();
+            Assert.That(box.TopTreeNode.Count, Is.GreaterThan(1), "a box of several brushes");
+            var references = RegisteredMeshes.References();
+
+            before.transform.SetAsFirstSibling();
+            box.transform.SetParent(before.transform, false);
+            Update();
+            Assert.That(RegisteredMeshes.References(), Is.EqualTo(references), "brushes that still have a mesh");
+            AreEqual(new Vector3(2, 1.5f, 2), DrawnBounds(model).max, "raised");
+        }
+
         [Test]
         public void AGridReachingPastTheTop_RaisesNothingBeyondTheBox()
         {

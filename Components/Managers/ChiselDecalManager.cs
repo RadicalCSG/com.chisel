@@ -96,6 +96,8 @@ namespace Chisel.Components
             Application.quitting += DisposeBoxes;
 #if UNITY_EDITOR
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += DisposeBoxes;
+            // the editor can close without raising Application.quitting
+            UnityEditor.EditorApplication.quitting += DisposeBoxes;
 #endif
         }
 

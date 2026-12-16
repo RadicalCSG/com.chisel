@@ -19,6 +19,8 @@ namespace Chisel.Components
 		{
 			UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
 			UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
+			UnityEditor.EditorApplication.quitting -= OnBeforeAssemblyReload;
+			UnityEditor.EditorApplication.quitting += OnBeforeAssemblyReload;
 		}
 
 		static void OnBeforeAssemblyReload() 

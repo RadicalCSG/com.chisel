@@ -48,6 +48,8 @@ namespace Chisel.Core
         {
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= OnAssemblyReload;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += OnAssemblyReload;
+            UnityEditor.EditorApplication.quitting -= OnAssemblyReload;
+            UnityEditor.EditorApplication.quitting += OnAssemblyReload;
         }
          
         private static void OnAssemblyReload()

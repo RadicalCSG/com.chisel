@@ -19,6 +19,10 @@ namespace Chisel.Components
         internal virtual bool           IsActive            { get { return isActiveAndEnabled; } }
         public virtual bool             IsContainer         { get { return false; } }
 
+        /// <summary>Whether the nodes inside its own tree node are all made by this component, and go with it. Otherwise
+        /// they are other components' nodes</summary>
+        protected virtual bool          MakesItsChildNodes  { get { return false; } }
+
 
         [NonSerialized] [HideInInspector] public readonly ChiselHierarchyItem hierarchyItem;
 
@@ -115,7 +119,12 @@ namespace Chisel.Components
         {
             var topNode = TopTreeNode;
             if (!doNotDestroy && topNode.Valid)
+            {
+                // destroying a node only detaches the nodes inside it
+                if (MakesItsChildNodes)
+                    topNode.DestroyChildren();
                 topNode.Destroy();
+            }
             TopTreeNode = default;
         }
 

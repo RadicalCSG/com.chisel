@@ -156,9 +156,9 @@ namespace Chisel.Core.Tests
         {
             using var batchedPool = new GeneratorBranchJobPool<BatchedGenerator>();
             var tree = CSGTree.Create(default(UnityEngine.EntityId));
+            var branch = tree.CreateBranch();
             try
             {
-                var branch = tree.CreateBranch();
                 batchedPool.ScheduleUpdate(branch, new BatchedGenerator { disposed = (int*)disposed.GetUnsafePtr(), batches = batches, fail = fail, extra = extra },
                                          BrushMeshManager.BuildInternalSurfaceArrayBlob(6, Allocator.TempJob));
                 GeneratorJobPoolManager.ScheduleJobs(runInParallel: true).Complete();
@@ -167,6 +167,11 @@ namespace Chisel.Core.Tests
             finally
             {
                 GeneratorJobPoolManager.Clear();
+                if (branch.Valid)
+                {
+                    branch.DestroyChildren(); // destroying the branch only detaches the brushes it was given
+                    branch.Destroy();
+                }
                 if (tree.Valid)
                     tree.Destroy();
             }

@@ -150,5 +150,34 @@ namespace Chisel.Editors.Tests
             Assert.That(root.GetComponentsInChildren<ChiselBrushComponent>().Length, Is.EqualTo(1), "one brush");
             Assert.That(UnityEditor.Undo.GetCurrentGroupName(), Is.EqualTo("Converted Cylinder to brush"));
         }
+
+        static int MeshReferences()
+        {
+            using var meshes = ChiselMeshLookup.Value.brushMeshBlobCache.GetValueArray(Unity.Collections.Allocator.Temp);
+            var references = 0;
+            foreach (var mesh in meshes)
+                references += mesh.refCount;
+            return references;
+        }
+
+        // The brushes a generator made go when it is converted: only the new ones have a mesh
+        [Test]
+        public void ConvertedStairs_LeaveNoBrushesBehind()
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            created.Add(model.gameObject);
+            UpdateModels();
+            var before = MeshReferences();
+            var stairs = new GameObject("Stairs").AddComponent<ChiselLinearStairsComponent>();
+            stairs.transform.SetParent(model.transform, false);
+            UpdateModels();
+
+            var root = stairs.gameObject;
+            Assert.That(ConvertToBrushesButton.ConvertToBrushes(stairs), Is.True);
+            UpdateModels();
+            var brushes = root.GetComponentsInChildren<ChiselBrushComponent>().Length;
+            Assert.That(brushes, Is.GreaterThan(1), "stairs of several brushes");
+            Assert.That(MeshReferences() - before, Is.EqualTo(brushes), "brushes that have a mesh");
+        }
     }
 }
