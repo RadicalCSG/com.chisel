@@ -68,6 +68,8 @@ namespace Chisel.Core
             if (!curveBlob.IsCreated || !pathBlob.IsCreated)
                 return false;
 
+            if (polygonVerticesList.IsCreated) polygonVerticesList.Dispose();
+            if (polygonVerticesSegments.IsCreated) polygonVerticesSegments.Dispose();
             ref var curve = ref curveBlob.Value;
             if (!curve.ConvexPartition(curveSegments, out polygonVerticesList, out polygonVerticesSegments))
                 return false;

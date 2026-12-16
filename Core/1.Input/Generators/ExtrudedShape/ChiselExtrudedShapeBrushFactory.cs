@@ -1021,8 +1021,9 @@ namespace Chisel.Core
         }
 
         // Each convex piece each step of the path is built of, for each piece of the shape: the piece, or its parts where
-        // the step bends round a point inside it (StepParts). sources has, for each corner of a piece, the corner of the
-        // shape whose side the edge from it is part of (none: itself). Not of a path that twists the shape (TwistsShape)
+        // the step bends round a point inside it (StepParts). A piece scaled to nothing at both ends of a step has no
+        // volume there, and is left out. sources has, for each corner of a piece, the corner of the shape whose side the
+        // edge from it is part of (none: itself). Not of a path that twists the shape (TwistsShape)
         internal static bool ForEachStepPiece<T>(ref T piece, in UnsafeList<SegmentVertex> polygonVerticesArray, in UnsafeList<int> polygonVerticesSegments,
                                                  in UnsafeList<float4x4> pathMatrices) where T : struct, IStepPiece
         {
@@ -1036,6 +1037,8 @@ namespace Chisel.Core
                     {
                         var matrix0 = pathMatrices[s - 1];
                         var matrix1 = pathMatrices[s];
+                        if (IsAPoint(in polygonVerticesArray, range, matrix0) && IsAPoint(in polygonVerticesArray, range, matrix1))
+                            continue;
                         if (!CrossesItsTurn(in polygonVerticesArray, range, matrix0, matrix1))
                         {
                             if (!piece.Piece(in polygonVerticesArray, range, default, matrix0, matrix1, s - 1))
@@ -1204,10 +1207,6 @@ namespace Chisel.Core
                 return false;
             }
             brushMeshes[brushMeshIndex] = BlobAssetReference<BrushMeshBlob>.Null;
-
-            // both its ends scaled to nothing: the step has no volume, and no brush
-            if (IsAPoint(in polygonVerticesArray, range, from) && IsAPoint(in polygonVerticesArray, range, to))
-                return true;
 
             // a side out of its plane: the piece is the convex hull of its two ends, as a warped cylinder is (folding
             // each side into two triangles would fold the brush in where they meet); so is one with a corner past the

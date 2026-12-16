@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
 using Unity.Jobs;
+using UnityEngine;
 
 namespace Chisel.Core.Tests
 {
@@ -147,6 +149,44 @@ namespace Chisel.Core.Tests
                 if (tree.Valid)
                     tree.Destroy();
             }
+        }
+
+        // builds a shape scaled to nothing all along its path by the pool: returns how many brushes its branch got
+        static int BuildAShapeWithoutVolume()
+        {
+            var definition = new ChiselExtrudedShapeDefinition();
+            definition.Reset();
+            definition.path = new ChiselPath(new[] { new ChiselPathPoint(Vector3.zero, 0), new ChiselPathPoint(Vector3.up, 0) });
+            Assert.That(definition.Validate(), Is.True);
+
+            using var pool = new GeneratorBranchJobPool<ChiselExtrudedShape>();
+            var tree = CSGTree.Create(default(EntityId));
+            try
+            {
+                var branch = tree.CreateBranch();
+                pool.ScheduleUpdate(branch, definition.GetBranchGenerator(),
+                                    BrushMeshManager.BuildInternalSurfaceArrayBlob(definition.RequiredSurfaceCount, Allocator.TempJob));
+                GeneratorJobPoolManager.ScheduleJobs(runInParallel: true).Complete();
+                return branch.Count;
+            }
+            finally
+            {
+                GeneratorJobPoolManager.Clear();
+                if (tree.Valid)
+                    tree.Destroy();
+            }
+        }
+
+        // It has no batches, so the pool makes it ready to build a second time, to count its brushes at once
+        [Test]
+        public void AShapeWithoutVolume_GetsNoBrushes_AndLeavesNothingBehind()
+        {
+            // the lists and caches that grow once are made first
+            BuildAShapeWithoutVolume();
+            BuildAShapeWithoutVolume();
+            UnsafeUtility.CheckForLeaks();
+            Assert.That(BuildAShapeWithoutVolume(), Is.Zero);
+            Assert.That(UnsafeUtility.CheckForLeaks(), Is.Zero, "allocations left behind");
         }
     }
 }

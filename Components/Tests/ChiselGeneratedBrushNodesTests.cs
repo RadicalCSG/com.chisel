@@ -65,6 +65,57 @@ namespace Chisel.Components.Tests
             return extruded;
         }
 
+        T InAModel<T>() where T : ChiselGeneratorComponent
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            created.Add(model.gameObject);
+            var generator = new GameObject("Generator").AddComponent<T>();
+            generator.transform.SetParent(model.transform, false);
+            return generator;
+        }
+
+        // A step of the path scaled to nothing at both its ends has no volume: it gets no brush, as one without a mesh is
+        // logged as an error (which fails the test) each time it is built
+        [TestCase("1 0 0 1",   0,  2)]
+        [TestCase("1 0 0 0 1", 0,  2)]
+        [TestCase("0 0 1",     0,  1)]
+        [TestCase("1 0 0",     0,  1)]
+        [TestCase("0 0",       0,  0)]
+        [TestCase("1 0 0 1",   30, -1)]
+        public void AStepOfAPathWithoutVolume_GetsNoBrush(string scales, float roll, int expected)
+        {
+            var extruded = InAModel<ChiselExtrudedShapeComponent>();
+            var points   = System.Array.ConvertAll(scales.Split(' '), float.Parse);
+            extruded.definition.path = new ChiselPath(System.Array.ConvertAll(points, scale => new ChiselPathPoint(Vector3.zero, scale)));
+            for (int i = 0; i < points.Length; i++)
+            {
+                extruded.definition.path.segments[i].position = new Vector3(0, 2 * i, 0);
+                extruded.definition.path.segments[i].roll     = roll * i;
+            }
+            extruded.OnValidate();
+            UpdateModels();
+
+            var brushes = BrushesOf(extruded);
+            if (expected >= 0)
+                Assert.That(brushes.Count, Is.EqualTo(expected), "brushes");
+            else
+                Assert.That(brushes, Is.Not.Empty);
+            foreach (var (_, mesh) in brushes)
+                Assert.That(mesh, Is.Not.Zero, "a brush without a mesh");
+        }
+
+        // the same for a shape too small to have volume wherever it is turned to
+        [Test]
+        public void ARevolvedShapeWithoutVolume_GetsNoBrushes()
+        {
+            const float kSize = 1e-4f;
+            var revolved = InAModel<ChiselRevolvedShapeComponent>();
+            revolved.definition.shape = new Curve2D(new[] { new CurveControlPoint2D(0, 0), new CurveControlPoint2D(kSize, 0), new CurveControlPoint2D(kSize, kSize), new CurveControlPoint2D(0, kSize) });
+            revolved.OnValidate();
+            UpdateModels();
+            Assert.That(BrushesOf(revolved), Is.Empty);
+        }
+
         // the generator's brushes in the order they are its children, and the mesh of each
         static List<(CSGTreeBrush brush, int mesh)> BrushesOf(ChiselGeneratorComponent generator)
         {
