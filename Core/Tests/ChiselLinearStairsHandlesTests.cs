@@ -20,12 +20,16 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void TheirBox_HasAHandleAtTheBottom()
+        public void TheirBox_IsSizedFromTheBottom()
         {
             var definition = Stairs();
             var handles = new FakeChiselHandles();
+            var min = new Vector3(-1.5f, -1, -2);
+            var max = new Vector3( 1.5f,  1,  4);
+            handles.boundsDraggedTo = new Bounds((min + max) * 0.5f, max - min);
             definition.OnEdit(handles);
-            Assert.That(handles.boundsFixedBottom, Is.False);
+            Assert.That(definition.settings.bounds.Min.y, Is.EqualTo(-1).Within(1e-4f), "the bottom");
+            Assert.That(definition.settings.bounds.Max.y, Is.EqualTo(1).Within(1e-4f), "the top stays");
         }
 
         // a side dragged past the one across from it: a box handle gives its size back negative

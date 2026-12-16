@@ -288,8 +288,6 @@ namespace Chisel.Core.Tests
             return true;
         }
 
-        public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null) { return false; }
-        public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle[] handles, string undoMessage = null) { return false; }
         public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null)
         {
             if (!circleToDrag.HasValue || Mathf.Abs(distance - circleToDrag.Value.from) > 1e-4f)
@@ -303,11 +301,8 @@ namespace Chisel.Core.Tests
         // the box the next box handle is dragged to, as the box handle gives it: a side dragged past the one across from it
         // leaves its size negative
         public Bounds? boundsDraggedTo;
-        // whether the last box handle had its bottom fixed
-        public bool? boundsFixedBottom;
-        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false)
+        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null)
         {
-            boundsFixedBottom = fixedBottom;
             if (!boundsDraggedTo.HasValue)
                 return false;
             bounds = boundsDraggedTo.Value;

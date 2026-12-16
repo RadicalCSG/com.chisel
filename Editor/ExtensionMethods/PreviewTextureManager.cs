@@ -75,6 +75,14 @@ namespace Chisel.Editors
             public Texture2D texture;
             public Vector3   direction;
             public Vector2   size;
+            public int       material;  // what the material was like, its parents' values included
+            public uint      imports;   // and what it uses: any import can change its textures or shader
+
+            public bool IsOf(Material shown, Vector3 shownDirection, Vector2 shownSize)
+            {
+                return texture && direction == shownDirection && size == shownSize &&
+                       material == ChiselMaterialThumbnail.VersionOf(shown) && imports == AssetDatabase.GlobalArtifactDependencyVersion;
+            }
         }
 
         readonly static Dictionary<Material, Preview>    s_MaterialTextures   = new Dictionary<Material, Preview>();
@@ -130,15 +138,15 @@ namespace Chisel.Editors
             return previewUtility.EndStaticPreview();
         }
 
-        // Returns the material's last preview, rendered again on a repaint when its direction or size changed; until
-        // then the old one is shown, so dragging the preview around keeps it on screen
+        // Returns the material's last preview, rendered again on a repaint when its direction, its size or the material
+        // changed; until then the old one is shown, so dragging the preview around keeps it on screen
         public static Texture2D GetPreviewTexture(Rect region, Vector3 direction, Material material)
         {
             if (!material)
                 return null;
 
             s_MaterialTextures.TryGetValue(material, out var preview);
-            if (preview.texture && preview.direction == direction && preview.size == region.size)
+            if (preview.IsOf(material, direction, region.size))
                 return preview.texture;
 
             if (Event.current != null && Event.current.type == EventType.Repaint)
@@ -160,7 +168,14 @@ namespace Chisel.Editors
                 return;
             if (s_MaterialTextures.TryGetValue(material, out var old) && old.texture)
                 UnityEngine.Object.DestroyImmediate(old.texture);
-            s_MaterialTextures[material] = new Preview { texture = texture, direction = direction, size = size };
+            s_MaterialTextures[material] = new Preview
+            {
+                texture   = texture,
+                direction = direction,
+                size      = size,
+                material  = ChiselMaterialThumbnail.VersionOf(material),
+                imports   = AssetDatabase.GlobalArtifactDependencyVersion
+            };
         }
 
         public static bool Update()
@@ -178,7 +193,7 @@ namespace Chisel.Editors
                     if (material)
                     {
                         s_MaterialTextures.TryGetValue(material, out var preview);
-                        if (!preview.texture || preview.direction != request.direction || preview.size != (Vector2)request.size)
+                        if (!preview.IsOf(material, request.direction, request.size))
                             Render(material, request.direction, request.size);
                     }
                 }

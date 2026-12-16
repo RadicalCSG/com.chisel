@@ -929,128 +929,6 @@ namespace Chisel.Editors
         }
 
 
-        public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null)
-		{
-			var singleHandleArray = ArrayPool<IChiselHandle>.Shared.Rent(1);
-			try
-			{
-			    singleHandleArray[0] = handle;
-                return DoCircleRotationHandle(ref angle, center, normal, singleHandleArray, 1, undoMessage);
-			}
-			finally
-			{
-				ArrayPool<IChiselHandle>.Shared.Return(singleHandleArray);
-			}
-        }
-
-        internal static int kDoCircleRotationHandleHash = "DoCircleRotationHandle".GetHashCode();
-        internal static Vector3 s_RotationVector = Vector3.forward;
-        bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle[] handles, int handleCount, string undoMessage = null)
-        {
-            if (handles != null && handleCount == 0)
-                return false;
-            
-            EditorGUI.BeginChangeCheck();
-            var id = GUIUtility.GetControlID(kDoCircleRotationHandleHash, FocusType.Passive);
-            
-            var capFunction = (handles == null) ? null : Chisel.Editors.SceneHandles.NullCap;
-
-            var rotation = Quaternion.AngleAxis(angle, normal);
-            if (GUIUtility.hotControl == 0)
-            {
-                var vectorForward   = (rotation * Vector3.forward).normalized;
-                var vectorBackward  = (rotation * Vector3.back).normalized;
-                var vectorLeft      = (rotation * Vector3.left).normalized;
-                var vectorRight     = (rotation * Vector3.right).normalized;
-
-                var mouseRay        = MouseRay;
-                var plane           = new Plane(normal, center);
-                if (!plane.Raycast(mouseRay, out var intersectionDist))
-                    return false;
-                var intersectionPoint   = mouseRay.GetPoint(intersectionDist);
-                var mouseAngle          = (intersectionPoint - center).normalized;
-
-				//Chisel.Editors.SceneHandles.DrawLine(mouseRay.origin, mouseRay.origin + mouseRay.direction);
-				//Chisel.Editors.SceneHandles.OutlinedDotHandleCap(-1, intersectionPoint, Quaternion.LookRotation(normal), UnityEditor.HandleUtility.GetHandleSize(intersectionPoint) * 0.05f, Event.current.type);
-
-				s_RotationVector = Vector3.forward;
-                var testDotA = Vector3.Dot(vectorForward, mouseAngle);
-                var currDot  = testDotA;
-
-                var testDotB = Vector3.Dot(vectorBackward, mouseAngle);
-                if (testDotB > currDot) { s_RotationVector = Vector3.back; currDot = testDotB;  }
-
-                var testDotC = Vector3.Dot(vectorLeft, mouseAngle);
-                if (testDotC > currDot) { s_RotationVector = Vector3.left; currDot = testDotC; }
-
-                var testDotD = Vector3.Dot(vectorRight, mouseAngle);
-                if (testDotD > currDot) { s_RotationVector = Vector3.right; currDot = testDotA; }
-            }
-            
-            Vector3 originalVector;
-            originalVector      = (rotation * s_RotationVector).normalized;
-            var currVector      = originalVector;
-
-            var position    = center + currVector;
-			Chisel.Editors.GeometryUtility.CalculateTangents(normal, out var right, out var forward);
-            position = Chisel.Editors.SceneHandles.Slider2DHandle(id, position, Vector3.zero, normal, forward, right, 1.0f, capFunction, noSnapping: true);
-            currVector = position - center;
-
-
-			//Chisel.Editors.SceneHandles.OutlinedDotHandleCap(-1, position, Quaternion.LookRotation(normal), UnityEditor.HandleUtility.GetHandleSize(position) * 0.05f, Event.current.type);
-			//Chisel.Editors.SceneHandles.DrawLine(center, center + currVector);
-			//Chisel.Editors.SceneHandles.DrawLine(center, center + originalVector);
-
-			var angleDiff   = MathExtensions.SignedAngle(originalVector, currVector.normalized, normal);
-            var newAngle    = (angle + angleDiff);
-            if (Snapping.RotateSnappingActive && Snapping.RotateSnappingStep != 0)
-                newAngle = (int)(newAngle / Snapping.RotateSnappingStep) * Snapping.RotateSnappingStep;
-            this.lastHandleHadFocus = focusControl == id;
-            if (lastHandleHadFocus)
-                mouseCursor = Chisel.Editors.SceneHandleUtility.GetCursorForCircleTangent(center, normal);
-            if (handles != null &&
-				handleCount > 0)
-            {
-                switch (Event.current.GetTypeForControl(id))
-                {
-                    case EventType.Layout:
-                    {
-                        var minDistance = ((IChiselEditorHandle)handles[0]).MouseDistance();
-                        for (int i = 1; i < handleCount; i++)
-                            minDistance = Mathf.Min(minDistance, ((IChiselEditorHandle)handles[i]).MouseDistance());
-                        UnityEditor.HandleUtility.AddControl(id, minDistance);
-                        break;
-                    }
-                    case EventType.Repaint:
-                    {
-                        var hot   = (GUIUtility.hotControl == id);
-                        var focus = lastHandleHadFocus || hot;
-                        for (int i = 0; i < handleCount; i++)
-                        {
-                            if (focus) s_HighlightHandles.Add((IChiselEditorHandle)handles[i]);
-                            s_EditorHandlesToDraw.Add((IChiselEditorHandle)handles[i]);
-                        }
-                        break;
-                    }
-                }
-            }
-            if (!EditorGUI.EndChangeCheck() || angle == newAngle)
-                return false;
-
-            if (!RecordUndo(undoMessage))
-                return false;
-            angle = newAngle;
-            this.modified = true;
-            return true;
-        }
-
-
-		public bool DoCircleRotationHandle(ref float angle, Vector3 center, Vector3 normal, IChiselHandle[] handles, string undoMessage = null)
-        {
-            return DoCircleRotationHandle(ref angle, center, normal, handles, handles.Length, undoMessage);
-		}
-
-
 		public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle handle, string undoMessage = null)
 		{
 			var singleHandleArray = ArrayPool<IChiselHandle>.Shared.Rent(1);
@@ -1066,6 +944,7 @@ namespace Chisel.Editors
         }
 
         internal static int kDoDistanceHandleHash = "DoDistanceHandle".GetHashCode();
+        internal static Vector3 s_RotationVector = Vector3.forward;
         bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle[] handles, int handleCount, string undoMessage = null)
         {
             if (handles != null && handleCount == 0)
@@ -1301,10 +1180,10 @@ namespace Chisel.Editors
             return !generator || RecordUndo(undoMessage ?? $"Modified {generator.ChiselNodeTypeName}", generator);
         }
 
-        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null, bool fixedBottom = false)
+        public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null)
         {
             EditorGUI.BeginChangeCheck();
-            var newBounds = Chisel.Editors.SceneHandles.BoundsHandle(bounds, Quaternion.identity, this, snappingSteps: snappingSteps, fixedBottom: fixedBottom);
+            var newBounds = Chisel.Editors.SceneHandles.BoundsHandle(bounds, Quaternion.identity, this, snappingSteps: snappingSteps);
             if (!EditorGUI.EndChangeCheck())
                 return false;
 

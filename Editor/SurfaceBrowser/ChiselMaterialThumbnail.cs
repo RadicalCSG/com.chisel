@@ -25,6 +25,16 @@ namespace Chisel.Editors
             return preview != null ? preview : AssetPreview.GetMiniThumbnail(material);
         }
 
+        /// <summary>Changes when a value of the material does, also one it has from its parents, saved or not</summary>
+        internal static int VersionOf(Material material)
+        {
+            // a variant's own checksum leaves out what it has from its parent
+            var version = 0;
+            for (var current = material; current != null; current = current.parent)
+                version = unchecked(version * 31 + current.ComputeCRC());
+            return version;
+        }
+
         // Unity keeps a saved material's preview as an asset made by an importer of its own
         static readonly Type kPreviewImporter = typeof(AssetDatabase).Assembly.GetType("UnityEditor.PreviewImporter");
 
@@ -107,7 +117,7 @@ namespace Chisel.Editors
             if (texture == null)
                 return false;
             GUI.DrawTexture(rect, texture, ScaleMode.ScaleToFit);
-            return !AssetPreview.IsLoadingAssetPreview(material.GetEntityId());
+            return !previews.IsBehind && !AssetPreview.IsLoadingAssetPreview(material.GetEntityId());
         }
 
         /// <summary>A decal's image flat, only its own tile (0 for the whole texture), at its aspect, over a checkerboard,
