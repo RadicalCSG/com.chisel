@@ -143,7 +143,7 @@ namespace Chisel.Editors
 
 			}
 
-			internal static Vector3[] Do(int id, Axis axis, Vector3[] points, int pointCount, Vector3 handleOrigin, Vector3 handleDirection, Vector3 slideDirection, float snappingStep = 0, float handleSize = 0, SceneHandles.CapFunction capFunction = null)
+			internal static Vector3[] Do(int id, Axis axis, Vector3[] points, int pointCount, Vector3 handleOrigin, Vector3 handleDirection, Vector3 slideDirection, float snappingStep = 0, float handleSize = 0, SceneHandles.CapFunction capFunction = null, Vector3 slideAcross = default)
             {
                 if (snappingStep == 0)
                     snappingStep = Snapping.MoveSnappingSteps[(int)axis];
@@ -182,7 +182,8 @@ namespace Chisel.Editors
                         s_Snapping1D.Initialize(s_CurrentMousePosition, 
                                                 handleMatrix.MultiplyPoint(handleOrigin),
                                                 handleMatrix.MultiplyVector(slideDirection), 
-                                                snappingStep);
+                                                snappingStep,
+                                                handleMatrix.MultiplyVector(slideAcross));
                         s_Snapping1D.CalculateExtents(handleMatrix, s_StartPoints);
                         break;
                     }

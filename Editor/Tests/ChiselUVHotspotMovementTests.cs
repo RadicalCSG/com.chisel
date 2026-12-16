@@ -19,14 +19,15 @@ namespace Chisel.Editors.Tests
         readonly List<GameObject> roots = new();
         ChiselHotspotLayout layout;
         Material material;
-        SnapSettings snapSettings, toolSnapOverrides;
+        SnapToggles  toggles;
+        SnapSettings toolSnapOverrides;
         HotspotSurface[] selectedHotspots;
 
         [SetUp]
         public void SetUp()
         {
             LoadedModels.AssertNone();
-            snapSettings      = Snapping.SnapSettings;
+            toggles           = new SnapToggles(all: true);
             toolSnapOverrides = ChiselUVToolCommon.s_ToolSnapOverrides;
             selectedHotspots  = ChiselUVToolCommon.s_SelectedHotspots;
             // one tile of 2 by 2 units that repeats both ways
@@ -48,7 +49,7 @@ namespace Chisel.Editors.Tests
         [TearDown]
         public void TearDown()
         {
-            Snapping.SnapSettings = snapSettings;
+            toggles.Dispose();
             ChiselUVToolCommon.s_ToolSnapOverrides = toolSnapOverrides;
             ChiselUVToolCommon.s_SelectedHotspots  = selectedHotspots;
             foreach (var root in roots)
@@ -137,6 +138,22 @@ namespace Chisel.Editors.Tests
             var difference = (Vector2)(shown - snapped);
             difference -= new Vector2(Mathf.Round(difference.x), Mathf.Round(difference.y));
             Assert.That(difference.magnitude, Is.LessThan(1e-4f), $"snapped {snapped}, shown {shown}");
+        }
+
+        // its density to powers of two when scaling snaps
+        [Test]
+        public void AHotspotTexture_ScalesToPowersOfTwo_WhenScalingSnaps([Values] bool enabled)
+        {
+            EditorSnapSettings.snapEnabled      = !enabled;
+            EditorSnapSettings.scaleSnapEnabled = enabled;
+            var surface = HotspotFront();
+            ChiselUVToolCommon.s_SelectedHotspots = new[] { surface.SurfaceDetails.hotspot };
+            var start = surface.SurfaceDetails.hotspot.Density;
+
+            ChiselUVToolCommon.ScaleHotspot(surface, 0, 3);
+
+            Assert.That(start, Is.EqualTo(1));
+            Assert.That(surface.SurfaceDetails.hotspot.Density, Is.EqualTo(enabled ? 2 : Mathf.Sqrt(3)).Within(1e-4f));
         }
 
         // The front with a planar mapping or the hotspot material, its texture mirrored

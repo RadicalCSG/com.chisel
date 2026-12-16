@@ -33,6 +33,7 @@ namespace Chisel.Editors.Tests
         public void TearDown()
         {
             ChiselDecalRotateHandle.End();
+            ChiselDecalResizeHandle.End();
             for (int i = created.Count - 1; i >= 0; i--)
             {
                 if (created[i]) Object.DestroyImmediate(created[i]);
@@ -325,7 +326,7 @@ namespace Chisel.Editors.Tests
             var line = LineNear(OutlineOf(trim), LineKind.Border, onFront ? new Vector3(0, 0.9f, 1) : new Vector3(0, 1, 0.9f));
             Assert.That(ChiselTrimHandles.CanDrag(trim, line), Is.True);
 
-            ChiselTrimHandles.Resize(trim, model, line, onFront ? new Vector3(0, 0.7f, 1) : new Vector3(0, 1, 0.7f));
+            ChiselTrimHandles.Resize(trim, model, line, onFront ? new Vector3(0, 0.7f, 1) : new Vector3(0, 1, 0.7f), trim.Size, proportional: false);
             AssertNear(trim.Size, new Vector3(0.5f, 0.6f, 1), "twice as far as the line is from the edge");
             var lines = OutlineOf(trim);
             LineNear(lines, LineKind.Border, new Vector3(0, 1, 0.7f));
@@ -340,7 +341,7 @@ namespace Chisel.Editors.Tests
         {
             var trim = TrimOnTopFront(ChiselTrimFill.Repeat);
             var line = LineNear(OutlineOf(trim), LineKind.Border, new Vector3(0, 1, 0.9f));
-            ChiselTrimHandles.Resize(trim, model, line, new Vector3(0, 1, 1.5f));
+            ChiselTrimHandles.Resize(trim, model, line, new Vector3(0, 1, 1.5f), trim.Size, proportional: false);
             Assert.That(trim.HasNoSize, Is.False);
             Assert.That(trim.Size.y, Is.GreaterThan(0));
             Assert.That(OutlineOf(trim), Is.Not.Empty);
@@ -354,13 +355,13 @@ namespace Chisel.Editors.Tests
             var line = LineNear(OutlineOf(trim), LineKind.End, new Vector3(side * 0.25f, 1, 0.95f));
             Assert.That(ChiselTrimHandles.CanDrag(trim, line), Is.True);
 
-            ChiselTrimHandles.Resize(trim, model, line, new Vector3(side * 0.75f, 1, 0.95f));
+            ChiselTrimHandles.Resize(trim, model, line, new Vector3(side * 0.75f, 1, 0.95f), trim.Size, proportional: false);
             Assert.That(trim.Size.x, Is.EqualTo(1).Within(1e-3f));
             var lines = OutlineOf(trim);
             LineNear(lines, LineKind.End, new Vector3(side * 0.75f, 1, 0.95f));
             LineNear(lines, LineKind.End, new Vector3(side * -0.25f, 1, 0.95f));
 
-            ChiselTrimHandles.Resize(trim, model, line, new Vector3(side * 5, 1, 0.95f));
+            ChiselTrimHandles.Resize(trim, model, line, new Vector3(side * 5, 1, 0.95f), trim.Size, proportional: false);
             lines = OutlineOf(trim);
             LineNear(lines, LineKind.End, new Vector3(side, 1, 0.95f));
             LineNear(lines, LineKind.End, new Vector3(side * -0.25f, 1, 0.95f));
@@ -531,6 +532,166 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselDecalRotateHandle.Shown(Tool.Rotate, editing: false), Is.False);
             Assert.That(ChiselDecalRotateHandle.Shown(Tool.Rotate, editing: true), Is.True);
             Assert.That(ChiselDecalRotateHandle.Shown(Tool.Move, editing: false), Is.True);
+        }
+
+        static Grid GridOf(float spacing) => new(Matrix4x4.identity, Vector3.one * spacing);
+
+        // the place of a side or corner of a box decal, in world space
+        static Vector3 PartOf(ChiselDecalComponent decal, Vector3Int sides)
+        {
+            return ChiselDecalResizeHandle.BoxToWorld(decal).MultiplyPoint3x4(decal.Center + Vector3.Scale(sides, decal.Size) * 0.5f);
+        }
+
+        [Test]
+        public void ABoxDecalsSide_Dragged_LeavesTheOtherSidesWhereTheyAre_InOneUndoStep(
+            [Values(-1, 1)] int side, [Values(0, 1, 2)] int axis)
+        {
+            var decal    = DecalOnFront();
+            var sides    = Vector3Int.zero;
+            sides[axis]  = side;
+            var opposite = PartOf(decal, sides * -1);
+            var start    = PartOf(decal, sides);
+            var moved    = (Vector3)sides * 0.2f;
+
+            Assert.That(ChiselDecalResizeHandle.Begin(decal, sides), Is.True);
+            ChiselDecalResizeHandle.To(moved * 0.5f);
+            ChiselDecalResizeHandle.To(moved);
+            ChiselDecalResizeHandle.End();
+            AssertNear(PartOf(decal, sides), start + decal.transform.TransformVector(moved), "where it was dragged to");
+            AssertNear(PartOf(decal, sides * -1), opposite, "the opposite side");
+            var expected = new Vector3(0.5f, 0.3f, 0.2f);
+            expected[axis] += 0.2f;
+            AssertNear(decal.Size, expected, "its size");
+
+            Undo.PerformUndo();
+            AssertNear(decal.Size, new Vector3(0.5f, 0.3f, 0.2f), "undone");
+            AssertNear(PartOf(decal, sides), start, "undone");
+        }
+
+        [Test]
+        public void ABoxDecalsCorner_Dragged_LeavesTheOppositeCorner()
+        {
+            var decal    = DecalOnFront();
+            var opposite = PartOf(decal, new Vector3Int(-1, 1, 0));
+            ChiselDecalResizeHandle.Begin(decal, new Vector3Int(1, -1, 0));
+            ChiselDecalResizeHandle.To(new Vector3(0.1f, -0.3f, 0));
+            AssertNear(decal.Size, new Vector3(0.6f, 0.6f, 0.2f), "its size");
+            AssertNear(PartOf(decal, new Vector3Int(-1, 1, 0)), opposite, "the opposite corner");
+        }
+
+        [TestCase(-1, -1)]
+        [TestCase(-1, 0)]
+        [TestCase(-1, 1)]
+        [TestCase(0, -1)]
+        [TestCase(0, 1)]
+        [TestCase(1, -1)]
+        [TestCase(1, 0)]
+        [TestCase(1, 1)]
+        public void WithProportions_AllOfTheImageIsSized(int x, int y)
+        {
+            var decal = DecalOnFront();
+            var sides = new Vector3Int(x, y, 0);
+            var kept  = PartOf(decal, sides * -1);
+            ChiselDecalResizeHandle.Begin(decal, sides);
+            ChiselDecalResizeHandle.To(new Vector3(x * 0.5f, y * 0.3f, 0), proportional: true);
+            AssertNear(decal.Size, new Vector3(1, 0.6f, 0.2f), "twice as wide and high, as deep");
+            AssertNear(PartOf(decal, sides * -1), kept, "the opposite side or corner");
+
+            // let go of shift: only what is dragged
+            ChiselDecalResizeHandle.To(new Vector3(x * 0.5f, 0, 0));
+            AssertNear(decal.Size, new Vector3(x != 0 ? 1 : 0.5f, 0.3f, 0.2f), "without proportions");
+        }
+
+        [Test]
+        public void WithBothSides_ADecalsMiddleStaysWhereItIs()
+        {
+            var decal = DecalOnFront();
+            decal.Center = new Vector3(0.1f, 0, 0);
+            ChiselDecalResizeHandle.Begin(decal, new Vector3Int(-1, 0, 0));
+            ChiselDecalResizeHandle.To(new Vector3(-0.1f, 0, 0), bothSides: true);
+            AssertNear(decal.Size, new Vector3(0.7f, 0.3f, 0.2f), "both sides moved");
+            AssertNear(decal.Center, new Vector3(0.1f, 0, 0), "its middle");
+        }
+
+        [Test]
+        public void ASideDraggedPastTheOther_KeepsASize([Values] bool proportional, [Values] bool bothSides)
+        {
+            var decal = DecalOnFront();
+            var kept  = PartOf(decal, new Vector3Int(-1, 0, 0));
+            ChiselDecalResizeHandle.Begin(decal, new Vector3Int(1, 0, 0));
+            ChiselDecalResizeHandle.To(new Vector3(-3, 0, 0), proportional: proportional, bothSides: bothSides);
+            Assert.That(decal.Size.x, Is.InRange(0.005f, 0.05f));
+            Assert.That(decal.Size.y, Is.InRange(0.005f, 0.31f));
+            if (!bothSides)
+                AssertNear(PartOf(decal, new Vector3Int(-1, 0, 0)), kept, "the other side");
+        }
+
+        // On the front the sides are lines of x and of y, in the box's own space mirrored: its right is the world's -x
+        [Test]
+        public void Snapped_ADraggedSideGoesOntoTheGrid()
+        {
+            var decal = DecalOnFront();
+            // its sides at x = -0.15 and 0.35, and y = 0.05 and 0.35
+            ChiselDecalResizeHandle.Begin(decal, new Vector3Int(1, 1, 0));
+            var grid = ChiselDecalResizeHandle.To(new Vector3(0.12f, 0.12f, 0), GridOf(0.25f));
+            Assert.That(grid, Is.Not.Null, "the grid to show");
+            var corner = PartOf(decal, new Vector3Int(1, 1, 0));
+            Assert.That(corner.x, Is.EqualTo(-0.25f).Within(1e-4f));
+            Assert.That(corner.y, Is.EqualTo(0.5f).Within(1e-4f));
+            var other = PartOf(decal, new Vector3Int(-1, -1, 0));
+            Assert.That(other.x, Is.EqualTo(0.35f).Within(1e-4f), "not dragged");
+            Assert.That(other.y, Is.EqualTo(0.05f).Within(1e-4f), "not dragged");
+
+            ChiselDecalResizeHandle.To(new Vector3(0.01f, 0.01f, 0), GridOf(0.25f));
+            AssertNear(decal.Size, new Vector3(0.5f, 0.3f, 0.2f), "back where it was, which is nearer than the grid");
+        }
+
+        // A size that isn't along the grid's axes still changes in steps of the grid
+        [Test]
+        public void Snapped_ASlantedOrScaledDecalsSideGoesOntoTheGrid([Values(0f, 30f)] float skew, [Values(1f, 2f)] float scale)
+        {
+            var decal    = DecalOnFront();
+            var settings = decal.Settings;
+            settings.skew  = new Unity.Mathematics.float2(skew, 0);
+            decal.Settings = settings;
+            decal.transform.localScale = Vector3.one * scale;
+            ChiselDecalResizeHandle.Begin(decal, new Vector3Int(0, 1, 0));
+            ChiselDecalResizeHandle.To(new Vector3(0, 0.2f, 0), GridOf(0.25f));
+            var top = PartOf(decal, new Vector3Int(0, 1, 0)).y;
+            Assert.That(top * 4, Is.EqualTo(Mathf.Round(top * 4)).Within(1e-3f), $"its top at {top}");
+            Assert.That(top, Is.GreaterThan(0.4f));
+        }
+
+        [Test]
+        public void CancelledResize_GivesItsSizeBack()
+        {
+            var decal = DecalOnFront();
+            ChiselDecalResizeHandle.Begin(decal, new Vector3Int(1, 0, 0));
+            ChiselDecalResizeHandle.To(new Vector3(1, 0, 0));
+            ChiselDecalResizeHandle.Cancel();
+            AssertNear(decal.Size, new Vector3(0.5f, 0.3f, 0.2f), "its size");
+            AssertNear(decal.Center, Vector3.zero, "its middle");
+            ChiselDecalResizeHandle.To(new Vector3(1, 0, 0));
+            AssertNear(decal.Size, new Vector3(0.5f, 0.3f, 0.2f), "no longer held");
+        }
+
+        [Test]
+        public void ATrimsLines_KeepItsProportions()
+        {
+            var trim   = TrimOnTopFront(ChiselTrimFill.Single);
+            var start  = trim.Size;
+            var border = LineNear(OutlineOf(trim), LineKind.Border, new Vector3(0, 1, 0.9f));
+            var end    = LineNear(OutlineOf(trim), LineKind.End, new Vector3(0.25f, 1, 0.95f));
+            ChiselTrimHandles.Resize(trim, model, border, new Vector3(0, 1, 0.8f), start, proportional: true);
+            AssertNear(trim.Size, new Vector3(1, 0.4f, 1), "twice as high and long");
+            ChiselTrimHandles.Resize(trim, model, border, new Vector3(0, 1, 0), start, proportional: true);
+            AssertNear(trim.Size, new Vector3(2, 0.8f, 1), "no longer than its edge");
+            ChiselTrimHandles.Resize(trim, model, border, new Vector3(0, 1, 0.8f), start, proportional: false);
+            AssertNear(trim.Size, new Vector3(0.5f, 0.4f, 1), "without proportions only its height");
+
+            ChiselTrimHandles.Resize(trim, model, end, new Vector3(0.75f, 1, 0.95f), start, proportional: true);
+            AssertNear(trim.Size, new Vector3(1, 0.4f, 1), "by its end");
+            LineNear(OutlineOf(trim), LineKind.End, new Vector3(-0.25f, 1, 0.9f));
         }
     }
 }

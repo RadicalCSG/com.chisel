@@ -32,8 +32,8 @@ namespace Chisel.Editors
 
         /// <summary>The corner following the mouse (the last point) onto a corner placed before it within reach, or else
         /// its x and z each onto one of theirs within reach, lining up with it along the grid; reach in the points' units.
-        /// Never onto the corner placed just before it, which would be placed twice. Which corner it is on, and which it
-        /// took its x and z from: -1 for none.</summary>
+        /// Never onto the corner placed just before it, which would be placed twice. When nothing snaps, only onto the
+        /// first corner, to close the shape. Which corner it is on, and which it took its x and z from: -1 for none.</summary>
         internal static Vector3 SnapToOwnCorners(IReadOnlyList<Vector3> points, float reach, out int onCorner, out int xFrom, out int zFrom)
         {
             onCorner = xFrom = zFrom = -1;
@@ -42,7 +42,10 @@ namespace Chisel.Editors
                 return last < 0 ? Vector3.zero : points[0];
             var point   = points[last];
             var nearest = reach;
-            for (int i = 0; i < last - 1; i++)
+            var snaps   = Snapping.TranslateSnappingActive;
+            // a shape has at least three corners
+            var corners = snaps ? last - 1 : last >= 3 ? 1 : 0;
+            for (int i = 0; i < corners; i++)
             {
                 var distance = new Vector2(points[i].x - point.x, points[i].z - point.z).magnitude;
                 if (distance >= nearest)
@@ -52,6 +55,8 @@ namespace Chisel.Editors
             }
             if (onCorner >= 0)
                 return points[onCorner];
+            if (!snaps)
+                return point;
 
             var snapped  = point;
             var nearestX = reach;

@@ -92,6 +92,23 @@ namespace Chisel.Editors.Tests
                                                    out _, out _, out _), Is.False);
         }
 
+        // the mouse a little beside the box's front top edge, then its corner: when nothing snaps, on the face under it
+        [Test]
+        public void NearAnEdgeOrACorner_ThePointIsOnIt_WhenSnapping([Values] bool enabled, [Values] bool held, [Values(0.3f, 0.98f)] float x)
+        {
+            using var toggles = new SnapToggles(all: enabled);
+            Snapping.SnapSettings = SnapSettings.None;
+            var ray   = new Ray(new Vector3(x, 0.98f, 10), Vector3.back);
+            var point = ChiselSnappingToggleTests.WithActionKey(held, () =>
+            {
+                Assert.That(ChiselClipTool.TryGetPoint(ray, Box(), ToGUI, ToGUI(ray.origin), () => null, out var found, out _, out _), Is.True);
+                return found;
+            });
+
+            var expected = enabled != held ? new Vector3(x > 0.9f ? 1 : x, 1, 1) : new Vector3(x, 0.98f, 1);
+            Assert.That(Vector3.Distance(point, expected), Is.LessThan(1e-4f), $"{point}");
+        }
+
         // a 2x2x2 box around the origin, seen down -z
         static ChiselClipPicking.Brush[] Box()
         {

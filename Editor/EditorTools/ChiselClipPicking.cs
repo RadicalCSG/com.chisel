@@ -29,8 +29,8 @@ namespace Chisel.Editors
             public Vector3 edgeEnd;
         }
 
-        /// <summary>The vertex nearest the mouse on screen, within snapDistance, else such an edge, else the face the ray
-        /// enters first; toGUI gives a world point's place on screen. Of those as near on screen, the one nearest along the
+        /// <summary>The vertex nearest the mouse on screen, within snapDistance, else such an edge (neither when it is 0),
+        /// else the face the ray enters first; toGUI gives a world point's place on screen. Of those as near on screen, the one nearest along the
         /// ray. False when the ray passes by every brush.</summary>
         public static bool TryPick(Ray ray, IReadOnlyList<Brush> brushes, Func<Vector3, Vector2> toGUI, Vector2 mouse, float snapDistance, out Pick pick)
         {
@@ -41,7 +41,8 @@ namespace Chisel.Editors
             var bestScreen = snapDistance;
             var bestDepth  = float.PositiveInfinity;
             var found      = false;
-            for (int b = 0; b < brushes.Count; b++)
+            var snaps      = snapDistance > 0;
+            for (int b = 0; snaps && b < brushes.Count; b++)
             {
                 var mesh = brushes[b].mesh;
                 if (mesh?.vertices == null)
@@ -63,7 +64,7 @@ namespace Chisel.Editors
             // edges
             bestScreen = snapDistance;
             bestDepth  = float.PositiveInfinity;
-            for (int b = 0; b < brushes.Count; b++)
+            for (int b = 0; snaps && b < brushes.Count; b++)
             {
                 var mesh = brushes[b].mesh;
                 if (mesh?.halfEdges == null)

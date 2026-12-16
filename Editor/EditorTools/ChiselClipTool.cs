@@ -415,6 +415,7 @@ namespace Chisel.Editors
         #region Drawing the line
         // how near the mouse, in points, a vertex or an edge is picked
         const float kSnapDistance = 8;
+        static float SnapDistance => Snapping.TranslateSnappingActive ? kSnapDistance : 0;
 
         // the brushes points are picked on: those cut, else the one under the mouse; the brush each one is
         static readonly List<ChiselClipPicking.Brush> s_PickBrushes = new();
@@ -438,14 +439,14 @@ namespace Chisel.Editors
             }
         }
 
-        /// <summary>The point a line starts at: on the brushes (a vertex, an edge, or a face, see ChiselClipPicking), else
+        /// <summary>The point a line starts at: on the brushes (when snapping a vertex or an edge, or a face, see ChiselClipPicking), else
         /// on the surface underMouse gives, only asked for then. On a face it is snapped to the grid, kept on the face; on
         /// an edge, snapped along it. brush is the index of the brush it is on, -1 when it isn't on one of them.</summary>
         internal static bool TryGetPoint(Ray ray, IReadOnlyList<ChiselClipPicking.Brush> brushes, System.Func<Vector3, Vector2> toGUI, Vector2 mousePosition,
                                          System.Func<PlaneIntersection> underMouse, out Vector3 point, out Plane surface, out int brush)
         {
             brush = -1;
-            if (ChiselClipPicking.TryPick(ray, brushes, toGUI, mousePosition, kSnapDistance, out var pick))
+            if (ChiselClipPicking.TryPick(ray, brushes, toGUI, mousePosition, SnapDistance, out var pick))
             {
                 brush   = pick.brush;
                 surface = new Plane(pick.normal, pick.point);
@@ -601,13 +602,13 @@ namespace Chisel.Editors
             }
         }
 
-        // a vertex or an edge near the mouse, else on the surface the line was started on; picked on the brushes as they
+        // a vertex or an edge near the mouse when snapping, else on the surface the line was started on; picked on the brushes as they
         // were when the line was started, not as they are shown cut; the plane and the cut follow the line
         void UpdateLineEnd(Camera camera, Vector2 mousePosition)
         {
             var ray = HandleUtility.GUIPointToWorldRay(mousePosition);
             Vector3 end;
-            if (ChiselClipPicking.TryPick(ray, cut.Originals, s_ToGUI, mousePosition, kSnapDistance, out var pick) &&
+            if (ChiselClipPicking.TryPick(ray, cut.Originals, s_ToGUI, mousePosition, SnapDistance, out var pick) &&
                 pick.kind != ChiselClipPicking.Kind.Face)
                 end = Snapped(pick, surface);
             else if (surface.Raycast(ray, out var distance))

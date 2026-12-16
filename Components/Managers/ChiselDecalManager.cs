@@ -16,7 +16,7 @@ namespace Chisel.Components
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
-    public static class ChiselDecalManager
+    public static partial class ChiselDecalManager
     {
         static readonly HashSet<ChiselDecalBaseComponent> s_Decals = new();
         // the decals in hierarchy order: how decals stack (SetDecals), the same every time a scene is loaded

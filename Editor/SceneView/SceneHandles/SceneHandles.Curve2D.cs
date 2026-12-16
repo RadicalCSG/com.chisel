@@ -342,7 +342,9 @@ namespace Chisel.Editors
 
             // how close (in pixels) the mouse has to be to a side of a rounded point's corner for its radius handle to snap
             // onto it
-            internal const float kSideSnapPixels = 3;
+            const float kSideSnapPixels = 3;
+
+            internal static bool SnapsOntoSide(float pixels) => Snapping.TranslateSnappingActive && pixels <= kSideSnapPixels;
 
             // A rounded point with the radius whose arc meets a side of its corner at t: the side coming in (incoming), or
             // going out. Its radius handle at that end of the arc
@@ -1057,7 +1059,7 @@ namespace Chisel.Editors
 
                         Curve2D prevCurve = curve;
                         // a radius handle snaps like a point: the arc goes through where it lands. With the mouse a few
-                        // pixels from a side of its corner, snapping or not, it lands on that side, and the arc meets it
+                        // pixels from a side of its corner when snapping, it lands on that side, and the arc meets it
                         // there
                         if (state.s_HoverOverRadius != -1)
                         {
@@ -1069,7 +1071,7 @@ namespace Chisel.Editors
                             var matrix   = SceneHandles.Matrix;
                             var pixels   = Vector2.Distance(UnityEditor.HandleUtility.WorldToGUIPoint(matrix.MultiplyPoint(mouse)),
                                                             UnityEditor.HandleUtility.WorldToGUIPoint(matrix.MultiplyPoint(onSide)));
-                            if (pixels <= Curve2DHandleUtility.kSideSnapPixels)
+                            if (Curve2DHandleUtility.SnapsOntoSide(pixels))
                             {
                                 state.s_RadiusDragPosition = Curve2DHandleUtility.ClosestPointOnCornerSide(corner, state.s_HoverOverRadius, incoming, state.s_RadiusDragPosition, out var t);
                                 curve = Curve2DHandleUtility.SetRadiusOnSide(curve, state.s_ControlPoints, state.s_HoverOverRadius, incoming, t);

@@ -10,7 +10,8 @@ namespace Chisel.Editors
     /// A trim decal in the scene view: the outline of its image where it lies on the surfaces, folded over its edge, and
     /// thinner, how far it reaches above and below them: one shape round both its halves, dotted inside the geometry. The
     /// lines along the edge are dragged to change its height, both sides alike; with one image (Single) the lines at its
-    /// ends are dragged to change its length, the other end staying where it is.
+    /// ends are dragged to change its length, the other end staying where it is. Shift held while dragging keeps the
+    /// image's proportions.
     /// </summary>
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -54,6 +55,8 @@ namespace Chisel.Editors
         // the line held, as it was when it was taken hold of, and its place among the lines
         static Line s_Dragged;
         static int  s_DraggedIndex = -1;
+        // and the trim's size then
+        static Vector3 s_StartSize;
         static readonly Vector3[] s_DragPoint = new Vector3[1];
 
         struct Corners
@@ -378,7 +381,10 @@ namespace Chisel.Editors
                             break;
                         s_DraggedIndex = NearestLine(trim, out _);
                         if (s_DraggedIndex >= 0)
-                            s_Dragged = s_Lines[s_DraggedIndex];
+                        {
+                            s_Dragged   = s_Lines[s_DraggedIndex];
+                            s_StartSize = trim.Size;
+                        }
                         break;
                     }
                     case EventType.Repaint:
@@ -401,29 +407,48 @@ namespace Chisel.Editors
                 var middle = s_Dragged.Middle;
                 var axis   = Grid.ActiveGrid.GetClosestAxis(Handles.matrix.MultiplyVector(s_Dragged.direction));
                 s_DragPoint[0] = middle;
-                var dragged = SceneHandles.Slider1D.Do(id, axis, s_DragPoint, middle, s_Dragged.direction, Snapping.MoveSnappingSteps[(int)axis], -1, null);
+                var dragged = SceneHandles.Slider1D.Do(id, axis, s_DragPoint, 1, middle, s_Dragged.direction, s_Dragged.direction, Snapping.MoveSnappingSteps[(int)axis], -1, null,
+                                                       s_Dragged.to - s_Dragged.from);
                 if (dragged != s_DragPoint)
-                    Resize(trim, model, s_Dragged, dragged[0]);
+                    Resize(trim, model, s_Dragged, dragged[0], s_StartSize, evt.shift);
                 if (GUIUtility.hotControl != id)
                     s_DraggedIndex = -1;
             }
         }
 
         /// <summary>Gives a trim decal the size that puts a line of its outline at a point (in the model's space)</summary>
-        internal static void Resize(ChiselDecalComponent trim, ChiselModelComponent model, in Line line, Vector3 point)
+        /// <param name="start">its size when the line was taken hold of</param>
+        /// <param name="proportional">whether its length and height keep the proportions they had then; a Stretch trim's
+        /// length is its edge's, whatever its height</param>
+        internal static void Resize(ChiselDecalComponent trim, ChiselModelComponent model, in Line line, Vector3 point, Vector3 start, bool proportional)
         {
-            var size     = trim.Size;
+            var size     = start;
             var position = trim.transform.position;
             var distance = Vector3.Dot(point - line.origin, line.direction);
+            proportional = proportional && start.x > 0 && start.y > 0 && trim.TrimFill != ChiselTrimFill.Stretch;
             if (line.kind == LineKind.Border)
+            {
                 size.y = Mathf.Max(kMinimumSize, distance * 2);
-            else
+                if (proportional)
+                {
+                    var longest = float.PositiveInfinity;
+                    // one image is no longer than its edge
+                    if (trim.TrimFill == ChiselTrimFill.Single && ChiselTrimDecals.TryFindEdge(trim, out _, out var from, out var to))
+                        longest = Mathf.Max(start.x, Vector3.Distance(from, to));
+                    var scale = Mathf.Clamp(size.y / start.y, kMinimumSize / Mathf.Min(start.x, start.y), longest / start.x);
+                    size.x = start.x * scale;
+                    size.y = start.y * scale;
+                }
+            } else
             {
                 // no further than its edge goes
                 if (!ChiselTrimDecals.TryFindEdge(trim, out _, out var edgeFrom, out var edgeTo))
                     return;
                 var reach = Mathf.Max(Vector3.Dot((Vector3)edgeFrom - line.origin, line.direction), Vector3.Dot((Vector3)edgeTo - line.origin, line.direction));
-                size.x    = Mathf.Clamp(distance, Mathf.Min(kMinimumSize, reach), reach);
+                var least = proportional ? kMinimumSize * Mathf.Max(1, start.x / start.y) : kMinimumSize;
+                size.x    = Mathf.Clamp(distance, Mathf.Min(least, reach), reach);
+                if (proportional)
+                    size.y = start.y * (size.x / start.x);
                 position  = model.transform.TransformPoint(line.origin + line.direction * (size.x * 0.5f));
             }
             if (size == trim.Size || !ChiselLockGUI.TryRecord(new Object[] { trim, trim.transform }, kUndoName))

@@ -410,5 +410,31 @@ namespace Chisel.Editors.Tests
             Assert.That(decal.Shape, Is.EqualTo(ChiselDecalShape.Box));
             Assert.That(decal.Settings.projection, Is.EqualTo(ChiselDecalProjection.Orthographic));
         }
+
+        // A dropped box decal goes onto the grid turned onto the surface, as one that is slid does
+        [Test]
+        public void ABoxDroppedWithAGrid_GoesOntoItsLines_OnTheSurface([Values] bool snaps)
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            created.Add(model.gameObject);
+            var box = new GameObject("Box").AddComponent<ChiselBoxComponent>();
+            box.transform.SetParent(model.transform, false);
+            var image = ChiselSurfaceBrowserDecals.ImagesOf(DecalMaterial(ChiselDecalDefaults.Default), "g")[0];
+            var point = new Vector3(0.37f, 0.61f, 1.1f);
+            var hit   = new ChiselIntersection { treeNode = box, worldPlane = new Plane(Vector3.forward, point), worldPlaneIntersection = point };
+            var selected = UnityEditor.Selection.objects;
+            try
+            {
+                ChiselSurfaceBrowserDecals.Drop(image, ChiselDecalShape.Box, true, hit, Vector2.zero, false, snaps ? new Grid(Matrix4x4.identity, Vector3.one * 0.25f) : null);
+                var decal = box.GetComponentInChildren<ChiselDecalComponent>();
+                Assert.That(decal, Is.Not.Null);
+                var expected = snaps ? new Vector3(0.25f, 0.5f, 1.1f) : point;
+                Assert.That(Vector3.Distance(decal.transform.position, expected), Is.LessThan(1e-4f), $"at {decal.transform.position}");
+            }
+            finally
+            {
+                UnityEditor.Selection.objects = selected;
+            }
+        }
     }
 }

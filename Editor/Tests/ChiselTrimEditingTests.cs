@@ -396,5 +396,26 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselDecalSlide.IsUnder(trim, At(new Vector3(0.7f, 1, 0.95f))), Is.False, "further along the edge");
             Assert.That(ChiselDecalSlide.IsUnder(trim, At(new Vector3(0, 1, 0.5f))), Is.False, "further from it");
         }
+
+        // One image placed on an edge goes where the edge crosses the grid, and stays whole on it
+        [Test]
+        public void ATrimPlacedWithAGrid_GoesOntoItsLines([Values] bool picked)
+        {
+            var trim = Trim(TopFront(0), ChiselTrimFill.Single);
+            void Place(float x, Grid grid)
+            {
+                if (picked)
+                    ChiselDecalEditor.ClickEdge(trim, TopFront(x), shift: false, grid);
+                else
+                    Assert.That(ChiselDecalEditor.PlaceTrim(trim, TopFront(x), grid, out _), Is.True);
+            }
+            var quarter = new Grid(Matrix4x4.identity, Vector3.one * 0.25f);
+            Place(0.31f, quarter);
+            Assert.That(trim.transform.position.x, Is.EqualTo(0.25f).Within(1e-4f), "on the nearest line");
+            Place(0.31f, null);
+            Assert.That(trim.transform.position.x, Is.EqualTo(0.31f).Within(1e-3f), "without a grid where it was put");
+            Place(0.85f, quarter);
+            Assert.That(trim.transform.position.x, Is.EqualTo(1 - trim.Size.x * 0.5f).Within(1e-3f), "whole on its edge");
+        }
     }
 }
