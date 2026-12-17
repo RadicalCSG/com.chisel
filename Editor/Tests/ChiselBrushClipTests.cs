@@ -19,10 +19,13 @@ namespace Chisel.Editors.Tests
         readonly List<GameObject> objects = new();
         TestPreferences preferences;
         Material cutMaterial;
+        int undoGroup;
 
         [SetUp]
         public void SetUp()
         {
+            Undo.IncrementCurrentGroup();
+            undoGroup = Undo.GetCurrentGroup();
             preferences = new TestPreferences();
             if (!AssetDatabase.IsValidFolder(kFolder))
                 AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
@@ -34,6 +37,8 @@ namespace Chisel.Editors.Tests
         [TearDown]
         public void TearDown()
         {
+            // the test runner undoes what is left at the end of a run, which would bring a removed brush back into the open scene
+            Undo.RevertAllDownToGroup(undoGroup);
             foreach (var go in objects)
                 if (go) Object.DestroyImmediate(go);
             objects.Clear();
