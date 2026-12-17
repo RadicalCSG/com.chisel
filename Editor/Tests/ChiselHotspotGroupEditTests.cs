@@ -117,6 +117,150 @@ namespace Chisel.Editors.Tests
             return (FrontOf(left), FrontOf(right), FrontOf(apart));
         }
 
+        static int DrawnTileOf(SurfaceReference surface, out Material material)
+        {
+            Assert.That(ChiselHotspotGroupEdit.TryGetDrawnTile(surface, out var drawn), Is.True, "no tile is known");
+            material = drawn.material;
+            return drawn.id;
+        }
+
+        // The tile a surface is drawn with: the one it keeps, or else the one matching chose; a square front takes A1 by
+        // itself, but the two that are mapped together are twice as wide as high, and are drawn with B1
+        [Test]
+        public void TheDrawnTile_IsTheOneOfItsGroup_AndThePinnedOne()
+        {
+            var (left, right, apart) = Fronts();
+            Assert.That(DrawnTileOf(apart, out var material), Is.EqualTo(1), "by itself");
+            Assert.That(material, Is.EqualTo(this.material));
+            Assert.That(DrawnTileOf(left, out _), Is.EqualTo(2), "in a group");
+            Assert.That(DrawnTileOf(right, out _), Is.EqualTo(2), "in a group");
+
+            var details = apart.SurfaceDetails;
+            details.hotspot.pinnedTile = 2;
+            apart.SurfaceDetails = details;
+            Update();
+            Assert.That(DrawnTileOf(apart, out _), Is.EqualTo(2), "pinned");
+        }
+
+        // A preview draws the tile from before the update that chooses another: it is drawn again after an update that did
+        [Test]
+        public void ThePreviewOfATile_IsDrawnAgain_OnlyWhenAnUpdateChangedTheTile()
+        {
+            var (left, _, apart) = Fronts();
+            ChiselHotspotGroupEdit.TryGetDrawnTile(apart, out var drawn);
+            HotspotTilePreviews.Drawn(apart, drawn);
+            Assert.That(HotspotTilePreviews.IsCurrent(apart), Is.True);
+
+            left.node.SetDirty();
+            Update();
+            Assert.That(HotspotTilePreviews.IsCurrent(apart), Is.True, "another brush was rebuilt");
+
+            var details = apart.SurfaceDetails;
+            details.hotspot.pinnedTile = 2;
+            apart.SurfaceDetails = details;
+            Update();
+            Assert.That(HotspotTilePreviews.IsCurrent(apart), Is.False, "it has another tile");
+        }
+
+        // Connected surfaces are measured against the tile they are drawn with, not the one each would take by itself: B1,
+        // here of 512 pixels a unit, lies over the 4 units of the two fronts with its 1024 pixels
+        [Test]
+        public void TheDiagnostics_MeasureAGroupAgainstItsTile()
+        {
+            var tile = layout.tiles[1];
+            tile.pixelsPerUnit = 512;
+            layout.tiles[1] = tile;
+            var model = Model();
+            var boxes = new[] { Box(model, new float3(-2, 0, -0.125f), new float3(0, 2, 0.125f)), Box(model, new float3(0, 0, -0.125f), new float3(2, 2, 0.125f)) };
+            foreach (var box in boxes)
+            {
+                var front = FrontOf(box).descriptionIndex;
+                for (int s = 0; s < box.SurfaceDefinition.surfaces.Length; s++)
+                {
+                    if (s != front)
+                        box.SurfaceDefinition.surfaces[s].SetMaterial(ChiselProjectSettings.DefaultWallMaterial);
+                }
+                box.OnValidate();
+            }
+            Update();
+            Assume.That(DrawnTileOf(FrontOf(boxes[0]), out _), Is.EqualTo(2));
+
+            var camera = new GameObject("camera", typeof(Camera));
+            roots.Add(camera);
+            try
+            {
+                var summary = ChiselHotspotDiagnosticsView.Capture(camera.GetComponent<Camera>(), HotspotDiagnosticMode.Density);
+                Assert.That(summary.grouped, Is.EqualTo(2));
+                Assert.That(summary.leastDensity, Is.EqualTo(0.5).Within(1e-3));
+                Assert.That(summary.mostDensity,  Is.EqualTo(0.5).Within(1e-3));
+            }
+            finally
+            {
+                ChiselHotspotDiagnosticsView.ClearCaptures();
+            }
+        }
+
+        // A tile of another sheet comes with that sheet's layout and material
+        [Test]
+        public void TheDrawnTile_OfAnotherSheet_HasThatSheetsLayout()
+        {
+            var sheetLayout = ScriptableObject.CreateInstance<ChiselHotspotLayout>();
+            try
+            {
+                sheetLayout.size = new Vector2Int(1024, 1024);
+                sheetLayout.tiles = new List<HotspotTile> { new() { id = 7, name = "S", points = new[] { new Vector2Int(0, 0), new Vector2Int(512, 0), new Vector2Int(512, 512), new Vector2Int(0, 512) } } };
+                var sheet = new Material(ChiselProjectSettings.DefaultWallMaterial);
+                AssetDatabase.CreateAsset(sheet, kFolder + "/sheet.mat");
+                sheet.AddMetadataOfType<ChiselSurfaceMetadata>().hotspotLayout = sheetLayout;
+                material.GetMetadataOfType<ChiselSurfaceMetadata>().hotspotSheets = new List<Material> { sheet };
+
+                var front = FrontOf(Box(Model(), new float3(0, 0, 0), new float3(2, 2, 0.25f)));
+                var details = front.SurfaceDetails;
+                details.hotspot.pinnedTile  = 7;
+                details.hotspot.pinnedSheet = 1;
+                front.SurfaceDetails = details;
+                Update();
+                Assert.That(ChiselHotspotGroupEdit.TryGetDrawnTile(front, out var drawn), Is.True);
+                Assert.That((drawn.id, drawn.layout, drawn.material), Is.EqualTo((7, sheetLayout, sheet)));
+            }
+            finally
+            {
+                foreach (var root in roots)
+                    if (root) Object.DestroyImmediate(root);
+                Update();
+                Object.DestroyImmediate(sheetLayout);
+            }
+        }
+
+        [Test]
+        public void ASurfaceWithoutAHotspotMaterial_HasNoDrawnTile()
+        {
+            material.GetMetadataOfType<ChiselSurfaceMetadata>().hotspotLayout = null;
+            Assert.That(ChiselHotspotGroupEdit.TryGetDrawnTile(FrontOf(Box(Model(), new float3(0, 0, 0), new float3(2, 2, 1))), out _), Is.False);
+            Assert.That(ChiselHotspotGroupEdit.TryGetDrawnTile(null, out _), Is.False);
+        }
+
+        // Where a tile is in its texture: pixels down from the top left, uvs up from the bottom left
+        [Test]
+        public void ATilesUVs_AreItsPartOfTheTexture()
+        {
+            Assert.That(HotspotTileChoice.UVsOf(layout, 2), Is.EqualTo(new Rect(0.5f, 0.75f, 0.5f, 0.25f)));
+            Assert.That(HotspotTileChoice.UVsOf(layout, 99), Is.EqualTo(Rect.zero), "no such tile");
+        }
+
+        // Fitting scales an ordinary texture: it is offered as long as one of the surfaces has one
+        [Test]
+        public void Fit_IsOnlyOffered_WithAnOrdinarySurface()
+        {
+            var model = Model();
+            var hotspot  = FrontOf(Box(model, new float3(0, 0, 0), new float3(2, 2, 1)));
+            var ordinary = FrontOf(Box(model, new float3(5, 0, 0), new float3(7, 2, 1)));
+            ordinary.Surface.SetMaterial(ChiselProjectSettings.DefaultWallMaterial);
+            Assert.That(ChiselUVToolCommon.OffersFit(new List<SurfaceReference> { hotspot }), Is.False);
+            Assert.That(ChiselUVToolCommon.OffersFit(new List<SurfaceReference> { hotspot, ordinary }), Is.True);
+            Assert.That(ChiselUVToolCommon.OffersFit(new List<SurfaceReference> { ordinary }), Is.True);
+        }
+
         [Test]
         public void AnEditToOneSurfaceOfAGroup_GoesToTheOthers_NotToASurfaceApart()
         {

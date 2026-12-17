@@ -167,13 +167,13 @@ namespace Chisel.Core
 
         static uint HashOf(CSGTreeNode node, uint hash, bool isTop)
         {
-            hash = math.hash(new uint3(hash, (uint)node.Operation, (uint)node.Type));
+            hash = HashExtensions.Append(hash, new uint2((uint)node.Operation, (uint)node.Type));
             if (!isTop)
-                hash = math.hash(new uint2(hash, math.hash(node.LocalTransformation)));
+                hash = HashExtensions.Append(hash, node.LocalTransformation);
             if (node.Type == CSGNodeType.Brush)
-                return math.hash(new uint2(hash, (uint)((CSGTreeBrush)node).BrushMesh.BrushMeshID));
+                return HashExtensions.Append(hash, (uint)((CSGTreeBrush)node).BrushMesh.BrushMeshID);
             var count = node.Count;
-            hash = math.hash(new uint2(hash, (uint)count));
+            hash = HashExtensions.Append(hash, count);
             for (int c = 0; c < count; c++)
                 hash = HashOf(node[c], hash, isTop: false);
             return hash;

@@ -13,6 +13,9 @@ namespace Chisel.Core
         public ChiselPaintAttribute  attribute;
         public ChiselPaintComponents components;
         public float4                defaultValue;
+
+        // The hash of a material's slots before this one, with this one's added
+        internal readonly uint AppendTo(uint hash) => HashExtensions.Append(HashExtensions.Append(hash, new int2((int)attribute, (int)components)), defaultValue);
     }
 
     /// <summary>
@@ -88,7 +91,7 @@ namespace Chisel.Core
             foreach (var slot in slots)
             {
                 hashes.TryGetValue(slot.material, out var hash);
-                hashes[slot.material] = math.hash(new uint4(hash, (uint)slot.attribute, (uint)slot.components, math.hash(math.asuint(slot.defaultValue))));
+                hashes[slot.material] = slot.AppendTo(hash);
             }
         }
 

@@ -733,6 +733,13 @@ namespace Chisel.Core
                 builder.Construct(ref to.physicsVertices, ref from.colliderVertices);
                 to.CopySections(builder, ref from);
                 to.sectionInput = group.input;
+                if (unfolded)
+                {
+                    // the texture's directions on the surface itself
+                    var back = math.inverse(unfold);
+                    to.sectionInput.right = math.rotate(back, group.input.right);
+                    to.sectionInput.up    = math.rotate(back, group.input.up);
+                }
                 to.hotspot      = group.info;
                 to.hotspot.repeats = laid;
                 if (limited)

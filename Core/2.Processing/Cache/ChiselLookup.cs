@@ -94,6 +94,14 @@ namespace Chisel.Core
             public NativeList<float3x2>                                         collapseMoves;
             // What the hotspot cut made of each brush's surfaces, kept while its inputs stay the same (OutputHotspotSections.CutModel)
             public NativeParallelHashMap<CompactNodeID, HotspotCutEntry>        hotspotCutCache;
+
+            // A brush's surfaces as its connected and cut hotspot surfaces are mapped; false for one without any
+            public bool TryGetMappedBuffer(CompactNodeID nodeID, out BlobAssetReference<ChiselBrushRenderBuffer> buffer)
+            {
+                buffer = hotspotCutCache.IsCreated && hotspotCutCache.TryGetValue(nodeID, out var cut) ? cut.result : default;
+                return buffer.IsCreated;
+            }
+
             // What the cleanup made of each brush's buffer, kept while the buffer stays the same (OutputMeshCleanup)
             public NativeParallelHashMap<CompactNodeID, MeshCleanupEntry>       meshCleanupCache;
             // What each brush's buffer became with its kept cuts drawn, by that buffer's serial (OutputKeptCuts)

@@ -160,27 +160,34 @@ namespace Chisel.Editors
 		class Styles { public readonly GUIStyle background = new("CurveEditorBackground"); };
 		static Styles s_Styles;
 
-		public static float DefaultMaterialSurfaceDestinationFlagsHeight
+		// The material, its flags in so many columns, and its physics material
+		static float MaterialPropHeightOf(int columns)
+		{
+			return 2 * EditorGUIUtility.singleLineHeight + kSpacing + SurfaceDestinationFlagsPropertyDrawer.HeightOf(columns);
+		}
+
+		// The material, its flags and its physics material (ShowMaterialProp) in this width: the flags in as many columns
+		// as fit beside a preview as high as all of it
+		internal static float MaterialPropHeight(float width)
+		{
+			for (int columns = SurfaceDestinationFlagsPropertyDrawer.kMostColumns; columns > 1; columns--)
+			{
+				var height = MaterialPropHeightOf(columns);
+				var flagsWidth = width > kMinPreviewWidth ? width - height - kSpacing : width;
+				if (flagsWidth >= SurfaceDestinationFlagsPropertyDrawer.WidthFor(columns))
+					return height;
+			}
+			return MaterialPropHeightOf(1);
+		}
+
+		// The least width ShowMaterialProp takes the least height in, with its preview
+		internal static float WidthForShortestMaterialProp
 		{
 			get
 			{
-				var physicsMaterialHeight = EditorGUIUtility.singleLineHeight;
-				var renderMaterialHeight = EditorGUIUtility.singleLineHeight;
-				var surfaceDestinationFlagsHeight = SurfaceDestinationFlagsPropertyDrawer.DefaultHeight;
-				return physicsMaterialHeight + renderMaterialHeight + kSpacing + surfaceDestinationFlagsHeight;
+				const int columns = SurfaceDestinationFlagsPropertyDrawer.kMostColumns;
+				return Mathf.Ceil(MaterialPropHeightOf(columns) + kSpacing + SurfaceDestinationFlagsPropertyDrawer.WidthFor(columns));
 			}
-		}
-
-		// The material, its flags and its physics material (ShowMaterialProp) in this width: the flags one to a row when
-		// they don't fit two, beside a preview as high as all of it
-		internal static float MaterialPropHeight(float width)
-		{
-			var lines = 2 * EditorGUIUtility.singleLineHeight + kSpacing;
-			var height = DefaultMaterialSurfaceDestinationFlagsHeight;
-			var flagsWidth = width > kMinPreviewWidth ? width - height - kSpacing : width;
-			if (SurfaceDestinationFlagsPropertyDrawer.FitsTwoColumns(flagsWidth))
-				return height;
-			return lines + SurfaceDestinationFlagsPropertyDrawer.HeightFor(0);
 		}
 
 		// the room for the flags, between the material and the physics material, in ShowMaterialProp's position
@@ -284,7 +291,8 @@ namespace Chisel.Editors
 
         readonly static List<UnityEngine.Object> s_AllChiselSurfaces = new();
 
-		public static void ShowMaterialProp(Rect position, SerializedProperty chiselMaterialProp)
+		// surface: the one whose tile is shown instead of the material, when it is drawn with a hotspot tile
+		public static void ShowMaterialProp(Rect position, SerializedProperty chiselMaterialProp, SurfaceReference surface = null)
 		{
             var previewSize = position.height;
 			var lineHeight = EditorGUIUtility.singleLineHeight;
@@ -386,7 +394,14 @@ namespace Chisel.Editors
 			{
 				var materialPreviewRect = new Rect(position.x, position.y, previewSize, previewSize);
 				s_Styles ??= new Styles();
-				OnPreviewGUI(materialPreviewRect, s_Styles.background, renderMaterialProp.objectReferenceValue as Material);
+				var material = renderMaterialProp.objectReferenceValue as Material;
+				var hasTile  = ChiselHotspotGroupEdit.TryGetDrawnTile(surface, out var tile);
+				if (surface != null && Event.current.type == EventType.Repaint)
+					HotspotTilePreviews.Drawn(surface, tile);
+				if (hasTile)
+					OnTilePreviewGUI(materialPreviewRect, s_Styles.background, material, tile);
+				else
+					OnPreviewGUI(materialPreviewRect, s_Styles.background, material);
 			}
 		}
 
@@ -429,8 +444,40 @@ namespace Chisel.Editors
 			return scrollPosition;
 		}
 
-		// Clicked as the material's field is: once shows the material, twice opens it; a right click picks the preview's shape
-		static bool PreviewClicks(Rect region, Material material)
+		// A hotspot tile, whole and as large as fits, over the preview's background; clicked as the material's preview is
+		static void OnTilePreviewGUI(Rect region, GUIStyle background, Material material, in ChiselHotspotGroupEdit.DrawnTile tile)
+		{
+			PreviewClicks(region, material, hasShape: false);
+			if (Event.current.type != EventType.Repaint)
+				return;
+			background.Draw(region, false, false, false, false);
+			var texture = ChiselTextureScale.MainTextureOf(tile.material);
+			if (texture == null)
+				texture = tile.layout.texture;
+			if (texture == null)
+				return;
+			var uvs  = HotspotTileChoice.UVsOf(tile.layout, tile.id);
+			var size = uvs.size * (Vector2)tile.layout.size;
+			if (size.x <= 0 || size.y <= 0)
+				return;
+			var scale = Mathf.Min(region.width / size.x, region.height / size.y);
+			var shown = new Rect(region.center - size * (scale * 0.5f), size * scale);
+			GUI.DrawTextureWithTexCoords(shown, texture, uvs, true);
+			// a triangle or another outline is only a part of that
+			var shape = tile.layout.tiles[tile.layout.IndexOfTile(tile.id)];
+			if (shape.points.Length == 3 || ChiselHotspotLayout.IsShaped(shape))
+			{
+				var corner = new Vector2(uvs.x, 1 - uvs.yMax) * (Vector2)tile.layout.size;
+				var points = new Vector3[shape.points.Length];
+				for (int i = 0; i < points.Length; i++)
+					points[i] = shown.position + ((Vector2)shape.points[i] - corner) * scale;
+				HotspotSheetView.Outline(points, ChiselEditorColors.Highlight, 2);
+			}
+		}
+
+		// Clicked as the material's field is: once shows the material, twice opens it; a right click picks the preview's
+		// shape, when it has one
+		static bool PreviewClicks(Rect region, Material material, bool hasShape = true)
 		{
 			var evt = Event.current;
 			if (!region.Contains(evt.mousePosition))
@@ -448,7 +495,7 @@ namespace Chisel.Editors
 				ChiselMaterialPing.Show(material);
 			if (evt.type == EventType.MouseUp)
 				s_PreviewClick = null;
-			if (evt.type == EventType.ContextClick)
+			if (hasShape && evt.type == EventType.ContextClick)
 			{
 				var menu = new GenericMenu();
 				foreach (PreviewMesh mesh in System.Enum.GetValues(typeof(PreviewMesh)))
@@ -513,7 +560,7 @@ namespace Chisel.Editors
 				UpdateChiselMaterials(chiselMaterialProp);
 
 				// as high as the flags need in the width the overlay had when it was last drawn
-				var desiredHeight   = MaterialPropHeight(materialWidth > 0 ? materialWidth : ChiselSurfaceOverlay.kMinWidth);
+				var desiredHeight   = MaterialPropHeight(materialWidth > 0 ? materialWidth : ChiselSurfaceOverlay.MinWidth);
                 var position        = EditorGUILayout.GetControlRect(false, desiredHeight);
 				if (Event.current.type == EventType.Repaint && position.width > 1 && !Mathf.Approximately(position.width, materialWidth))
 				{
@@ -521,24 +568,26 @@ namespace Chisel.Editors
 					if (!Mathf.Approximately(MaterialPropHeight(materialWidth), desiredHeight))
 						sceneView?.Repaint();
 				}
-				ShowMaterialProp(position, chiselMaterialProp);
+				ShowMaterialProp(position, chiselMaterialProp, surfaces[0].SurfaceReference);
 
 				var prevLabelWidth = EditorGUIUtility.labelWidth;
                 EditorGUIUtility.labelWidth = 85;
+                var hotspotMapped = hotspotProp != null && HotspotTransformGUI.LayoutOf(surfaces[0].Surface.RenderMaterial) != null;
+                if (hotspotMapped)
+                {
+                    position = EditorGUILayout.GetControlRect(true, HotspotTransformGUI.TileHeight);
+                    HotspotTransformGUI.TileGUI(position, hotspotProp, true, ChiselHotspotGroupEdit.MostVariations(ChiselSurfaceSelectionManager.Selection),
+                                                () => ChiselSurfaceSelectionManager.Selection, surfaces[0].SurfaceReference.descriptionIndex);
+                }
                 position = EditorGUILayout.GetControlRect(true, SurfaceFlagsPropertyDrawer.DefaultHeight);
                 if (surfaceFlagsProp != null)
                     EditorGUI.PropertyField(position, surfaceFlagsProp, SurfaceDetailsPropertyDrawer.kSurfaceFlagsContents, true);
 
                 // a hotspot material's placement in the rows a planar mapping has
-                var layout = HotspotTransformGUI.LayoutOf(surfaces[0].Surface.RenderMaterial);
-                if (layout != null && hotspotProp != null)
+                if (hotspotMapped)
                 {
                     position = EditorGUILayout.GetControlRect(true, HotspotTransformGUI.Height);
-                    var references = new List<SurfaceReference>(surfaces.Length);
-                    foreach (var item in surfaces)
-                        references.Add(item.SurfaceReference);
-                    HotspotTransformGUI.OnGUI(position, hotspotProp, layout, true, ChiselHotspotGroupEdit.MostVariations(ChiselSurfaceSelectionManager.Selection),
-                                              () => ChiselSurfaceSelectionManager.Selection, references[0].descriptionIndex);
+                    HotspotTransformGUI.OnGUI(position, hotspotProp);
                     ConnectionGUI();
                 } else
                 {
@@ -580,7 +629,7 @@ namespace Chisel.Editors
             }
 
             // after the edits above are stored, which would put back what it changes
-            using (new EditorGUI.DisabledScope(!selectedReferences.Exists(surface => !IsHotspotMapped(surface))))
+            if (OffersFit(selectedReferences))
             {
                 var position = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
                 var prevLabelWidth = EditorGUIUtility.labelWidth;
@@ -596,6 +645,9 @@ namespace Chisel.Editors
                     FitSelectedSurfaces(TextureFitAxes.UV);
             }
         }
+
+        // A hotspot tile already fits its surface
+        internal static bool OffersFit(List<SurfaceReference> selected) => selected.Exists(surface => !IsHotspotMapped(surface));
 
         static readonly GUIContent kFitContents   = new("Fit", "Fit the texture to what is visible of each selected surface");
         static readonly GUIContent kFitUContents  = new("U",   "Scale the texture's U to fit it once across; nothing changes the other way");
@@ -1314,30 +1366,13 @@ namespace Chisel.Editors
 
         static bool GridSnapping => (CurrentSnapSettings & SnapSettings.UVGeometryGrid) != SnapSettings.None;
 
-        // How a hotspot mapped surface's repeats lie, as it was last built (its render buffer's section input): the
+        // How a hotspot mapped surface's repeats lie, as it was last mapped (its section input): the
         // texture's right and up in its model's space, one repeat along each in units, and its pixels; false when it has
         // no repeats to move (a tile fitted once)
         static bool HotspotRepeatsOf(SurfaceReference surface, out Matrix4x4 worldToModel, out Vector3 right, out Vector3 up, out Vector2 period, out Vector2 pixels)
         {
             worldToModel = Matrix4x4.identity; right = up = default; period = pixels = default;
-            if (surface == null || !surface.node || !surface.brush.Valid)
-                return false;
-            var model = surface.node.hierarchyItem.Model;
-            if (!model || !model.Node.Valid)
-                return false;
-            var lookups = ChiselTreeLookup.Value;
-            if (!lookups.HasTree(model.Node))
-                return false;
-            var data = lookups[model.Node];
-            data.lastJobHandle.Complete();
-            if (!data.brushRenderBufferLookup.IsCreated ||
-                !data.brushRenderBufferLookup.TryGetValue(CompactHierarchyManager.GetCompactNodeID(surface.brush), out var buffer) || !buffer.IsCreated)
-                return false;
-            ref var surfaces = ref buffer.Value.surfaces;
-            if (surface.surfaceIndex < 0 || surface.surfaceIndex >= surfaces.Length)
-                return false;
-            var input = surfaces[surface.surfaceIndex].sectionInput;
-            if (input.count != 4 || !(input.pixelsPerUnit > 0))
+            if (!ChiselHotspotRepeats.TryGetSectionInput(surface, out var input) || input.count != 4 || !(input.pixelsPerUnit > 0))
                 return false;
             var across = math.length(input.t1 - input.t0); var along = math.length(input.t2 - input.t0);
             if (input.Repeated)

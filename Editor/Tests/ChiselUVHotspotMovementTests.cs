@@ -113,6 +113,139 @@ namespace Chisel.Editors.Tests
             return surface.SurfaceDetails.hotspot.offset;
         }
 
+        ChiselBoxComponent HotspotBox(ChiselModelComponent model, float3 min, float3 max)
+        {
+            var go = new GameObject("box");
+            go.transform.SetParent(model.transform, false);
+            var box = go.AddComponent<ChiselBoxComponent>();
+            box.Max = new float3(100);
+            box.Min = min;
+            box.Max = max;
+            Update();
+            foreach (var surface in box.SurfaceDefinition.surfaces)
+                surface.SetMaterial(material);
+            box.OnValidate();
+            Update();
+            return box;
+        }
+
+        ChiselModelComponent Model()
+        {
+            var root = new GameObject("uv hotspot movement test");
+            roots.Add(root);
+            return root.AddComponent<ChiselModelComponent>();
+        }
+
+        static SurfaceReference SideOf(ChiselBoxComponent box, Vector3 normal)
+        {
+            var brush = (CSGTreeBrush)box.TopTreeNode;
+            ref var mesh = ref BrushMeshManager.GetBrushMeshBlob(brush.BrushMesh).Value;
+            for (int p = 0; p < mesh.polygons.Length; p++)
+            {
+                if (math.dot(mesh.localPlanes[p].xyz, normal) > 0.99f)
+                    return new SurfaceReference(box, mesh.polygons[p].descriptionIndex, brush, p);
+            }
+            Assert.Fail("no such side");
+            return null;
+        }
+
+        // Half a unit to the right along a surface, as it is seen, is a quarter of its repeat of 2 units: the texture starts
+        // that much earlier in it
+        static void AssertMovesAQuarterRepeat(SurfaceReference surface, string message)
+        {
+            var normal   = surface.WorldPlane.Value.normal;
+            var movement = Vector3.Cross(normal, Vector3.up).normalized * 0.5f;
+            Assert.That(ChiselUVToolCommon.TryGetMovement(surface, 0, normal, movement, out var alongU, out var alongV), Is.True, message + ": the texture repeats");
+            Assert.That(Vector3.Distance(alongU + alongV, movement), Is.LessThan(1e-4f), message + ": the movement shown");
+            var offset = OffsetAfter(surface, 0.5f, movement);
+            Assert.That(math.distance(offset, new float2(0.25f, 0.5f)), Is.LessThan(1e-4f), $"{message}: offset {offset}");
+        }
+
+        // Each of two walls takes the tile once by itself, with nothing to move; connected they take it twice, side by side
+        // or round the corner of a box
+        [Test]
+        public void TheRepeatsOfConnectedSurfaces_MoveWithTheMouse([Values] bool corner)
+        {
+            Snapping.SnapSettings = SnapSettings.None;
+            var model = Model();
+            SurfaceReference a, b;
+            if (corner)
+            {
+                var box = HotspotBox(model, 0, 2);
+                a = SideOf(box, Vector3.back);
+                b = SideOf(box, Vector3.right);
+            } else
+            {
+                a = SideOf(HotspotBox(model, new float3(-2, 0, 0), new float3(0, 2, 0.25f)), Vector3.back);
+                b = SideOf(HotspotBox(model, new float3( 0, 0, 0), new float3(2, 2, 0.25f)), Vector3.back);
+            }
+            Assert.That(ChiselHotspotLinks.Connect(a, b), Is.True);
+            Update();
+            AssertMovesAQuarterRepeat(a, "the first");
+            AssertMovesAQuarterRepeat(b, "the second");
+        }
+
+        // The uvs of what is drawn toward -z, by position
+        static Dictionary<int3, Vector2> FrontUVs(ChiselModelComponent model)
+        {
+            var found = new Dictionary<int3, Vector2>();
+            foreach (var renderable in model.generated.renderables)
+            {
+                if (renderable == null || !renderable.HasGeometry || (renderable.query & SurfaceDestinationFlags.Renderable) == 0)
+                    continue;
+                var mesh = renderable.sharedMesh;
+                var vertices = mesh.vertices; var normals = mesh.normals; var uvs = mesh.uv;
+                for (int v = 0; v < vertices.Length; v++)
+                {
+                    if (normals[v].z < -0.99f)
+                        found[(int3)math.round((float3)vertices[v] * 1000)] = uvs[v];
+                }
+            }
+            return found;
+        }
+
+        // A surface, also one connected to another, keeps its texture where it is when it is locked to its object, or let
+        // go: the tile twice along, and once up
+        [Test]
+        public void HotspotSurfaces_KeepTheirLook_WhenTheLockChanges([Values] bool toWorld, [Values] bool connected)
+        {
+            var model = Model();
+            var surfaces = new List<SurfaceReference> { SideOf(HotspotBox(model, new float3(-1.7f, 0.3f, 0), new float3(connected ? 0.3f : 2.3f, 2.3f, 0.25f)), Vector3.back) };
+            if (connected)
+                surfaces.Add(SideOf(HotspotBox(model, new float3(0.3f, 0.3f, 0), new float3(2.3f, 2.3f, 0.25f)), Vector3.back));
+            void SetWorld(bool world)
+            {
+                foreach (var surface in surfaces)
+                {
+                    var details = surface.SurfaceDetails;
+                    if (world) details.detailFlags |=  SurfaceDetailFlags.TextureIsInWorldSpace;
+                    else       details.detailFlags &= ~SurfaceDetailFlags.TextureIsInWorldSpace;
+                    details.hotspot.offset = new float2(0.15f, 0.35f);
+                    surface.SurfaceDetails = details;
+                }
+            }
+            SetWorld(!toWorld);
+            if (connected)
+                Assert.That(ChiselHotspotLinks.Connect(surfaces[0], surfaces[1]), Is.True);
+            Update();
+            var before = FrontUVs(model);
+            Assert.That(before, Is.Not.Empty);
+
+            var wasWorld = ChiselTextureLockEdit.WorldSpaceOf(surfaces);
+            foreach (var surface in surfaces)
+            {
+                var details = surface.SurfaceDetails;
+                details.detailFlags ^= SurfaceDetailFlags.TextureIsInWorldSpace;
+                surface.SurfaceDetails = details;
+            }
+            Assert.That(ChiselTextureLockEdit.KeepLook(surfaces, wasWorld, "Lock Texture"), Is.True);
+            Update();
+            var after = FrontUVs(model);
+            Assert.That(after.Keys, Is.EquivalentTo(before.Keys), "cut where it was");
+            foreach (var (position, uv) in before)
+                Assert.That(Vector2.Distance(after[position], uv), Is.LessThan(1e-3f), $"at {position}: {uv} became {after[position]}");
+        }
+
         // moved less than half a texel, a little over one, and over several repeats; slanted over the surface
         [TestCase(0.0007f, 0.0003f)]
         [TestCase(0.0050f, -0.0020f)]

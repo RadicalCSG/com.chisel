@@ -338,6 +338,14 @@ namespace Chisel.Core
 			Store(builder, indices, colliderVertices, selectVertices, renderVertices);
 		}
 
+		// What a vertex is drawn with besides its position, which is part of the geometry's hash
+		struct DrawnVertex
+		{
+			public float3 normal;
+			public float4 tangent;
+			public float2 uv0;
+		}
+
 		[GenerateTestsForBurstCompatibility]
 		public void Store(BlobBuilder					builder,
 						  NativeList<Int32>				indices,
@@ -361,9 +369,7 @@ namespace Chisel.Core
 			for (int i = 0; i < renderVertices.Length; i++)
 			{
 				var renderVertex = renderVertices[i];
-				surfaceHash = math.hash(new uint2(surfaceHash, math.hash(renderVertex.normal)));
-				surfaceHash = math.hash(new uint2(surfaceHash, math.hash(renderVertex.tangent)));
-				surfaceHash = math.hash(new uint2(surfaceHash, math.hash(renderVertex.uv0)));
+				surfaceHash = HashExtensions.Append(surfaceHash, new DrawnVertex { normal = renderVertex.normal, tangent = renderVertex.tangent, uv0 = renderVertex.uv0 });
 				chartMin = math.min(chartMin, renderVertex.uv1);
 				chartMax = math.max(chartMax, renderVertex.uv1);
 			}

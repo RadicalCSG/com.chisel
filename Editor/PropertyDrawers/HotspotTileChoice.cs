@@ -225,6 +225,20 @@ namespace Chisel.Editors
             return string.Join($" {kDot} ", parts);
         }
 
+        /// <summary>The part of its layout's texture a tile's corners span, in uvs; zero when the layout has no such tile</summary>
+        public static Rect UVsOf(ChiselHotspotLayout layout, int id)
+        {
+            var index = layout != null ? layout.IndexOfTile(id) : -1;
+            var points = index < 0 ? null : layout.tiles[index].points;
+            if (points == null || points.Length == 0 || layout.size.x <= 0 || layout.size.y <= 0)
+                return Rect.zero;
+            var min = points[0]; var max = points[0];
+            foreach (var point in points) { min = Vector2Int.Min(min, point); max = Vector2Int.Max(max, point); }
+            // pixels go down from the top left, uvs up from the bottom left
+            return new Rect((float)min.x / layout.size.x, 1 - (float)max.y / layout.size.y,
+                            (float)(max.x - min.x) / layout.size.x, (float)(max.y - min.y) / layout.size.y);
+        }
+
         /// <summary>A pin only tile: Disabled or Alternate, never chosen by matching</summary>
         public static bool IsPinOnly(in HotspotTile tile) => (tile.flags & (HotspotTileFlags.Disabled | HotspotTileFlags.Alternate)) != 0;
 
