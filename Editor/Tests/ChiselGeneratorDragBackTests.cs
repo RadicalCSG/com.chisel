@@ -30,7 +30,7 @@ namespace Chisel.Editors.Tests
         Action<SceneView>[]         others;
         bool                        showMoveGizmo;
         bool                        overlaysEnabled;
-        Tool                        tool;
+        TestActiveTool              activeTool;
         Vector2                     windowOffset;
         int                         layoutNearest;
 
@@ -38,9 +38,11 @@ namespace Chisel.Editors.Tests
         public void SetUp()
         {
             showMoveGizmo = ChiselEditorSettings.ShowMoveGizmo;
-            tool          = Tools.current;
+            activeTool    = new TestActiveTool();
             focused       = EditorWindow.focusedWindow;
             ChiselEditorSettings.ShowMoveGizmo = false;
+            // a tool with a handle of its own, such as Move Pivot, can take the press
+            Tools.current = Tool.Move;
         }
 
         [TearDown]
@@ -62,7 +64,7 @@ namespace Chisel.Editors.Tests
                 focused.Focus();
             if (root)
                 Object.DestroyImmediate(root);
-            Tools.current = tool;
+            activeTool.Dispose();
         }
 
         T Create<T>(Action<T> set, Vector3 pivot, float viewSize = 5) where T : ChiselGeneratorComponent

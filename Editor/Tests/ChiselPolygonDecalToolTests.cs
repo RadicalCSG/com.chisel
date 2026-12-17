@@ -318,10 +318,7 @@ namespace Chisel.Editors.Tests
                 Assume.That(decal, Is.Not.Null);
                 Assert.That(Selection.activeGameObject, Is.SameAs(decal.gameObject));
 
-                // tests get no selection change events, so it is told as Unity would
-                var selectionChanged = typeof(Selection).GetField(nameof(Selection.selectionChanged), BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                Assume.That(selectionChanged, Is.Not.Null, "Selection.selectionChanged is no longer a field-like event");
-                (selectionChanged.GetValue(null) as System.Action)?.Invoke();
+                TellOfTheSelectionChange();
                 Assert.That(ToolManager.activeToolType, Is.EqualTo(typeof(ChiselEditGeneratorTool)));
             }
             finally
@@ -331,6 +328,40 @@ namespace Chisel.Editors.Tests
                     ToolManager.SetActiveContext(context);
                 if (ToolManager.activeToolType != tool && tool != null)
                     ToolManager.SetActiveTool(tool);
+            }
+        }
+
+        // tests get no selection change events, so it is told as Unity would
+        static void TellOfTheSelectionChange()
+        {
+            var selectionChanged = typeof(Selection).GetField(nameof(Selection.selectionChanged), BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            Assume.That(selectionChanged, Is.Not.Null, "Selection.selectionChanged is no longer a field-like event");
+            (selectionChanged.GetValue(null) as System.Action)?.Invoke();
+        }
+
+        // when something else, or nothing, is selected before Unity tells of it, the tool in use stays, also at later changes
+        [Test]
+        public void DrawnShape_NoLongerSelected_LeavesTheToolInUse()
+        {
+            var floor     = Floor();
+            var selection = Selection.objects;
+            using var activeTool = new TestActiveTool();
+            try
+            {
+                ToolManager.SetActiveTool<ChiselPolygonDecalTool>();
+                var decal = ChiselPolygonDecalTool.Draw(floor, 0, null, Vector3.up, kSquare);
+                Assume.That(decal, Is.Not.Null);
+
+                Selection.activeObject = null;
+                TellOfTheSelectionChange();
+                Assert.That(ToolManager.activeToolType, Is.EqualTo(typeof(ChiselPolygonDecalTool)), "nothing selected");
+                Selection.activeGameObject = decal.gameObject;
+                TellOfTheSelectionChange();
+                Assert.That(ToolManager.activeToolType, Is.EqualTo(typeof(ChiselPolygonDecalTool)), "selected again later");
+            }
+            finally
+            {
+                Selection.objects = selection;
             }
         }
     }

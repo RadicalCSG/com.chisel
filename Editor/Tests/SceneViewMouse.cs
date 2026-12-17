@@ -16,6 +16,7 @@ namespace Chisel.Editors.Tests
         readonly Action<SceneView> handlers;
         readonly Action            handles;
         readonly SnapSettings      snapSettings;
+        readonly TestActiveTool    activeTool;
         // the window's point that is the Scene view camera's GUI point
         readonly Vector2           windowOffset;
         Action                     measure;
@@ -24,6 +25,10 @@ namespace Chisel.Editors.Tests
         {
             this.handles = handles;
             focused      = EditorWindow.focusedWindow;
+            activeTool   = new TestActiveTool();
+            // a tool with a handle of its own, such as Move Pivot, can take the press
+            if (Tools.current == Tool.Custom)
+                Tools.current = Tool.Move;
             sceneView    = TestSceneView.Open();
             sceneView.position = new Rect(100, 100, 800, 600);
             sceneView.LookAt(pivot, rotation, size, ortho: false, instant: true);
@@ -48,6 +53,7 @@ namespace Chisel.Editors.Tests
                 sceneView.Close();
             if (focused)
                 focused.Focus();
+            activeTool.Dispose();
         }
 
         public void LookAt(Vector3 pivot, Quaternion rotation, float size, bool orthographic = false)

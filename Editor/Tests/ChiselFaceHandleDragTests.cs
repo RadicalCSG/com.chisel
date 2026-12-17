@@ -20,6 +20,8 @@ namespace Chisel.Editors.Tests
         Action<SceneView>       measure;
         Action<SceneView>[]     others;
         bool                    showMoveGizmo;
+        TestActiveTool          activeTool;
+        SnapToggles             snapToggles;
         // what the last layout found nearest the mouse
         int                     layoutNearest;
         // the window's point that is the Scene view camera's GUI point
@@ -30,6 +32,10 @@ namespace Chisel.Editors.Tests
         {
             showMoveGizmo = ChiselEditorSettings.ShowMoveGizmo;
             focused       = EditorWindow.focusedWindow;
+            activeTool    = new TestActiveTool();
+            snapToggles   = new SnapToggles(all: false);
+            // a tool with a handle of its own, such as Move Pivot, can take the press
+            Tools.current = Tool.Move;
         }
 
         [TearDown]
@@ -45,6 +51,8 @@ namespace Chisel.Editors.Tests
                 focused.Focus();
             if (root)
                 Object.DestroyImmediate(root);
+            snapToggles.Dispose();
+            activeTool.Dispose();
         }
 
         // A box from min to max, with its top raised on the side of -x by tilt, in a Scene view looking down at pivot
