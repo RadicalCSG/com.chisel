@@ -31,6 +31,16 @@ namespace Chisel.Components
         // Cached until registration or material metadata changes.
         static readonly Dictionary<ChiselDecalBaseComponent, DecalState> s_DecalStates = new();
         static bool s_Dirty = true;
+        // the decals that changed since the last update, when not all of them have to be looked at again
+        static readonly HashSet<ChiselDecalBaseComponent> s_ChangedDecals = new();
+        // the states of the decals this update found changed or moved; one can be in it more than once
+        static readonly List<DecalState> s_ChangedStates = new();
+        // an update that failed may have lost what it found changed: the next one gives all decals
+        static bool s_Unfinished;
+        // how many times the last update described a decal, for the tests
+        internal static int DescribedCount { get; private set; }
+        // how many decals that follow surfaces the last update worked out again, for the tests
+        internal static int FollowedCount { get; private set; }
         // the decals that draw nothing as they're set (ChiselDecalBaseComponent.DrawsNothing), found again whenever a
         // decal changes
         static readonly List<ChiselDecalBaseComponent> s_DrawingNothing = new();
@@ -38,19 +48,44 @@ namespace Chisel.Components
         static int s_SeenDecalsVersion = -1;
 
         // The decal states split by how a move is found, made again whenever s_DecalStates changes (SplitStates):
-        // the decals that follow their surfaces (trims, polygons, a box on every brush of a part), looked at one by one,
+        // the decals that follow their surfaces (trims, polygons, a box on every brush of a part), worked out again when
+        // one of their brushes changed (FindChangedSources),
         static readonly List<DecalState> s_FollowingStates = new();
-        // and the other box decals, whose transforms are read together (ReadBoxTransformsJob), in this order
+        // and the other box decals. The transforms of all are read together (ReadBoxTransformsJob): these, then the others
         static readonly List<DecalState> s_BoxStates = new();
         static TransformAccessArray s_BoxTransforms;
-        // each box decal's localToWorld at the last update, whether this update found it moved, and how many moved
+        // The brushes the following decals are on, a decal's one after another, each with its state when it was last
+        // compared and its decal. Gathered again when a decal is on other brushes
+        static NativeList<NodeID>          s_SourceBrushes;
+        static NativeList<BrushShapeState> s_SourceStates;
+        static NativeList<int>             s_SourcesChanged;
+        static readonly List<DecalState>   s_SourceOwners = new();
+        static readonly List<NodeID>       s_Sources = new();
+        static readonly List<CSGTreeBrush> s_SourceParts = new();
+        static bool s_SourcesDirty = true;
+        // each decal's localToWorld at the last update, which ones this update found moved, and how many
         static NativeList<float4x4> s_BoxMatrices;
-        static NativeList<byte> s_BoxMoved;
+        static NativeList<int> s_BoxMoved;
         static NativeArray<int> s_BoxMovedCount;
         static bool s_SplitDirty = true;
 
+        // Where a decal's instances are in a model's list
+        struct Placement
+        {
+            public ModelState model;
+            public int        first;
+            public int        count;
+        }
+
         sealed class DecalState
         {
+            public ChiselDecalBaseComponent decal;
+            // one for each model that has it
+            public readonly List<Placement> placements = new();
+            // what it was last described from besides its transform: both depend on its material's metadata
+            public bool                     described;
+            public ChiselDecalSettings      settings;
+            public Rect                     imageRect;
             public ChiselModelComponent    parentModel;
             public Transform               transform;
             // transform.localToWorldMatrix at the last update
@@ -61,7 +96,7 @@ namespace Chisel.Components
             public bool                    drawnWithOpaque;
             // Null targets apply to every surface.
             public ChiselDecalTarget[]     targets;
-            // a trim decal (ChiselTrimDecals): its halves, worked out from its surfaces in every update
+            // a trim decal (ChiselTrimDecals): its halves, worked out from its surfaces
             public ChiselDecalComponent    trimDecal;
             public bool                    trimValid;
             public ChiselModelComponent    trimModel;
@@ -73,6 +108,17 @@ namespace Chisel.Components
             // a box decal on every brush of a part: its first target, and where its copies were at the last update
             public ChiselDecalSurfaceTarget everyPart;
             public readonly List<float4x4> copies = new();
+
+            // Of a decal that follows its surfaces: whether it, or something it is worked out from, changed since it was
+            public bool lookAgain = true;
+            // the brushes it is worked out from
+            public readonly List<NodeID> sources = new();
+            // not all of them were there: nothing says when they are, so it is worked out in every update
+            public bool sourceMissing;
+            // also from how many brushes a generator has and their order,
+            public bool fromParts;
+            // and from which of their surfaces are drawn
+            public bool fromDrawn;
         }
 
         sealed class ModelState
@@ -80,12 +126,34 @@ namespace Chisel.Components
             public CSGTree tree;
             // this update's model.transform.worldToLocalMatrix
             public Matrix4x4 worldToLocal;
-            public readonly List<ChiselDecalInstance> decals = new();
-            public readonly List<ChiselDecalTarget>   targets = new();
-            public readonly List<ChiselDecalInstance> previous = new();
-            public readonly List<ChiselDecalTarget>   previousTargets = new();
-            public readonly List<float2>              outlines = new();
-            public readonly List<float2>              previousOutlines = new();
+            // CSGTree.StructureVersion, and the tree's number of updates, when its brushes were last compared
+            public ulong structureVersion;
+            public int   updateCount;
+            // what the tree was given, when given is set
+            public List<ChiselDecalInstance> decals = new();
+            public List<ChiselDecalTarget>   targets = new();
+            public List<float2>              outlines = new();
+            public bool given;
+            // whether it was given the lists before these
+            public bool previousGiven;
+            // the lists before these, to compare with while they are made again
+            public List<ChiselDecalInstance> previous = new();
+            public List<ChiselDecalTarget>   previousTargets = new();
+            public List<float2>              previousOutlines = new();
+            // the decals that changed in this update, as indices into decals
+            public readonly List<int> changed = new();
+
+            public void StartAgain()
+            {
+                (decals, previous)          = (previous, decals);
+                (targets, previousTargets)  = (previousTargets, targets);
+                (outlines, previousOutlines) = (previousOutlines, outlines);
+                decals.Clear();
+                targets.Clear();
+                outlines.Clear();
+                previousGiven = given;
+                given = false;
+            }
         }
 
         static ChiselDecalManager()
@@ -111,6 +179,12 @@ namespace Chisel.Components
             s_BoxMatrices = default;
             s_BoxMoved = default;
             s_BoxMovedCount = default;
+            if (s_SourceBrushes.IsCreated) s_SourceBrushes.Dispose();
+            if (s_SourceStates.IsCreated) s_SourceStates.Dispose();
+            if (s_SourcesChanged.IsCreated) s_SourcesChanged.Dispose();
+            s_SourceBrushes = default;
+            s_SourceStates = default;
+            s_SourcesChanged = default;
             ForgetSplit();
         }
 
@@ -120,7 +194,8 @@ namespace Chisel.Components
         {
             s_BoxStates.Clear();
             s_FollowingStates.Clear();
-            s_SplitDirty = true;
+            s_SourceOwners.Clear();
+            s_SplitDirty = s_SourcesDirty = true;
         }
 
         // Entering play mode without a domain reload keeps all of this: what was destroyed goes, the decals that are still
@@ -132,6 +207,8 @@ namespace Chisel.Components
             s_Ordered.Clear();
             s_DrawingNothing.Clear();
             s_DecalStates.Clear();
+            s_ChangedDecals.Clear();
+            s_ChangedStates.Clear();
             ForgetSplit();
             s_MaterialFlags.Clear();
             s_Stale.Clear();
@@ -159,6 +236,7 @@ namespace Chisel.Components
             // nothing keeps a removed decal (or its material) loaded
             s_Ordered.Remove(decal);
             s_DrawingNothing.Remove(decal);
+            s_ChangedDecals.Remove(decal);
             if (s_DecalStates.Remove(decal))
                 ForgetSplit();
         }
@@ -208,6 +286,15 @@ namespace Chisel.Components
             s_MaterialFlags.Clear();
         }
 
+        /// <summary>Makes the next update look at one decal again: something of it changed, but not its place in the
+        /// hierarchy. The cost doesn't depend on how many other decals there are.</summary>
+        public static void SetDirty(ChiselDecalBaseComponent decal)
+        {
+            // one that isn't registered is looked at when it is
+            if (!s_Dirty && s_Decals.Contains(decal))
+                s_ChangedDecals.Add(decal);
+        }
+
         public static int DecalCount => s_Decals.Count;
 
         /// <summary>The decals that draw nothing as they're set, as of the last update</summary>
@@ -221,8 +308,13 @@ namespace Chisel.Components
             Profiler.BeginSample("ChiselDecalManager.Update");
             try
             {
-                // only a moved decal or model goes unannounced: anything else sets s_Dirty
-                var changed = false;
+                // only a moved decal or model goes unannounced: anything else sets s_Dirty, or is in s_ChangedDecals.
+                // All of the models' lists are made again for a moved model, or decals that came, went or stack otherwise;
+                // otherwise only the decals that changed are described again
+                var all = s_Unfinished;
+                s_Unfinished = true;
+                DescribedCount = 0;
+                FollowedCount = 0;
                 s_ModelList.Clear();
                 s_ModelSet.Clear();
                 foreach (var model in ChiselModelManager.Instance.Models)
@@ -243,8 +335,10 @@ namespace Chisel.Components
 
                 if (s_Decals.Count == 0 && s_Models.Count == 0)
                 {
+                    s_ChangedDecals.Clear();
                     s_DrawingNothing.Clear();
                     s_Dirty = false;
+                    s_Unfinished = false;
                     return;
                 }
 
@@ -259,25 +353,34 @@ namespace Chisel.Components
                         s_Models.Add(model, state);
                     }
                     // A rebuilt tree may reuse a handle, so also compare its decal count.
-                    if (state.tree != model.Node || (countsMayDiffer && state.tree.GetDecalCount() != state.previous.Count))
+                    if (state.tree != model.Node || (countsMayDiffer && state.tree.GetDecalCount() != state.decals.Count))
                     {
                         state.tree = model.Node;
-                        state.previous.Clear();
+                        state.given = false;
                         s_Dirty = true;
                     }
                     var worldToLocal = model.transform.worldToLocalMatrix;
                     if (!worldToLocal.Equals(state.worldToLocal))
                     {
                         state.worldToLocal = worldToLocal;
-                        changed = true;
+                        all = true;
                     }
                 }
+
+                foreach (var decal in s_ChangedDecals)
+                {
+                    if (s_Dirty)
+                        break;
+                    if (!LookAgain(decal))
+                        SetDirty();
+                }
+                s_ChangedDecals.Clear();
 
                 if (s_Dirty || s_OrderDirty)
                 {
                     Order();
                     s_OrderDirty = false;
-                    changed = true;
+                    all = true;
 
                     // also when the hierarchy changed: a polygon decal's brush may be gone
                     s_DrawingNothing.Clear();
@@ -294,63 +397,23 @@ namespace Chisel.Components
                     ForgetSplit();
                     foreach (var decal in s_Ordered)
                     {
-                        // a trim's edge is looked for again below, only when it has a material
-                        if (decal is ChiselDecalComponent trim)
-                            SetTrimEdgeMissing(trim, false);
-                        if (decal == null || decal.Material == null)
-                            continue;
-                        var boxDecal = decal as ChiselDecalComponent;
-                        if (boxDecal != null && boxDecal.Shape == ChiselDecalShape.Trim)
-                        {
-                            s_DecalStates[decal] = new DecalState
-                            {
-                                transform        = decal.transform,
-                                entityID         = EntityId.ToULong(decal.GetEntityId()),
-                                renderMaterial   = EntityId.ToULong(decal.Material.GetEntityId()),
-                                destinationFlags = GetDestinationFlags(decal.Material),
-                                drawnWithOpaque  = DrawnWithOpaque(decal.Material),
-                                trimDecal        = boxDecal
-                            };
-                            continue;
-                        }
-                        // A box decal's target is its first; the rest are a trim's, kept for switching back
-                        ChiselDecalTarget[] targets = null;
-                        if (decal.Targets.Count > 0)
-                        {
-                            var target = decal.Targets[0];
-                            // Limited to a surface that is gone: it draws nothing
-                            if (target.brush == null)
-                                continue;
-                            targets = new[]
-                            {
-                                new ChiselDecalTarget
-                                {
-                                    brushEntityID = EntityId.ToULong(target.brush.GetEntityId()),
-                                    surfaceIndex  = target.surfaceIndex
-                                }
-                            };
-                        }
-                        s_DecalStates[decal] = new DecalState
-                        {
-                            parentModel      = decal.GetComponentInParent<ChiselModelComponent>(),
-                            transform        = decal.transform,
-                            entityID         = EntityId.ToULong(decal.GetEntityId()),
-                            renderMaterial   = EntityId.ToULong(decal.Material.GetEntityId()),
-                            destinationFlags = GetDestinationFlags(decal.Material),
-                            drawnWithOpaque  = DrawnWithOpaque(decal.Material),
-                            targets          = targets,
-                            polygonDecal     = decal as ChiselPolygonDecalComponent,
-                            everyPart        = boxDecal != null && boxDecal.OnEveryPart ? boxDecal.Targets[0] : default
-                        };
+                        var state = new DecalState();
+                        if (TryLookAt(decal, state))
+                            s_DecalStates[decal] = state;
                     }
                 }
 
                 if (s_SplitDirty)
                     SplitStates();
-                if (ReadBoxMoves())
-                    changed = true;
+                ReadBoxMoves();
+                FindChangedSources();
                 foreach (var decalState in s_FollowingStates)
                 {
+                    if (!all && !decalState.lookAgain && !decalState.sourceMissing)
+                        continue;
+                    FollowedCount++;
+                    FindSources(decalState);
+                    var changed = false;
                     // a trim decal follows its surfaces, which nothing announces either
                     if (decalState.trimDecal != null && UpdateTrim(decalState))
                         changed = true;
@@ -365,107 +428,45 @@ namespace Chisel.Components
                             changed = true;
                         }
                     }
-                    if (decalState.transform == null)
-                        continue;
-                    var localToWorld = decalState.transform.localToWorldMatrix;
-                    // a polygon decal follows its surface: its plane, and the edges its corners are on
-                    if (decalState.polygonDecal != null)
+                    if (decalState.transform != null)
                     {
-                        ChiselSurfaceShapes.Resolve(decalState.polygonDecal, out localToWorld, s_Corners);
-                        if (!SameCorners(s_Corners, decalState.corners))
+                        var localToWorld = decalState.transform.localToWorldMatrix;
+                        // a polygon decal follows its surface: its plane, and the edges its corners are on
+                        if (decalState.polygonDecal != null)
                         {
-                            decalState.corners.Clear();
-                            decalState.corners.AddRange(s_Corners);
+                            ChiselSurfaceShapes.Resolve(decalState.polygonDecal, out localToWorld, s_Corners);
+                            if (!SameCorners(s_Corners, decalState.corners))
+                            {
+                                decalState.corners.Clear();
+                                decalState.corners.AddRange(s_Corners);
+                                changed = true;
+                            }
+                        }
+                        if (!localToWorld.Equals(decalState.localToWorld))
+                        {
+                            decalState.localToWorld = localToWorld;
                             changed = true;
                         }
                     }
-                    if (!localToWorld.Equals(decalState.localToWorld))
-                    {
-                        decalState.localToWorld = localToWorld;
-                        changed = true;
-                    }
+                    if (changed)
+                        s_ChangedStates.Add(decalState);
+                    decalState.lookAgain = false;
                 }
+                if (s_SourcesDirty)
+                    GatherSources();
 
-                if (!changed && !s_Dirty)
+                if (!all && !s_Dirty && s_ChangedStates.Count == 0)
+                {
+                    s_Unfinished = false;
                     return;
-
-                foreach (var model in s_ModelList)
-                {
-                    var state = s_Models[model];
-                    state.decals.Clear();
-                    state.targets.Clear();
-                    state.outlines.Clear();
                 }
 
-                foreach (var decal in s_Ordered)
-                {
-                    if (decal == null || !decal.isActiveAndEnabled ||
-                        !s_DecalStates.TryGetValue(decal, out var decalState))
-                        continue;
-                    if (decalState.trimDecal != null)
-                    {
-                        if (decalState.trimValid && s_Models.TryGetValue(decalState.trimModel, out var trimModelState))
-                        {
-                            for (int p = 0; p < decalState.trimPieces.Count; p++)
-                                Add(trimModelState, decalState, decalState.trimPieces[p], decalState.trimTargets[p]);
-                        }
-                        continue;
-                    }
-                    if (decalState.parentModel != null)
-                    {
-                        if (s_Models.TryGetValue(decalState.parentModel, out var state))
-                            AddBox(state, decal, decalState);
-                        continue;
-                    }
-                    var scene = decal.gameObject.scene;
-                    foreach (var model in s_ModelList)
-                    {
-                        if (model.gameObject.scene == scene)
-                        {
-                            var state = s_Models[model];
-                            AddBox(state, decal, decalState);
-                        }
-                    }
-                }
-
-                foreach (var model in s_ModelList)
-                {
-                    var state = s_Models[model];
-                    if (!s_Dirty && Same(state.decals, state.previous) && Same(state.targets, state.previousTargets) &&
-                        Same(state.outlines, state.previousOutlines))
-                        continue;
-                    var decals   = new NativeArray<ChiselDecalInstance>(state.decals.Count, Allocator.Temp);
-                    var targets  = new NativeArray<ChiselDecalTarget>(state.targets.Count, Allocator.Temp);
-                    var outlines = new NativeArray<float2>(state.outlines.Count, Allocator.Temp);
-                    try
-                    {
-                        for (int i = 0; i < state.decals.Count; i++)
-                        {
-                            decals[i] = state.decals[i];
-                            ChiselDecalFades.Register(state.decals[i]);
-                        }
-                        for (int i = 0; i < state.targets.Count; i++)
-                            targets[i] = state.targets[i];
-                        for (int i = 0; i < state.outlines.Count; i++)
-                            outlines[i] = state.outlines[i];
-                        state.tree.SetDecals(decals, targets, outlines);
-                    }
-                    finally
-                    {
-                        decals.Dispose();
-                        targets.Dispose();
-                        outlines.Dispose();
-                    }
-                    state.previous.Clear();
-                    state.previous.AddRange(state.decals);
-                    state.previousTargets.Clear();
-                    state.previousTargets.AddRange(state.targets);
-                    state.previousOutlines.Clear();
-                    state.previousOutlines.AddRange(state.outlines);
-                }
+                if (all || s_Dirty || !GiveChangedDecals())
+                    GiveAllDecals();
                 // what this update gave the trees moved the version, and is what they have now
                 s_SeenDecalsVersion = ChiselDecalStore.Version;
                 s_Dirty = false;
+                s_Unfinished = false;
             }
             finally
             {
@@ -473,9 +474,276 @@ namespace Chisel.Components
                 s_ModelList.Clear();
                 s_ModelSet.Clear();
                 s_Stale.Clear();
+                s_ChangedStates.Clear();
                 Profiler.EndSample();
             }
         }
+
+        // Every decal of every model described again, and given to the models' trees that don't have them like that
+        static void GiveAllDecals()
+        {
+            foreach (var model in s_ModelList)
+                s_Models[model].StartAgain();
+
+            foreach (var decal in s_Ordered)
+            {
+                if (decal == null || !s_DecalStates.TryGetValue(decal, out var decalState))
+                    continue;
+                decalState.placements.Clear();
+                if (!decal.isActiveAndEnabled)
+                    continue;
+                if (decalState.trimDecal != null)
+                {
+                    if (decalState.trimValid && s_Models.TryGetValue(decalState.trimModel, out var trimModelState))
+                        Place(trimModelState, decalState);
+                    continue;
+                }
+                if (decalState.parentModel != null)
+                {
+                    if (s_Models.TryGetValue(decalState.parentModel, out var state))
+                        Place(state, decalState);
+                    continue;
+                }
+                var scene = decal.gameObject.scene;
+                foreach (var model in s_ModelList)
+                {
+                    if (model.gameObject.scene == scene)
+                        Place(s_Models[model], decalState);
+                }
+            }
+
+            foreach (var model in s_ModelList)
+            {
+                var state = s_Models[model];
+                if (!s_Dirty && state.previousGiven && Same(state.decals, state.previous) &&
+                    Same(state.targets, state.previousTargets) && Same(state.outlines, state.previousOutlines))
+                {
+                    state.given = true;
+                    continue;
+                }
+                var decals   = new NativeArray<ChiselDecalInstance>(state.decals.Count, Allocator.Temp);
+                var targets  = new NativeArray<ChiselDecalTarget>(state.targets.Count, Allocator.Temp);
+                var outlines = new NativeArray<float2>(state.outlines.Count, Allocator.Temp);
+                try
+                {
+                    for (int i = 0; i < state.decals.Count; i++)
+                    {
+                        decals[i] = state.decals[i];
+                        ChiselDecalFades.Register(state.decals[i]);
+                    }
+                    for (int i = 0; i < state.targets.Count; i++)
+                        targets[i] = state.targets[i];
+                    for (int i = 0; i < state.outlines.Count; i++)
+                        outlines[i] = state.outlines[i];
+                    state.tree.SetDecals(decals, targets, outlines);
+                }
+                finally
+                {
+                    decals.Dispose();
+                    targets.Dispose();
+                    outlines.Dispose();
+                }
+                state.given = true;
+            }
+        }
+
+        // Only the decals of s_ChangedStates described again, and given to the trees that have them. False when that isn't
+        // enough (a decal has more or fewer instances than it had, or is on other surfaces): then all have to be given
+        static bool GiveChangedDecals()
+        {
+            foreach (var model in s_ModelList)
+            {
+                var state = s_Models[model];
+                if (!state.given)
+                    return false;
+                state.changed.Clear();
+            }
+            foreach (var decalState in s_ChangedStates)
+            {
+                if (!DescribeAgain(decalState))
+                    return false;
+            }
+            foreach (var model in s_ModelList)
+            {
+                var state = s_Models[model];
+                if (state.changed.Count > 0 && !GiveChanged(state))
+                    return false;
+            }
+            return true;
+        }
+
+        static bool GiveChanged(ModelState state)
+        {
+            var count      = state.changed.Count;
+            var pointCount = 0;
+            foreach (var index in state.changed)
+                pointCount += state.decals[index].outlineCount;
+            var decals    = new NativeArray<ChiselDecalInstance>(count, Allocator.Temp);
+            var sequences = new NativeArray<int>(count, Allocator.Temp);
+            var outlines  = new NativeArray<float2>(pointCount, Allocator.Temp);
+            try
+            {
+                var points = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    var decal = state.decals[state.changed[i]];
+                    ChiselDecalFades.Register(decal);
+                    var start = decal.outlineStart;
+                    decal.outlineStart = points;
+                    for (int p = 0; p < decal.outlineCount; p++)
+                        outlines[points++] = state.outlines[start + p];
+                    decals[i]    = decal;
+                    sequences[i] = state.changed[i];
+                }
+                state.given = ChiselDecalStore.UpdateDecals(state.tree, sequences, decals, outlines);
+            }
+            finally
+            {
+                decals.Dispose();
+                sequences.Dispose();
+                outlines.Dispose();
+            }
+            return state.given;
+        }
+
+        // A decal's instances replaced in the lists of the models that have it, and noted as changed there
+        static bool DescribeAgain(DecalState decalState)
+        {
+            if (decalState.decal == null || !decalState.decal.isActiveAndEnabled)
+                return false;
+            if (decalState.trimDecal != null)
+            {
+                // on another model's surfaces, or drawn now and not before, or the other way round
+                ModelState trimModel = null;
+                if (decalState.trimValid)
+                    s_Models.TryGetValue(decalState.trimModel, out trimModel);
+                if (decalState.placements.Count != (trimModel != null ? 1 : 0) ||
+                    (trimModel != null && decalState.placements[0].model != trimModel))
+                    return false;
+            }
+            foreach (var placement in decalState.placements)
+            {
+                var state = placement.model;
+                DescribeIn(state, decalState);
+                if (s_Tiles.Count != placement.count)
+                    return false;
+                for (int t = 0; t < s_Tiles.Count; t++)
+                {
+                    var index   = placement.first + t;
+                    var before  = state.decals[index];
+                    var decal   = s_Tiles[t];
+                    var targets = TargetsOf(decalState, t);
+                    if (decal.outlineCount != before.outlineCount || (targets != null ? targets.Length : 0) != before.targetCount)
+                        return false;
+                    for (int i = 0; i < before.targetCount; i++)
+                    {
+                        if (!targets[i].Equals(state.targets[before.targetStart + i]))
+                            return false;
+                    }
+                    decal.targetStart  = before.targetStart;
+                    decal.targetCount  = before.targetCount;
+                    decal.outlineStart = before.outlineStart;
+                    var changed = !decal.Equals(before);
+                    for (int p = 0; p < decal.outlineCount; p++)
+                    {
+                        float2 point = decalState.corners[p];
+                        if (math.all(point == state.outlines[decal.outlineStart + p]))
+                            continue;
+                        state.given = false;
+                        state.outlines[decal.outlineStart + p] = point;
+                        changed = true;
+                    }
+                    if (!changed)
+                        continue;
+                    // until its tree has them
+                    state.given = false;
+                    state.decals[index] = decal;
+                    state.changed.Add(index);
+                }
+            }
+            return true;
+        }
+
+        // What a decal's state holds besides where it is; false when it has nothing to draw
+        static bool TryLookAt(ChiselDecalBaseComponent decal, DecalState state)
+        {
+            // a trim's edge is looked for again by the update, only when it has a material
+            if (decal is ChiselDecalComponent trim)
+                SetTrimEdgeMissing(trim, false);
+            if (decal == null || decal.Material == null)
+                return false;
+            var boxDecal = decal as ChiselDecalComponent;
+            state.decal            = decal;
+            state.transform        = decal.transform;
+            state.entityID         = EntityId.ToULong(decal.GetEntityId());
+            state.renderMaterial   = EntityId.ToULong(decal.Material.GetEntityId());
+            state.destinationFlags = GetDestinationFlags(decal.Material);
+            state.drawnWithOpaque  = DrawnWithOpaque(decal.Material);
+            state.parentModel      = null;
+            state.targets          = null;
+            state.trimDecal        = null;
+            state.polygonDecal     = null;
+            state.everyPart        = default;
+            if (boxDecal != null && boxDecal.Shape == ChiselDecalShape.Trim)
+            {
+                state.trimDecal = boxDecal;
+                return true;
+            }
+            // A box decal's target is its first; the rest are a trim's, kept for switching back
+            if (decal.Targets.Count > 0)
+            {
+                var target = decal.Targets[0];
+                // Limited to a surface that is gone: it draws nothing
+                if (target.brush == null)
+                    return false;
+                state.targets = new[]
+                {
+                    new ChiselDecalTarget
+                    {
+                        brushEntityID = EntityId.ToULong(target.brush.GetEntityId()),
+                        surfaceIndex  = target.surfaceIndex
+                    }
+                };
+            }
+            state.parentModel  = decal.GetComponentInParent<ChiselModelComponent>();
+            state.polygonDecal = decal as ChiselPolygonDecalComponent;
+            state.everyPart    = boxDecal != null && boxDecal.OnEveryPart ? boxDecal.Targets[0] : default;
+            return true;
+        }
+
+        // Looks at one changed decal again. False when all have to be: it draws something now and didn't before (or the other
+        // way round), is found moved another way, belongs to another model, or its material changed for other decals too
+        static bool LookAgain(ChiselDecalBaseComponent decal)
+        {
+            if (decal == null || !decal.isActiveAndEnabled)
+                return false;
+            var material = decal.Material;
+            if (material != null)
+                s_MaterialFlags.Remove(EntityId.ToULong(material.GetEntityId()));
+            var known = s_DecalStates.TryGetValue(decal, out var state);
+            if (!known)
+                state = new DecalState();
+            var follows  = Follows(state);
+            var model    = state.parentModel;
+            var drawnAs  = state.renderMaterial;
+            var flags    = state.destinationFlags;
+            var isTrim   = state.trimDecal != null;
+            var draws    = TryLookAt(decal, state);
+            ListIfDrawingNothing(decal);
+            if (draws != known)
+                return false;
+            if (!draws)
+                return true;
+            if (follows != Follows(state) || isTrim != (state.trimDecal != null) || model != state.parentModel ||
+                (drawnAs == state.renderMaterial && flags != state.destinationFlags))
+                return false;
+            state.lookAgain = true;
+            s_ChangedStates.Add(state);
+            return true;
+        }
+
+        // Whether a decal follows its surfaces (s_FollowingStates)
+        static bool Follows(DecalState state) => state.trimDecal != null || state.polygonDecal != null || state.everyPart.part.all;
 
         static void SplitStates()
         {
@@ -483,7 +751,7 @@ namespace Chisel.Components
             s_BoxStates.Clear();
             foreach (var state in s_DecalStates.Values)
             {
-                if (state.trimDecal != null || state.polygonDecal != null || state.everyPart.part.all)
+                if (Follows(state))
                     s_FollowingStates.Add(state);
                 else if (state.transform != null)
                     s_BoxStates.Add(state);
@@ -492,17 +760,18 @@ namespace Chisel.Components
             if (!s_BoxMatrices.IsCreated)
             {
                 s_BoxMatrices   = new NativeList<float4x4>(Allocator.Persistent);
-                s_BoxMoved      = new NativeList<byte>(Allocator.Persistent);
+                s_BoxMoved      = new NativeList<int>(Allocator.Persistent);
                 s_BoxMovedCount = new NativeArray<int>(1, Allocator.Persistent);
             }
-            var transforms = new Transform[s_BoxStates.Count];
+            var transforms = new Transform[s_BoxStates.Count + s_FollowingStates.Count];
             s_BoxMatrices.Clear();
-            for (int i = 0; i < s_BoxStates.Count; i++)
+            for (int i = 0; i < transforms.Length; i++)
             {
-                transforms[i] = s_BoxStates[i].transform;
-                s_BoxMatrices.Add(s_BoxStates[i].localToWorld);
+                var state = i < s_BoxStates.Count ? s_BoxStates[i] : s_FollowingStates[i - s_BoxStates.Count];
+                transforms[i] = state.transform;
+                s_BoxMatrices.Add(state.localToWorld);
             }
-            s_BoxMoved.Resize(s_BoxStates.Count, NativeArrayOptions.ClearMemory);
+            s_BoxMoved.Resize(transforms.Length, NativeArrayOptions.ClearMemory);
             if (s_BoxTransforms.isCreated)
                 s_BoxTransforms.SetTransforms(transforms);
             else
@@ -510,11 +779,12 @@ namespace Chisel.Components
             s_SplitDirty = false;
         }
 
-        // The box decals that moved since the last update get their new localToWorld; true when any did
-        static bool ReadBoxMoves()
+        // The box decals that moved since the last update get their new localToWorld, and are noted as changed; the others
+        // are worked out again
+        static void ReadBoxMoves()
         {
-            if (s_BoxStates.Count == 0)
-                return false;
+            if (s_BoxMatrices.Length == 0)
+                return;
             s_BoxMovedCount[0] = 0;
             new ReadBoxTransformsJob
             {
@@ -522,16 +792,19 @@ namespace Chisel.Components
                 moved      = s_BoxMoved.AsArray(),
                 movedCount = s_BoxMovedCount
             }.RunReadOnly(s_BoxTransforms);
-            if (s_BoxMovedCount[0] == 0)
-                return false;
-            var matrices = s_BoxMatrices.AsArray();
-            var moved    = s_BoxMoved.AsArray();
-            for (int i = 0; i < s_BoxStates.Count; i++)
+            var movedCount = s_BoxMovedCount[0];
+            for (int i = 0; i < movedCount; i++)
             {
-                if (moved[i] != 0)
-                    s_BoxStates[i].localToWorld = matrices[i];
+                var index = s_BoxMoved[i];
+                if (index >= s_BoxStates.Count)
+                {
+                    s_FollowingStates[index - s_BoxStates.Count].lookAgain = true;
+                    continue;
+                }
+                var state = s_BoxStates[index];
+                state.localToWorld = s_BoxMatrices[index];
+                s_ChangedStates.Add(state);
             }
-            return true;
         }
 
         // Each transform's localToWorldMatrix (the same as Transform.localToWorldMatrix), compared with the one before as
@@ -540,12 +813,12 @@ namespace Chisel.Components
         struct ReadBoxTransformsJob : IJobParallelForTransform
         {
             public NativeArray<float4x4> matrices;
-            public NativeArray<byte>     moved;
+            // the moved transforms, movedCount[0] of them
+            [NativeDisableParallelForRestriction] public NativeArray<int> moved;
             [NativeDisableParallelForRestriction] public NativeArray<int> movedCount;
 
             public void Execute(int index, TransformAccess transform)
             {
-                moved[index] = 0;
                 if (!transform.isValid)
                     return;
                 float4x4 localToWorld = transform.localToWorldMatrix;
@@ -553,20 +826,114 @@ namespace Chisel.Components
                     Same(localToWorld.c2, matrices[index].c2) && Same(localToWorld.c3, matrices[index].c3))
                     return;
                 matrices[index] = localToWorld;
-                moved[index] = 1;
-                movedCount[0]++;
+                moved[movedCount[0]++] = index;
             }
 
             // as float.Equals: equal values, or both NaN
             static bool Same(float4 a, float4 b) { return math.all((a == b) | (math.isnan(a) & math.isnan(b))); }
         }
 
+        // Has the following decals worked out again whose brushes changed since this was last asked
+        static void FindChangedSources()
+        {
+            bool structureChanged = false, drawnChanged = false;
+            foreach (var state in s_Models.Values)
+            {
+                if (!state.tree.Valid)
+                    continue;
+                var structureVersion = state.tree.StructureVersion;
+                var updateCount      = ChiselTreeLookup.Value.HasTree(state.tree) ? ChiselTreeLookup.Value[state.tree].updateCount : 0;
+                structureChanged |= structureVersion != state.structureVersion;
+                drawnChanged     |= updateCount      != state.updateCount;
+                state.structureVersion = structureVersion;
+                state.updateCount      = updateCount;
+            }
+            if (structureChanged || drawnChanged)
+            {
+                foreach (var state in s_FollowingStates)
+                    state.lookAgain |= (structureChanged && state.fromParts) || (drawnChanged && state.fromDrawn);
+            }
+
+            if (s_SourceOwners.Count == 0)
+                return;
+            var changedCount = CompactHierarchyManager.FindChangedBrushes(s_SourceBrushes.AsArray(), s_SourceStates.AsArray(), s_SourcesChanged.AsArray());
+            for (int i = 0; i < changedCount; i++)
+                s_SourceOwners[s_SourcesChanged[i]].lookAgain = true;
+        }
+
+        // The brushes a following decal is worked out from now
+        static void FindSources(DecalState state)
+        {
+            s_Sources.Clear();
+            state.sourceMissing = state.fromParts = state.fromDrawn = false;
+            var targets = state.decal.Targets;
+            // the others are on their first target only
+            var count = state.trimDecal != null ? targets.Count : Mathf.Min(targets.Count, 1);
+            ChiselNodeComponent last = null;
+            for (int i = 0; i < count; i++)
+            {
+                var target = targets[i];
+                state.fromDrawn |= state.trimDecal != null && target.part.valid && target.part.all;
+                if (i > 0 && target.brush == last)
+                    continue;
+                last = target.brush;
+                var node = target.brush is ChiselGeneratorComponent generator && generator ? generator.TopTreeNode : default;
+                if (!node.Valid)
+                {
+                    state.sourceMissing = true;
+                    continue;
+                }
+                if (node.Type == CSGNodeType.Brush)
+                {
+                    s_Sources.Add(node.NodeID);
+                    continue;
+                }
+                state.fromParts = true;
+                ChiselGeneratorParts.BrushesOf((ChiselGeneratorComponent)target.brush, s_SourceParts);
+                foreach (var brush in s_SourceParts)
+                    s_Sources.Add(brush.NodeID);
+            }
+            if (Same(s_Sources, state.sources))
+                return;
+            state.sources.Clear();
+            state.sources.AddRange(s_Sources);
+            s_SourcesDirty = true;
+        }
+
+        static void GatherSources()
+        {
+            if (!s_SourceBrushes.IsCreated)
+            {
+                s_SourceBrushes  = new NativeList<NodeID>(Allocator.Persistent);
+                s_SourceStates   = new NativeList<BrushShapeState>(Allocator.Persistent);
+                s_SourcesChanged = new NativeList<int>(Allocator.Persistent);
+            }
+            s_SourceBrushes.Clear();
+            s_SourceOwners.Clear();
+            foreach (var state in s_FollowingStates)
+            {
+                foreach (var brush in state.sources)
+                {
+                    s_SourceBrushes.Add(brush);
+                    s_SourceOwners.Add(state);
+                }
+            }
+            s_SourceStates.Resize(s_SourceBrushes.Length, NativeArrayOptions.ClearMemory);
+            s_SourcesChanged.Resize(s_SourceBrushes.Length, NativeArrayOptions.ClearMemory);
+            // as they are now, which is what the decals were worked out from in this update
+            CompactHierarchyManager.FindChangedBrushes(s_SourceBrushes.AsArray(), s_SourceStates.AsArray(), s_SourcesChanged.AsArray());
+            s_SourcesDirty = false;
+        }
+
         /// <summary>Whether a trim decal's halves are no longer what the last update gave its tree (its surfaces changed since)</summary>
         public static bool TrimsChanged()
         {
+            // before the first update all are to be looked at
+            if (!s_SplitDirty)
+                FindChangedSources();
             foreach (var state in s_DecalStates.Values)
             {
-                if (state.trimDecal == null)
+                if (state.trimDecal == null || !(s_SplitDirty || state.lookAgain || state.sourceMissing))
                     continue;
                 var valid = ChiselTrimDecals.TryDescribe(state.trimDecal, state.entityID, state.renderMaterial, state.destinationFlags,
                                                          out var model, s_TrimHalves, out _, out _);
@@ -612,6 +979,9 @@ namespace Chisel.Components
             if (valid)
                 KeepOnEdge(state.trimDecal.transform, model, edgeFrom, edgeTo);
             SetTrimEdgeMissing(state.trimDecal, !valid);
+            state.described = true;
+            state.settings  = state.trimDecal.Settings;
+            state.imageRect = state.trimDecal.ImageRect;
             if (valid == state.trimValid && (!valid || SameTrim(state, model)))
                 return false;
             state.trimValid = valid;
@@ -632,6 +1002,11 @@ namespace Chisel.Components
             if (decal == null || decal.trimEdgeMissing == missing)
                 return;
             decal.trimEdgeMissing = missing;
+            ListIfDrawingNothing(decal);
+        }
+
+        static void ListIfDrawingNothing(ChiselDecalBaseComponent decal)
+        {
             var drawsNothing = decal.isActiveAndEnabled && decal.DrawsNothing;
             var listed = s_DrawingNothing.Contains(decal);
             if (drawsNothing && !listed)
@@ -654,19 +1029,34 @@ namespace Chisel.Components
                 transform.position = onEdge;
         }
 
-        static void Add(ModelState state, DecalState decalState, ChiselDecalInstance decal, ChiselDecalTarget[] targets)
+        // Adds a decal's instances to a model's lists
+        static void Place(ModelState state, DecalState decalState)
         {
-            // Nothing says whether it would be drawn before or after a surface at the same depth. It hides all it covers,
-            // so it can be drawn in its place
-            if (decal.settings.KeepsCut && decalState.drawnWithOpaque)
-                decal.settings.transparent = false;
-            if (targets != null)
+            DescribeIn(state, decalState);
+            decalState.placements.Add(new Placement { model = state, first = state.decals.Count, count = s_Tiles.Count });
+            for (int t = 0; t < s_Tiles.Count; t++)
             {
-                decal.targetStart = state.targets.Count;
-                decal.targetCount = targets.Length;
-                state.targets.AddRange(targets);
+                var decal = s_Tiles[t];
+                if (decal.outlineCount > 0)
+                {
+                    decal.outlineStart = state.outlines.Count;
+                    foreach (var point in decalState.corners)
+                        state.outlines.Add(point);
+                }
+                var targets = TargetsOf(decalState, t);
+                if (targets != null)
+                {
+                    decal.targetStart = state.targets.Count;
+                    decal.targetCount = targets.Length;
+                    state.targets.AddRange(targets);
+                }
+                state.decals.Add(decal);
             }
-            state.decals.Add(decal);
+        }
+
+        static ChiselDecalTarget[] TargetsOf(DecalState decalState, int instance)
+        {
+            return decalState.trimDecal != null ? decalState.trimTargets[instance] : decalState.targets;
         }
 
         static bool Same<T>(List<T> a, List<T> b) where T : struct, IEquatable<T>
@@ -698,35 +1088,45 @@ namespace Chisel.Components
             return true;
         }
 
-        static void AddBox(ModelState state, ChiselDecalBaseComponent decal, DecalState decalState)
+        // A decal's instances in a model, in s_Tiles, without where their targets and outlines are in the model's lists
+        static void DescribeIn(ModelState state, DecalState decalState)
         {
-            Describe(decal, decalState, state.worldToLocal, s_Tiles);
-            // on every brush of a part: the same again on each of the others
-            var copies = decalState.copies;
-            var own = s_Tiles.Count;
-            for (int c = 0; c < copies.Count; c++)
+            DescribedCount++;
+            if (decalState.trimDecal != null)
             {
-                for (int t = 0; t < own; t++)
+                s_Tiles.Clear();
+                s_Tiles.AddRange(decalState.trimPieces);
+            } else
+            {
+                Describe(decalState.decal, decalState, state.worldToLocal, s_Tiles);
+                // on every brush of a part: the same again on each of the others
+                var copies = decalState.copies;
+                var own = s_Tiles.Count;
+                for (int c = 0; c < copies.Count; c++)
                 {
-                    var piece = (c + 1) * own + t;
-                    if (piece >= ChiselTrimDecals.MaxPieces)
-                        break;
-                    var copy = s_Tiles[t];
-                    copy.decalToTree = math.mul(copies[c], copy.decalToTree);
-                    copy.entityID    = ChiselTrimDecals.PieceEntityID(decalState.entityID, piece);
-                    s_Tiles.Add(copy);
+                    for (int t = 0; t < own; t++)
+                    {
+                        var piece = (c + 1) * own + t;
+                        if (piece >= ChiselTrimDecals.MaxPieces)
+                            break;
+                        var copy = s_Tiles[t];
+                        copy.decalToTree = math.mul(copies[c], copy.decalToTree);
+                        copy.entityID    = ChiselTrimDecals.PieceEntityID(decalState.entityID, piece);
+                        s_Tiles.Add(copy);
+                    }
                 }
             }
-            foreach (var tile in s_Tiles)
+            if (!decalState.drawnWithOpaque)
+                return;
+            // Nothing says whether it would be drawn before or after a surface at the same depth. It hides all it covers,
+            // so it can be drawn in its place
+            for (int t = 0; t < s_Tiles.Count; t++)
             {
-                var described = tile;
-                if (described.outlineCount > 0)
-                {
-                    described.outlineStart = state.outlines.Count;
-                    foreach (var point in decalState.corners)
-                        state.outlines.Add(point);
-                }
-                Add(state, decalState, described, decalState.targets);
+                var decal = s_Tiles[t];
+                if (!decal.settings.KeepsCut)
+                    continue;
+                decal.settings.transparent = false;
+                s_Tiles[t] = decal;
             }
         }
 
@@ -743,6 +1143,9 @@ namespace Chisel.Components
             var settings = decal.Settings;
             var boxDecal = decal as ChiselDecalComponent;
             var rect     = boxDecal != null ? boxDecal.ImageRect : ChiselDecalComponent.kWholeTexture;
+            decalState.described = true;
+            decalState.settings  = settings;
+            decalState.imageRect = rect;
             var instance = new ChiselDecalInstance
             {
                 entityID         = decalState.entityID,
@@ -828,12 +1231,17 @@ namespace Chisel.Components
         // Whether a material is drawn among the opaque surfaces, in no fixed order with them
         static bool DrawnWithOpaque(Material material) => material.renderQueue < (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
 
-        /// <summary>Looks at the decals again when one's material changed in a way they depend on</summary>
+        /// <summary>Looks at the decals again when one's material changed in a way they depend on: how it is drawn, or its
+        /// metadata's decal settings or layout</summary>
         public static void RefreshMaterials()
         {
             foreach (var (decal, state) in s_DecalStates)
             {
-                if (decal != null && decal.Material != null && DrawnWithOpaque(decal.Material) != state.drawnWithOpaque)
+                if (decal == null || decal.Material == null)
+                    continue;
+                if (DrawnWithOpaque(decal.Material) != state.drawnWithOpaque ||
+                    (state.described && (!decal.Settings.Equals(state.settings) ||
+                                         (decal is ChiselDecalComponent box && box.ImageRect != state.imageRect))))
                 {
                     SetDirty();
                     return;

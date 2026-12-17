@@ -59,8 +59,8 @@ namespace Chisel.Core
         }
     }
 
-    // A decal made ready for the update: its volume and projection in tree space. Built once per SetDecals call
-    // (ChiselDecalStore), read by GenerateSurfaceTrianglesJob.
+    // A decal made ready for the update: its volume and projection in tree space. Built when the decal is given or
+    // changes (ChiselDecalStore), read by GenerateSurfaceTrianglesJob.
     internal struct DecalVolume
     {
         // A point closer to a plane than this is on it. Decal boxes are often snapped onto brush faces, and a plane

@@ -170,7 +170,7 @@ namespace Chisel.Editors
                 return;
             }
             ShowGrid(surfaceGrid);
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(s_Preview);
         }
 
         // The edge a trim dropped now would lie on, in world space, while the preview shows it
@@ -327,6 +327,7 @@ namespace Chisel.Editors
             var mainTexture = ChiselTextureScale.MainTextureOf(material);
             if (mainTexture != null)
                 return mainTexture;
+            using var read = new ChiselMaterialRead(material);
             foreach (var name in material.GetTexturePropertyNames())
             {
                 var texture = material.GetTexture(name);
@@ -341,6 +342,7 @@ namespace Chisel.Editors
         {
             if (material == null)
                 return Color.white;
+            using var read = new ChiselMaterialRead(material);
             if (material.HasColor("_BaseColor")) return material.GetColor("_BaseColor");
             if (material.HasColor("_Color"))     return material.GetColor("_Color");
             return Color.white;

@@ -342,8 +342,9 @@ namespace Chisel.Core
         }
 
         // What a section's surfaces are: the final group each of its descriptions starts at, with its version, and the
-        // settings the hashes are made with. None for a section with transparent decals (their order is made with the
-        // update) or a description that doesn't start at a final group.
+        // settings the hashes are made with. A chunk's transparent decals are one final group, which the section's first
+        // description starts at; how they are ordered follows from its surfaces. None for a description that doesn't start
+        // at a final group.
         bool QuickHash(SubMeshSection section, ref UnsafeAppendBuffer buffer, out uint4 quick)
         {
             quick = default;
@@ -353,11 +354,11 @@ namespace Chisel.Core
             buffer.Add(debugVisualizations);
             buffer.Add(section.startIndex - section.endIndex);
             // a collider's section is the one description it starts at
-            var end = math.max(section.endIndex, section.startIndex + 1);
+            var end = descriptions[section.startIndex].transparentDecals ? section.startIndex + 1 : math.max(section.endIndex, section.startIndex + 1);
             for (int d = section.startIndex; d < end; d++)
             {
                 var description = descriptions[d];
-                if (description.transparentDecals || description.meshQueryIndex >= queries.Length)
+                if (description.meshQueryIndex >= queries.Length)
                     return false;
                 var query = queries[description.meshQueryIndex];
                 var at    = query.AssembledAt(description.surfacesOffset);
@@ -382,31 +383,35 @@ namespace Chisel.Core
                 made.lightmap = LightmapHash(section, ref buffer);
             if (!keeping ||
                 !(collider || debug || GatherSurfacesJob.OneMeshPerMaterial(section.meshQuery) || PrepareSubSections.OneMaterial(section.meshQuery)) ||
-                ((render || debug) && section.endIndex - section.startIndex != 1) ||
+                ((render || debug) && section.endIndex - section.startIndex != 1 && !descriptions[section.startIndex].transparentDecals) ||
                 (debug && AssignMeshesJob.HiddenDebugVisualization(section.meshQuery, debugVisualizations)))
                 return;
             // a collider's section is the one description it starts at
-            var description = descriptions[section.startIndex];
-            // transparent decals are made again with their tree's every update
-            if (description.transparentDecals)
-                return;
             buffer.Reset();
-            if (render || debug)
+            // only transparent decals have more than one description: the mesh's sub-meshes, in the order they are drawn
+            var end = math.max(section.endIndex, section.startIndex + 1);
+            for (int d = section.startIndex; d < end; d++)
             {
-                buffer.Add(description.geometryHashValue);
-                buffer.Add(description.surfaceHashValue);
-                buffer.Add(description.vertexCount);
-                buffer.Add(description.indexCount);
-                buffer.Add(lightmapUVSettings);
-            }
-            var surfaces = subMeshSurfaces[description.meshQueryIndex];
-            for (int s = description.surfacesOffset; s < description.surfacesOffset + description.surfacesCount && s < surfaces.Length; s++)
-            {
-                buffer.Add(surfaces[s].brushNodeID);
-                buffer.Add(surfaces[s].surfaceIndex);
-                // a collider is the shape as the weld left it, before any hotspot cut
-                if (collider && surfaces[s].brushRenderBuffer.IsCreated)
-                    buffer.Add(surfaces[s].brushRenderBuffer.Value.surfaces[surfaces[s].surfaceIndex].shapeHashValue);
+                var description = descriptions[d];
+                if (description.transparentDecals)
+                    buffer.Add(description.surfaceParameter);
+                if (render || debug)
+                {
+                    buffer.Add(description.geometryHashValue);
+                    buffer.Add(description.surfaceHashValue);
+                    buffer.Add(description.vertexCount);
+                    buffer.Add(description.indexCount);
+                    buffer.Add(lightmapUVSettings);
+                }
+                var surfaces = subMeshSurfaces[description.meshQueryIndex];
+                for (int s = description.surfacesOffset; s < description.surfacesOffset + description.surfacesCount && s < surfaces.Length; s++)
+                {
+                    buffer.Add(surfaces[s].brushNodeID);
+                    buffer.Add(surfaces[s].surfaceIndex);
+                    // a collider is the shape as the weld left it, before any hotspot cut
+                    if (collider && surfaces[s].brushRenderBuffer.IsCreated)
+                        buffer.Add(surfaces[s].brushRenderBuffer.Value.surfaces[surfaces[s].surfaceIndex].shapeHashValue);
+                }
             }
             made.section = buffer.Hash128();
             made.hashed  = true;

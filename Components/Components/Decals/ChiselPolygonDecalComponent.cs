@@ -115,7 +115,7 @@ namespace Chisel.Components
                 polygon.AddRange(points);
             shapeKnown = false;
             AnchorCorners();
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(this);
         }
 
         /// <summary>The surface it is drawn on: its first target (see <see cref="ChiselDecalBaseComponent.Targets"/>)</summary>

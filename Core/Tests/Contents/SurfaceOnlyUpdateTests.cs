@@ -176,6 +176,162 @@ namespace Chisel.Core.Tests
 			AssertTrianglesAsBuiltAfresh(harness, "painted", PaintTheTopOfThePost);
 		}
 
+		static void PutDecals(ContentsTreeHarness harness, float3 position, float size, bool transparent, float surfaceOffset)
+		{
+			var settings = ChiselDecalSettings.Default;
+			settings.size          = new float3(size, size, 1);
+			settings.transparent   = transparent;
+			settings.surfaceOffset = surfaceOffset;
+			var facing = quaternion.LookRotation(math.normalize(new float3(0.3f, -1, 0.2f)), new float3(0, 0, 1));
+			NativeArray<ChiselDecalInstance> decals;
+			using var _decals = decals = new NativeArray<ChiselDecalInstance>(2, Allocator.Temp);
+			for (int i = 0; i < decals.Length; i++)
+				decals[i] = new ChiselDecalInstance { entityID = (ulong)(91 + i), settings = settings, renderMaterial = (ulong)(901 + i),
+													  decalToTree = float4x4.TRS(position + new float3(i * 0.4f, 0, 0), facing, new float3(1)),
+													  destinationFlags = SurfaceDestinationFlags.Default };
+			harness.Tree.SetDecals(decals);
+		}
+
+		// decals change what is drawn on the surfaces they reach, not the CSG: the brushes where they were and are have
+		// their surfaces made again, and the ones those touch don't
+		[Test]
+		public void ADecalMoved_OnlyHasTheSurfacesItReachesMadeAgain([Values(false, true)] bool transparent, [Values(0, 0.02f)] float surfaceOffset,
+																	 [Values(0.75f, 6f)] float size)
+		{
+			var places  = new[] { new float3(2, 0, 0.5f), new float3(2.6f, 2, 1), new float3(-1, 0, -1), new float3(0.3f, 0, 0.2f), new float3(4, 0.5f, 3) };
+			var harness = ContentsTreeHarness.Build(ExactFaceReplayTests.Scene(), captureExact: false);
+			var last    = places[places.Length - 1];
+			try
+			{
+				harness.Update();
+				var drawn = 0;
+				foreach (var place in places)
+				{
+					PutDecals(harness, place, size, transparent, surfaceOffset);
+					harness.Update();
+					Assert.That(Stat(ExactCSGStat.InputBrushes), Is.Zero, $"brushes whose exact input was built again, at {place}");
+					Assert.That(Stat(ExactCSGStat.IndirectBrushes), Is.Zero, $"brushes touching them searched again, at {place}");
+					foreach (var triangle in harness.Triangles)
+						drawn += triangle.material == 901 || triangle.material == 902 ? 1 : 0;
+				}
+				Assert.That(drawn, Is.GreaterThan(0), "the decals are drawn somewhere");
+			}
+			catch
+			{
+				harness.Dispose();
+				throw;
+			}
+			AssertTrianglesAsBuiltAfresh(harness, "decals moved", fresh => PutDecals(fresh, last, size, transparent, surfaceOffset));
+		}
+
+		// each a change to one of two transparent decals that overlap, of which the mesh they share has to be made again
+		static readonly Dictionary<string, Action<ChiselDecalInstance[]>> kDecalChanges = new()
+		{
+			["nothing"]       = _ => { },
+			["lifted more"]   = decals => decals[1].settings.surfaceOffset = 0.05f,
+			["uv offset"]     = decals => decals[1].settings.uvOffset = new float2(0.25f, 0),
+			["turned image"]  = decals => decals[1].settings.imageTurns = 1,
+			["material"]      = decals => decals[1].renderMaterial = 999,
+			["other order"]   = decals => (decals[0], decals[1]) = (decals[1], decals[0]),
+			["fades"]         = decals => decals[1].settings.fadeDistance = new float2(5, 10),
+			["cuts"]          = decals => decals[1].settings.cutsSurface = true,
+			["opaque"]        = decals => decals[1].settings.transparent = false,
+			["gone"]          = decals => decals[1].renderMaterial = 0
+		};
+
+		static IEnumerable<string> DecalChanges => kDecalChanges.Keys;
+
+		// as they are drawn on each face: the materials of the decals' triangles one after another. Meshes themselves are in
+		// no order
+		static SortedDictionary<string, string> DecalsAsDrawn(ContentsTreeHarness harness)
+		{
+			var drawn = new SortedDictionary<string, string>(StringComparer.Ordinal);
+			foreach (var triangle in harness.Triangles)
+			{
+				if (triangle.material < 901 || triangle.material > 999)
+					continue;
+				var face = $"{harness.NodeOf(triangle.brushID)?.name} {triangle.surfaceNormal}";
+				drawn.TryGetValue(face, out var before);
+				drawn[face] = before + " " + triangle.material;
+			}
+			return drawn;
+		}
+
+		[Test]
+		public void AChangedTransparentDecal_IsDrawnAsBuiltAfresh([ValueSource(nameof(DecalChanges))] string name)
+		{
+			static ChiselDecalInstance[] Decals()
+			{
+				var settings = ChiselDecalSettings.Default;
+				settings.size          = new float3(1.5f, 1.5f, 1);
+				settings.transparent   = true;
+				settings.surfaceOffset = 0.02f;
+				var facing = quaternion.LookRotation(new float3(0, -1, 0), new float3(0, 0, 1));
+				var decals = new ChiselDecalInstance[2];
+				for (int i = 0; i < decals.Length; i++)
+					decals[i] = new ChiselDecalInstance { entityID = (ulong)(92 - i), settings = settings, renderMaterial = (ulong)(901 + i),
+														  decalToTree = float4x4.TRS(new float3(2 + i * 0.4f, 0, 0.5f), facing, new float3(1)),
+														  destinationFlags = SurfaceDestinationFlags.Default };
+				return decals;
+			}
+			static void Give(ContentsTreeHarness to, ChiselDecalInstance[] decals)
+			{
+				using var given = new NativeArray<ChiselDecalInstance>(decals, Allocator.Temp);
+				to.Tree.SetDecals(given);
+			}
+			var changed = Decals();
+			kDecalChanges[name](changed);
+			var harness = ContentsTreeHarness.Build(ExactFaceReplayTests.Scene(), captureExact: false);
+			SortedDictionary<string, string> drawn;
+			try
+			{
+				Give(harness, Decals());
+				harness.Update();
+				Assert.That(DecalsAsDrawn(harness), Is.Not.Empty);
+				Give(harness, changed);
+				// an update even when nothing changed
+				harness.Tree.SetDirty();
+				harness.Update();
+				Assert.That(harness.LookupMismatches, Is.Null.Or.Empty);
+				drawn = DecalsAsDrawn(harness);
+			}
+			catch
+			{
+				harness.Dispose();
+				throw;
+			}
+			AssertTrianglesAsBuiltAfresh(harness, name, fresh =>
+			{
+				Give(fresh, changed);
+				fresh.Update();
+				Assert.That(drawn, Is.EqualTo(DecalsAsDrawn(fresh)), "the order they are drawn in");
+			});
+		}
+
+		// a decal and a brush it reaches moved before one update: the brush is built again, with the decal where both are now
+		[Test]
+		public void ADecalAndABrushItReachesMoved_BuildsTheBrushAgain([ValueSource(nameof(kBrushes))] string name)
+		{
+			var harness = ContentsTreeHarness.Build(ExactFaceReplayTests.Scene(), captureExact: false);
+			var place   = new float3(2.5f, 0, 0.5f);
+			try
+			{
+				PutDecals(harness, new float3(2, 0, 0.5f), 6, false, 0);
+				harness.Update();
+				var brush = Named(harness, name);
+				harness.SetLocalToTree(brush, math.mul(float4x4.Translate(new float3(0.25f, 0, 0)), brush.localToTree));
+				PutDecals(harness, place, 6, false, 0);
+				harness.Update();
+				Assert.That(Stat(ExactCSGStat.InputBrushes), Is.EqualTo(1), "brushes whose exact input was built again: the moved one");
+			}
+			catch
+			{
+				harness.Dispose();
+				throw;
+			}
+			AssertTrianglesAsBuiltAfresh(harness, $"{name} and decals moved", fresh => PutDecals(fresh, place, 6, false, 0));
+		}
+
 		// what an update that only makes surfaces again replaces is let go
 		[Test]
 		public void UpdatesThatOnlyMakeSurfacesAgain_LeaveNothingBehind()

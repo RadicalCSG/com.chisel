@@ -58,16 +58,6 @@ namespace Chisel.Core
             public void Dispose() { indices.Dispose(); collider.Dispose(); select.Dispose(); render.Dispose(); }
         }
 
-        public static bool AnyIn(NativeArray<DecalVolume> volumes)
-        {
-            for (int i = 0; i < volumes.Length; i++)
-            {
-                if (volumes[i].KeepsCut)
-                    return true;
-            }
-            return false;
-        }
-
         // The brushes with such decals get the buffer made for them before, by the serial of the one they have now; those
         // without one go in work
         public static void Prepare(NativeList<BrushData> brushes, NativeParallelHashMap<ulong, KeptCutEntry> cache, NativeList<KeptCutWork> work)

@@ -56,7 +56,7 @@ namespace Chisel.Core
             return new RenderMeshKey
             {
                 query            = (int)meshQuery.LayerQuery | (debug ? kDebugVisualization : 0),
-                surfaceParameter = description.surfaceParameter,
+                surfaceParameter = description.transparentDecals ? ChiselDecalMeshes.kTransparentDecals : description.surfaceParameter,
                 chunk            = description.chunk,
                 colliderLayer    = description.colliderLayer
             };
@@ -195,7 +195,8 @@ namespace Chisel.Core
                                 contentsIndex    = i,
                                 meshIndex        = -1,
                                 objectIndex      = (ulong)renderIndex,
-                                surfaceParameter = meshDescriptions[subMeshSection.startIndex].surfaceParameter,
+                                surfaceParameter = meshDescriptions[subMeshSection.startIndex].transparentDecals ? ChiselDecalMeshes.kTransparentDecals :
+                                                   meshDescriptions[subMeshSection.startIndex].surfaceParameter,
                                 chunk            = meshDescriptions[subMeshSection.startIndex].chunk,
                                 type             = ChiselMeshType.Render,
                                 subMeshSection   = subMeshSection

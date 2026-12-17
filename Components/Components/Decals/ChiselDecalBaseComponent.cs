@@ -63,13 +63,13 @@ namespace Chisel.Components
         public Material Material
         {
             get => material;
-            set { if (material == value) return; material = value; ChiselDecalManager.SetDirty(); }
+            set { if (material == value) return; material = value; ChiselDecalManager.SetDirty(this); }
         }
 
         public virtual ChiselDecalSettings Settings
         {
             get => settings;
-            set { if (settings.Equals(value)) return; settings = value; ChiselDecalManager.SetDirty(); }
+            set { if (settings.Equals(value)) return; settings = value; ChiselDecalManager.SetDirty(this); }
         }
 
         /// <summary>The surfaces the decal is limited to (none: every surface it reaches)</summary>
@@ -81,7 +81,7 @@ namespace Chisel.Components
             if (newTargets != null)
                 targets.AddRange(newTargets);
             OnTargetsSet();
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(this);
         }
 
         /// <summary>The targets were replaced: what was found from the old ones is forgotten</summary>
@@ -146,7 +146,7 @@ namespace Chisel.Components
 
         protected virtual void OnEnable()           { ChiselDecalManager.Register(this); }
         protected virtual void OnDisable()          { ChiselDecalManager.Unregister(this); }
-        protected virtual void OnValidate()         { ChiselDecalManager.SetDirty(); }
+        protected virtual void OnValidate()         { ChiselDecalManager.SetDirty(this); }
         void OnTransformParentChanged()             { ChiselDecalManager.SetDirty(); }
     }
 }

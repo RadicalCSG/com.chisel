@@ -234,7 +234,8 @@ namespace Chisel.Core
 
                 public NativeList<IndexOrder>               allTreeBrushIndexOrders;
                 public NativeList<IndexOrder>               rebuildTreeBrushIndexOrders;
-                // the brushes that only map their surfaces another way (FindModifiedBrushesJob)
+                // the brushes that only map their surfaces another way (FindModifiedBrushesJob) or that a changed
+                // decal reaches (FindDecalAffectedBrushesJob)
                 public NativeList<IndexOrder>               surfaceOnlyBrushIndexOrders;
                 public NativeList<IndexOrder>               allUpdateBrushIndexOrders;
                 public NativeArray<int>                     allBrushMeshIDs;
@@ -309,10 +310,7 @@ namespace Chisel.Core
                 public NativeList<BlobAssetReference<BrushesTouchedByBrush>>      brushesTouchedByBrushDisposeList;
                 public NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>    brushRenderBufferDisposeList;
 
-                // Decals (ChiselDecalStore): this update's copy of the tree's decals, and where they changed
-                public NativeArray<DecalVolume>             decalVolumes;
-                public NativeArray<ChiselDecalTarget>       decalTargets;
-                public NativeArray<DecalPlanes>             decalParts;
+                // Where the tree's decals changed since the last update (ChiselDecalStore)
                 public NativeArray<MinMaxAABB>              changedDecalBounds;
 
                 // Hotspot layouts (ChiselHotspotStore), as they are this update
@@ -354,9 +352,6 @@ namespace Chisel.Core
                     if (t.mergedBrushIndexOrders.IsCreated)         t.mergedBrushIndexOrders.Dispose();
                     if (t.mergedPlanes.IsCreated)                   t.mergedPlanes.Dispose();
                     if (t.mergedPlaneOffsets.IsCreated)             t.mergedPlaneOffsets.Dispose();
-                    if (t.decalVolumes.IsCreated)                   t.decalVolumes.Dispose();
-                    if (t.decalTargets.IsCreated)                   t.decalTargets.Dispose();
-                    if (t.decalParts.IsCreated)                     t.decalParts.Dispose();
                     if (t.changedDecalBounds.IsCreated)             t.changedDecalBounds.Dispose();
                     if (t.changedHotspotLayouts.IsCreated)          t.changedHotspotLayouts.Dispose();
                     if (t.hotspotTiles.IsCreated)                   t.hotspotTiles.Dispose();
@@ -697,10 +692,8 @@ namespace Chisel.Core
                 NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.mergedPlanes, keptAllocator);
                 NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.mergedPlaneOffsets, keptAllocator);
 
-                // The decals, and where they changed since the last update. The next update starts from here.
-                NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.decalVolumes, chiselLookupValues.decalVolumes.AsArray(), keptAllocator);
-                NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.decalTargets, chiselLookupValues.decalVolumeTargets.AsArray(), keptAllocator);
-                NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.decalParts, chiselLookupValues.decalVolumeParts.AsArray(), keptAllocator);
+                // Where the decals changed since the last update. The next update starts from here. The decals themselves are
+                // read where the tree keeps them: every job that does is done before the update is, so they can't change meanwhile
                 NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.changedDecalBounds, chiselLookupValues.changedDecalBounds.AsArray(), keptAllocator);
                 chiselLookupValues.changedDecalBounds.Clear();
 
@@ -1128,6 +1121,8 @@ namespace Chisel.Core
                             treeUpdate.dependencies.Complete();
 
                             s_ModifiedBrushCount += treeUpdate.updateCount;
+                            if (ChiselTreeLookup.Value.HasTree(treeUpdate.tree))
+                                ChiselTreeLookup.Value[treeUpdate.tree].updateCount++;
 
                             // Ensure our meshDataArray ends up being disposed, even if we had errors
                             if (treeUpdate.Temporaries.meshDataArray.Length > 0)
@@ -1334,18 +1329,20 @@ namespace Chisel.Core
                             changedDecalBounds          = Temporaries.changedDecalBounds,
                             brushTreeSpaceBoundCache    = chiselLookupValues.brushTreeSpaceBoundCache,
                             allTreeBrushIndexOrders     = Temporaries.allTreeBrushIndexOrders,
+                            rebuildTreeBrushIndexOrders = Temporaries.rebuildTreeBrushIndexOrders,
                             brushCount                  = this.brushCount,
 
                             // Read/Write
-                            rebuildTreeBrushIndexOrders = Temporaries.rebuildTreeBrushIndexOrders
+                            surfaceOnlyBrushIndexOrders = Temporaries.surfaceOnlyBrushIndexOrders
                         };
                         findDecalAffectedBrushesJob.Schedule(runInParallel,
                             JobHandles.Read(
                                 JobHandleType.decalVolumesJobHandle,
                                 JobHandleType.brushTreeSpaceBoundCacheJobHandle,
-                                JobHandleType.allTreeBrushIndexOrdersJobHandle),
+                                JobHandleType.allTreeBrushIndexOrdersJobHandle,
+                                JobHandleType.rebuildTreeBrushIndexOrdersJobHandle),
                             JobHandles.Write(
-                                JobHandleType.rebuildTreeBrushIndexOrdersJobHandle));
+                                JobHandleType.surfaceOnlyBrushIndexOrdersJobHandle));
                     }
                     #endregion
 
@@ -2198,9 +2195,10 @@ namespace Chisel.Core
 						entityIDLookup            = GetReadOnlyEntityIDLookup(),
                         subtractiveWorkflow       = subtractiveWorkflow,
                         normalSmoothingAngle      = normalSmoothingAngle,
-                        decalVolumes              = Temporaries.decalVolumes,
-                        decalTargets              = Temporaries.decalTargets,
-                        decalParts                = Temporaries.decalParts,
+                        decalVolumes              = chiselLookupValues.decalVolumes.AsArray(),
+                        decalVolumeBounds         = chiselLookupValues.decalVolumeBounds.AsArray(),
+                        decalTargets              = chiselLookupValues.decalVolumeTargets.AsArray(),
+                        decalParts                = chiselLookupValues.decalVolumeParts.AsArray(),
                         hotspotTiles              = Temporaries.hotspotTiles,
                         hotspotLayouts            = Temporaries.hotspotLayouts,
                         hotspotVariants           = Temporaries.hotspotVariants,
@@ -2575,7 +2573,7 @@ namespace Chisel.Core
                         JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
 
                     // last: it copies the finished triangles. Once more after the last such decal is gone, to free what it kept
-                    var anyKeptCuts = OutputKeptCuts.AnyIn(Temporaries.decalVolumes);
+                    var anyKeptCuts = chiselLookupValues.keptCutDecals > 0;
                     if (anyKeptCuts || chiselLookupValues.drewKeptCuts)
                     {
                         var prepareKeptCutsJob = new PrepareKeptCutsJob

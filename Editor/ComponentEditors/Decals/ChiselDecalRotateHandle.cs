@@ -114,7 +114,7 @@ namespace Chisel.Editors
                 polygon.SetPolygon(s_StartShape);
             Undo.FlushUndoRecordObjects();
             EditorUtility.SetDirty(s_Decal);
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(s_Decal);
         }
 
         internal static void End() => s_Decal = null;
