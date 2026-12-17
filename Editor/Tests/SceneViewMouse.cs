@@ -24,7 +24,7 @@ namespace Chisel.Editors.Tests
         {
             this.handles = handles;
             focused      = EditorWindow.focusedWindow;
-            sceneView    = EditorWindow.CreateWindow<SceneView>();
+            sceneView    = TestSceneView.Open();
             sceneView.position = new Rect(100, 100, 800, 600);
             sceneView.LookAt(pivot, rotation, size, ortho: false, instant: true);
             // only the handles: what else is drawn in a Scene view takes part in a Layout only with the mouse over it

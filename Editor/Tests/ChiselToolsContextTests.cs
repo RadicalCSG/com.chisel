@@ -81,8 +81,7 @@ namespace Chisel.Editors.Tests
         [Test]
         public void AToolsOverlay_IsShownOnlyWhileItIsInUse()
         {
-            var previousContext = ToolManager.activeContextType;
-            var previousTool    = ToolManager.activeToolType;
+            using var activeTool = new TestActiveTool();
             var placement = new ChiselPlacementOptionsOverlay();
             var surface   = new ChiselSurfaceOverlay();
             var decal     = new ChiselPolygonDecalOverlay();
@@ -107,10 +106,6 @@ namespace Chisel.Editors.Tests
             finally
             {
                 Selection.objects = selection;
-                if (previousContext != null && ToolManager.activeContextType != previousContext)
-                    ToolManager.SetActiveContext(previousContext);
-                if (previousTool != null && ToolManager.activeToolType != previousTool)
-                    ToolManager.SetActiveTool(previousTool);
             }
         }
 

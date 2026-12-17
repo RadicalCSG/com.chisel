@@ -13,7 +13,7 @@ namespace Chisel.Editors.Tests
         internal static void RunInSceneView(Event sent, Action action)
         {
             var focused   = EditorWindow.focusedWindow;
-            var sceneView = EditorWindow.CreateWindow<SceneView>();
+            var sceneView = TestSceneView.Open();
             Exception exception = null;
             var ran = false;
             void OnSceneGUI(SceneView view)
