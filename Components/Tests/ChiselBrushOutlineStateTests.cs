@@ -118,6 +118,44 @@ namespace Chisel.Components.Tests
             Assert.That(SameBits(states[0].nodeToTree, brushes[0].LocalTransformation), Is.True, "right under the model it's its own transformation");
         }
 
+        static int[] Changed(NativeArray<NodeID> ids, NativeArray<BrushShapeState> states)
+        {
+            using var changed = new NativeArray<int>(ids.Length, Allocator.Temp);
+            var count = CompactHierarchyManager.FindChangedBrushes(ids, states, changed);
+            return changed.GetSubArray(0, count).ToArray();
+        }
+
+        // Each change of a brush's mesh or place in its tree is told once, of that brush only
+        [Test]
+        public void ChangedBrushes_AreFound_Once()
+        {
+            var brushes = NestedBoxes();
+            using var ids    = new NativeArray<NodeID>(new[] { brushes[0].NodeID, brushes[1].NodeID, brushes[2].NodeID, brushes[3].NodeID, NodeID.Invalid }, Allocator.Temp);
+            using var states = new NativeArray<BrushShapeState>(ids.Length, Allocator.Temp);
+            Assert.That(Changed(ids, states), Is.SupersetOf(new[] { 0, 1, 2, 3 }), "never compared before");
+            Assert.That(Changed(ids, states), Is.Empty, "nothing changed");
+
+            var top = brushes[0];
+            top.LocalTransformation = math.mul(float4x4.Translate(new float3(0, 1, 0)), top.LocalTransformation);
+            Assert.That(Changed(ids, states), Is.EqualTo(new[] { 0 }), "moved");
+            Assert.That(Changed(ids, states), Is.Empty, "moved, asked again");
+
+            // the two deepest are in it
+            var inner = (CSGTreeBranch)roots[0].transform.Find("outer/inner").GetComponent<ChiselCompositeComponent>().TopTreeNode;
+            inner.LocalTransformation = math.mul(float4x4.Translate(new float3(0, 1, 0)), inner.LocalTransformation);
+            Assert.That(Changed(ids, states), Is.EqualTo(new[] { 2, 3 }), "in a moved group");
+
+            var resized = roots[0].transform.Find("outer/middle").GetComponent<ChiselBoxComponent>();
+            resized.Size = new Vector3(3, 2, 1);
+            Update();
+            Assert.That(Changed(ids, states), Has.Member(1).And.No.Member(0), "another mesh");
+
+            Object.DestroyImmediate(roots[0].transform.Find("outer/inner/deep 2").gameObject);
+            Update();
+            Assert.That(Changed(ids, states), Has.Member(3).And.No.Member(0), "gone");
+            Assert.That(Changed(ids, states), Is.Empty, "gone, asked again");
+        }
+
         // A brush whose outline wasn't asked for yet is said to have none, and isn't given one: that's left to CSGTreeBrush.Outline
         [Test]
         public void ABrushWithoutAnOutlineYet_HasNone_UntilItIsAskedFor()

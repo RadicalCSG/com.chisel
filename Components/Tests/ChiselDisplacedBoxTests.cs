@@ -54,7 +54,7 @@ namespace Chisel.Components.Tests
         }
 
         // The box's top (surface 0) as a grid of 3 by 3 points, every one at height
-        static ChiselSurfacePaint Top(float height)
+        internal static ChiselSurfacePaint Top(float height)
         {
             var grid = ChiselSurfacePaint.Create(0, ChiselPaintAttribute.Color, ChiselPaintComponents.X, Vector4.zero,
                                                  new Vector3(0, 1, 0), Vector3.right, Vector3.forward, new Vector2Int(3, 3));

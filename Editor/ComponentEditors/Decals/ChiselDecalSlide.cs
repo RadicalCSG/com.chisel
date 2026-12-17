@@ -121,7 +121,7 @@ namespace Chisel.Editors
             }
             Undo.FlushUndoRecordObjects();
             EditorUtility.SetDirty(decal);
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(decal);
             return surfaceGrid;
         }
 
@@ -190,7 +190,7 @@ namespace Chisel.Editors
             var grid = PutOnEdge(trim, candidate, candidate.at + s_GrabOnEdge, snapGrid);
             Undo.FlushUndoRecordObjects();
             EditorUtility.SetDirty(trim);
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(trim);
             return grid;
         }
 

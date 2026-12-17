@@ -334,6 +334,62 @@ namespace Chisel.Components.Tests
             Assert.That(model.generated.colliders.Length, Is.EqualTo(2));
         }
 
+        static ChiselDecalComponent TransparentDecal(ChiselModelComponent model, Vector3 position, Material material)
+        {
+            var go = new GameObject("decal");
+            go.transform.SetParent(model.transform, false);
+            go.transform.localPosition = position;
+            go.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+            var decal = go.AddComponent<ChiselDecalComponent>();
+            decal.Material = material;
+            decal.Size     = new Vector3(0.5f, 0.5f, 0.5f);
+            return decal;
+        }
+
+        static ChiselRenderObjects DecalsNear(ChiselModelComponent model, float x)
+        {
+            foreach (var renderable in model.generated.renderables)
+            {
+                if (renderable != null && renderable.Valid && renderable.HasGeometry && renderable.surfaceParameter == ChiselDecalMeshes.kTransparentDecals &&
+                    math.abs(renderable.sharedMesh.vertices[0].x - x) < 5)
+                    return renderable;
+            }
+            Assert.Fail($"no transparent decals near {x}");
+            return null;
+        }
+
+        // The transparent decals of a 32 m cell are a mesh, of several materials: it is only made again when one of them, or
+        // what is under them, changes
+        [Test]
+        public void TransparentDecals_AreOnlyMadeAgain_WhereSomethingChanged([Values("decal", "box", "material")] string change)
+        {
+            var model = Model();
+            var near  = Box(model, new float3(4, 0, 4), new float3(6, 1, 6), first);
+            Box(model, new float3(104, 0, 4), new float3(106, 1, 6), first);
+            var decal = TransparentDecal(model, new Vector3(5, 1, 5), first);
+            TransparentDecal(model, new Vector3(105, 1, 5), first);
+            TransparentDecal(model, new Vector3(105.2f, 1, 5), second);
+            Update();
+            var changed   = DecalsNear(model, 5);
+            var untouched = DecalsNear(model, 105);
+            Assume.That(untouched.sharedMesh.subMeshCount, Is.EqualTo(2), "a sub-mesh for each material");
+            changed.sharedMesh.bounds   = kMarker;
+            untouched.sharedMesh.bounds = kMarker;
+
+            switch (change)
+            {
+                case "decal":    decal.transform.position += new Vector3(0.1f, 0, 0); break;
+                case "box":      near.transform.position  += new Vector3(0, 0.1f, 0); ChiselNodeHierarchyManager.UpdateTreeNodeTransformation(near); break;
+                case "material": decal.Material = second; break;
+            }
+            Update();
+            Assert.That(DecalsNear(model, 105), Is.SameAs(untouched));
+            Assert.That(untouched.sharedMesh.bounds, Is.EqualTo(kMarker), "the decals far away were made again");
+            Assert.That(DecalsNear(model, 5).sharedMesh.bounds, Is.Not.EqualTo(kMarker), "the changed ones were not");
+            Assert.That(untouched.meshRenderer.sharedMaterials, Is.EqualTo(new[] { first, second }));
+            Assert.That(DecalsNear(model, 5).meshRenderer.sharedMaterial, Is.SameAs(change == "material" ? second : first));
+        }
+
         // A renderer whose mesh an update kept already has the model's shadow settings: the update leaves it alone (a value
         // planted on it stays), and only a change to the settings goes to every renderer
         [Test]

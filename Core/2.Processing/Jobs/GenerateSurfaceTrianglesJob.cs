@@ -29,6 +29,8 @@ namespace Chisel.Core
 		[NoAlias, ReadOnly] public float normalSmoothingAngle;
 		// Decals, lowest first. Empty when the tree has none.
 		[NoAlias, ReadOnly] public NativeArray<DecalVolume> decalVolumes;
+		// their bounds, in the same order
+		[NoAlias, ReadOnly] public NativeArray<MinMaxAABB>  decalVolumeBounds;
 		// The surfaces decals are limited to (DecalVolume.targetStart/targetCount)
 		[NoAlias, ReadOnly] public NativeArray<ChiselDecalTarget> decalTargets;
 		// The polygon decals' convex parts (DecalVolume.partStart/partCount)
@@ -1272,11 +1274,13 @@ namespace Chisel.Core
 
 			var volumes = (DecalVolume*)decalVolumes.GetUnsafeReadOnlyPtr();
 
-			// The decals near the brush, once for all of its surfaces (a map has thousands of decals)
+			// The decals near the brush, once for all of its surfaces. A map has thousands of decals, so only their bounds are
+			// read for this
+			var bounds = (MinMaxAABB*)decalVolumeBounds.GetUnsafeReadOnlyPtr();
 			using var nearBrush = new NativeList<int>(math.min(decalVolumes.Length, 64), Allocator.Temp);
-			for (int d = 0; d < decalVolumes.Length; d++)
+			for (int d = 0; d < decalVolumeBounds.Length; d++)
 			{
-				if (volumes[d].Overlaps(brushMin, brushMax))
+				if (math.all(brushMax >= bounds[d].Min) && math.all(brushMin <= bounds[d].Max))
 					nearBrush.Add(d);
 			}
 			if (nearBrush.Length == 0)

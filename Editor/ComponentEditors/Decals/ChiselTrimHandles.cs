@@ -457,7 +457,7 @@ namespace Chisel.Editors
             trim.transform.position = position;
             Undo.FlushUndoRecordObjects();
             EditorUtility.SetDirty(trim);
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(trim);
         }
     }
 }

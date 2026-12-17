@@ -41,18 +41,9 @@ namespace Chisel.Core
         static unsafe BrushOutlineState Get(CompactHierarchyManagerInstance* manager, NodeID nodeID)
         {
             var state = new BrushOutlineState { nodeToTree = float4x4.identity };
-            if (nodeID == NodeID.Invalid ||
-                !manager->nodeIDLookup.IsCreated ||
-                !manager->nodeIDLookup.IsValidSlotIndex(nodeID.slotIndex, out var index) ||
-                index < 0 || index >= manager->nodes.Length)
+            if (!TryFind(manager, nodeID, out var hierarchy, out var compactNodeID))
                 return state;
 
-            var compactNodeID = manager->nodes[index];
-            if (!CompactHierarchyManagerInstance.IsValidCompactNodeID(ref manager->hierarchyIDLookup, manager->hierarchies, compactNodeID))
-                return state;
-
-            var hierarchyIndex = manager->hierarchyIDLookup.GetIndex(compactNodeID.hierarchyID.slotIndex);
-            var hierarchy = manager->hierarchies.GetUnsafePtr() + hierarchyIndex;
             state.valid      = true;
             state.nodeToTree = NodeToTree(hierarchy, compactNodeID);
             state.hasMesh    = hierarchy->GetChildRef(compactNodeID).brushMeshHash != BrushMeshInstance.InvalidEntityID;
@@ -67,9 +58,29 @@ namespace Chisel.Core
             return state;
         }
 
+        // A node's hierarchy and its id in it; false for one that doesn't exist (any more)
+        internal static unsafe bool TryFind(CompactHierarchyManagerInstance* manager, NodeID nodeID, out CompactHierarchy* hierarchy, out CompactNodeID compactNodeID)
+        {
+            hierarchy     = null;
+            compactNodeID = CompactNodeID.Invalid;
+            if (nodeID == NodeID.Invalid ||
+                !manager->nodeIDLookup.IsCreated ||
+                !manager->nodeIDLookup.IsValidSlotIndex(nodeID.slotIndex, out var index) ||
+                index < 0 || index >= manager->nodes.Length)
+                return false;
+
+            var found = manager->nodes[index];
+            if (!CompactHierarchyManagerInstance.IsValidCompactNodeID(ref manager->hierarchyIDLookup, manager->hierarchies, found))
+                return false;
+
+            compactNodeID = found;
+            hierarchy     = manager->hierarchies.GetUnsafePtr() + manager->hierarchyIDLookup.GetIndex(found.hierarchyID.slotIndex);
+            return true;
+        }
+
         // As CompactHierarchyManagerInstance.GetNodeTransformation, top down, with the same multiplications in the same
         // order so the result is the same to the bit: the root is the identity, a node without a parent is its own
-        static unsafe float4x4 NodeToTree(CompactHierarchy* hierarchy, CompactNodeID compactNodeID)
+        internal static unsafe float4x4 NodeToTree(CompactHierarchy* hierarchy, CompactNodeID compactNodeID)
         {
             var root = hierarchy->RootID;
             int depth = 0;

@@ -43,23 +43,18 @@ namespace Chisel.Editors.Tests
             (typeof(ChiselSurfaceSelectionManager), nameof(ChiselSurfaceSelectionManager.SelectionChanged))
         };
 
-        Type previousContext;
-        Type previousTool;
+        TestActiveTool activeTool;
 
         [SetUp]
         public void SetUp()
         {
-            previousContext = ToolManager.activeContextType;
-            previousTool    = ToolManager.activeToolType;
+            activeTool = new TestActiveTool();
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (ToolManager.activeContextType != previousContext)
-                ToolManager.SetActiveContext(previousContext);
-            if (ToolManager.activeToolType != previousTool && previousTool != null)
-                ToolManager.SetActiveTool(previousTool);
+            activeTool.Dispose();
         }
 
         static void Activate(Type tool)

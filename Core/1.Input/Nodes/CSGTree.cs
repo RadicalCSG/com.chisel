@@ -242,6 +242,9 @@ namespace Chisel.Core
         readonly static CSGTree kInvalid = new() { nodeID = NodeID.Invalid };
         public static ref readonly CSGTree Invalid => ref kInvalid;
 
+        // goes up when a node of the tree is made, deleted or moved (CompactHierarchy.StructureVersion)
+        internal ulong StructureVersion                     { get { return Hierarchy.StructureVersion; } }
+
 		internal bool IsAnyStatusFlagSet()                  { return Hierarchy.IsAnyStatusFlagSet(CompactNodeID); }
         internal bool IsStatusFlagSet(NodeStatusFlags flag) { return Hierarchy.IsStatusFlagSet(CompactNodeID, flag); }
         internal void SetStatusFlag(NodeStatusFlags flag)   { Hierarchy.SetStatusFlag(CompactNodeID, flag); }

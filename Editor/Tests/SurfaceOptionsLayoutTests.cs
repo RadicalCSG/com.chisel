@@ -52,7 +52,7 @@ namespace Chisel.Editors.Tests
         public void HotspotDiagnostics_AreOnlyDrawnWhereTheirOverlayIs()
         {
             var mode = ChiselHotspotDiagnosticsView.Mode;
-            var sceneView = EditorWindow.CreateWindow<SceneView>();
+            var sceneView = TestSceneView.Open();
             try
             {
                 ChiselHotspotDiagnosticsView.Mode = HotspotDiagnosticMode.Distortion;
