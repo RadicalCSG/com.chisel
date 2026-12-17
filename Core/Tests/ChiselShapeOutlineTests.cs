@@ -320,6 +320,41 @@ namespace Chisel.Core.Tests
             return surfaceArray;
         }
 
+        // Changes that only flip signs: an even number of them must not cancel out in the hash
+        [Test]
+        public void ABrushMovedToTheOppositeSide_OrTurnedHalfRound_ChangesTheShapesHash()
+        {
+            BrushMeshFactory.CreateBox(Vector3.zero, Vector3.one, out var box);
+            var instance = BrushMeshInstance.Create(box, SurfacesFor(box));
+            var left   = CSGTreeBrush.Create(Matrix4x4.identity, brushMesh: instance);
+            var right  = CSGTreeBrush.Create(Matrix4x4.identity, brushMesh: instance);
+            var branch = CSGTreeBranch.Create(default, CSGOperationType.Additive, left, right);
+            var tree   = CSGTree.Create(branch);
+            try
+            {
+                foreach (var (from, to) in new[] { (new Vector3(1, 1, 0), new Vector3(-1, -1, 0)), (new Vector3(0.5f, 0, 0.25f), new Vector3(-0.5f, 0, -0.25f)),
+                                                   (new Vector3(2, 0, -3), new Vector3(-2, 0, 3)) })
+                {
+                    right.LocalTransformation = Matrix4x4.Translate(from);
+                    var hash = ChiselShapeOutline.Hash(branch);
+                    right.LocalTransformation = Matrix4x4.Translate(to);
+                    Assert.That(ChiselShapeOutline.Hash(branch), Is.Not.EqualTo(hash), $"moved from {from} to {to}");
+                }
+                right.LocalTransformation = Matrix4x4.identity;
+                var straight = ChiselShapeOutline.Hash(branch);
+                right.LocalTransformation = Matrix4x4.Rotate(new Quaternion(0, 1, 0, 0));
+                Assert.That(ChiselShapeOutline.Hash(branch), Is.Not.EqualTo(straight), "turned half round");
+            }
+            finally
+            {
+                if (left.Valid)   left.Destroy();
+                if (right.Valid)  right.Destroy();
+                if (branch.Valid) branch.Destroy();
+                if (tree.Valid)   tree.Destroy();
+                instance.Destroy();
+            }
+        }
+
         // A branch in a tree, as a generator's, of two boxes side by side
         [Test]
         public void ABranchOfBrushes_IsOutlinedInItsOwnSpace_AndOnlyWorkedOutAgainWhenItsShapeChanges()

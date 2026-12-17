@@ -108,8 +108,8 @@ namespace Chisel.Editors
             ChiselHotspotGroupEdit.Spread(SurfacesOf(property), "Modified surface");
         }
 
-        // The surfaces these details are, in every selected generator
-        static System.Collections.Generic.List<SurfaceReference> SurfacesOf(SerializedProperty property)
+        // The surfaces this property (a surface's details or material) is of, in every selected generator
+        internal static System.Collections.Generic.List<SurfaceReference> SurfacesOf(SerializedProperty property)
         {
             var edited = new System.Collections.Generic.List<SurfaceReference>();
             var match = kDescriptionIndex.Match(property.propertyPath);
@@ -138,7 +138,7 @@ namespace Chisel.Editors
                 return 0;
 
             var smoothingGroupProp   = property.FindPropertyRelative(nameof(SurfaceDetails.smoothingGroup));
-            return  (LayoutOf(property) != null ? HotspotTransformGUI.Height : UVMatrixPropertyDrawer.DefaultHeight) +
+            return  (LayoutOf(property) != null ? HotspotTransformGUI.TileHeight + kSpacing + HotspotTransformGUI.Height : UVMatrixPropertyDrawer.DefaultHeight) +
                     kSpacing + 
                     SurfaceFlagsPropertyDrawer.DefaultHeight +
                     kSpacing + 
@@ -178,17 +178,24 @@ namespace Chisel.Editors
                 var wasWorld = ChiselTextureLockEdit.WorldSpaceOf(surfaces);
                 EditorGUI.BeginChangeCheck();
                 {
+                    var layout      = LayoutOf(property);
+                    var hotspotProp = property.FindPropertyRelative(nameof(SurfaceDetails.hotspot));
+                    if (layout != null)
+                    {
+                        position.height = HotspotTransformGUI.TileHeight;
+                        HotspotTransformGUI.TileGUI(position, hotspotProp, hasLabel, ChiselHotspotGroupEdit.MostVariations(surfaces), () => surfaces,
+                                                    surfaces.Count > 0 ? surfaces[0].descriptionIndex : 0);
+                        position.y += position.height + kSpacing;
+                    }
+
                     position.height = SurfaceFlagsPropertyDrawer.DefaultHeight;
                     EditorGUI.PropertyField(position, detailFlagsProp, !hasLabel ? GUIContent.none : kSurfaceFlagsContents, false);
                     position.y += position.height + kSpacing;
 
-                    var layout = LayoutOf(property);
                     if (layout != null)
                     {
                         position.height = HotspotTransformGUI.Height;
-                        HotspotTransformGUI.OnGUI(position, property.FindPropertyRelative(nameof(SurfaceDetails.hotspot)), layout, hasLabel,
-                                                  ChiselHotspotGroupEdit.MostVariations(surfaces), () => surfaces,
-                                                  surfaces.Count > 0 ? surfaces[0].descriptionIndex : 0);
+                        HotspotTransformGUI.OnGUI(position, hotspotProp, hasLabel);
                     } else
                     {
                         position.height = UVMatrixPropertyDrawer.DefaultHeight;

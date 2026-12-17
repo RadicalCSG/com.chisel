@@ -614,7 +614,7 @@ namespace Chisel.Components
             column.group    = group;
             var key = math.hash(new uint3(around, (uint)face, (uint)group));
             foreach (var plane in column.planes)
-                key = math.hash(new uint2(key, math.hash(plane)));
+                key = HashExtensions.Append(key, plane);
             column.key = key;
             return column;
         }
@@ -629,7 +629,7 @@ namespace Chisel.Components
                 for (int i = cell.x - 1; i <= cell.x + 2; i++)
                 {
                     var height = grid[math.clamp(i, 0, size.x - 1), math.clamp(j, 0, size.y - 1)].x;
-                    hash = math.hash(new uint2(hash, math.asuint(height)));
+                    hash = HashExtensions.Append(hash, height);
                 }
             }
             return hash;

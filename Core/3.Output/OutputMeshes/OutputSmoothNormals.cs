@@ -248,7 +248,7 @@ namespace Chisel.Core
                     for (int v = 0; v < vertices.Length; v++)
                     {
                         vertices[v] = newVertices[newStarts[at] + v];
-                        normalsHash = math.hash(new uint2(normalsHash, math.hash(vertices[v].normal)));
+                        normalsHash = HashExtensions.Append(normalsHash, vertices[v].normal);
                     }
                     to.surfaceHashValue = from.surfaceHashValue ^ normalsHash;
                 }

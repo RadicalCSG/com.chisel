@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Chisel.Editors
 {
     // Choosing the tile surfaces keep: for each hotspot material on them its sheet as it is, how each tile
-    // fits the surfaces using it, and a click pins a tile on those surfaces. Follows the surfaces it is given live (the
+    // fits the surfaces using it, and a click pins a tile on those surfaces (a double click closes it too). Follows the surfaces it is given live (the
     // surface selection), and stays open to choose for each material
     sealed class HotspotTilePicker : ResizablePopup
     {
@@ -327,6 +327,7 @@ namespace Chisel.Editors
             if (layout == null)
                 return;
             view.Layout(area, layout.size);
+            var chosen = false;
             GUI.BeginClip(area);
             try
             {
@@ -345,7 +346,10 @@ namespace Chisel.Editors
                         break;
                     case EventType.MouseDown when current.button == 0 && inside:
                         if (at != 0 && group.CanPin(new Vector2Int(page.sheet, at)))
+                        {
                             Pin(new Vector2Int(page.sheet, at));
+                            chosen = current.clickCount == 2;
+                        }
                         current.Use();
                         break;
                     case EventType.Repaint:
@@ -358,6 +362,11 @@ namespace Chisel.Editors
             finally
             {
                 GUI.EndClip();
+            }
+            if (chosen)
+            {
+                editorWindow.Close();
+                GUIUtility.ExitGUI();
             }
         }
 
