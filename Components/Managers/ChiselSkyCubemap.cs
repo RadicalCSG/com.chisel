@@ -1,3 +1,4 @@
+using Chisel.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -41,6 +42,7 @@ namespace Chisel.Components
 
         public static Sky SkyFor(Material skybox, Texture reflectionCubemap, Vector4 reflectionDecodeHDR)
         {
+            using var read = new ChiselMaterialRead(skybox);
             if (skybox != null && skybox.HasProperty(kTexID) && skybox.GetTexture(kTexID) is Cubemap cubemap)
             {
                 var exposure = skybox.HasProperty(kExposureID) ? skybox.GetFloat(kExposureID) : 1.0f;
