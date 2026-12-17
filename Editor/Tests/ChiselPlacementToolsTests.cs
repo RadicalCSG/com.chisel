@@ -321,8 +321,8 @@ namespace Chisel.Editors.Tests
             var tool = Tool<ChiselHemispherePlacementTool>();
             try { Assert.That(tool.HeightOfLongestSide, Is.EqualTo(0.5f)); }
             finally { Object.DestroyImmediate(tool); }
-            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselHemispherePlacementTool>("placement"), Does.EndWith(".v2"),
-                        "saved before with its height set by its base");
+            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselHemispherePlacementTool>("placement"), Does.EndWith(".v3"),
+                        "saved before with its height set by its base, or drawn from its center");
         }
 
         // Their placement was saved with a square base: it is read under a new name, so the new default is used

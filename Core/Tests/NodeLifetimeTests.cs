@@ -44,6 +44,45 @@ namespace Chisel.Core.Tests
 			}
 		}
 
+		// Several children taken out from between others: they, the children left and the nodes of another branch all stay
+		// the nodes they were
+		[Test]
+		public void ChildrenTakenOutFromTheMiddle_LeaveEveryNodeAsItWas([Values(1, 2, 3)] int count)
+		{
+			const int kChildren = 6, kAt = 1;
+			var tree = CSGTree.Create();
+			try
+			{
+				var branch    = tree.CreateBranch();
+				var neighbour = tree.CreateBranch();
+				var children  = new CSGTreeNode[kChildren];
+				var others    = new CSGTreeNode[kChildren];
+				for (int i = 0; i < kChildren; i++) branch   .Add(children[i] = CSGTreeBrush.Create());
+				for (int i = 0; i < kChildren; i++) neighbour.Add(others[i]   = CSGTreeBrush.Create());
+
+				Assert.That(branch.RemoveRange(kAt, count), Is.True);
+
+				for (int i = 0; i < kChildren; i++)
+				{
+					var taken = i >= kAt && i < kAt + count;
+					Assert.That(children[i].Valid, Is.True, $"child {i}");
+					Assert.That(children[i].Parent.NodeID, Is.EqualTo(taken ? NodeID.Invalid : branch.NodeID), $"the parent of child {i}");
+					Assert.That(others[i].Valid, Is.True, $"child {i} of the other branch");
+					Assert.That(neighbour[i], Is.EqualTo(others[i]), $"child {i} of the other branch");
+				}
+				Assert.That(branch.Count, Is.EqualTo(kChildren - count));
+				for (int i = 0; i < branch.Count; i++)
+					Assert.That(branch[i], Is.EqualTo(children[i < kAt ? i : i + count]), $"child {i} that is left");
+
+				for (int i = kAt; i < kAt + count; i++)
+					Assert.That(children[i].Destroy(), Is.True, $"destroying child {i}");
+			}
+			finally
+			{
+				tree.Destroy();
+			}
+		}
+
 		// A destroyed tree hands its brushes to the default hierarchy, and their wireframes go with them
 		[Test]
 		public void ABrushOfADestroyedTree_KeepsItsWireframe()

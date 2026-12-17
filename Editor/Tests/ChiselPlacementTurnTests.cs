@@ -123,7 +123,7 @@ namespace Chisel.Editors.Tests
                 var rotation       = Quaternion.AngleAxis(slope, Vector3.right);
                 var points         = new List<Vector3> { Vector3.zero, new(1, 0, 1), new(1, height, 1) };
                 var transformation = Matrix4x4.TRS(at, rotation, Vector3.one);
-                var bounds         = RectangleExtrusionHandle.GetBounds(points, tool.PlacementFlags, Axis.Y, heightFromBase: false, lastSign: 1);
+                var bounds         = RectangleExtrusionHandle.GetBounds(points, tool.PlacementFlags | PlacementFlags.GenerateFromCenterXZ, Axis.Y, heightFromBase: false, lastSign: 1);
                 var extrusion      = Vector3.up;
                 ChiselPlacementTurn.FaceUp(ref transformation, ref bounds, ref extrusion, Vector3.up);
                 ChiselPlacementTurn.FromBottomMiddle(ref transformation, ref bounds, extrusion, height);

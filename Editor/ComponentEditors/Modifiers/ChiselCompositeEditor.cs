@@ -48,14 +48,6 @@ namespace Chisel.Editors
             passThroughProp = null;
         }
         
-        protected override void OnEditSettingsGUI(SceneView sceneView)
-        {
-            if (Tools.current != Tool.Custom)
-                return;
-
-            ShowInspectorHeader(operationProp);
-        }
-
         protected override void OnChiselInspectorGUI()
         {
             if (!target)

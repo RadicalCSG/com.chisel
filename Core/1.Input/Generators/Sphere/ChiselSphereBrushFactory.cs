@@ -7,7 +7,7 @@ namespace Chisel.Core
 {
     public sealed partial class BrushMeshFactory
     {
-        public static bool GenerateSphere(float3 diameterXYZ, float offsetY, bool generateFromCenter, int horzSegments, int vertSegments, bool fitTexture, int2 textureRepeats,
+        public static bool GenerateSphere(float3 diameterXYZ, float offsetY, bool generateFromCenter, int horzSegments, int vertSegments, bool fitTexture,
                                           in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                           out BlobAssetReference<BrushMeshBlob> brushMesh,
                                           Allocator allocator = Allocator.Persistent)// Indirect
@@ -44,8 +44,7 @@ namespace Chisel.Core
 			{
 				centre  = (localVertices[0] + localVertices[1]) * 0.5f,
 				radius  = 0.5f * math.abs(diameterXYZ),
-				fit     = fitTexture,
-				repeats = textureRepeats
+				fit     = fitTexture
 			};
 			for (int p = 0; p < polygons.Length; p++)
 				straightenings[p] = MapSphereFace(ref polygons[p], in halfEdges, in localVertices, localPlanes[p], in map);

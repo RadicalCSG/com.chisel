@@ -17,7 +17,7 @@ namespace Chisel.Editors
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
-            return EditorGUIUtility.singleLineHeight;
+            return ChiselIconRows.InGroup && property.propertyType == SerializedPropertyType.Enum ? ChiselIconRows.NoHeight : EditorGUIUtility.singleLineHeight;
         }
         
 	    static Type GetBaseProperty(SerializedProperty prop)
@@ -171,8 +171,23 @@ namespace Chisel.Editors
                 return;
             }
 
-            EditorGUI.BeginProperty(position, label, property);
             var toggleFlags = attribute as ToggleFlagsAttribute;
+            if (ChiselIconRows.InGroup)
+            {
+                // the property given may be moved on to the next one
+                var own   = property.Copy();
+                var shown = ShownCount(GetIconsForProperty(property), toggleFlags, out var look);
+                if (shown > 0)
+                    // what they do is in their own tooltips, without what they set
+                    ChiselIconRows.Add(label, look, shown, (rect, _) =>
+                    {
+                        using (new EditorGUI.PropertyScope(rect, GUIContent.none, own))
+                            Buttons(rect, own, toggleFlags);
+                    });
+                return;
+            }
+
+            EditorGUI.BeginProperty(position, label, property);
             EditorGUILayout.BeginHorizontal();
             if (toggleFlags.ShowPrefix)
             {
@@ -180,18 +195,36 @@ namespace Chisel.Editors
                 position = EditorGUI.PrefixLabel(position, toggleFlagsLabelID, label);
             }
 
+            Buttons(position, property, toggleFlags);
+            EditorGUILayout.EndHorizontal();
+            EditorGUI.EndProperty();
+        }
+
+        // how many toggles there are, and the first one's icon
+        static int ShownCount(ToggleIcons[] icons, ToggleFlagsAttribute toggleFlags, out Texture look)
+        {
+            look = null;
+            var shown = 0;
+            foreach (var icon in icons)
+            {
+                if ((icon.value & toggleFlags.IncludeFlags) != icon.value || (icon.value & toggleFlags.ExcludeFlags) == icon.value)
+                    continue;
+                if (shown++ == 0)
+                    look = icon.iconsOff[0].image;
+            }
+            return shown;
+        }
+
+        static void Buttons(Rect position, SerializedProperty property, ToggleFlagsAttribute toggleFlags)
+        {
             var includeFlags = toggleFlags.IncludeFlags;
             var excludeFlags = toggleFlags.ExcludeFlags;
 
             var icons = GetIconsForProperty(property);
             var enumValue = property.intValue;
             // right aligned, as the operation choices are: the rows end at the same place
-            var shown = 0;
-            foreach (var icon in icons)
-                if ((icon.value & includeFlags) == icon.value && (icon.value & excludeFlags) != icon.value)
-                    shown++;
-            position.x = Mathf.Max(position.x, position.xMax - shown * Styles.kButtonSize);
-            position.width = Styles.kButtonSize;
+            var shown = ShownCount(icons, toggleFlags, out _);
+            position = EnumToggleButtonsPropertyDrawer.IconButton(position, 0, Mathf.Max(1, shown));
 
             int lastIndex = icons.Length - 1;
             for (int i = lastIndex; i >= 0; i--)
@@ -219,11 +252,9 @@ namespace Chisel.Editors
                     last ? styles.toggleStyleRight : 
                     styles.toggleStyleMid);
                 first = false;
-                position.x += Styles.kButtonSize;
+                position.x += position.width;
             }
             property.intValue = enumValue;
-            EditorGUILayout.EndHorizontal();
-            EditorGUI.EndProperty();
         }
     }
 }

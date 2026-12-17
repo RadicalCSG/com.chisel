@@ -171,6 +171,17 @@ namespace Chisel.Core
             return RollBetween(a.FrameOut, b.FrameIn);
         }
 
+        /// <summary>Whether a segment is curved, and whether it rolls the shape along it</summary>
+        internal void KindOf(int segment, out bool curved, out bool rolled)
+        {
+            // less than this, in radians, isn't cut into more than one step
+            const float kNoRoll = 1e-4f;
+            ref var a = ref segments[segment];
+            ref var b = ref segments[(segment + 1) % segments.Length];
+            curved = IsCurved(in a, in b);
+            rolled = math.abs(curved ? b.roll - a.roll : StraightRoll(in a, in b)) > kNoRoll;
+        }
+
         // The steps of a straight segment, added to matrices when it's created, else only counted: none between two points
         // that are the same, else a step for each step degrees it rolls the shape (one when it doesn't). The shape goes
         // straight along it from a's plane to b's, across it in between, rolled and sized evenly

@@ -151,6 +151,36 @@ namespace Chisel.Editors.Tests
             Assert.That(UnityEditor.Undo.GetCurrentGroupName(), Is.EqualTo("Converted Cylinder to brush"));
         }
 
+        // Undo brings back the generator a conversion replaced, with its settings, and takes away its brushes
+        [TestCase(typeof(ChiselCylinderComponent))]
+        [TestCase(typeof(ChiselLinearStairsComponent))]
+        public void UndoingAConversion_BringsBackTheGenerator(System.Type type)
+        {
+            var model = new GameObject("Model").AddComponent<ChiselModelComponent>();
+            created.Add(model.gameObject);
+            var generator = (ChiselGeneratorComponent)new GameObject("Generator").AddComponent(type);
+            generator.transform.SetParent(model.transform, false);
+            if (generator is ChiselCylinderComponent cylinder)
+                cylinder.definition.settings.sides = 7;
+            UpdateModels();
+
+            var root     = generator.gameObject;
+            var settings = UnityEditor.EditorJsonUtility.ToJson(generator);
+            UnityEditor.Undo.IncrementCurrentGroup();
+            Assert.That(ConvertToBrushesButton.ConvertToBrushes(generator), Is.True);
+            UpdateModels();
+            Assert.That(root.GetComponent(type) == null, Is.True, "converted");
+
+            UnityEditor.Undo.PerformUndo();
+            UpdateModels();
+            var restored = root.GetComponent(type) as ChiselGeneratorComponent;
+            Assert.That(restored != null, Is.True, "the generator is back");
+            Assert.That(UnityEditor.EditorJsonUtility.ToJson(restored), Is.EqualTo(settings), "its settings");
+            Assert.That(root.GetComponentsInChildren<ChiselBrushComponent>(true), Is.Empty, "the brushes");
+            Assert.That(root.activeSelf, Is.True, "active");
+            Assert.That(restored.TopTreeNode.Valid, Is.True, "in the tree");
+        }
+
         static int MeshReferences()
         {
             using var meshes = ChiselMeshLookup.Value.brushMeshBlobCache.GetValueArray(Unity.Collections.Allocator.Temp);

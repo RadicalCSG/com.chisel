@@ -36,6 +36,10 @@ namespace Chisel.Editors
         public static readonly ChiselIcon CenterPivotOnEach             = new("center_pivot_on_each");
         public static readonly ChiselIcon Rebuild                       = new("rebuild");
 
+        // How a generator's faces are shaded
+        public static readonly ChiselIcon Smoothed          = new("smoothing_smooth");
+        public static readonly ChiselIcon Unsmoothed        = new("smoothing_faceted");
+
         // Chisel Global, snapping
         public static readonly ChiselIcon BoundsSnap        = new("bounds_snap");
         public static readonly ChiselIcon PivotSnap         = new("pivot_snap");

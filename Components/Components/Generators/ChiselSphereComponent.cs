@@ -77,18 +77,6 @@ namespace Chisel.Components
             get { return definition.settings.fitTexture; }
             set { if (value == definition.settings.fitTexture) return; definition.settings.fitTexture = value; OnValidateState(); }
         }
-
-        public int RepeatsAcross
-        {
-            get { return definition.settings.repeatsAcross; }
-            set { if (value == definition.settings.repeatsAcross) return; definition.settings.repeatsAcross = value; OnValidateState(); }
-        }
-
-        public int RepeatsUp
-        {
-            get { return definition.settings.repeatsUp; }
-            set { if (value == definition.settings.repeatsUp) return; definition.settings.repeatsUp = value; OnValidateState(); }
-        }
         #endregion 
     }
 }

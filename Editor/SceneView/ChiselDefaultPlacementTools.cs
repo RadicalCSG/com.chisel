@@ -8,8 +8,8 @@ namespace Chisel.Editors
     public static class ChiselPlacementTurn
     {
         // drawn wider than deep, a generator that runs along its depth is turned a quarter round up, to run along the long
-        // side: its frame turned, and the drawn box in it. Turned, a size can come out negative; the frame already says
-        // which way it runs, so the sizes are kept positive
+        // side: its frame turned, and the drawn box in it. Turned, its width or depth can come out negative; the frame already
+        // says which way it runs, so those are kept positive. Its height keeps its sign: negative, it is drawn down
         public static void AlongLongSide(ref Matrix4x4 transformation, ref Bounds bounds)
         {
             if (Mathf.Abs(bounds.size.x) <= Mathf.Abs(bounds.size.z))
@@ -18,7 +18,7 @@ namespace Chisel.Editors
             transformation = transformation * Matrix4x4.Rotate(turn);
             var back = Quaternion.Inverse(turn);
             var size = back * bounds.size;
-            bounds = new Bounds(back * bounds.center, new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)));
+            bounds = new Bounds(back * bounds.center, new Vector3(Mathf.Abs(size.x), bounds.size.y, Mathf.Abs(size.z)));
         }
 
         // A generator that starts at the front of its frame (z) and runs to the back is turned half round up, to start where
@@ -262,6 +262,18 @@ namespace Chisel.Editors
         }
 
 
+        /// <summary>Turns and moves the frame of the box drawn, and the box in it, to the way the generator is built. The box
+        /// stays where it is. drawn goes from where its base was started to its other corner</summary>
+        internal void FitToGenerator(ref Matrix4x4 transformation, ref Bounds bounds, Vector3 drawn)
+        {
+            if (PlacementToolDefinition.AlongLongSide)
+                ChiselPlacementTurn.AlongLongSide(ref transformation, ref bounds);
+            if (PlacementToolDefinition.TheWayDrawn)
+                ChiselPlacementTurn.TheWayDrawn(ref transformation, ref bounds, drawn);
+            if (PlacementToolDefinition.UpwardsOnly)
+                ChiselPlacementTurn.Upwards(ref transformation, ref bounds);
+        }
+
         /// <summary>The generator made in the box drawn so far, in the model beneath it (else the active one): pulled out of
         /// or pushed into the surface as the height says, as when it is dragged (a box placed again is made and finished
         /// at once). Drawn on a Chisel surface (surfaceBeneath), it takes its material and UV scale (ChiselMatchSurface).</summary>
@@ -306,12 +318,7 @@ namespace Chisel.Editors
                                                     shift: Event.current.shift, control: EditorGUI.actionKey,
                                                     heightOfLongestSide: PlacementToolDefinition.HeightOfLongestSide,
                                                     minimumSize: minimumAxisLength);
-            if (PlacementToolDefinition.AlongLongSide)
-                ChiselPlacementTurn.AlongLongSide(ref transformation, ref bounds);
-            if (PlacementToolDefinition.TheWayDrawn)
-                ChiselPlacementTurn.TheWayDrawn(ref transformation, ref bounds, drawn);
-            if (PlacementToolDefinition.UpwardsOnly)
-                ChiselPlacementTurn.Upwards(ref transformation, ref bounds);
+            FitToGenerator(ref transformation, ref bounds, drawn);
 
             switch (state)
             {

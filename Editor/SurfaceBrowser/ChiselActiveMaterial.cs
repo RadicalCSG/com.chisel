@@ -25,30 +25,34 @@ namespace Chisel.Editors
         static float ThumbnailSize => 3 * EditorGUIUtility.singleLineHeight + 2 * EditorGUIUtility.standardVerticalSpacing;
         const float kColumnMinWidth  = 210;
         internal const float kColumnLabelWidth = 64;
+        /// <summary>The column's width with the Operation label and its choices beside it as one of the rows</summary>
+        internal static float OperationColumnWidth => kColumnLabelWidth + ChiselCompositeGUI.GetOperationChoicesInternalWidth() + 4;
         const float kGap             = 4;
         static readonly GUIContent kOpenContent = new(string.Empty, "Click to open the Surface Browser on it");
 
         /// <summary>A block showing a material a tool uses: its thumbnail, which opens the Surface Browser on it, and to
-        /// its right the tool's options, one line each (rows, drawn in the rects they are given, their labels
-        /// kColumnLabelWidth wide), with Chisel's material field under them, whose pick goes to picked. The column is at
+        /// its right Chisel's material field, whose pick goes to picked, with the tool's options under it, one line each
+        /// (rows, drawn in the rects they are given, their labels kColumnLabelWidth wide). The column is at
         /// least columnMinWidth wide, so the options fit. noMaterial is shown when there is none</summary>
         public static void RowGUI(Material material, GUIContent noMaterial, System.Action<Material> picked, System.Action<Rect>[] rows = null,
                                   float columnMinWidth = 0)
         {
-            var field = BlockGUI(material, false, rows, columnMinWidth);
-            ChiselMaterialField.Draw(field, material, false, false, noMaterial, picked);
+            var column = BlockGUI(material, false, rows, columnMinWidth);
+            ChiselMaterialField.Draw(RowRect(column, 0), material, false, false, noMaterial, picked);
+            RowsGUI(column, rows);
         }
 
         /// <summary>The same block for a material property, such as the selected decals' (a dash when they differ)</summary>
         public static void RowGUI(SerializedProperty property, System.Action<Rect>[] rows = null, float columnMinWidth = 0)
         {
             var mixed = property.hasMultipleDifferentValues;
-            var field = BlockGUI(mixed ? null : property.objectReferenceValue as Material, mixed, rows, columnMinWidth);
-            ChiselMaterialField.Draw(field, property);
+            var column = BlockGUI(mixed ? null : property.objectReferenceValue as Material, mixed, rows, columnMinWidth);
+            ChiselMaterialField.Draw(RowRect(column, 0), property);
+            RowsGUI(column, rows);
         }
 
-        // One rect the full width, as the rows above and below get, laid out by hand: the thumbnail at its left, and the
-        // rows stacked from its bottom up, so the field, the last, ends level with the thumbnail. Returns the field's rect
+        // One rect the full width, as the rows above and below get, laid out by hand, with the thumbnail at its left.
+        // Returns the column to the right of it
         static Rect BlockGUI(Material material, bool mixed, System.Action<Rect>[] rows, float columnMinWidth)
         {
             var line    = EditorGUIUtility.singleLineHeight;
@@ -58,25 +62,33 @@ namespace Chisel.Editors
             var height  = Mathf.Max(size, count * line + (count - 1) * spacing);
             var block   = EditorGUILayout.GetControlRect(false, height, GUILayout.MinWidth(size + kGap + Mathf.Max(kColumnMinWidth, columnMinWidth)));
 
-            ThumbnailGUI(new Rect(block.x, block.yMax - size, size, size), material, mixed);
+            ThumbnailGUI(new Rect(block.x, block.y, size, size), material, mixed);
 
-            var column = Rect.MinMaxRect(block.x + size + kGap, block.y, block.xMax, block.yMax);
-            Rect RowRect(int index) => new(column.x, column.yMax - (count - index) * line - (count - 1 - index) * spacing, column.width, line);
-            if (rows != null)
+            return Rect.MinMaxRect(block.x + size + kGap, block.y, block.xMax, block.yMax);
+        }
+
+        // the field (0) and the tool's options (from 1), stacked from the top down, so the field is level with the thumbnail's top
+        static Rect RowRect(Rect column, int index)
+        {
+            var line = EditorGUIUtility.singleLineHeight;
+            return new Rect(column.x, column.y + index * (line + EditorGUIUtility.standardVerticalSpacing), column.width, line);
+        }
+
+        static void RowsGUI(Rect column, System.Action<Rect>[] rows)
+        {
+            if (rows == null)
+                return;
+            var labelWidth = EditorGUIUtility.labelWidth;
+            EditorGUIUtility.labelWidth = kColumnLabelWidth;
+            try
             {
-                var labelWidth = EditorGUIUtility.labelWidth;
-                EditorGUIUtility.labelWidth = kColumnLabelWidth;
-                try
-                {
-                    for (int i = 0; i < rows.Length; i++)
-                        rows[i](RowRect(i));
-                }
-                finally
-                {
-                    EditorGUIUtility.labelWidth = labelWidth;
-                }
+                for (int i = 0; i < rows.Length; i++)
+                    rows[i](RowRect(column, i + 1));
             }
-            return RowRect(count - 1);
+            finally
+            {
+                EditorGUIUtility.labelWidth = labelWidth;
+            }
         }
 
         // the one preview drawn last

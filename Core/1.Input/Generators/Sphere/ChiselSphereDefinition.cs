@@ -19,29 +19,24 @@ namespace Chisel.Core
             horizontalSegments  = 12,
             verticalSegments    = 12,
             generateFromCenter  = false,
-            fitTexture          = true,
-            repeatsAcross       = 1,
-            repeatsUp           = 1
+            fitTexture          = true
         };
 		public static ref readonly ChiselSphere DefaultSettings => ref kDefaultSettings;
 
 		[DistanceValue] public float3	diameterXYZ;
         [DistanceValue] public float    offsetY;
+        [BoolToggleIcons("Origin", "size_from_bottom", "Bottom: it stands on its origin", "size_from_center", "Center: its origin is in its middle")]
         public bool     generateFromCenter;
         [Tooltip("What it is made of: rings that come together at a pole, or a cube's sides rounded into it, each a surface of its own")]
-        public SphereShape shape;
+        [EnumToggleButtons] public SphereShape shape;
         [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
         public int	    horizontalSegments;
         [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
         public int	    verticalSegments;
         [ConditionalHide(nameof(shape), SphereShape.UVSphere), Tooltip("How many squares each side of the cube is wide")]
         public int      cubeSegments;
-        [Tooltip("Whether the texture repeats a whole number of times, whatever its size, so it has no seam; otherwise it keeps its own size")]
+        [Tooltip("On, the texture goes round it exactly once, stretched to its size, without a seam. Off, the texture keeps its own size, with a seam where its ends meet")]
         public bool     fitTexture;
-        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats round it, or across each side of a cube sphere")]
-        public int      repeatsAcross;
-        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats from its bottom to its top, or up each side of a cube sphere")]
-        public int      repeatsUp;
 
 
         internal readonly CubeSphere Cube => new(cubeSegments, dome: false);
@@ -54,7 +49,7 @@ namespace Chisel.Core
 		{
             if (shape == SphereShape.CubeSphere)
             {
-                BrushMeshFactory.GenerateCubeSphere(Cube, CubeCentre, CubeRadius, fitTexture, new int2(repeatsAcross, repeatsUp),
+                BrushMeshFactory.GenerateCubeSphere(Cube, CubeCentre, CubeRadius, fitTexture,
                                                     ref surfaceDefinitionBlob.Value, out var cubeMesh, allocator);// Indirect
                 return cubeMesh;
             }
@@ -64,7 +59,6 @@ namespace Chisel.Core
                                                  horizontalSegments,
                                                  verticalSegments,
                                                  fitTexture,
-                                                 new int2(repeatsAcross, repeatsUp),
                                                  in surfaceDefinitionBlob,
                                                  out var newBrushMesh,
                                                  allocator))// Indirect
@@ -109,8 +103,6 @@ namespace Chisel.Core
             horizontalSegments  = math.max(horizontalSegments, 3);
             verticalSegments	= math.max(verticalSegments, 2);
             cubeSegments        = CubeSphere.ValidSegments(cubeSegments, dome: false);
-            repeatsAcross       = math.max(repeatsAcross, 1);
-            repeatsUp           = math.max(repeatsUp, 1);
             return true;
         }
 

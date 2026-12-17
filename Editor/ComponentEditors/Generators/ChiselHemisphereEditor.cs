@@ -17,5 +17,8 @@ namespace Chisel.Editors
         {
             SmoothingField(kSmoothingContent, hemisphere => hemisphere.Smoothing, (hemisphere, value) => hemisphere.Smoothing = value);
         }
+
+        internal override bool HasHandle(string setting) => setting is
+            nameof(ChiselHemisphere.diameterXYZ);
     }
 }

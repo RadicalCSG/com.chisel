@@ -18,16 +18,14 @@ namespace Chisel.Core
             horizontalSegments	= 8,
             verticalSegments	= 8,
             textureLayout       = DomeLayout.Around,
-            fitTexture          = true,
-            repeatsAcross       = 1,
-            repeatsUp           = 1
+            fitTexture          = true
         };
 		public static ref readonly ChiselHemisphere DefaultSettings => ref kDefaultSettings;
 
 
 		[DistanceValue] public float3   diameterXYZ;
         [Tooltip("What it is made of: rings that come together at a pole, or a cube's sides rounded into it, each a surface of its own")]
-        public SphereShape              shape;
+        [EnumToggleButtons] public SphereShape              shape;
         [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
         public int                      horizontalSegments;
         [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
@@ -35,13 +33,9 @@ namespace Chisel.Core
         [ConditionalHide(nameof(shape), SphereShape.UVSphere), Tooltip("How many squares each side of the cube is wide, an even number")]
         public int                      cubeSegments;
         [ConditionalHide(nameof(shape), SphereShape.CubeSphere), Tooltip("How the texture lies on its rounded top")]
-        public DomeLayout               textureLayout;
-        [Tooltip("Whether the texture repeats a whole number of times, whatever its size, so it has no seam; otherwise it keeps its own size")]
+        [EnumToggleButtons] public DomeLayout               textureLayout;
+        [Tooltip("On, the texture is stretched to fit it exactly once, without a seam. Off, the texture keeps its own size, with a seam where its ends meet")]
         public bool                     fitTexture;
-        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats round it, or across it from above, or across each side of a cube sphere")]
-        public int                      repeatsAcross;
-        [ConditionalHide(nameof(fitTexture)), Tooltip("How many times the texture repeats up a whole sphere, of which it has half, or up it from above; on a cube sphere, up its top, and half as often up its sides")]
-        public int                      repeatsUp;
 
 
         internal readonly CubeSphere Cube => new(cubeSegments, dome: true);
@@ -53,7 +47,7 @@ namespace Chisel.Core
 		{
             if (shape == SphereShape.CubeSphere)
             {
-                BrushMeshFactory.GenerateCubeSphere(Cube, 0, CubeRadius, fitTexture, new int2(repeatsAcross, repeatsUp),
+                BrushMeshFactory.GenerateCubeSphere(Cube, 0, CubeRadius, fitTexture,
                                                     ref surfaceDefinitionBlob.Value, out var cubeMesh, allocator);// Indirect
                 return cubeMesh;
             }
@@ -62,7 +56,6 @@ namespace Chisel.Core
                                                      verticalSegments,
                                                      textureLayout,
                                                      fitTexture,
-                                                     new int2(repeatsAcross, repeatsUp),
                                                      in surfaceDefinitionBlob,
                                                      out var newBrushMesh,
                                                      allocator))// Indirect
@@ -107,8 +100,6 @@ namespace Chisel.Core
             horizontalSegments	= math.max(horizontalSegments, 3);
             verticalSegments	= math.max(verticalSegments, 1);
             cubeSegments        = CubeSphere.ValidSegments(cubeSegments, dome: true);
-            repeatsAcross       = math.max(repeatsAcross, 1);
-            repeatsUp           = math.max(repeatsUp, 1);
             return true;
         }
 

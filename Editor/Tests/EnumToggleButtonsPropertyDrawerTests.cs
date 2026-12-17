@@ -36,7 +36,22 @@ namespace Chisel.Editors.Tests
                 Assert.That(icons[1].image, Is.Not.Null, "active");
                 Assert.That(icons[0].tooltip, Is.Not.Empty);
             }
-            Assert.That(EnumToggleButtonsPropertyDrawer.IconsOf(typeof(Chisel.Core.SpiralStairsCenterType), new[] { "Open", "Solid", "Hollow" }), Is.Null);
+            Assert.That(EnumToggleButtonsPropertyDrawer.IconsOf(typeof(Chisel.Core.CSGOperationType), new[] { "Additive" }), Is.Null);
+        }
+
+        // in a row too narrow for them, the icons' buttons are narrower instead of cut off at its end
+        [Test]
+        public void TheIconButtons_StayInTheirRow([Values(100, 160, 300)] float width)
+        {
+            const int kCount = 5;
+            var row  = new Rect(10, 4, width, 20);
+            var size = Mathf.Min(width / kCount, ToggleFlagsPropertyDrawer.Styles.kButtonSize);
+            for (int i = 0; i < kCount; i++)
+            {
+                var button = EnumToggleButtonsPropertyDrawer.IconButton(row, i, kCount);
+                Assert.That(button.width, Is.EqualTo(size).Within(1e-3f));
+                Assert.That(button.xMax,  Is.EqualTo(row.xMax - (kCount - 1 - i) * size).Within(1e-3f), $"button {i}");
+            }
         }
 
         [Test]

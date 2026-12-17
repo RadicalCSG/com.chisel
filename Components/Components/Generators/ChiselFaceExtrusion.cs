@@ -17,9 +17,10 @@ namespace Chisel.Components
         /// A face of a brush (one polygon of it; node is the component the brush is of) pulled out along direction, the
         /// side of the face it is seen from, or pushed in against it for a negative height: a new extruded shape of the
         /// face's outline, right after node. The face's brush is left as it is. Null when it would be flat, or the brush
-        /// has no such face.
+        /// has no such face. With an operation it has that one, whichever way it goes (<see cref="SetHeight"/>).
         /// </summary>
-        public static ChiselExtrudedShapeComponent Extrude(ChiselNodeComponent node, CSGTreeBrush brush, int polygonIndex, Vector3 direction, float height)
+        public static ChiselExtrudedShapeComponent Extrude(ChiselNodeComponent node, CSGTreeBrush brush, int polygonIndex, Vector3 direction, float height,
+                                                           CSGOperationType? operation = null)
         {
             if (node == null || !(Mathf.Abs(height) > kMinHeight) || direction.sqrMagnitude < 1e-12f)
                 return null;
@@ -36,7 +37,7 @@ namespace Chisel.Components
             var forward = Vector3.ProjectOnPlane(outline[1] - outline[0], normal);
             if (forward.sqrMagnitude < 1e-12f)
                 forward = Vector3.ProjectOnPlane(Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.forward, normal);
-            return ExtrudeOutline(node.transform, outline, center, normal, forward, height);
+            return ExtrudeOutline(node.transform, outline, center, normal, forward, height, operation: operation);
         }
 
         /// <summary>
@@ -46,7 +47,7 @@ namespace Chisel.Components
         /// given. Null for fewer than three corners.
         /// </summary>
         public static ChiselExtrudedShapeComponent ExtrudeOutline(Transform after, IReadOnlyList<Vector3> outline, Vector3 origin, Vector3 normal, Vector3 forward,
-                                                                  float height, Material material = null)
+                                                                  float height, Material material = null, CSGOperationType? operation = null)
         {
             if (after == null || outline == null || outline.Count < 3)
                 return null;
@@ -80,7 +81,7 @@ namespace Chisel.Components
             extruded.SurfaceDefinition?.Reset();
             extruded.definition.path  = new ChiselPath(ChiselPath.Default);
             extruded.definition.shape = new Curve2D(points);
-            SetHeight(extruded, height);
+            SetHeight(extruded, height, operation);
             if (material != null && extruded.SurfaceDefinition?.surfaces != null)
             {
                 foreach (var surface in extruded.SurfaceDefinition.surfaces)
@@ -91,14 +92,14 @@ namespace Chisel.Components
         }
 
         /// <summary>How far a brush made by extruding reaches out of its surface (into it below zero), adding or cutting
-        /// to match (<see cref="ChiselModelComponent.OperationOutOfSurface"/>)</summary>
-        public static void SetHeight(ChiselExtrudedShapeComponent extruded, float height)
+        /// to match (<see cref="ChiselModelComponent.OperationOutOfSurface"/>) unless an operation is given</summary>
+        public static void SetHeight(ChiselExtrudedShapeComponent extruded, float height, CSGOperationType? operation = null)
         {
             if (extruded == null)
                 return;
             var model = extruded.GetComponentInParent<ChiselModelComponent>();
-            extruded.Operation = model ? model.OperationOutOfSurface(height) :
-                                 height > 0 ? CSGOperationType.Additive : CSGOperationType.Subtractive;
+            extruded.Operation = operation ?? (model ? model.OperationOutOfSurface(height) :
+                                 height > 0 ? CSGOperationType.Additive : CSGOperationType.Subtractive);
             extruded.definition.path.segments[1].position = ChiselPathPoint.DefaultDirection * height;
             extruded.OnValidate();
             // as the placement tools do while dragging, so it is built again

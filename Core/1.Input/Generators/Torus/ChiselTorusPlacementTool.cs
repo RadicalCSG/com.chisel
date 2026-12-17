@@ -10,10 +10,10 @@ namespace Chisel.Core
         public int horizontalSegments   = ChiselTorus.DefaultSettings.horizontalSegments;
         public int verticalSegments     = ChiselTorus.DefaultSettings.verticalSegments;
 
-        // its base drawn as it's dragged, Shift squaring it, as the box's; saved before with a square base
-        [ToggleFlags(includeFlags: (int)(PlacementFlags.SameLengthXZ | PlacementFlags.GenerateFromCenterY))]
-        [SettingVersion(1)]
-        public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ;
+        // its base drawn as it's dragged, Shift squaring it, as the box's; saved before with a square base, or drawn from its center
+        [ToggleFlags(includeFlags: (int)(PlacementFlags.SameLengthXZ | PlacementFlags.GenerateFromCenterY | PlacementFlags.GenerateFromCenterXZ))]
+        [SettingVersion(2)]
+        public PlacementFlags placement = PlacementFlags.None;
         public override PlacementFlags PlacementFlags => placement;
         public override bool CenteredOnY => true;
 

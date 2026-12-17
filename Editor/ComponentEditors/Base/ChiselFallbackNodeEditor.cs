@@ -13,6 +13,5 @@ namespace Chisel.Editors
     [CustomEditor(typeof(ChiselNodeComponent), isFallback = true)]
     public sealed class ChiselFallbackNodeEditor : ChiselNodeEditor<ChiselNodeComponent>
     {
-        protected override void OnEditSettingsGUI(SceneView sceneView) { }
     }
 }

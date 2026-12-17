@@ -8,8 +8,10 @@ namespace Chisel.Core
     public enum DomeLayout : byte
     {
         [InspectorName("Around"), Tooltip("Round the dome and up it, coming together at its top")]
+        [EnumToggleIcon("dome_around", "Around: round the dome and up it, coming together at its top")]
         Around,
         [InspectorName("From Above"), Tooltip("Laid over it from above, with the texture's middle at its top")]
+        [EnumToggleIcon("dome_from_above", "From Above: laid over it from above, with the texture's middle at its top")]
         FromAbove
     }
 
@@ -20,10 +22,9 @@ namespace Chisel.Core
         public float3     radius;     // along y negative for a dome built downwards
         public bool       dome;       // only the half from its centre along y
         public DomeLayout layout;     // of a dome
-        public bool       fit;        // the texture repeats a whole number of times, else it is in units
-        public int2       repeats;
+        public bool       fit;        // the texture fits on it once, else it is in units
 
-        // Fitted, the texture's first repeat starts at -0.5: a surface starts with half of a repeat added to its uvs
+        // Fitted, the texture starts at -0.5: a surface starts with half of the texture added to its uvs
         // (UVMatrix.Centered)
         public const float kFitStart = -0.5f;
 
@@ -62,7 +63,7 @@ namespace Chisel.Core
             if (!fit)
                 return new float2(longitude * Equator, (latitude + (dome && !Down ? 0 : kQuarter)) * Meridian);
             // a dome has the half of the texture the whole sphere has there
-            return new float2(longitude / (math.PI * 2), (latitude + kQuarter) / math.PI) * repeats + kFitStart;
+            return new float2(longitude / (math.PI * 2), (latitude + kQuarter) / math.PI) + kFitStart;
         }
 
         // its top in the middle, and as far from it as it is over the dome: even along it, stretched across it towards its
@@ -75,7 +76,7 @@ namespace Chisel.Core
                 away.y = -away.y;
             if (!fit)
                 return away * Meridian;
-            return (away / kQuarter * 0.5f + 0.5f) * repeats + kFitStart;
+            return away / kQuarter * 0.5f + 0.5f + kFitStart;
         }
     }
 

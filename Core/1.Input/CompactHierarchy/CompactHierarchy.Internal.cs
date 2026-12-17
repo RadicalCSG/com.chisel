@@ -597,7 +597,6 @@ namespace Chisel.Core
             var parentHierarchy     = compactNodes[parentIndex];
             var parentChildOffset   = parentHierarchy.childOffset;
             var parentChildCount    = parentHierarchy.childCount;
-            var lastNodeIndex       = parentChildCount + parentChildOffset - 1;
             if (siblingIndex < 0 || siblingIndex + range > parentChildCount)
                 throw new ArgumentOutOfRangeException(nameof(siblingIndex));
 
@@ -656,7 +655,7 @@ namespace Chisel.Core
             compactNodes.MemMove(nodeIndex, nodeIndex + range, count);
             
             // Copy original nodes to behind the new parent child list
-            compactNodes.MemMove(lastNodeIndex, prevLength, range);
+            compactNodes.MemMove(nodeIndex + count, prevLength, range);
 
             // Set the compactNodes length to its original size
             compactNodes.Resize(prevLength,

@@ -10,20 +10,29 @@ namespace Chisel.Core
     [Serializable]
     public enum StairsRiserType : byte
     {
+        [EnumToggleIcon("riser_none", "None: nothing under the steps")]
         [InspectorName("None")] None,
+        [EnumToggleIcon("riser_thin", "Thin Risers: a board at the back of each step")]
         [InspectorName("Thin Risers")] ThinRiser,
+        [EnumToggleIcon("riser_thick", "Thick Risers: each step a solid block")]
         [InspectorName("Thick Risers")] ThickRiser,
 //		Pyramid,
+        [EnumToggleIcon("riser_slope", "Sloped Underside: the steps on a smooth slope")]
         [InspectorName("Sloped Underside")] Smooth,
+        [EnumToggleIcon("riser_floor", "Solid To The Floor: filled below the steps")]
         [InspectorName("Solid To The Floor")] FillDown
     }
 
     [Serializable]
     public enum StairsSideType : byte
     {
+        [EnumToggleIcon("rail_none", "None: no guard rail")]
         [InspectorName("None")] None,
+        [EnumToggleIcon("rail_below", "Below The Steps: a guard rail below the steps")]
         [InspectorName("Below The Steps")] Down,
+        [EnumToggleIcon("rail_above", "Above The Steps: a guard rail above the steps")]
         [InspectorName("Above The Steps")] Up,
+        [EnumToggleIcon("rail_both", "Both: a guard rail below and above the steps")]
         [InspectorName("Both")] DownAndUp
     }
 
@@ -31,8 +40,11 @@ namespace Chisel.Core
     [Serializable]
     public enum StairsTopSideType : byte
     {
+        [EnumToggleIcon("rail_top_full", "To The Back: all along the floor at the top")]
         [InspectorName("To The Back")] Full,
+        [EnumToggleIcon("rail_top_none", "None: not beside the floor at the top")]
         [InspectorName("None")] None,
+        [EnumToggleIcon("rail_top_length", "Set Length: along the floor at the top as far as set")]
         [InspectorName("Set Length")] Length
     }
 
@@ -82,15 +94,15 @@ namespace Chisel.Core
         [DistanceValue] public float    plateauHeight;
 
         [ConditionalName("Under The Steps"), Tooltip("What is under the steps: nothing, a board at the back of each step, solid blocks, a sloped underside, or solid down to the floor")]
-        public StairsRiserType          riserType;
+        [EnumToggleButtons] public StairsRiserType          riserType;
         [ConditionalName("Riser Thickness"), Tooltip("How thick the board at the back of each step is")]
         [ConditionalHide(nameof(riserType), StairsRiserType.None, StairsRiserType.ThickRiser, StairsRiserType.Smooth, StairsRiserType.FillDown)]
         [DistanceValue] public float	riserDepth;
 
         [ConditionalName("Left"), Tooltip("A guard rail on the left side: below the steps, above them, or both")]
-        public StairsSideType           leftSide;
+        [EnumToggleButtons] public StairsSideType           leftSide;
         [ConditionalName("Right"), Tooltip("A guard rail on the right side: below the steps, above them, or both")]
-        public StairsSideType           rightSide;
+        [EnumToggleButtons] public StairsSideType           rightSide;
         
         [ConditionalHideIfAll(StairsSideType.None, nameof(leftSide), nameof(rightSide))]
         [ConditionalName("Thickness"), Tooltip("How thick the guard rails are")]
@@ -106,7 +118,7 @@ namespace Chisel.Core
         [DistanceValue] public float	sideFrontOffset;
         [ConditionalHideIfAll(StairsSideType.None, nameof(leftSide), nameof(rightSide))]
         [ConditionalName("End"), Tooltip("How far back the guard rails go beside the floor at the top of the stairs")]
-        public StairsTopSideType        topSide;
+        [EnumToggleButtons] public StairsTopSideType        topSide;
         [ConditionalHideIfAll(StairsSideType.None, nameof(leftSide), nameof(rightSide))]
         [ConditionalName("End Length"), Tooltip("How far back from the top step the guard rails go, when set")]
         [DistanceValue] public float	topSideLength;
@@ -197,6 +209,19 @@ namespace Chisel.Core
                 BuiltSteps(out var stepCount, out _, out var builtStepDepth);
                 return math.max(0, math.abs(bounds.Max.z - bounds.Min.z) - (stepCount * builtStepDepth));
             }
+        }
+
+        /// <summary>Whether a guard rail has a part beside the top floor, whose length topSide sets</summary>
+        internal readonly bool HasTopSide(StairsSideType side)
+        {
+            var description = Description();
+            return side switch
+            {
+                // on steps that are solid to the floor it is one with the part on the steps
+                StairsSideType.Up        => description.stepDepthOffset > 0 && description.riserType != StairsRiserType.FillDown,
+                StairsSideType.DownAndUp => BrushMeshFactory.LinearStairsSideData.HasTopWall(description.stepDepthOffset, description.sideDepth, description.riserType, float.PositiveInfinity),
+                _ => false
+            };
         }
 
         // How deep the flat part at the top is, from the back to where the steps start: the back moves, the steps stay as they are

@@ -13,6 +13,7 @@ namespace Chisel.Core
         public override PlacementFlags PlacementFlags => placement;
         public override bool AlongLongSide => true;
         public override bool TheWayDrawn => true;
+        public override bool UpwardsOnly => true;
 
         public override void OnUpdate(ref ChiselLinearStairsDefinition definition, Bounds bounds)
         {
