@@ -168,7 +168,7 @@ namespace Chisel.Core
         }
 
         // the outline of its base (from offset 0) or its top (from offset Sides), and where its rounded ends start on it
-        internal void DrawEnd(IChiselHandles handles, Vector3[] vertices, int offset, Color color)
+        internal void DrawEnd(IChiselHandleRenderer handles, Vector3[] vertices, int offset, Color color)
         {
             handles.color = color;
             handles.RenderOutline(vertices, offset, settings.Sides);
@@ -234,6 +234,16 @@ namespace Chisel.Core
                 return;
             if (front) settings.backLength  = left;
             else       settings.frontLength = left;
+        }
+
+        public override void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            Vector3[] vertices = null;
+            if (!BrushMeshFactory.GenerateStadiumVertices(this, ref vertices))
+                return;
+            DrawEnd(renderer, vertices, 0,              renderer.color);
+            DrawEnd(renderer, vertices, settings.Sides, renderer.color);
+            DrawOutline(renderer, this, vertices);
         }
 
         public override void OnEdit(IChiselHandles handles)

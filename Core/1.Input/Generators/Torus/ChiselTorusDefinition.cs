@@ -366,18 +366,21 @@ namespace Chisel.Core
             renderer.color = prevColor;
         }
 
+        public override void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            float3[] vertices = null;
+            if (BrushMeshFactory.GenerateTorusVertices(this, ref vertices))
+                DrawOutline(renderer, this, vertices);
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             var normal			= Vector3.up;
 
-            float3[] vertices = null;
-            if (BrushMeshFactory.GenerateTorusVertices(this, ref vertices))
-            {
-                var baseColor = handles.color;
-                handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, this, vertices);
-                handles.color = baseColor;
-            }
+            var baseColor = handles.color;
+            handles.color = handles.GetStateColor(baseColor, false, false);
+            DrawOutline(handles);
+            handles.color = baseColor;
 
             var center      = normal * settings.offsetY;
             var topPoint    = normal * (settings.offsetY + settings.tubeHeight * 0.5f);

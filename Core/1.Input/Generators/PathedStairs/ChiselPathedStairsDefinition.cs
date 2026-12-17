@@ -73,12 +73,31 @@ namespace Chisel.Core
         #endregion
 
         #region Generate
+        // The points the stairs are built between: those of the path, its curves cut into parts. Points closer together than
+        // the narrowest stairs are one point, where the side after the last of them starts
+        internal static UnsafeList<SegmentVertex> GetPathPoints(ref ChiselCurve2DBlob curve, Allocator allocator)
+        {
+            var points = curve.GetPathVerticesByTurn(kMaxTurnPerPart, allocator);
+            var count  = 0;
+            for (int i = 0; i < points.Length; i++)
+            {
+                if (count > 0 && math.distance(points[count - 1].position, points[i].position) < ChiselLinearStairs.kMinWidth)
+                    points.ElementAt(count - 1).segmentIndex = points[i].segmentIndex;
+                else
+                    points[count++] = points[i];
+            }
+            while (curve.closed && count > 1 && math.distance(points[count - 1].position, points[0].position) < ChiselLinearStairs.kMinWidth)
+                count--;
+            points.Length = count;
+            return points;
+        }
+
         public int PrepareAndCountRequiredBrushMeshes()
         {
             ref var curve = ref curveBlob.Value;
             var bounds = stairs.bounds;
             if (shapeVertices.IsCreated) shapeVertices.Dispose();
-			shapeVertices = curve.GetPathVerticesByTurn(kMaxTurnPerPart, Allocator.Persistent);
+			shapeVertices = GetPathPoints(ref curve, Allocator.Persistent);
             if (shapeVertices.Length < 2)
                 return 0;
 
@@ -97,7 +116,7 @@ namespace Chisel.Core
         public bool GenerateNodes(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, NativeList<GeneratedNode> nodes, 
                                   Allocator allocator = Allocator.Persistent) // Indirect
         {
-            if (!shapeVertices.IsCreated)
+            if (!shapeVertices.IsCreated || shapeVertices.Length < 2)
                 return false;
             NativeList<BlobAssetReference<BrushMeshBlob>> generatedBrushMeshes;
 			using var _generatedBrushMeshes = generatedBrushMeshes = new NativeList<BlobAssetReference<BrushMeshBlob>>(nodes.Length, Allocator.Temp);
@@ -235,6 +254,112 @@ namespace Chisel.Core
         // the lines dragged to change the base, the steps and the top: thicker than the others
         const float kThickLine = 5.0f;
 
+        // The path as the stairs are built along it, curves cut into their parts. They stand on floor
+        readonly struct BuiltPath
+        {
+            readonly Vector2[] points;
+            readonly bool[]    isControlPoint;
+            readonly bool      closed;
+            readonly float     floor;
+
+            public int Count => points.Length;
+            public int Parts => closed ? points.Length : points.Length - 1;
+
+            public BuiltPath(Curve2D shape, float floor)
+            {
+                this.floor = floor;
+                closed     = shape.closed;
+                using var curveBlob    = ChiselCurve2DBlob.Convert(shape, Allocator.Temp);
+                using var pathVertices = ChiselPathedStairs.GetPathPoints(ref curveBlob.Value, Allocator.Temp);
+                points         = new Vector2[pathVertices.Length];
+                isControlPoint = new bool[pathVertices.Length];
+                for (int i = 0; i < pathVertices.Length; i++)
+                {
+                    points[i]         = pathVertices[i].position;
+                    isControlPoint[i] = i == 0 || pathVertices[i].segmentIndex != pathVertices[i - 1].segmentIndex;
+                }
+            }
+
+            // not a point inside a curve
+            public bool IsControlPoint(int i) { return isControlPoint[i % Count]; }
+
+            public Vector3 Point(int i) { var p = points[(i + Count) % Count]; return new Vector3(p.x, floor, p.y); }
+
+            public Vector3 Inward(int part) { var along = (Point(part + 1) - Point(part)).normalized; return new Vector3(-along.z, 0, along.x); }
+
+            // a point on the cutting plane at a corner (square to the path at an open end), at a distance from the path
+            public Vector3 Offset(int i, float distance)
+            {
+                var hasBefore = closed || i > 0;
+                var hasAfter  = closed || i < Count - 1;
+                var after     = Inward(hasAfter ? i : i - 1);
+                if (!hasBefore || !hasAfter)
+                    return Point(i) + after * distance;
+                var before    = Inward(i - 1);
+                var miter     = (before + after).normalized;
+                var cos       = Vector3.Dot(miter, after);
+                return Point(i) + miter * (cos > 0.01f ? distance / cos : distance);
+            }
+        }
+
+        public override void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            if (shape?.controlPoints == null || shape.controlPoints.Length < 2)
+                return;
+            DrawOutline(renderer, new BuiltPath(shape, math.min(settings.stairs.bounds.Min.y, settings.stairs.bounds.Max.y)));
+        }
+
+        // On every cutting plane the stairs' profile: up the front to the base, along the slope of the steps, across the flat
+        // top to the back, down it and back along the floor; between those the front on the floor and the top at the back.
+        // Inside a curve they are faint, and only where nothing is in front
+        void DrawOutline(IChiselHandleRenderer renderer, in BuiltPath path)
+        {
+            var stairs     = settings.stairs;
+            var built      = stairs.AsBuilt;
+            var height     = Vector3.up * stairs.AbsHeight;
+            var baseHeight = Vector3.up * built.plateauHeight;
+            var depth      = stairs.AbsDepth;
+            var run        = stairs.StepCount * built.stepDepth;
+            var color      = renderer.color;
+            var subtle     = ChiselHandleColors.Subtle(color);
+
+            void Line(Vector3 from, Vector3 to, bool insideCurve)
+            {
+                if (!insideCurve)
+                {
+                    renderer.RenderLine(from, to);
+                    return;
+                }
+                renderer.color = subtle;
+                renderer.DrawLine(from, to, lineMode: LineMode.ZTest, thickness: 1.0f);
+                renderer.color = color;
+            }
+
+            for (int i = 0; i < path.Count; i++)
+            {
+                var insideCurve = !path.IsControlPoint(i);
+                var foot        = path.Point(i);
+                var front       = foot + baseHeight;
+                var slope       = path.Offset(i, run) + height;
+                var back        = path.Offset(i, depth);
+                var top         = back + height;
+                if (built.plateauHeight > 0)
+                    Line(foot, front, insideCurve);
+                Line(front, slope, insideCurve);
+                Line(slope, top,   insideCurve);
+                Line(top,   back,  insideCurve);
+                Line(back,  foot,  insideCurve);
+            }
+            for (int i = 0; i < path.Parts; i++)
+            {
+                if ((path.Point(i + 1) - path.Point(i)).sqrMagnitude <= 0)
+                    continue;
+                var insideCurve = !path.IsControlPoint(i) || !path.IsControlPoint(i + 1);
+                Line(path.Point(i), path.Point(i + 1), insideCurve);
+                Line(path.Offset(i, depth) + height, path.Offset(i + 1, depth) + height, insideCurve);
+            }
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             handles.DoMoveGizmo(PathCenter);
@@ -256,42 +381,13 @@ namespace Chisel.Core
             var run          = stepCount * stepDepth;
             var floor        = math.min(stairs.bounds.Min.y, stairs.bounds.Max.y);
 
-            // the path as the stairs are built along it, curves cut into their parts
-            Vector2[] points;
-            bool[] isControlPoint;
-            using (var curveBlob = ChiselCurve2DBlob.Convert(shape, Allocator.Temp))
-            {
-                var pathVertices = curveBlob.Value.GetPathVerticesByTurn(ChiselPathedStairs.kMaxTurnPerPart, Allocator.Temp);
-                points = new Vector2[pathVertices.Length];
-                isControlPoint = new bool[pathVertices.Length];
-                for (int i = 0; i < pathVertices.Length; i++)
-                {
-                    points[i] = pathVertices[i].position;
-                    isControlPoint[i] = i == 0 || pathVertices[i].segmentIndex != pathVertices[i - 1].segmentIndex;
-                }
-                pathVertices.Dispose();
-            }
-            var count  = points.Length;
-            var closed = shape.closed;
-            var parts  = closed ? count : count - 1;
+            var path   = new BuiltPath(shape, floor);
+            var count  = path.Count;
+            var parts  = path.Parts;
             var up     = Vector3.up;
-
-            // the stairs stand on the bottom of their box
-            Vector3 Point(int i) { var p = points[(i + count) % count]; return new Vector3(p.x, floor, p.y); }
-            Vector3 Inward(int part) { var along = (Point(part + 1) - Point(part)).normalized; return new Vector3(-along.z, 0, along.x); }
-            // a point on the cutting plane at a corner (square to the path at an open end), at a distance from the path
-            Vector3 Offset(int i, float distance)
-            {
-                var hasBefore = closed || i > 0;
-                var hasAfter  = closed || i < count - 1;
-                var after     = Inward(hasAfter ? i : i - 1);
-                if (!hasBefore || !hasAfter)
-                    return Point(i) + after * distance;
-                var before    = Inward(i - 1);
-                var miter     = (before + after).normalized;
-                var cos       = Vector3.Dot(miter, after);
-                return Point(i) + miter * (cos > 0.01f ? distance / cos : distance);
-            }
+            Vector3 Point(int i)                  { return path.Point(i); }
+            Vector3 Inward(int part)              { return path.Inward(part); }
+            Vector3 Offset(int i, float distance) { return path.Offset(i, distance); }
 
             // the base's line along a part, at a point of it: in front of the path by a part of a handle's size there
             Vector3 BaseLine(int i, int part = -1)
@@ -303,36 +399,16 @@ namespace Chisel.Core
 
             var color  = handles.color;
             var hidden = ChiselHandleColors.Hidden(color);
-            var subtle = ChiselHandleColors.Subtle(color);
+            DrawOutline(handles, in path);
 
-            // on every cutting plane the stairs' profile: up the front to the base, along the slope of the steps, across
-            // the flat top to the back, down it and back along the floor. The slope is dragged across itself to move the
-            // steps up or down: they keep their size, so there are fewer or more of them
+            // on every cutting plane the slope of the steps is dragged across itself to move them up or down: they keep their
+            // size, so there are fewer or more of them
             for (int i = 0; i < count; i++)
             {
                 var front = Point(i) + up * baseHeight;
                 var slope = Offset(i, run) + up * height;
-                var top   = Offset(i, depth) + up * height;
-                // inside a curve: faint, and only where nothing is in front
-                if (!isControlPoint[i])
-                {
-                    handles.color = subtle;
-                    if (baseHeight > 0)
-                        handles.DrawLine(Point(i), front, lineMode: LineMode.ZTest, thickness: 1.0f);
-                    handles.DrawLine(front, slope, lineMode: LineMode.ZTest, thickness: 1.0f);
-                    handles.DrawLine(slope, top, lineMode: LineMode.ZTest, thickness: 1.0f);
-                    handles.DrawLine(top, Offset(i, depth), lineMode: LineMode.ZTest, thickness: 1.0f);
-                    handles.DrawLine(Offset(i, depth), Point(i), lineMode: LineMode.ZTest, thickness: 1.0f);
-                    handles.color = color;
+                if (!path.IsControlPoint(i))
                     continue;
-                }
-                if (baseHeight > 0)
-                    handles.RenderLine(Point(i), front);
-                handles.RenderLine(front, slope);
-                handles.RenderLine(slope, top);
-                handles.RenderLine(top, Offset(i, depth));
-                handles.RenderLine(Offset(i, depth), Point(i));
-
                 var across = Vector3.Cross(slope - front, Vector3.Cross(up, slope - front)).normalized;
                 if (Vector3.Dot(across, up) < 0)
                     across = -across;
@@ -351,21 +427,6 @@ namespace Chisel.Core
                 if ((Point(j) - Point(i)).sqrMagnitude <= 0)
                     continue;
                 var inward = Inward(i);
-                // the front on the floor and the top at the back, between its profiles; inside a curve as faint as those
-                var topBack0 = Offset(i, depth) + up * height;
-                var topBack1 = Offset(j, depth) + up * height;
-                if (!isControlPoint[i] || !isControlPoint[j % count])
-                {
-                    handles.color = subtle;
-                    handles.DrawLine(Point(i), Point(j), lineMode: LineMode.ZTest, thickness: 1.0f);
-                    handles.DrawLine(topBack0, topBack1, lineMode: LineMode.ZTest, thickness: 1.0f);
-                    handles.color = color;
-                } else
-                {
-                    handles.RenderLine(Point(i), Point(j));
-                    handles.RenderLine(topBack0, topBack1);
-                }
-
                 // the base alone: the steps share what's left of the height, so they change height, not number. Its line
                 // is a little in front of the path, which it would be on without a base
                 if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.Y, BaseLine(i), BaseLine(j, i), up, undoMessage: "Change Base Height", thickness: kThickLine))

@@ -424,7 +424,7 @@ namespace Chisel.Core
         }
 
         // Each side's profile as the pathed stairs draw theirs: whole where nothing is in front, dashed where something is
-        internal void DrawOutline(IChiselHandleRenderer renderer)
+        public override void DrawOutline(IChiselHandleRenderer renderer)
         {
             var min        = math.min(settings.bounds.Min, settings.bounds.Max);
             var max        = math.max(settings.bounds.Min, settings.bounds.Max);

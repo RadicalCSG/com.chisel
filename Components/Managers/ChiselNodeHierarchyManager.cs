@@ -416,7 +416,18 @@ namespace Chisel.Components
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void UpdateTreeNodeTransformation(ChiselNodeComponent node) { if (node) { BuildTheNodesOfTheModelOf(node); updateTransformationNodes.Add(node); } }
         [MethodImpl(MethodImplOptions.AggressiveInlining)] 
-        public static void NotifyTransformationChanged(HashSet<ChiselNodeComponent> nodes) { foreach (var node in nodes) if (node) updateTransformationNodes.Add(node); }
+        public static void NotifyTransformationChanged(HashSet<ChiselNodeComponent> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                if (!node)
+                    continue;
+                // a model takes its meshes along when it moves
+                if (node is not ChiselModelComponent)
+                    BuildTheNodesOfTheModelOf(node);
+                updateTransformationNodes.Add(node);
+            }
+        }
         [MethodImpl(MethodImplOptions.AggressiveInlining)] 
         public static void UpdateAllTransformations() { foreach (var node in registeredNodes) if (node) updateTransformationNodes.Add(node); }
 
@@ -1658,8 +1669,9 @@ ForceRerun:
                             if (!parentTreeNode.Valid)
                                 continue;
 
+                            // a model asked for its nodes may have lost its last child
                             if (!parentComponent.IsContainer ||
-                                hierarchyItem.Children.Count == 0)
+                                (hierarchyItem.Children.Count == 0 && !ChiselModelManager.HasNoNodes(hierarchyItem.Model)))
                                 continue;
 
                             AddChildrenOfHierarchyItem(hierarchyItem, updateChildrenQueueList);
@@ -1731,7 +1743,9 @@ ForceRerun:
                     {
                         if (node == null)
                             continue;
-                        node.UpdateTransformation();
+                        // the tree of a model without nodes gets its transformation with them (AddChildrenOfHierarchyItem)
+                        if (node is not ChiselModelComponent model || !ChiselModelManager.HasNoNodes(model))
+                            node.UpdateTransformation();
                         node.hierarchyItem.SetBoundsDirty();
                     }
                     if (TransformationChanged != null)
@@ -1809,9 +1823,15 @@ ForceRerun:
                 return;
 
             var model = item.Model;
-            if (ChiselModelManager.HasNoNodes(model) && !ChiselModelManager.WasAskedToBuild(model))
-                return;
-            ChiselModelManager.NoteTheNodesWereBuilt(model);
+            if (ChiselModelManager.HasNoNodes(model))
+            {
+                if (!ChiselModelManager.WasAskedToBuild(model))
+                    return;
+                ChiselModelManager.NoteTheNodesWereBuilt(model);
+                // its CSG was skipped, and has to run even when no child is left to make a node for
+                model.Node.SetDirty();
+                updateTransformationNodes.Add(model);
+            }
 
 			var knownNodes = HashSetPool<ChiselHierarchyItem>.Get();
             try

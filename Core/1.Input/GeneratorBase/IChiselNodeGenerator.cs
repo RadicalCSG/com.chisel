@@ -85,6 +85,9 @@ namespace Chisel.Core
         UnityEngine.Hash128 GetInputHash();
 
         void OnEdit(IChiselHandles handles);
+        /// <summary>Draws the lines of the shape the settings describe, also when nothing can be built from them, in the
+        /// renderer's color and in the generator's own space. Changes nothing, and needs no camera</summary>
+        void DrawOutline(IChiselHandleRenderer renderer);
 		void GetMessages(IChiselMessageHandler messages);
 
         /// <summary>What its brushes are, or null when it doesn't say (one role, in build order)</summary>
@@ -141,6 +144,7 @@ namespace Chisel.Core
         }
 
         public abstract void OnEdit(IChiselHandles handles);
+        public abstract void DrawOutline(IChiselHandleRenderer renderer);
     }
 
     public struct GeneratedNode
@@ -243,6 +247,7 @@ namespace Chisel.Core
         }
 
         public abstract void OnEdit(IChiselHandles handles);
+        public abstract void DrawOutline(IChiselHandleRenderer renderer);
     }
 
 }

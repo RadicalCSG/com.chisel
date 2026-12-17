@@ -167,24 +167,25 @@ namespace Chisel.Core
         static Vector3[] vertices = null;
         readonly static System.Collections.Generic.List<Vector3> cubeLines = new();
 
+        public override void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            if (settings.shape == SphereShape.CubeSphere)
+            {
+                BrushMeshFactory.GetCubeSphereLines(settings.Cube, 0, settings.CubeRadius, cubeLines);
+                CubeSphereOutline.Draw(renderer, cubeLines);
+            } else
+            if (BrushMeshFactory.GenerateHemisphereVertices(ref settings, ref vertices))
+                DrawOutline(renderer, settings.horizontalSegments, settings.verticalSegments, vertices);
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             var baseColor		= handles.color;
             var normal			= Vector3.up;
 
-            if (settings.shape == SphereShape.CubeSphere)
-            {
-                BrushMeshFactory.GetCubeSphereLines(settings.Cube, 0, settings.CubeRadius, cubeLines);
-                handles.color = handles.GetStateColor(baseColor, false, false);
-                CubeSphereOutline.Draw(handles, cubeLines);
-                handles.color = baseColor;
-            } else
-            if (BrushMeshFactory.GenerateHemisphereVertices(ref settings, ref vertices))
-            {
-                handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, settings.horizontalSegments, settings.verticalSegments, vertices);
-                handles.color = baseColor;
-            }
+            handles.color = handles.GetStateColor(baseColor, false, false);
+            DrawOutline(handles);
+            handles.color = baseColor;
             
 
             var topPoint	= normal * settings.diameterXYZ.y;

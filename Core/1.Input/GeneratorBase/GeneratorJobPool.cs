@@ -254,12 +254,14 @@ namespace Chisel.Core
 
 
         [BurstCompile(CompileSynchronously = true)]
-        unsafe struct AssignMeshesJob : IJob
+        internal unsafe struct AssignMeshesJob : IJob
         {          
+            // The lookups themselves (only read), not their addresses: they are in a static, which the garbage collector can
+            // move before the job runs
             public void InitializeLookups()
             {
-                hierarchyIDLookupPtr = (SlotIndexMap*)UnsafeUtility.AddressOf(ref CompactHierarchyManager.HierarchyIDLookup);
-                nodeIDLookupPtr = (SlotIndexMap*)UnsafeUtility.AddressOf(ref CompactHierarchyManager.NodeIDLookup);
+                hierarchyIDLookup = CompactHierarchyManager.HierarchyIDLookup;
+                nodeIDLookup = CompactHierarchyManager.NodeIDLookup;
                 nodesLookup = CompactHierarchyManager.Nodes;
             }
 
@@ -267,9 +269,8 @@ namespace Chisel.Core
             [NoAlias, ReadOnly] public NativeList<GeneratedNodeDefinition>      generatedNodeDefinitions;
 
             // Read/Write
-            [NoAlias] public PointerReference<SlotIndexMap>                        hierarchyIDLookupRef;
-            [NativeDisableUnsafePtrRestriction, NoAlias] public SlotIndexMap*      hierarchyIDLookupPtr;
-            [NativeDisableUnsafePtrRestriction, NoAlias] public SlotIndexMap*      nodeIDLookupPtr;
+            [NoAlias] public SlotIndexMap                                       hierarchyIDLookup;
+            [NoAlias] public SlotIndexMap                                       nodeIDLookup;
             [NoAlias] public NativeList<CompactNodeID>                          nodesLookup;
             [NoAlias] public NativeList<CompactHierarchy>                       hierarchyList;
             [NativeDisableContainerSafetyRestriction]
@@ -279,10 +280,6 @@ namespace Chisel.Core
             {
                 if (!generatedNodeDefinitions.IsCreated)
                     return;
-
-                ref var hierarchyIDLookup   = ref hierarchyIDLookupRef.Value;// UnsafeUtility.AsRef<IDManager>(hierarchyIDLookupPtr);
-                //ref var hierarchyIDLookup   = ref UnsafeUtility.AsRef<IDManager>(hierarchyIDLookupPtr);
-                ref var nodeIDLookup        = ref UnsafeUtility.AsRef<SlotIndexMap>(nodeIDLookupPtr);
 
                 var hierarchyListPtr = (CompactHierarchy*)hierarchyList.GetUnsafePtr();
                 for (int index = 0; index < generatedNodeDefinitions.Length; index++)
@@ -338,7 +335,6 @@ namespace Chisel.Core
                 generatedNodeDefinitions = generatedNodeDefinitions,
 
                 // Read/Write
-                hierarchyIDLookupRef     = new PointerReference<SlotIndexMap>(ref CompactHierarchyManager.HierarchyIDLookup),
                 hierarchyList            = hierarchyList,
                 brushMeshBlobCache       = brushMeshBlobCache
             };
@@ -426,16 +422,18 @@ namespace Chisel.Core
     [BurstCompile(CompileSynchronously = true)] 
     unsafe struct InitializeArraysJob : IJob
     {
+        // The lookups themselves (only read), not their addresses: they are in a static, which the garbage collector can
+        // move before the job runs
         public void InitializeLookups()
         {
-            hierarchyIDLookupPtr = (SlotIndexMap*)UnsafeUtility.AddressOf(ref CompactHierarchyManager.HierarchyIDLookup);
-            nodeIDLookupPtr = (SlotIndexMap*)UnsafeUtility.AddressOf(ref CompactHierarchyManager.NodeIDLookup);
+            hierarchyIDLookup = CompactHierarchyManager.HierarchyIDLookup;
+            nodeIDLookup = CompactHierarchyManager.NodeIDLookup;
             nodesLookup = CompactHierarchyManager.Nodes;
         }
 
         // Read
-        [NativeDisableUnsafePtrRestriction, NoAlias, ReadOnly] public SlotIndexMap*    hierarchyIDLookupPtr;
-        [NativeDisableUnsafePtrRestriction, NoAlias, ReadOnly] public SlotIndexMap*    nodeIDLookupPtr;
+        [NoAlias, ReadOnly] public SlotIndexMap                                     hierarchyIDLookup;
+        [NoAlias, ReadOnly] public SlotIndexMap                                     nodeIDLookup;
         [NoAlias, ReadOnly] public NativeList<CompactNodeID>                        nodesLookup;
 
         [NoAlias, ReadOnly] public NativeList<NodeID>                             nodes;
@@ -448,8 +446,6 @@ namespace Chisel.Core
 
         public void Execute()
         {
-            ref var hierarchyIDLookup = ref UnsafeUtility.AsRef<SlotIndexMap>(hierarchyIDLookupPtr);
-            ref var nodeIDLookup = ref UnsafeUtility.AsRef<SlotIndexMap>(nodeIDLookupPtr);
             var hierarchyListPtr = (CompactHierarchy*)hierarchyList.GetUnsafeReadOnlyPtr();
             for (int i = 0; i < nodes.Length; i++) 
             {
@@ -1290,16 +1286,18 @@ namespace Chisel.Core
         [BurstCompile(CompileSynchronously = true)]
         internal unsafe struct InitializeArraysJob : IJob
         {
+            // The lookups themselves (only read), not their addresses: they are in a static, which the garbage collector can
+            // move before the job runs
             public void InitializeLookups()
             {
-                hierarchyIDLookupPtr = (SlotIndexMap*)UnsafeUtility.AddressOf(ref CompactHierarchyManager.HierarchyIDLookup);
-                nodeIDLookupPtr = (SlotIndexMap*)UnsafeUtility.AddressOf(ref CompactHierarchyManager.NodeIDLookup);
+                hierarchyIDLookup = CompactHierarchyManager.HierarchyIDLookup;
+                nodeIDLookup = CompactHierarchyManager.NodeIDLookup;
                 nodesLookup = CompactHierarchyManager.Nodes;
             }
 
             // Read
-            [NativeDisableUnsafePtrRestriction, NoAlias, ReadOnly] public SlotIndexMap*    hierarchyIDLookupPtr;
-            [NativeDisableUnsafePtrRestriction, NoAlias, ReadOnly] public SlotIndexMap*    nodeIDLookupPtr;
+            [NoAlias, ReadOnly] public SlotIndexMap                                     hierarchyIDLookup;
+            [NoAlias, ReadOnly] public SlotIndexMap                                     nodeIDLookup;
             [NoAlias, ReadOnly] public NativeList<CompactNodeID>                        nodesLookup;
 
             [NoAlias, ReadOnly] public NativeList<NodeID>               generatorRootNodeIDs;
@@ -1315,8 +1313,6 @@ namespace Chisel.Core
 
             public void Execute()
             {
-                ref var hierarchyIDLookup = ref UnsafeUtility.AsRef<SlotIndexMap>(hierarchyIDLookupPtr);
-                ref var nodeIDLookup = ref UnsafeUtility.AsRef<SlotIndexMap>(nodeIDLookupPtr);
                 var hierarchyListPtr = (CompactHierarchy*)hierarchyList.GetUnsafeReadOnlyPtr();
                 for (int i = 0; i < generatorRootNodeIDs.Length; i++)
                 {

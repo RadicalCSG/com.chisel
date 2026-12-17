@@ -117,6 +117,8 @@ namespace Chisel.Core
         //public ChiselSurfaceDefinition  surfaceDefinition;
 
         #region OnEdit
+        public override void DrawOutline(IChiselHandleRenderer renderer) { renderer.RenderBox(settings.bounds); }
+
         public override void OnEdit(IChiselHandles handles)
         {
             // a drag that would make the box flat isn't taken

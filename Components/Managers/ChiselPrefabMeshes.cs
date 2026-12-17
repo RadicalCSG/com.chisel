@@ -120,8 +120,7 @@ namespace Chisel.Components
                         used.Add(mesh);
                     }
                     // as a saved scene does: an instance whose input is the prefab's keeps these meshes
-                    model.generated.inputHash          = ChiselModelManager.GetInputHash(model);
-                    model.generated.componentInputHash = ChiselModelManager.GetComponentInputHash(model);
+                    ChiselModelManager.StoreInputHashes(model);
                 }
 
                 foreach (var asset in AssetDatabase.LoadAllAssetRepresentationsAtPath(path))

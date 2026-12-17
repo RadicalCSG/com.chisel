@@ -212,8 +212,14 @@ namespace Chisel.Core
             return false;
         }
 
+        public override void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            if (shape?.controlPoints != null && shape.controlPoints.Length > 1)
+                DrawSegments(renderer);
+        }
+
         // Its segments as they are built; returns the box it fills when it goes all the way round
-        internal Bounds DrawOutline(IChiselHandleRenderer renderer)
+        Bounds DrawSegments(IChiselHandleRenderer renderer)
         {
             var baseColor		= renderer.color;
             var normal			= Vector3.up;
@@ -316,7 +322,7 @@ namespace Chisel.Core
         public override void OnEdit(IChiselHandles handles)
         {
             var normal = Vector3.up;
-            var box    = DrawOutline(handles);
+            var box    = DrawSegments(handles);
 
             {
                 // edited where it starts, where its brushes begin

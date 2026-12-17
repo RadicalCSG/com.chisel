@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Chisel.Editors.Tests
 {
     // A generator with a problem is drawn always, so it can be found: one that does nothing in the problem color, one of
-    // which nothing is left in the removed color, one that makes no shape as its last good shape or a box
+    // which nothing is left in the removed color, one that makes no shape as its settings describe it
     [TestFixture]
     public sealed class ChiselProblemOutlinesTests
     {
@@ -86,6 +86,13 @@ namespace Chisel.Editors.Tests
         {
             Update();
             ChiselOutlineRenderer.Instance.UpdateBrushOutlinesNow();
+        }
+
+        // only what Chisel itself notices, as in a scene view
+        void RefreshWhatChanged()
+        {
+            Update();
+            ChiselOutlineRenderer.Instance.UpdateBrushOutlinesNow(all: false);
         }
 
         static void AssertDrawn(ChiselGeneratorComponent generator, Color expected)
@@ -169,28 +176,84 @@ namespace Chisel.Editors.Tests
             AssertDrawn(cutting, ColorManager.ProblemOutlineColor);
         }
 
-        [Test]
-        public void AGeneratorThatMakesNoShape_IsDrawnAsABox_OrAsItsLastGoodShape()
+        // the lines a generator without a shape is drawn with, as a box around them in the world
+        static Bounds DrawnShapeless(ChiselGeneratorComponent generator)
         {
-            var renderer = ChiselOutlineRenderer.Instance;
+            var lines = new List<Vector3>();
+            Assert.That(ChiselOutlineRenderer.Instance.TryGetShapelessLines(generator, lines), Is.True, generator.name + " isn't drawn");
+            Assert.That(lines, Is.Not.Empty, generator.name);
+            var bounds = new Bounds(lines[0], Vector3.zero);
+            foreach (var point in lines)
+                bounds.Encapsulate(point);
+            return bounds;
+        }
+
+        [Test]
+        public void AGeneratorThatMakesNoShape_IsDrawnAsItsSettingsDescribeIt()
+        {
             var shape = Generator<ChiselExtrudedShapeComponent>("Shape", model.transform, Vector3.zero);
             Refresh();
-            Assert.That(renderer.IsDrawnShapeless(shape, out _), Is.False, "it has a shape");
+            Assert.That(ChiselOutlineRenderer.Instance.TryGetShapelessLines(shape, null), Is.False, "it has a shape");
 
-            // never seen with a shape: a box
-            var flat = Generator<ChiselExtrudedShapeComponent>("Flat", model.transform, new Vector3(5, 0, 0));
-            MakeFlat(flat);
-            Refresh();
-            Assert.That(renderer.IsDrawnShapeless(flat, out var asItsLastGoodShape), Is.True);
-            Assert.That(asItsLastGoodShape, Is.False, "a box");
-
-            // selected while it has one, which is kept when it loses it
+            // selected or not, and whatever shape it had before
             Selection.objects = new Object[] { shape.gameObject };
             Refresh();
-            MakeFlat(shape);
+            MakeFlat(shape, length: 2);
             Refresh();
-            Assert.That(renderer.IsDrawnShapeless(shape, out asItsLastGoodShape), Is.True);
-            Assert.That(asItsLastGoodShape, Is.True, "its last good shape");
+            Assert.That(DrawnShapeless(shape).size.x, Is.EqualTo(2).Within(0.001f));
+
+            Selection.objects = new Object[0];
+            Refresh();
+            MakeFlat(shape, length: 5);
+            RefreshWhatChanged();
+            Assert.That(DrawnShapeless(shape).size.x, Is.EqualTo(5).Within(0.001f), "as it was before its settings changed");
+
+            shape.definition.Reset();
+            shape.OnValidate();
+            Refresh();
+            Assert.That(ChiselOutlineRenderer.Instance.TryGetShapelessLines(shape, null), Is.False, "it has a shape again");
+        }
+
+        [Test]
+        public void AGeneratorThatMakesNoShape_IsDrawnWhereItsShapeWouldBe()
+        {
+            var parent = new GameObject("Parent");
+            parent.transform.SetParent(model.transform, false);
+            parent.transform.localPosition = new Vector3(0, 10, 0);
+            var shape = Generator<ChiselExtrudedShapeComponent>("Flat", parent.transform, new Vector3(100, 0, 0));
+            shape.transform.localScale = new Vector3(2, 1, 1);
+            MakeFlat(shape, length: 3);
+            shape.PivotOffset = new Vector3(1, 0, 0);
+            Refresh();
+            var bounds = DrawnShapeless(shape);
+            Assert.That(bounds.min.x, Is.EqualTo(102).Within(0.001f));
+            Assert.That(bounds.max.x, Is.EqualTo(108).Within(0.001f));
+            Assert.That(bounds.center.y, Is.EqualTo(10).Within(5.0f));
+        }
+
+        [Test]
+        public void GeneratorsThatMakeNoShape_EachHaveTheirOwnLines()
+        {
+            var first  = Generator<ChiselExtrudedShapeComponent>("First",  model.transform, Vector3.zero);
+            var second = Generator<ChiselExtrudedShapeComponent>("Second", model.transform, Vector3.zero);
+            MakeFlat(first,  length: 2);
+            MakeFlat(second, length: 4);
+            Refresh();
+            Assert.That(DrawnShapeless(first).size.x,  Is.EqualTo(2).Within(0.001f));
+            Assert.That(DrawnShapeless(second).size.x, Is.EqualTo(4).Within(0.001f));
+        }
+
+        // it can still be found then
+        [Test]
+        public void AGeneratorWhoseSettingsDescribeNothing_IsDrawnAsABox()
+        {
+            var shape = Generator<ChiselExtrudedShapeComponent>("Nothing", model.transform, Vector3.zero);
+            shape.definition.shape = new Curve2D(new CurveControlPoint2D[0]);
+            shape.OnValidate();
+            Refresh();
+            var bounds = DrawnShapeless(shape);
+            Assert.That(bounds.min, Is.EqualTo(Vector3.zero));
+            Assert.That(bounds.max, Is.EqualTo(Vector3.one));
         }
 
         ChiselBoxComponent MinMaxBox(string name, Vector3 min, Vector3 max)
@@ -246,9 +309,9 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselDecalGizmos.TrimProblemOutlineOf(trim), Is.EqualTo(ChiselDecalGizmos.TrimProblemOutline.Marker));
         }
 
-        static void MakeFlat(ChiselExtrudedShapeComponent shape)
+        static void MakeFlat(ChiselExtrudedShapeComponent shape, float length)
         {
-            shape.definition.shape = new Curve2D(new CurveControlPoint2D(0, 0), new CurveControlPoint2D(1, 0), new CurveControlPoint2D(2, 0));
+            shape.definition.shape = new Curve2D(new CurveControlPoint2D(0, 0), new CurveControlPoint2D(1, 0), new CurveControlPoint2D(length, 0));
             shape.OnValidate();
         }
     }
