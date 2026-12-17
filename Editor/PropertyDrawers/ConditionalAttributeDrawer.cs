@@ -153,6 +153,8 @@ namespace Chisel.Editors
         {
             if (!IsVisible(property))
                 return -EditorGUIUtility.standardVerticalSpacing;
+            if (ChiselIconRows.Collects(fieldInfo, property))
+                return ChiselIconRows.NoHeight;
             if (TryGetPair(property, out _))
                 return EditorGUI.GetPropertyHeight(SerializedPropertyType.Vector2, label);
             return base.GetPropertyHeight(property, label);

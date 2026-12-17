@@ -25,11 +25,10 @@ namespace Chisel.Editors
 
         static bool IsPolygonDecal(GameObject gameObject) => gameObject != null && gameObject.TryGetComponent<ChiselPolygonDecalComponent>(out _);
 
-        static readonly GUIContent kSurfaceMaterial = new("Surface's material", "Drawn on a surface, the decal gets its material");
-        static readonly GUIContent kMatchSurface    = new("Match Surface", "A polygon decal takes the material of the surface " +
-                                                          "it is drawn on, to be extruded out of it; off, it gets the active material");
+        static readonly GUIContent kMatchSurface = new("Match Surface", "A polygon decal takes the material of the surface " +
+                                                       "it is drawn on, to be extruded out of it; off, it gets the active material");
 
-        // while drawing, beside the material's thumbnail, above its field
+        // while drawing, beside the material's thumbnail, under its field
         static readonly System.Action<Rect>[] kDrawingRows = { rect => ChiselMatchSurface.ToggleGUI(rect, kMatchSurface) };
 
         // the selected polygon decals, kept while the selection stays the same
@@ -73,12 +72,20 @@ namespace Chisel.Editors
             ChiselEditorSettings.Save();
         }
 
+        /// <summary>The material shown while drawing: the one a decal drawn on a surface with this material gets; without a
+        /// surface under the mouse (null), as the other tools show, what a new brush gets</summary>
+        internal static Material ShownMaterial(Material surfaceMaterial)
+        {
+            var material = ChiselMatchSurface.DecalMaterial(surfaceMaterial);
+            return material != null ? material : ChiselActiveMaterial.ForNewBrushes;
+        }
+
         public override void OnGUI()
         {
             if (Drawing)
             {
                 ChiselPolygonDecalTool.TryGetSurfaceMaterial(out var surfaceMaterial);
-                ChiselActiveMaterial.RowGUI(ChiselMatchSurface.DecalMaterial(surfaceMaterial), kSurfaceMaterial, PickForDrawing, kDrawingRows);
+                ChiselActiveMaterial.RowGUI(ShownMaterial(surfaceMaterial), GUIContent.none, PickForDrawing, kDrawingRows);
                 return;
             }
             selectedDecals = SelectedDecals(selectedDecals);

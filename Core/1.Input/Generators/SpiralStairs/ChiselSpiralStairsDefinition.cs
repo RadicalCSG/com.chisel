@@ -10,8 +10,11 @@ namespace Chisel.Core
     [Serializable]
     public enum SpiralStairsCenterType : byte
     {
+        [EnumToggleIcon("center_open", "Open: nothing in the center")]
         [InspectorName("Open")] Open,
+        [EnumToggleIcon("center_solid", "Solid Column: a solid column in the center")]
         [InspectorName("Solid Column")] Solid,
+        [EnumToggleIcon("center_hollow", "Hollow Column: a column with a wall as thick as set")]
         [InspectorName("Hollow Column")] Hollow
     }
 
@@ -98,22 +101,22 @@ namespace Chisel.Core
         [ConditionalName("Outer Segments"), Tooltip("How many straight pieces make up the round outside")]
         public int					    outerSegments;
         [ConditionalName("Under The Steps"), Tooltip("What is under the steps: nothing, a board at the back of each step, solid blocks, a sloped underside, or solid down to the floor")]
-        public StairsRiserType		    riserType;
+        [EnumToggleButtons] public StairsRiserType		    riserType;
 
         [ConditionalName("Underside Subdivisions"), Tooltip("How many pieces the sloped underside of each step is made of, from the outside in")]
         [ConditionalHide(nameof(riserType), StairsRiserType.None, StairsRiserType.ThinRiser, StairsRiserType.ThickRiser, StairsRiserType.FillDown)]
         public int                      smoothSubdivisions;
 
         [ConditionalName("Center"), Tooltip("What is in the center the steps turn around: open, a solid column, or a hollow column with a wall as thick as set. With an inner diameter of 0 the steps meet in the center and there is nothing there")]
-        public SpiralStairsCenterType   centerType;
+        [EnumToggleButtons] public SpiralStairsCenterType   centerType;
         [ConditionalName("Column Wall Thickness"), Tooltip("How thick the hollow column's wall is")]
         [ConditionalHide(nameof(centerType), SpiralStairsCenterType.Open, SpiralStairsCenterType.Solid)]
         [DistanceValue] public float    columnThickness;
 
         [ConditionalName("Outer"), Tooltip("A guard rail along the outside of the steps: below them, above them, or both")]
-        public StairsSideType           outerSide;
+        [EnumToggleButtons] public StairsSideType           outerSide;
         [ConditionalName("Inner"), Tooltip("A guard rail along the open middle: below the steps, above them, or both. Needs an inner diameter above 0")]
-        public StairsSideType           innerSide;
+        [EnumToggleButtons] public StairsSideType           innerSide;
 
         [ConditionalHideIfAll(StairsSideType.None, nameof(outerSide), nameof(innerSide))]
         [ConditionalName("Thickness"), Tooltip("How thick the guard rails are")]

@@ -12,7 +12,7 @@ namespace Chisel.Editors
     /// <summary>
     /// Pulls a face of a brush or generator out of it, or pushes it in, into a new brush: press on a face and drag along
     /// its normal, snapped to the grid's step. Out of the face it adds, into it it cuts (see
-    /// <see cref="ChiselFaceExtrusion"/>); the face's own brush is left as it is. With faces selected on their own, dragging
+    /// <see cref="ChiselFaceExtrusion"/>), unless an operation is chosen; the face's own brush is left as it is. With faces selected on their own, dragging
     /// one of them extrudes them all, one brush each. Escape lets go of the drag.
     /// </summary>
 #if UNITY_6000_7_OR_NEWER
@@ -120,6 +120,10 @@ namespace Chisel.Editors
         static int   s_UndoGroup = -1;
         static float s_Height;
 
+        /// <summary>The operation of the brushes it makes; null adds out of a face and cuts into it. Chosen for as long as
+        /// the tool is in use, as it is for drawn shapes</summary>
+        internal static CSGOperationType? ForceOperation;
+
         internal static bool IsDragging => s_UndoGroup >= 0;
 
         internal static void BeginDrag(List<Face> faces)
@@ -155,7 +159,7 @@ namespace Chisel.Editors
                     return;
                 foreach (var face in s_Faces)
                 {
-                    var extruded = ChiselFaceExtrusion.Extrude(face.node, face.brush, face.polygon, face.normal, height);
+                    var extruded = ChiselFaceExtrusion.Extrude(face.node, face.brush, face.polygon, face.normal, height, ForceOperation);
                     if (extruded == null)
                         continue;
                     ChiselMatchSurface.GiveTo(extruded, face.Surface);
@@ -169,7 +173,7 @@ namespace Chisel.Editors
                 if (extruded == null)
                     continue;
                 if (ChiselEditability.TryRecord(extruded, UndoName))
-                    ChiselFaceExtrusion.SetHeight(extruded, kept);
+                    ChiselFaceExtrusion.SetHeight(extruded, kept, ForceOperation);
             }
         }
 
@@ -227,7 +231,7 @@ namespace Chisel.Editors
         static Vector3 s_Start;
         static Vector2 s_MousePosition;
 
-        public override void OnActivated()         { s_Hovered = default; CancelDrag(); }
+        public override void OnActivated()         { s_Hovered = default; ForceOperation = null; CancelDrag(); }
         public override void OnWillBeDeactivated() { s_Hovered = default; CancelDrag(); }
 
         public override void OnToolGUI(EditorWindow window)
@@ -355,8 +359,8 @@ namespace Chisel.Editors
         #endregion
     }
 
-    /// <summary>What the Extrude tool does, while it is the active tool, and what an extruded brush gets: the active
-    /// material, or with Match Surface on the material and UV scale of the face it comes from</summary>
+    /// <summary>What an extruded brush gets, while the Extrude tool is the active tool: the active material, or with Match
+    /// Surface on the material and UV scale of the face it comes from, and its operation</summary>
     [UnityEditor.Overlays.Overlay(typeof(SceneView), kOverlayTitle)]
     [Icon(ChiselNodeComponent.kIconBasePath + "drag_to_height" + ChiselNodeComponent.kIconExtension)]
 #if UNITY_6000_7_OR_NEWER
@@ -371,8 +375,12 @@ namespace Chisel.Editors
         static readonly GUIContent kMatchSurface = new("Match Surface", "An extruded brush takes the material and UV scale " +
                                                        "of the face it comes from; off, it gets the active material and the default UV scale");
 
-        // beside the material's thumbnail, above its field
-        static readonly System.Action<Rect>[] kRows = { rect => ChiselMatchSurface.ToggleGUI(rect, kMatchSurface) };
+        // beside the material's thumbnail, under its field
+        static readonly System.Action<Rect>[] kRows =
+        {
+            rect => ChiselMatchSurface.ToggleGUI(rect, kMatchSurface),
+            rect => ChiselCompositeGUI.ChooseGeneratorOperation(rect, ref ChiselExtrudeTool.ForceOperation)
+        };
 
         /// <summary>The material shown: the one an extruded brush gets with Match Surface off</summary>
         internal static Material ShownMaterial => ChiselActiveMaterial.ForNewBrushes;
@@ -382,8 +390,7 @@ namespace Chisel.Editors
 
         public override void OnGUI()
         {
-            EditorGUILayout.HelpBox("Drag selected faces out of its brush to add, or into to cut. Escape cancels.", MessageType.None);
-            ChiselActiveMaterial.RowGUI(ShownMaterial, GUIContent.none, Pick, kRows);
+            ChiselActiveMaterial.RowGUI(ShownMaterial, GUIContent.none, Pick, kRows, ChiselActiveMaterial.OperationColumnWidth);
         }
     }
 }

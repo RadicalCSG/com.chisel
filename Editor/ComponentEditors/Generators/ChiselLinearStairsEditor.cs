@@ -47,6 +47,51 @@ namespace Chisel.Editors
                 EditorGUILayout.Space();
             });
         }
+
+        internal override bool HasHandle(string setting) => setting is
+            nameof(ChiselLinearStairs.bounds) or nameof(ChiselLinearStairs.stepDepth) or nameof(ChiselLinearStairs.plateauHeight);
+
+        internal override bool IsUsed(ChiselLinearStairsComponent stairs, string setting) =>
+            IsUsed(in stairs.definition.settings, setting, stairs.definition.settings.leftSide, stairs.definition.settings.rightSide);
+
+        // Whether stairs with these guard rails at their sides use a setting
+        internal static bool IsUsed(in ChiselLinearStairs stairs, string setting, StairsSideType left, StairsSideType right)
+        {
+            static bool Above(StairsSideType side) => side is StairsSideType.Up   or StairsSideType.DownAndUp;
+            static bool Below(StairsSideType side) => side is StairsSideType.Down or StairsSideType.DownAndUp;
+            var rails  = left != StairsSideType.None || right != StairsSideType.None;
+            var treads = stairs.treadHeight > 0;
+            return setting switch
+            {
+                nameof(ChiselLinearStairs.nosingDepth)     => treads,
+                // a tread ends at a guard rail above it, and doesn't reach out past steps that are solid to the floor
+                nameof(ChiselLinearStairs.nosingWidth)     => treads && stairs.riserType != StairsRiserType.FillDown && !(Above(left) && Above(right)),
+                // without treads there is nothing to put a board under: the steps are solid blocks
+                nameof(ChiselLinearStairs.riserDepth)      => treads && stairs.riserType == StairsRiserType.ThinRiser,
+                nameof(ChiselLinearStairs.sideHeight)      => Above(left) || Above(right),
+                nameof(ChiselLinearStairs.sideDepth)       => Below(left) || Below(right),
+                nameof(ChiselLinearStairs.sideWidth)       => rails,
+                nameof(ChiselLinearStairs.sideFrontOffset) => rails,
+                nameof(ChiselLinearStairs.topSide)         => stairs.HasTopSide(left) || stairs.HasTopSide(right),
+                nameof(ChiselLinearStairs.topSideLength)   => stairs.topSide == StairsTopSideType.Length && (stairs.HasTopSide(left) || stairs.HasTopSide(right)),
+                _ => true
+            };
+        }
+
+        protected override void OnSceneSettingsGUI()
+        {
+            ChiselIconRows.Group(() =>
+            {
+                SceneField(nameof(ChiselLinearStairs.stepHeight));
+                SceneField(nameof(ChiselLinearStairs.treadHeight));
+                SceneField(nameof(ChiselLinearStairs.nosingDepth));
+                SceneField(nameof(ChiselLinearStairs.nosingWidth));
+                SceneField(nameof(ChiselLinearStairs.riserType));
+                SceneField(nameof(ChiselLinearStairs.riserDepth));
+            });
+            EditorGUILayout.LabelField("Guard Rails", EditorStyles.boldLabel);
+            base.OnSceneSettingsGUI();
+        }
     }
 
     // What the stairs' values measure: a side view in the inspector

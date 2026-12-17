@@ -116,16 +116,12 @@ namespace Chisel.Components.Tests
         [TestCase("Shape",              SphereShape.CubeSphere, true)]
         [TestCase("CubeSegments",       6,                      false)]
         [TestCase("FitTexture",         false,                  false)]
-        [TestCase("RepeatsAcross",      3,                      false)]
-        [TestCase("RepeatsUp",          3,                      false)]
         public void Sphere(string name, object value, bool changesShape) { AssertProperty<ChiselSphereComponent>(name, value, changesShape); }
 
         [TestCase("Shape",              SphereShape.CubeSphere, true)]
         [TestCase("CubeSegments",       6,                      false)]
         [TestCase("TextureLayout",      DomeLayout.FromAbove,   false)]
         [TestCase("FitTexture",         false,                  false)]
-        [TestCase("RepeatsAcross",      3,                      false)]
-        [TestCase("RepeatsUp",          3,                      false)]
         public void Hemisphere(string name, object value, bool changesShape) { AssertProperty<ChiselHemisphereComponent>(name, value, changesShape); }
 
         // the surfaces of its built brushes' tube faces, after where it starts and ends, by its material layout, as it is

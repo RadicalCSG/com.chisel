@@ -17,6 +17,7 @@ namespace Chisel.Editors
         protected override bool ShowsContents => false;
 
         const string kStairs = nameof(ChiselPathedStairs.stairs) + ".";
+        const string kClosed = nameof(ChiselPathedStairsDefinition.shape) + "." + nameof(Curve2D.closed);
 
         static readonly GUIContent kStartSideContent         = new("Start",            "The guard rail where an open path starts");
         static readonly GUIContent kEndSideContent           = new("End",              "The guard rail where an open path ends");
@@ -45,7 +46,7 @@ namespace Chisel.Editors
             OnGroupedInspector(() =>
             {
                 ChiselLinearStairsDiagram.Draw();
-                DefinitionField(nameof(ChiselPathedStairsDefinition.shape) + "." + nameof(Curve2D.closed), kClosedContent);
+                DefinitionField(kClosed, kClosedContent);
                 DefinitionField(nameof(ChiselPathedStairsDefinition.shape) + "." + nameof(Curve2D.controlPoints), kControlPointsContent);
                 // the stairs' height and depth, kept in their bounds; how wide they are is the path's
                 BoundsSizeField(kStairs + nameof(ChiselLinearStairs.bounds), 1, kHeightContent);
@@ -83,20 +84,91 @@ namespace Chisel.Editors
                 }
                 var anyRail = anyStartEnd || anyInner;
                 // drawn as they are here, not as the linear stairs' own fields, which hide with its sides and are named for them
-                SettingsValueField(kStairs + nameof(ChiselLinearStairs.leftSide),  kStartSideContent, visible: anyOpen);
-                SettingsValueField(kStairs + nameof(ChiselLinearStairs.rightSide), kEndSideContent,   visible: anyOpen);
-                SettingsValueField(nameof(ChiselPathedStairs.cornerSide), anyOpen ? kCornerSideContent : kAllSidesContent);
+                SettingsValueField(kStairs + nameof(ChiselLinearStairs.leftSide),  kStartSideContent, visible: anyOpen, typeof(StairsSideType));
+                SettingsValueField(kStairs + nameof(ChiselLinearStairs.rightSide), kEndSideContent,   visible: anyOpen, typeof(StairsSideType));
+                SettingsValueField(nameof(ChiselPathedStairs.cornerSide), anyOpen ? kCornerSideContent : kAllSidesContent, choices: typeof(StairsSideType));
                 SettingsValueField(kStairs + nameof(ChiselLinearStairs.sideWidth),       kThicknessContent,   visible: anyRail);
                 SettingsValueField(kStairs + nameof(ChiselLinearStairs.sideHeight),      kHeightAboveContent, visible: anyRail);
                 SettingsValueField(kStairs + nameof(ChiselLinearStairs.sideDepth),       kDepthBelowContent,  visible: anyRail);
                 SettingsValueField(kStairs + nameof(ChiselLinearStairs.sideFrontOffset), kFrontOffsetContent, visible: anyRail);
-                SettingsValueField(kStairs + nameof(ChiselLinearStairs.topSide), kStartEndTopContent, visible: anyStartEnd);
+                SettingsValueField(kStairs + nameof(ChiselLinearStairs.topSide), kStartEndTopContent, visible: anyStartEnd, typeof(StairsTopSideType));
                 SettingsValueField(kStairs + nameof(ChiselLinearStairs.topSideLength), kStartEndTopLengthContent,
                                    visible: anyStartEnd && SettingsIs(kStairs + nameof(ChiselLinearStairs.topSide), (int)StairsTopSideType.Length));
-                SettingsValueField(nameof(ChiselPathedStairs.cornerTopSide), anyOpen ? kCornerTopContent : kAllTopContent, visible: anyInner);
+                SettingsValueField(nameof(ChiselPathedStairs.cornerTopSide), anyOpen ? kCornerTopContent : kAllTopContent, visible: anyInner, typeof(StairsTopSideType));
                 SettingsValueField(nameof(ChiselPathedStairs.cornerTopSideLength), anyOpen ? kCornerTopLengthContent : kAllTopLengthContent,
                                    visible: anyInner && SettingsIs(nameof(ChiselPathedStairs.cornerTopSide), (int)StairsTopSideType.Length));
                 EditorGUILayout.Space();
+            });
+        }
+
+        internal override bool HasHandle(string setting) => setting is
+            kStairs + nameof(ChiselLinearStairs.bounds) or kStairs + nameof(ChiselLinearStairs.stepDepth) or kStairs + nameof(ChiselLinearStairs.plateauHeight);
+
+        internal override bool IsUsed(ChiselPathedStairsComponent component, string setting)
+        {
+            ref var settings = ref component.definition.settings;
+            var open   = component.definition.shape is { closed: false };
+            var corner = settings.cornerSide;
+            var start  = open ? settings.stairs.leftSide  : StairsSideType.None;
+            var end    = open ? settings.stairs.rightSide : StairsSideType.None;
+            switch (setting)
+            {
+                // two points have no way round
+                case kClosed:
+                    return component.definition.shape is { controlPoints: { Length: > 2 } };
+                case kStairs + nameof(ChiselLinearStairs.leftSide):
+                case kStairs + nameof(ChiselLinearStairs.rightSide):
+                    return open;
+                // the treads reach out only at the start and end of an open path
+                case kStairs + nameof(ChiselLinearStairs.nosingWidth):
+                    return open && ChiselLinearStairsEditor.IsUsed(in settings.stairs, nameof(ChiselLinearStairs.nosingWidth), start, end);
+                // how far back the guard rails go is set for the ends and the corners apart
+                case kStairs + nameof(ChiselLinearStairs.topSide):
+                case kStairs + nameof(ChiselLinearStairs.topSideLength):
+                    return ChiselLinearStairsEditor.IsUsed(in settings.stairs, setting.Substring(kStairs.Length), start, end);
+                case nameof(ChiselPathedStairs.cornerTopSide):
+                    return settings.stairs.HasTopSide(corner);
+                case nameof(ChiselPathedStairs.cornerTopSideLength):
+                    return settings.stairs.HasTopSide(corner) && settings.cornerTopSide == StairsTopSideType.Length;
+            }
+            if (!setting.StartsWith(kStairs, System.StringComparison.Ordinal))
+                return true;
+            // the rest is the same for all of its guard rails
+            var name = setting.Substring(kStairs.Length);
+            return ChiselLinearStairsEditor.IsUsed(in settings.stairs, name, start, end) ||
+                   ChiselLinearStairsEditor.IsUsed(in settings.stairs, name, corner, corner);
+        }
+
+        protected override void OnSceneSettingsGUI()
+        {
+            ChiselIconRows.Group(() =>
+            {
+                if (ShowsInScene(kClosed))
+                    DefinitionField(kClosed, kClosedContent);
+                SceneField(kStairs + nameof(ChiselLinearStairs.stepHeight));
+                SceneField(kStairs + nameof(ChiselLinearStairs.treadHeight));
+                SceneField(kStairs + nameof(ChiselLinearStairs.nosingDepth));
+                SceneField(kStairs + nameof(ChiselLinearStairs.nosingWidth));
+                SceneField(kStairs + nameof(ChiselLinearStairs.riserType));
+                SceneField(kStairs + nameof(ChiselLinearStairs.riserDepth));
+            });
+            EditorGUILayout.LabelField("Guard Rails", EditorStyles.boldLabel);
+            ChiselIconRows.Group(() =>
+            {
+                var anyOpen = AnyTarget(stairs => stairs.definition.shape is { closed: false });
+                void Rail(string name, GUIContent label, System.Type choices = null) => SettingsValueField(name, label, ShowsInScene(name), choices);
+                Rail(kStairs + nameof(ChiselLinearStairs.leftSide),        kStartSideContent, typeof(StairsSideType));
+                Rail(kStairs + nameof(ChiselLinearStairs.rightSide),       kEndSideContent, typeof(StairsSideType));
+                Rail(nameof(ChiselPathedStairs.cornerSide),                anyOpen ? kCornerSideContent : kAllSidesContent, typeof(StairsSideType));
+                Rail(kStairs + nameof(ChiselLinearStairs.sideWidth),       kThicknessContent);
+                Rail(kStairs + nameof(ChiselLinearStairs.sideHeight),      kHeightAboveContent);
+                Rail(kStairs + nameof(ChiselLinearStairs.sideDepth),       kDepthBelowContent);
+                Rail(kStairs + nameof(ChiselLinearStairs.sideFrontOffset), kFrontOffsetContent);
+                Rail(kStairs + nameof(ChiselLinearStairs.topSide),         kStartEndTopContent, typeof(StairsTopSideType));
+                Rail(kStairs + nameof(ChiselLinearStairs.topSideLength),   kStartEndTopLengthContent);
+                Rail(nameof(ChiselPathedStairs.cornerTopSide),             anyOpen ? kCornerTopContent : kAllTopContent, typeof(StairsTopSideType));
+                Rail(nameof(ChiselPathedStairs.cornerTopSideLength),       anyOpen ? kCornerTopLengthContent : kAllTopLengthContent);
+                SceneSettingsLeft();
             });
         }
     }

@@ -12,8 +12,10 @@ namespace Chisel.Core
         [EnumToggleButtons, Tooltip("Which way the stairs turn going up, seen from above")]
         public SpiralStairsWinding winding = ChiselSpiralStairs.DefaultSettings.winding;
         
+        // saved before drawn from its center
         [ToggleFlags(includeFlags: (int)(PlacementFlags.GenerateFromCenterXZ))]
-        public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ | PlacementFlags.AlwaysFaceUp | PlacementFlags.SameLengthXZ;
+        [SettingVersion(1)]
+        public PlacementFlags placement = PlacementFlags.AlwaysFaceUp | PlacementFlags.SameLengthXZ;
         public override PlacementFlags PlacementFlags => placement;
         public override bool UpwardsOnly => true;
 

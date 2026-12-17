@@ -1042,14 +1042,6 @@ namespace Chisel.Editors
         }
 
 
-		protected override void OnEditSettingsGUI(SceneView sceneView)
-        {
-            if (Tools.current != Tool.Custom)
-                return;
-
-
-        }
-
 		protected override void OnChiselInspectorGUI()
         {
             Profiler.BeginSample("OnInspectorGUI");

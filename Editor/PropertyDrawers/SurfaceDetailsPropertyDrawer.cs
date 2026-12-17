@@ -134,9 +134,6 @@ namespace Chisel.Editors
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
-            if (ChiselNodeEditorBase.InSceneSettingsContext)
-                return 0;
-
             var smoothingGroupProp   = property.FindPropertyRelative(nameof(SurfaceDetails.smoothingGroup));
             return  (LayoutOf(property) != null ? HotspotTransformGUI.Height : UVMatrixPropertyDrawer.DefaultHeight) +
                     kSpacing + 
@@ -157,12 +154,6 @@ namespace Chisel.Editors
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {
-            if (ChiselNodeEditorBase.InSceneSettingsContext)
-            {
-                EditorGUI.BeginProperty(position, label, property);
-                EditorGUI.EndProperty();
-                return;
-            }
             var hasLabel = ChiselGUIUtility.LabelHasContent(label);
 
             var uv0Prop            = property.FindPropertyRelative(nameof(SurfaceDetails.UV0));

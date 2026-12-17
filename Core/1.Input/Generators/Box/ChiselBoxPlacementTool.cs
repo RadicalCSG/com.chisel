@@ -7,7 +7,9 @@ namespace Chisel.Core
     [ChiselPlacementTool(name: ChiselBoxDefinition.kNodeTypeName, group: ChiselToolGroups.kBasePrimitives)]
     public sealed class ChiselBoxPlacementTool : ChiselBoundsPlacementTool<ChiselBoxDefinition>
     {
-        [Tooltip("Automatically Convert to Brush on creation")]
+        [BoolToggleIcons("Create As Brush",
+                         "create_as_brush", "Off: what is drawn stays a box, with its settings. Click to make it a brush as soon as it is drawn",
+                         "create_as_brush", "On: what is drawn is made a brush, to edit its faces, edges and points. Click to keep it a box", singleButton: true)]
         [SerializeField] bool createAsBrush = false;
 
         public override bool CreateAsBrush { get { return createAsBrush; } set { createAsBrush = value; } }

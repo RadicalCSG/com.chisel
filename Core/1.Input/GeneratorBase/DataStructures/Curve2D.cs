@@ -129,6 +129,22 @@ namespace Chisel.Core
     public class Curve2D
     {
         public Curve2D() { }
+
+        /// <summary>Whether it has curved sides or rounded corners, which are cut into parts</summary>
+        public bool HasCurves
+        {
+            get
+            {
+                if (controlPoints == null)
+                    return false;
+                foreach (var point in controlPoints)
+                {
+                    if (point.constraint1 != ControlPointConstraint.Straight || point.constraint2 != ControlPointConstraint.Straight)
+                        return true;
+                }
+                return false;
+            }
+        }
         public Curve2D(bool closed, params CurveControlPoint2D[] controlPoints) { this.closed = closed; this.controlPoints = controlPoints.ToArray(); }
         public Curve2D(params CurveControlPoint2D[] controlPoints) { this.closed = true; this.controlPoints = controlPoints.ToArray(); }
         public Curve2D(Curve2D other) { this.closed = other.closed; this.controlPoints = other.controlPoints.ToArray(); }

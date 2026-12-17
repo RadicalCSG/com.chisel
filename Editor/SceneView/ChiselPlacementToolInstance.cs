@@ -55,8 +55,16 @@ namespace Chisel.Editors
         readonly static string[] kExcludeProperties = new[] { "m_Script" };
 
         // The placementToolDefinition's properties as the inspector draws them, without a "PlacementToolDefinition"
-        // foldout or a "script" property
-        static void DrawPropertiesExcluding(SerializedObject obj, params string[] propertyToExclude) => ChiselPropertiesDrawer.DrawExcluding(obj, propertyToExclude);
+        // foldout or a "script" property, the ones with icons together
+        void PropertiesGUI()
+        {
+            var property = serializedObject.GetIterator();
+            for (var enterChildren = true; property.NextVisible(enterChildren); enterChildren = false)
+            {
+                if (Array.IndexOf(kExcludeProperties, property.name) < 0)
+                    ChiselIconRows.PropertyField(property);
+            }
+        }
 
         public override void OnSceneSettingsGUI()
         {
@@ -73,7 +81,7 @@ namespace Chisel.Editors
                     {
                         EditorGUIUtility.labelWidth = 115;
                         // This renders our placementToolDefinition like in the inspector, but excludes the properties named in excludeProperties
-                        DrawPropertiesExcluding(serializedObject, kExcludeProperties);
+                        ChiselIconRows.Group(PropertiesGUI);
                     } catch (Exception ex) 
                     { 
                         Debug.LogException(ex); }
@@ -87,20 +95,17 @@ namespace Chisel.Editors
                 }
                 optionRows ??= new System.Action<Rect>[]
                 {
-                    rect => ChiselCompositeGUI.ChooseGeneratorOperation(rect, ref forceOperation),
-                    rect => ChiselMatchSurface.ToggleGUI(rect, kMatchSurface)
+                    rect => ChiselMatchSurface.ToggleGUI(rect, kMatchSurface),
+                    rect => ChiselCompositeGUI.ChooseGeneratorOperation(rect, ref forceOperation)
                 };
                 ChiselActiveMaterial.RowGUI(ChiselActiveMaterial.ForNewBrushes, GUIContent.none,
-                                            material => ChiselSurfaceBrowserPrefs.ActiveMaterial = material, optionRows, kOperationColumnWidth);
+                                            material => ChiselSurfaceBrowserPrefs.ActiveMaterial = material, optionRows, ChiselActiveMaterial.OperationColumnWidth);
             }
             GUILayout.EndVertical();
         }
 
-        // beside the material's thumbnail, above its field
+        // beside the material's thumbnail, under its field
         System.Action<Rect>[] optionRows;
-
-        // the Operation label, and its choices beside it
-        static readonly float kOperationColumnWidth = ChiselActiveMaterial.kColumnLabelWidth + ChiselCompositeGUI.GetOperationChoicesInternalWidth() + 4;
 
         static readonly GUIContent kMatchSurface = new("Match Surface", "Drawn on a surface, a brush takes its material and UV scale; " +
                                                                         "off, or drawn anywhere else, it gets the active material and the default UV scale");
@@ -471,11 +476,5 @@ namespace Chisel.Editors
             return settings;
         }
         #endregion
-    }
-
-    // Editor.DrawPropertiesExcluding is protected: a class deriving from Editor can call it
-    abstract class ChiselPropertiesDrawer : Editor
-    {
-        public static void DrawExcluding(SerializedObject obj, string[] propertyToExclude) => DrawPropertiesExcluding(obj, propertyToExclude);
     }
 }

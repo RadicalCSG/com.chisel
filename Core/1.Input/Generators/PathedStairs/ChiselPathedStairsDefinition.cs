@@ -25,9 +25,9 @@ namespace Chisel.Core
 
         // the side wall where two parts of the path meet, standing on the plane they share; the stairs' own left and
         // right side walls are at an open path's start and end
-        public StairsSideType cornerSide;
+        [EnumToggleButtons] public StairsSideType cornerSide;
         // how far back that wall goes beside the floor at the top, as the stairs' own side walls' do
-        public StairsTopSideType cornerTopSide;
+        [EnumToggleButtons] public StairsTopSideType cornerTopSide;
         [DistanceValue] public float cornerTopSideLength;
 
         public readonly float CornerTopSideLength => cornerTopSide switch

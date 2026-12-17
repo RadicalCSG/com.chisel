@@ -86,6 +86,69 @@ namespace Chisel.Editors
                 EditorGUILayout.Space();
             });
         }
+
+        internal override bool HasHandle(string setting) => setting is
+            nameof(ChiselSpiralStairs.origin) or nameof(ChiselSpiralStairs.height) or
+            nameof(ChiselSpiralStairs.outerDiameter) or nameof(ChiselSpiralStairs.innerDiameter) or
+            nameof(ChiselSpiralStairs.startAngle) or nameof(ChiselSpiralStairs.rotation) or
+            nameof(ChiselSpiralStairs.winding);
+
+        internal override bool IsUsed(ChiselSpiralStairsComponent component, string setting)
+        {
+            static bool Above(StairsSideType side) => side is StairsSideType.Up   or StairsSideType.DownAndUp;
+            static bool Below(StairsSideType side) => side is StairsSideType.Down or StairsSideType.DownAndUp;
+            ref var stairs = ref component.definition.settings;
+            var outer = stairs.outerSide;
+            var inner = stairs.HaveInnerSide ? stairs.innerSide : StairsSideType.None;
+            var rails = stairs.HaveOuterSide || stairs.HaveInnerSide;
+            return setting switch
+            {
+                // there is no tread without a thickness, or without a front overhang: without either, the thickness first
+                nameof(ChiselSpiralStairs.treadHeight)     => stairs.nosingDepth > 0 || stairs.treadHeight <= 0,
+                nameof(ChiselSpiralStairs.nosingDepth)     => stairs.treadHeight > 0,
+                nameof(ChiselSpiralStairs.nosingWidth)     => stairs.HaveTread,
+                // the steps meeting in the center, there is nothing there
+                nameof(ChiselSpiralStairs.innerSegments)   => stairs.HaveInnerCylinder,
+                nameof(ChiselSpiralStairs.centerType)      => stairs.HaveInnerCylinder,
+                nameof(ChiselSpiralStairs.columnThickness) => stairs.HaveColumn && stairs.centerType == SpiralStairsCenterType.Hollow,
+                nameof(ChiselSpiralStairs.innerSide)       => stairs.HaveInnerCylinder,
+                nameof(ChiselSpiralStairs.sideHeight)      => Above(outer) || Above(inner),
+                // solid down to the floor, so are the guard rails
+                nameof(ChiselSpiralStairs.sideDepth)       => (Below(outer) || Below(inner)) && stairs.riserType != StairsRiserType.FillDown,
+                nameof(ChiselSpiralStairs.sideWidth)       => rails,
+                nameof(ChiselSpiralStairs.sideFrontOffset) => rails,
+                _ => true
+            };
+        }
+
+        protected override void OnSceneSettingsGUI()
+        {
+            ChiselIconRows.Group(() =>
+            {
+                SceneField(nameof(ChiselSpiralStairs.outerSegments));
+                SceneField(nameof(ChiselSpiralStairs.innerSegments));
+                SceneField(nameof(ChiselSpiralStairs.centerType));
+                SceneField(nameof(ChiselSpiralStairs.columnThickness));
+                SmoothingField(kColumnSmoothingContent, stairs => stairs.ColumnSmoothing, (stairs, value) => stairs.ColumnSmoothing = value,
+                               visible: SettingsAll(stairs => stairs.definition.settings.HaveColumn));
+                SceneField(nameof(ChiselSpiralStairs.stepHeight));
+                SceneField(nameof(ChiselSpiralStairs.treadHeight));
+                SceneField(nameof(ChiselSpiralStairs.nosingDepth));
+                SceneField(nameof(ChiselSpiralStairs.nosingWidth));
+                SceneField(nameof(ChiselSpiralStairs.riserType));
+                SceneField(nameof(ChiselSpiralStairs.riserDepth));
+                SceneField(nameof(ChiselSpiralStairs.smoothSubdivisions));
+                SmoothingField(kUndersideSmoothingContent, stairs => stairs.UndersideSmoothing, (stairs, value) => stairs.UndersideSmoothing = value,
+                               visible: SettingsAll(stairs => stairs.definition.settings.riserType == StairsRiserType.Smooth));
+            });
+            EditorGUILayout.LabelField("Guard Rails", EditorStyles.boldLabel);
+            ChiselIconRows.Group(() =>
+            {
+                SceneSettingsLeft();
+                SmoothingField(kGuardRailSmoothingContent, stairs => stairs.GuardRailSmoothing, (stairs, value) => stairs.GuardRailSmoothing = value,
+                               visible: SettingsAll(stairs => stairs.definition.settings.HaveOuterSide || stairs.definition.settings.HaveInnerSide));
+            });
+        }
     }
 
     // What the side walls' values measure: the steps from the side with a wall beside them, above and below the line

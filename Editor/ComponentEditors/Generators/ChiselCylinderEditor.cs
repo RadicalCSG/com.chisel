@@ -30,5 +30,15 @@ namespace Chisel.Editors
             TurnOffThroughProperty(nameof(ChiselCylinder.isElliptical), cylinder => cylinder.IsElliptical,
                                    cylinder => cylinder.IsElliptical = false);
         }
+
+        internal override bool HasHandle(string setting) => setting is
+            nameof(ChiselCylinder.topDiameterX) or nameof(ChiselCylinder.bottomDiameterX) or
+            nameof(ChiselCylinder.height) or nameof(ChiselCylinder.bottomOffset);
+
+        protected override void OnSceneSettingsGUI()
+        {
+            base.OnSceneSettingsGUI();
+            KeepLargerDiametersWhenTurnedRound();
+        }
     }
 }

@@ -18,8 +18,7 @@ namespace Chisel.Editors
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
-            if (ChiselNodeEditorBase.InSceneSettingsContext ||
-                property.serializedObject.isEditingMultipleObjects || 
+            if (property.serializedObject.isEditingMultipleObjects ||
                 property.hasMultipleDifferentValues)
                 return 0;
             return base.GetPropertyHeight(property, label);
@@ -27,17 +26,10 @@ namespace Chisel.Editors
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {
-            if (ChiselNodeEditorBase.InSceneSettingsContext)
-            {
-                EditorGUI.BeginProperty(position, label, property);
-                EditorGUI.EndProperty();
-                return;
-            }
-
             var surfacesProp = property.FindPropertyRelative(nameof(ChiselSurfaceArray.surfaces));
 
             EditorGUI.BeginProperty(position, label, surfacesProp);
-            if (!surfacesProp.serializedObject.isEditingMultipleObjects && !property.hasMultipleDifferentValues && !ChiselNodeEditorBase.InSceneSettingsContext)
+            if (!surfacesProp.serializedObject.isEditingMultipleObjects && !property.hasMultipleDifferentValues)
             {
                 
                 EditorGUI.BeginChangeCheck();

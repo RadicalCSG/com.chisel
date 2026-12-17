@@ -12,12 +12,16 @@ namespace Chisel.Core
     public enum TorusMaterialLayout : byte
     {
         [InspectorName("One Material"), Tooltip("One surface for all of the tube")]
+        [EnumToggleIcon("torus_one_material", "One Material: one surface for all of the tube")]
         OneMaterial,
         [InspectorName("Per Piece"), Tooltip("A surface for each piece round the ring")]
+        [EnumToggleIcon("torus_per_piece", "Per Piece: a surface for each piece round the ring")]
         PerPiece,
         [InspectorName("Per Tube Side"), Tooltip("A surface for each side round the tube, all the way round the ring")]
+        [EnumToggleIcon("torus_per_tube_side", "Per Tube Side: a surface for each side round the tube, all the way round the ring")]
         PerTubeSide,
         [InspectorName("Per Face"), Tooltip("A surface for each face: each side round the tube of each piece round the ring")]
+        [EnumToggleIcon("torus_per_face", "Per Face: a surface for each side round the tube of each piece round the ring")]
         PerFace
     }
 
@@ -44,6 +48,7 @@ namespace Chisel.Core
         // along z are those along x
         [Tooltip("Whether it can be wider one way than the other; otherwise its diameter is the same all round")]
         [MarshalAs(UnmanagedType.U1)]
+        [BoolToggleIcons("Outline", "outline_circle", "Round: as wide in every direction", "outline_ellipse", "Elliptical: a width and a depth of its own")]
 		public bool     isElliptical;
 
         [Tooltip("Whether the tube's sides are fitted to its width and height; otherwise only its corners are on the oval that wide and high, and it can be smaller")]
@@ -90,7 +95,7 @@ namespace Chisel.Core
         [Tooltip("Where the torus ends, as a part of the way round it; where it starts for a closed ring, just before it on a straight side for a ring with a gap"), RingPart(nameof(straightLengthX), nameof(straightLengthZ))]
         public float    end;
         [Tooltip("How its tube is split into surfaces, after where it starts and ends: one for all of it, one for each piece round the ring, one for each side round the tube, or one for each face")]
-        public TorusMaterialLayout materialLayout;
+        [EnumToggleButtons] public TorusMaterialLayout materialLayout;
 
 
         #region Properties

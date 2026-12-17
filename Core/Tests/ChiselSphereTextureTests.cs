@@ -114,11 +114,10 @@ namespace Chisel.Core.Tests
         static readonly float3[] kDiameters = { new(1), new(0.05f), new(3, 1, 2), new(2, -1, 2) };
 
         [Test]
-        public void AFittedSphere_HasNoSeam([ValueSource(nameof(kDiameters))] float3 diameter, [Values(11, 12)] int segments, [Values(1, 3)] int repeats)
+        public void AFittedSphere_HasNoSeam([ValueSource(nameof(kDiameters))] float3 diameter, [Values(11, 12)] int segments)
         {
             var settings = Sphere(diameter);
             settings.horizontalSegments = segments;
-            settings.repeatsAcross      = repeats;
             var faces = OfBrush(settings);
             AssertNoSeam(faces, cutsPole: true);
             AssertNotMirrored(faces);
@@ -129,13 +128,12 @@ namespace Chisel.Core.Tests
         public void AFittedSphere_HasTheWholeTextureFromPoleToPole()
         {
             var settings = Sphere(new float3(3, 1, 2));
-            settings.repeatsUp = 2;
             foreach (var face in OfBrush(settings))
             {
                 for (int i = 0; i < face.corners.Length; i++)
                 {
                     if (math.length(face.corners[i].xz) < 1e-4f)
-                        Assert.That(face.cornerUVs[i].y, Is.EqualTo(face.corners[i].y < 0.5f ? 0 : 2).Within(1e-4f));
+                        Assert.That(face.cornerUVs[i].y, Is.EqualTo(face.corners[i].y < 0.5f ? 0 : 1).Within(1e-4f));
                 }
             }
         }

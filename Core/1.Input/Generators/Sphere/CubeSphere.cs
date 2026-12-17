@@ -9,8 +9,10 @@ namespace Chisel.Core
     public enum SphereShape : byte
     {
         [InspectorName("UV Sphere"), Tooltip("Rings round it, coming together at its poles")]
+        [EnumToggleIcon("sphere_rings", "UV Sphere: rings round it, coming together at its poles")]
         UVSphere,
         [InspectorName("Cube Sphere"), Tooltip("The sides of a cube rounded into it, each a surface of its own")]
+        [EnumToggleIcon("sphere_cube", "Cube Sphere: the sides of a cube rounded into it, each a surface of its own")]
         CubeSphere
     }
 
@@ -121,7 +123,7 @@ namespace Chisel.Core
 
         // A sphere, or a dome along y (downwards when its radius along y is negative), made as a cube. Its squares aren't
         // flat, and a brush's faces are, so each is two triangles, split the way that is convex
-        internal static bool GenerateCubeSphere(in CubeSphere cube, float3 centre, float3 radius, bool fitTexture, int2 textureRepeats,
+        internal static bool GenerateCubeSphere(in CubeSphere cube, float3 centre, float3 radius, bool fitTexture,
                                        ref InternalChiselSurfaceArray surfaceDefinition,
                                        out BlobAssetReference<BrushMeshBlob> brushMesh, Allocator allocator)// Indirect
         {
@@ -164,10 +166,10 @@ namespace Chisel.Core
                     // what part of the side it is on
                     var from = new float2(column,     row - firstRow) / new float2(segments, rows);
                     var to   = new float2(column + 1, row - firstRow + 1) / new float2(segments, rows);
-                    var a = new CubeSphereCorner { vertex = cube.VertexOf(placeA), uv = CubeSphereUV(in cube, side, new float2(from.x, from.y), radius, fitTexture, textureRepeats) };
-                    var b = new CubeSphereCorner { vertex = cube.VertexOf(placeB), uv = CubeSphereUV(in cube, side, new float2(from.x, to.y),   radius, fitTexture, textureRepeats) };
-                    var c = new CubeSphereCorner { vertex = cube.VertexOf(placeC), uv = CubeSphereUV(in cube, side, new float2(to.x,   to.y),   radius, fitTexture, textureRepeats) };
-                    var d = new CubeSphereCorner { vertex = cube.VertexOf(placeD), uv = CubeSphereUV(in cube, side, new float2(to.x,   from.y), radius, fitTexture, textureRepeats) };
+                    var a = new CubeSphereCorner { vertex = cube.VertexOf(placeA), uv = CubeSphereUV(in cube, side, new float2(from.x, from.y), radius, fitTexture) };
+                    var b = new CubeSphereCorner { vertex = cube.VertexOf(placeB), uv = CubeSphereUV(in cube, side, new float2(from.x, to.y),   radius, fitTexture) };
+                    var c = new CubeSphereCorner { vertex = cube.VertexOf(placeC), uv = CubeSphereUV(in cube, side, new float2(to.x,   to.y),   radius, fitTexture) };
+                    var d = new CubeSphereCorner { vertex = cube.VertexOf(placeD), uv = CubeSphereUV(in cube, side, new float2(to.x,   from.y), radius, fitTexture) };
 
                     vertices[a.vertex] = positionA;
                     vertices[b.vertex] = positionB;
@@ -281,9 +283,9 @@ namespace Chisel.Core
             lines.Add(cube.PositionOf(to)   * radius + centre);
         }
 
-        // The uvs of a place on a side of a cube sphere, (0, 0) to (1, 1): fitted, a whole number of repeats of the texture,
+        // The uvs of a place on a side of a cube sphere, (0, 0) to (1, 1): fitted, all of the texture,
         // else in units. A dome's sides are half as high as a sphere's, and have the half of the texture a sphere's have there
-        static float2 CubeSphereUV(in CubeSphere cube, int side, float2 place, float3 radius, bool fit, int2 repeats)
+        static float2 CubeSphereUV(in CubeSphere cube, int side, float2 place, float3 radius, bool fit)
         {
             var halfSide = cube.dome && side > CubeSphere.kTop;
             // downwards the dome's top is seen from below, and its sides' texture still goes up
@@ -295,7 +297,7 @@ namespace Chisel.Core
             {
                 if (halfSide)
                     place.y = (place.y + (down ? 0 : 1)) * 0.5f;
-                return place * repeats + SphereMap.kFitStart;
+                return place + SphereMap.kFitStart;
             }
             // how far it is along the sphere over the middle of the side
             var across = side == CubeSphere.kLeft || side == CubeSphere.kRight ? radius.z : radius.x;

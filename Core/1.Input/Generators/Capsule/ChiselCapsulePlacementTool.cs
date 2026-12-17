@@ -11,8 +11,10 @@ namespace Chisel.Core
         public int sides			= ChiselCapsule.DefaultSettings.sides;
 
 
+        // saved before drawn from its center
         [ToggleFlags(includeFlags: (int)(PlacementFlags.SameLengthXZ | PlacementFlags.GenerateFromCenterY | PlacementFlags.GenerateFromCenterXZ))]
-        public PlacementFlags placement = PlacementFlags.SameLengthXZ | PlacementFlags.GenerateFromCenterXZ;
+        [SettingVersion(1)]
+        public PlacementFlags placement = PlacementFlags.SameLengthXZ;
         public override PlacementFlags PlacementFlags => placement;
 
 

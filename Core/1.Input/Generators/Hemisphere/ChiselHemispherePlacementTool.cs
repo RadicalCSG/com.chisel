@@ -7,17 +7,17 @@ namespace Chisel.Core
     [ChiselPlacementTool(name: ChiselHemisphereDefinition.kNodeTypeName, group: ChiselToolGroups.kBasePrimitives)]
     public sealed class ChiselHemispherePlacementTool : ChiselBoundsPlacementTool<ChiselHemisphereDefinition>
     {
-        public SphereShape shape          = ChiselHemisphere.DefaultSettings.shape;
+        [EnumToggleButtons] public SphereShape shape          = ChiselHemisphere.DefaultSettings.shape;
         public int horizontalSegments   = ChiselHemisphere.DefaultSettings.horizontalSegments;
         public int verticalSegments     = ChiselHemisphere.DefaultSettings.verticalSegments;
         public int  cubeSegments        = ChiselHemisphere.DefaultSettings.cubeSegments;
 
 
         // drawn as the box is: its base as it's dragged, Shift squaring it, then its height, Shift making it round; saved
-        // before with a square base that set its height
+        // before with a square base that set its height, or drawn from its center
         [ToggleFlags(includeFlags: (int)(PlacementFlags.SameLengthXZ | PlacementFlags.HeightEqualsHalfXZ | PlacementFlags.GenerateFromCenterXZ))]
-        [SettingVersion(2)]
-        public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ;
+        [SettingVersion(3)]
+        public PlacementFlags placement = PlacementFlags.None;
         public override PlacementFlags PlacementFlags => placement;
         // round, its height is its radius
         public override float HeightOfLongestSide => 0.5f;

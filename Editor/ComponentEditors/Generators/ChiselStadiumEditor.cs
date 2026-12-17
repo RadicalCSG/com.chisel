@@ -16,6 +16,18 @@ namespace Chisel.Editors
         {
             OnGroupedInspector(ChiselStadiumDiagram.Draw);
         }
+
+        internal override bool HasHandle(string setting) => setting is
+            nameof(ChiselStadium.width) or nameof(ChiselStadium.height) or nameof(ChiselStadium.length) or
+            nameof(ChiselStadium.frontLength) or nameof(ChiselStadium.backLength) or nameof(ChiselStadium.origin);
+
+        // a flat end has no sides
+        internal override bool IsUsed(ChiselStadiumComponent stadium, string setting) => setting switch
+        {
+            nameof(ChiselStadium.frontSides) => stadium.definition.settings.frontLength > 0,
+            nameof(ChiselStadium.backSides)  => stadium.definition.settings.backLength  > 0,
+            _ => true
+        };
     }
 
     // What the stadium's values measure: from above, its back to the left and its front to the right, and from the side

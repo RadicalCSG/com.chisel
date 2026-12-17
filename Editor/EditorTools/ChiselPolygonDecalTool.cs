@@ -84,7 +84,13 @@ namespace Chisel.Editors
 
             var evt = Event.current;
             if (s_Points.Count <= 1 && (evt.type == EventType.MouseMove || evt.type == EventType.MouseDown))
-                s_Surface = Pick(evt.mousePosition);
+            {
+                var surface = Pick(evt.mousePosition);
+                // the overlay shows its material
+                if (surface.valid != s_Surface.valid || surface.material != s_Surface.material)
+                    SceneView.RepaintAll();
+                s_Surface = surface;
+            }
 
             // Enter closes the shape at the corners placed so far, Backspace takes back the last corner
             var finish = false;

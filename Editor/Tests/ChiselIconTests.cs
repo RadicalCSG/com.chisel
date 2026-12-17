@@ -46,7 +46,7 @@ namespace Chisel.Editors.Tests
         }
 
         // Every icon Chisel asks for, and what asks for it: the fixed ones, every generator's placement tool's, and the
-        // ones the toggle flags of every enum that is drawn as toggles name
+        // ones the toggle flags of every enum that is drawn as toggles, and the values of every enum drawn as buttons, name
         static List<(string what, ChiselIcon icon)> IconsChiselUses()
         {
             var icons = new List<(string, ChiselIcon)>();
@@ -76,6 +76,29 @@ namespace Chisel.Editors.Tests
                     icons.Add(($"toggle flag {type.Name}.{member.Name}", inactive));
                     icons.Add(($"toggle flag {type.Name}.{member.Name}, active", active));
                 }
+            }
+
+            var values = new HashSet<string>();
+            foreach (var field in TypeCache.GetFieldsWithAttribute<EnumToggleButtonsAttribute>())
+            {
+                if (!IsChisels(field.DeclaringType))
+                    continue;
+                foreach (var value in field.FieldType.GetFields(BindingFlags.Public | BindingFlags.Static))
+                {
+                    var attribute = value.GetCustomAttribute<EnumToggleIconAttribute>();
+                    if (attribute != null && values.Add(attribute.Icon))
+                        icons.Add(($"{field.FieldType.Name}.{value.Name}", new ChiselIcon(attribute.Icon)));
+                }
+            }
+            Assert.That(values, Is.Not.Empty, "no enums drawn as buttons with icons found");
+
+            foreach (var field in TypeCache.GetFieldsWithAttribute<BoolToggleIconsAttribute>())
+            {
+                if (!IsChisels(field.DeclaringType))
+                    continue;
+                var attribute = field.GetCustomAttribute<BoolToggleIconsAttribute>();
+                icons.Add(($"{field.DeclaringType.Name}.{field.Name}, off", new ChiselIcon(attribute.OffIcon)));
+                icons.Add(($"{field.DeclaringType.Name}.{field.Name}, on",  new ChiselIcon(attribute.OnIcon)));
             }
             return icons;
         }

@@ -7,17 +7,16 @@ namespace Chisel.Core
     [ChiselPlacementTool(name: ChiselSphereDefinition.kNodeTypeName, group: ChiselToolGroups.kBasePrimitives)]
     public sealed class ChiselSpherePlacementTool : ChiselBoundsPlacementTool<ChiselSphereDefinition>
     {
-        public SphereShape shape          = ChiselSphere.DefaultSettings.shape;
+        [EnumToggleButtons] public SphereShape shape          = ChiselSphere.DefaultSettings.shape;
         public int  horizontalSegments  = ChiselSphere.DefaultSettings.horizontalSegments;
         public int  verticalSegments    = ChiselSphere.DefaultSettings.verticalSegments;
         public int  cubeSegments        = ChiselSphere.DefaultSettings.cubeSegments;
 
         // drawn as the box is: its base as it's dragged, Shift squaring it, then its height, Shift making it the base's
-        // longest side; saved before with a square base that set its height
+        // longest side; saved before with a square base that set its height, or drawn from its center
         [ToggleFlags]
-        [SettingVersion(1)]
-        public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ |
-                                            (ChiselSphere.DefaultSettings.generateFromCenter ? PlacementFlags.GenerateFromCenterY : (PlacementFlags)0);
+        [SettingVersion(2)]
+        public PlacementFlags placement = ChiselSphere.DefaultSettings.generateFromCenter ? PlacementFlags.GenerateFromCenterY : PlacementFlags.None;
         public override PlacementFlags PlacementFlags => placement;
 
         [NonSerialized] Vector3[] previewVertices;

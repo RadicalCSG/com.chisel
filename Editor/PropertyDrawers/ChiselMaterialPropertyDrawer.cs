@@ -35,13 +35,6 @@ namespace Chisel.Editors
 
 		public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
 		{
-			if (ChiselNodeEditorBase.InSceneSettingsContext)
-			{
-				EditorGUI.BeginProperty(position, label, property);
-				EditorGUI.EndProperty();
-				return;
-			}
-
 			var chiselMaterialProp = property;
 			ChiselUVToolCommon.UpdateChiselMaterials(chiselMaterialProp);
 

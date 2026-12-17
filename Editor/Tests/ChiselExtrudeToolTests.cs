@@ -41,6 +41,7 @@ namespace Chisel.Editors.Tests
         public void TearDown()
         {
             ChiselExtrudeTool.CancelDrag();
+            ChiselExtrudeTool.ForceOperation = null;
             if (root)
                 Object.DestroyImmediate(root);
             if (faceMaterial)
@@ -293,6 +294,40 @@ namespace Chisel.Editors.Tests
             ChiselExtrudeTool.DragTo(0.25f);
             Assert.That(Extruded().Single().Operation, Is.EqualTo(CSGOperationType.Additive));
             ChiselExtrudeTool.FinishDrag();
+        }
+
+        // With an operation chosen, the brush has it out of the face and into it; back on automatic it adds or cuts again
+        [Test]
+        public void AChosenOperation_IsUsedWhicheverWayTheFaceIsDragged([Values] CSGOperationType operation)
+        {
+            var box = Box();
+            ChiselExtrudeTool.ForceOperation = operation;
+            ChiselExtrudeTool.BeginDrag(new List<ChiselExtrudeTool.Face> { FaceFacing(box, Vector3.up) });
+            ChiselExtrudeTool.DragTo(0.25f);
+            Assert.That(Extruded().Single().Operation, Is.EqualTo(operation), "out of the face");
+            ChiselExtrudeTool.DragTo(-0.25f);
+            Assert.That(Extruded().Single().Operation, Is.EqualTo(operation), "into it");
+            ChiselExtrudeTool.ForceOperation = null;
+            ChiselExtrudeTool.DragTo(-0.5f);
+            Assert.That(Extruded().Single().Operation, Is.EqualTo(CSGOperationType.Subtractive), "automatic");
+            ChiselExtrudeTool.FinishDrag();
+        }
+
+        // The tool starts on automatic each time it is picked, as drawing a shape does
+        [Test]
+        public void PickingTheTool_StartsOnAutomatic()
+        {
+            var tool = ScriptableObject.CreateInstance<ChiselExtrudeTool>();
+            try
+            {
+                ChiselExtrudeTool.ForceOperation = CSGOperationType.Additive;
+                tool.OnActivated();
+                Assert.That(ChiselExtrudeTool.ForceOperation, Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(tool);
+            }
         }
 
         // The face dragged is one of several faces selected on their own: they are all extruded, one brush each. With

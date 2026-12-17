@@ -10,8 +10,11 @@ namespace Chisel.Core
     [Serializable]
     public enum CylinderShapeType : byte
     {
+        [EnumToggleIcon("cylinder_straight", "Cylinder: as wide at the top as at the bottom")]
         Cylinder,
+        [EnumToggleIcon("cylinder_cone", "Cone: comes to a point at the top")]
         Cone,
+        [EnumToggleIcon("cylinder_frustum", "Conical Frustum: the top and bottom each as wide as set")]
         ConicalFrustum
     }
 
@@ -36,9 +39,13 @@ namespace Chisel.Core
         };
 		public static ref readonly ChiselCylinder DefaultSettings => ref kDefaultSettings;
 
-		public CylinderShapeType type;
+		[EnumToggleButtons] public CylinderShapeType type;
         [UnityEngine.Serialization.FormerlySerializedAs("isEllipsoid")]
+        [BoolToggleIcons("Outline", "outline_circle", "Round: as wide in every direction", "outline_ellipse", "Elliptical: a width and a depth of its own")]
         public bool     isElliptical;
+        [BoolToggleIcons("Fit To Bounds",
+                         "corners_on_circle", "Off: its corners are on a circle, or an ellipse, of its size, and its flat sides stay inside that. Click to stretch it to its full width and depth",
+                         "fit_to_bounds", "On: stretched to its full width and depth, whatever its number of sides. Click to keep its corners on a circle, or an ellipse", singleButton: true)]
         public bool     fitToBounds;
         public int      sides;
 

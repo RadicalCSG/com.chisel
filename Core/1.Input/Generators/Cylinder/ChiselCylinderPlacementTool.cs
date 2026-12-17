@@ -7,14 +7,14 @@ namespace Chisel.Core
     [ChiselPlacementTool(name: ChiselCylinderDefinition.kNodeTypeName, group: ChiselToolGroups.kBasePrimitives)]
     public sealed class ChiselCylinderPlacementTool : ChiselBoundsPlacementTool<ChiselCylinderDefinition>
     {
-        public CylinderShapeType    cylinderType		 = CylinderShapeType.Cylinder;
+        [EnumToggleButtons] public CylinderShapeType    cylinderType		 = CylinderShapeType.Cylinder;
         public int				    sides			     = 16;
         
 
-        // its base drawn as it's dragged, Shift squaring it, as the box's; saved before with a square base
+        // its base drawn as it's dragged, Shift squaring it, as the box's; saved before with a square base, or drawn from its center
         [ToggleFlags(includeFlags: (int)(PlacementFlags.SameLengthXZ | PlacementFlags.GenerateFromCenterY | PlacementFlags.GenerateFromCenterXZ))]
-        [SettingVersion(1)]
-        public PlacementFlags placement = PlacementFlags.GenerateFromCenterXZ;
+        [SettingVersion(2)]
+        public PlacementFlags placement = PlacementFlags.None;
         public override PlacementFlags PlacementFlags => placement;
 
         public override void OnCreate(ref ChiselCylinderDefinition definition)

@@ -7,7 +7,7 @@ namespace Chisel.Core
 {
     public sealed partial class BrushMeshFactory
     {
-        public static bool GenerateHemisphere(float3 diameterXYZ, int horzSegments, int vertSegments, DomeLayout textureLayout, bool fitTexture, int2 textureRepeats,
+        public static bool GenerateHemisphere(float3 diameterXYZ, int horzSegments, int vertSegments, DomeLayout textureLayout, bool fitTexture,
                                               in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob,
                                               out BlobAssetReference<BrushMeshBlob> brushMesh,
                                               Allocator allocator = Allocator.Persistent)// Indirect
@@ -97,8 +97,7 @@ namespace Chisel.Core
 				radius   = radius,
 				dome     = true,
 				layout   = textureLayout,
-				fit      = fitTexture,
-				repeats  = textureRepeats
+				fit      = fitTexture
 			};
 			// the base keeps its surface's own mapping
 			straightenings[0] = default;

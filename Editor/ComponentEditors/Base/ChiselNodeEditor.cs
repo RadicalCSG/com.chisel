@@ -329,12 +329,17 @@ namespace Chisel.Editors
             return ValidateEncapsulateInCompositeInternal(gameObjects);
         }
 
-        static bool s_InSceneSettingsContext = false;
-		public static bool InSceneSettingsContext
-        {
-            get { return s_InSceneSettingsContext; }
-			internal set { s_InSceneSettingsContext = value; }
-		}
+        /// <summary>Whether it has settings to show in the scene view while the Edit Generator tool is in use</summary>
+        internal virtual bool HasSceneSettings => false;
+
+        /// <summary>Draws the settings that nothing in the scene view changes, and that what is selected uses as it is now</summary>
+        internal virtual void SceneSettingsGUI() { }
+
+        /// <summary>Whether something in the scene view changes a setting: it isn't shown beside it</summary>
+        internal virtual bool HasHandle(string setting) => false;
+
+        /// <summary>Whether SceneSettingsGUI shows a setting</summary>
+        internal virtual bool ShowsInScene(string setting) => false;
 	}
 
 #if UNITY_6000_7_OR_NEWER
@@ -552,13 +557,12 @@ namespace Chisel.Editors
             }
         }
 
-		readonly static GUIContent kConvertToBrushesContent  = new("Convert to Brushes");
-		readonly static GUIContent kConvertToBrushContent    = new("Convert to Brush");
+		const string kConvertToBrushesTooltip = "Convert to Brushes\nTurn it into brushes of the same shape, to edit their faces, edges and points. It no longer has its settings then; undo brings them back";
+		const string kConvertToBrushTooltip   = "Convert to Brush\nTurn it into a brush of the same shape, to edit its faces, edges and points. It no longer has its settings then; undo brings them back";
 
         
         internal static void ConvertIntoBrushesButton(Rect rect, SerializedObject serializedObject)
         {
-            rect.height = 22;
             bool singular = false;
             bool multiple = false;
             foreach (var targetObject in serializedObject.targetObjects)
@@ -573,16 +577,10 @@ namespace Chisel.Editors
                 singular = (count <= 1) || singular;
                 multiple = (count > 1) || multiple;
             }
-            if (multiple)
-            {
-                if (!GUI.Button(rect, kConvertToBrushesContent))
-                    return;
-            } else
-            if (singular)
-            {
-                if (!GUI.Button(rect, kConvertToBrushContent))
-                    return;
-            } else
+            if (!multiple && !singular)
+                return;
+            var icon = ChiselEditorResources.GetIconContent(ChiselIcon.ConvertToBrush, multiple ? kConvertToBrushesTooltip : kConvertToBrushTooltip);
+            if (!EnumToggleButtonsPropertyDrawer.IconToggle(rect, false, icon))
                 return;
 
             bool modified = false;
@@ -605,19 +603,16 @@ namespace Chisel.Editors
             const float kBottomPadding = 3;
             var rect = EditorGUILayout.GetControlRect(hasLabel: false, height: EditorGUIUtility.singleLineHeight + kBottomPadding);
             rect.yMax -= kBottomPadding;
-            var buttonRect = rect;
-            buttonRect.xMax -= ChiselCompositeGUI.GetOperationChoicesInternalWidth(showAuto: false);
             if (typeof(T) != typeof(ChiselBrushComponent))
             {
+                const float kGap = 8;
+                var buttonRect = rect;
+                buttonRect.width = ToggleFlagsPropertyDrawer.Styles.kButtonSize;
                 ConvertIntoBrushesButton(buttonRect, serializedObject);
-                ChiselCompositeGUI.ShowOperationChoicesInternal(rect, operationProp, showLabel: false);
-            } else
-            {
-                ChiselCompositeGUI.ShowOperationChoicesInternal(rect, operationProp, showLabel: true);
+                rect.xMin = buttonRect.xMax + kGap;
             }
+            ChiselCompositeGUI.ShowOperationChoicesInternal(rect, operationProp, showLabel: true);
         }
-
-        protected abstract void OnEditSettingsGUI(SceneView sceneView);
 
         ChiselNodeComponent[] targetNodes;
 
@@ -818,7 +813,6 @@ namespace Chisel.Editors
         protected void ResetDefaultInspector()
         {
             definitionSerializedProperty = null;
-            s_Position = Vector2.zero;
             children.Clear();
         }
 
@@ -872,56 +866,74 @@ namespace Chisel.Editors
             }
         }
 
-        protected void OnDefaultSettingsGUI(System.Object target, SceneView sceneView)
-        {
-            InSceneSettingsContext = true;
-            try
-            {
-                if (serializedObject == null ||
-                    !serializedObject.targetObject)
-                    return;
-                serializedObject.Update();
-                m_InspectorDrag.BeginEvent();
-                EditorGUI.BeginChangeCheck();
-                {
-                    for (int i = 0; i < children.Count; i++)
-                    {
-                        EditorGUILayout.PropertyField(children[i], true);
-                    }
-                }
-                if (EditorGUI.EndChangeCheck())
-                {
-                    m_InspectorDrag.Apply(serializedObject, kDefinitionName);
-                    OnTargetModifiedInInspector();
-                }
-            }
-            finally
-            {
-                InSceneSettingsContext = false;
-            }
-        }
-
-
-        protected virtual void ResetInspector() { ResetDefaultInspector(); } 
+        protected virtual void ResetInspector() { ResetDefaultInspector(); }
         protected override void InitInspector() { base.InitInspector(); InitDefaultInspector(); }
 
 
-        static Vector2 s_Position = Vector2.zero;
+        internal override bool HasSceneSettings => target;
 
-		protected override void OnEditSettingsGUI(SceneView sceneView)
+        internal sealed override void SceneSettingsGUI()
         {
-            if (Tools.current != Tool.Custom)
+            if (!target)
                 return;
-
-			GUILayoutUtility.GetRect(298, 0);
-
-            using (var scope = new EditorGUILayout.ScrollViewScope(s_Position, GUILayout.ExpandWidth(true), GUILayout.MaxHeight(150)))
+            using (new ChiselLockGUI.Scope(targets))
             {
-                OnDefaultSettingsGUI(target, sceneView);
-                s_Position = scope.scrollPosition;
+                serializedObject.Update();
+                m_InspectorDrag.BeginEvent();
+                EditorGUI.BeginChangeCheck();
+                m_DrawnSettings.Clear();
+                OnSceneSettingsGUI();
+                if (ShowsContents)
+                    ChiselContentsGUI.ShowContentsField(contentsProp);
+                ShowInspectorHeader(operationProp);
+                if (EditorGUI.EndChangeCheck())
+                {
+                    OnTargetModifiedInInspector();
+                    m_InspectorDrag.Apply(serializedObject, kDefinitionName);
+                }
             }
-            ShowInspectorHeader(operationProp);
         }
+
+        // The settings, the ones with icons together above the others: an editor lays out the ones it groups first
+        protected virtual void OnSceneSettingsGUI() => ChiselIconRows.Group(SceneSettingsLeft);
+
+        // In a group, the settings that aren't laid out yet, in the order they are declared
+        protected void SceneSettingsLeft()
+        {
+            var settings = definitionSerializedProperty?.FindPropertyRelative(kSettingsName);
+            if (settings == null)
+                return;
+            var end = settings.GetEndProperty();
+            if (settings.NextVisible(true))
+            {
+                while (!SerializedProperty.EqualContents(settings, end))
+                {
+                    if (!m_DrawnSettings.Contains(settings.name) && ShowsInScene(settings.name))
+                        ChiselIconRows.PropertyField(settings);
+                    if (!settings.NextVisible(false))
+                        break;
+                }
+            }
+            AfterSettings();
+        }
+
+        // Whether a generator, as it is now, is any different with another value for a setting. The settings their own
+        // attributes hide are left out already
+        internal virtual bool IsUsed(T generator, string setting) => true;
+
+        internal sealed override bool ShowsInScene(string setting) => !HasHandle(setting) && AnyTarget(generator => IsUsed(generator, setting));
+
+        protected bool AnyTarget(Func<T, bool> predicate)
+        {
+            foreach (var target in targets)
+            {
+                if (target is T generator && generator && predicate(generator))
+                    return true;
+            }
+            return false;
+        }
+
+        protected void SceneField(string name, GUIContent label = null) => SettingsField(name, label, ShowsInScene(name));
 
 		readonly static ChiselComponentInspectorMessageHandler s_Warnings = new();
 
@@ -992,18 +1004,20 @@ namespace Chisel.Editors
             var property = SettingsProperty(name);
             if (property == null || !visible)
                 return;
-            if (label != null) EditorGUILayout.PropertyField(property, label, true);
-            else               EditorGUILayout.PropertyField(property, true);
+            ChiselIconRows.PropertyField(property, label);
         }
 
         // One of the settings with this label, drawn as a plain value: not by its own drawer, which may hide it or name it
-        // for where it's declared rather than where it's shown
-        protected void SettingsValueField(string name, GUIContent label, bool visible = true)
+        // for where it's declared rather than where it's shown. choices is the type of an enum whose values have icons, to
+        // show those as buttons
+        protected void SettingsValueField(string name, GUIContent label, bool visible = true, Type choices = null)
         {
             var dot = name.IndexOf('.');
             m_DrawnSettings.Add(dot < 0 ? name : name.Substring(0, dot));
             var property = SettingsProperty(name);
             if (property == null || !visible)
+                return;
+            if (ChiselIconRows.AddsIcons && choices == null)
                 return;
             EditorGUI.showMixedValue = property.hasMultipleDifferentValues;
             EditorGUI.BeginChangeCheck();
@@ -1016,6 +1030,10 @@ namespace Chisel.Editors
                         property.floatValue = value;
                     break;
                 }
+                case SerializedPropertyType.Enum when choices != null:
+                    EnumToggleButtonsPropertyDrawer.LayoutField(property, label, choices);
+                    EditorGUI.EndChangeCheck();
+                    break;
                 case SerializedPropertyType.Enum:
                 {
                     var names = property.enumDisplayNames;
@@ -1065,8 +1083,7 @@ namespace Chisel.Editors
             var property = definitionSerializedProperty?.FindPropertyRelative(name);
             if (property == null)
                 return;
-            if (label != null) EditorGUILayout.PropertyField(property, label, true);
-            else               EditorGUILayout.PropertyField(property, true);
+            ChiselIconRows.PropertyField(property, label);
         }
 
         protected SerializedProperty SettingsProperty(string name)
@@ -1097,14 +1114,16 @@ namespace Chisel.Editors
                 serializedObject.Update();
         }
 
-        static readonly GUIContent kSmoothedContent   = new("Smoothed",   "Shade the faces as one curved surface: each shares a smoothing group with the faces next to it");
-        static readonly GUIContent kUnsmoothedContent = new("Unsmoothed", "Shade each face flat, with sharp edges: none shares a smoothing group with the faces next to it");
+        const string kSmoothedDescription   = "Smoothed: its faces are shaded as one round surface. Its shape stays the same";
+        const string kUnsmoothedDescription = "Unsmoothed: each of its faces is shaded flat, with sharp edges between them. Its shape stays the same";
+        static readonly Smoothing[] kSmoothingChoices = { Smoothing.Smoothed, Smoothing.Unsmoothed };
+        GUIContent[][] m_SmoothingIcons;
 
         // Two buttons, Smoothed and Unsmoothed, for how a part's faces meet. They store nothing: what is lit is read from
         // the surfaces' smoothing groups, and neither is lit when those are set by hand (or differ between the selected)
         protected void SmoothingField(GUIContent label, Func<T, Smoothing> get, Action<T, Smoothing> set, bool visible = true)
         {
-            if (!visible)
+            if (!visible || ChiselIconRows.SkipsIcons)
                 return;
             Smoothing? state = null;
             foreach (var target in targets)
@@ -1117,21 +1136,35 @@ namespace Chisel.Editors
             if (!state.HasValue)
                 return;
 
-            var rect = EditorGUILayout.GetControlRect();
-            rect = EditorGUI.PrefixLabel(rect, label);
-            var left  = new Rect(rect.x, rect.y, rect.width * 0.5f, rect.height);
-            var right = new Rect(left.xMax, rect.y, rect.width - left.width, rect.height);
-            var clicked = (Smoothing?)null;
-            if (GUI.Toggle(left,  state == Smoothing.Smoothed,   kSmoothedContent,   EditorStyles.miniButtonLeft)  && state != Smoothing.Smoothed)
-                clicked = Smoothing.Smoothed;
-            if (GUI.Toggle(right, state == Smoothing.Unsmoothed, kUnsmoothedContent, EditorStyles.miniButtonRight) && state != Smoothing.Unsmoothed)
-                clicked = Smoothing.Unsmoothed;
-            if (!clicked.HasValue || !ChiselLockGUI.TryRecord(targets, label.text))
+            m_SmoothingIcons ??= new[]
+            {
+                ChiselEditorResources.GetIconContent(ChiselIcon.Smoothed,   kSmoothedDescription),
+                ChiselEditorResources.GetIconContent(ChiselIcon.Unsmoothed, kUnsmoothedDescription)
+            };
+            var chosen = Array.IndexOf(kSmoothingChoices, state.Value);
+            if (ChiselIconRows.AddsIcons)
+            {
+                // it changes the generators itself, so it is not counted as the settings' change
+                ChiselIconRows.Add(label, m_SmoothingIcons, (rect, name) =>
+                {
+                    var changed = GUI.changed;
+                    SmoothingButtons(rect, label, chosen, set, name);
+                    GUI.changed = changed;
+                });
+                return;
+            }
+            SmoothingButtons(EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), label), label, chosen, set);
+        }
+
+        void SmoothingButtons(Rect rect, GUIContent label, int chosen, Action<T, Smoothing> set, string name = null)
+        {
+            var clicked = EnumToggleButtonsPropertyDrawer.IconButtons(rect, chosen, m_SmoothingIcons, name);
+            if (clicked == chosen || !ChiselLockGUI.TryRecord(targets, label.text))
                 return;
             foreach (var target in targets)
             {
                 if (target is T generator)
-                    set(generator, clicked.Value);
+                    set(generator, kSmoothingChoices[clicked]);
             }
             serializedObject.Update();
         }

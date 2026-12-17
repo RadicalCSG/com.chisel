@@ -189,6 +189,17 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselMatchSurface.DecalMaterial(floorMaterial), Is.EqualTo(floorMaterial));
         }
 
+        // the polygon decal overlay always shows a material: the surface's under the mouse, else what a new brush gets
+        [Test]
+        public void TheDecalOverlay_ShowsTheSurfacesMaterial_OrElseTheOneForNewBrushes()
+        {
+            ChiselEditorSettings.MatchSurface = true;
+            Assert.That(ChiselPolygonDecalOverlay.ShownMaterial(floorMaterial), Is.EqualTo(floorMaterial), "over a surface");
+            Assert.That(ChiselPolygonDecalOverlay.ShownMaterial(null), Is.EqualTo(active), "over none");
+            ChiselSurfaceBrowserPrefs.ActiveMaterial = null;
+            Assert.That(ChiselPolygonDecalOverlay.ShownMaterial(null), Is.EqualTo(ChiselProjectSettings.DefaultWallMaterial), "without an active one");
+        }
+
         // what a new brush gets when it doesn't match a surface: the active material, the default wall material when
         // there is none
         [Test]

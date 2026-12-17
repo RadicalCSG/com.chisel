@@ -15,11 +15,39 @@ namespace Chisel.Editors
     {
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
-            return EditorGUIUtility.singleLineHeight;
+            return IsCollected(property, fieldInfo.FieldType) ? ChiselIconRows.NoHeight : EditorGUIUtility.singleLineHeight;
         }
 
-        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
+        internal static bool IsCollected(SerializedProperty property, System.Type enumType)
         {
+            return ChiselIconRows.InGroup && property.propertyType == SerializedPropertyType.Enum && IconsOf(enumType, property.enumNames) != null;
+        }
+
+        /// <summary>The same on a row of its own in the layout, or with the other settings with icons in its group</summary>
+        internal static void LayoutField(SerializedProperty property, GUIContent label, System.Type enumType)
+        {
+            if (IsCollected(property, enumType) ? ChiselIconRows.AddsIcons : !ChiselIconRows.AddsIcons)
+                Field(ChiselIconRows.AddsIcons ? default : EditorGUILayout.GetControlRect(), property, label, enumType);
+        }
+
+        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label) => Field(position, property, label, fieldInfo.FieldType);
+
+        /// <summary>A property of an enum type as its label and a row of buttons</summary>
+        internal static void Field(Rect position, SerializedProperty property, GUIContent label, System.Type enumType)
+        {
+            if (IsCollected(property, enumType))
+            {
+                // the property given may be moved on to the next one
+                var own   = property.Copy();
+                var looks = IconsOf(enumType, property.enumNames);
+                ChiselIconRows.Add(label, looks, (rect, name) =>
+                {
+                    using (new EditorGUI.PropertyScope(rect, GUIContent.none, own))
+                        ValueButtons(rect, own, looks, name);
+                });
+                return;
+            }
+
             using var scope = new EditorGUI.PropertyScope(position, label, property);
             position = EditorGUI.PrefixLabel(position, scope.content);
             if (property.propertyType != SerializedPropertyType.Enum)
@@ -36,9 +64,9 @@ namespace Chisel.Editors
             EditorGUI.indentLevel = 0;
             try
             {
-                var icons = IconsOf(fieldInfo.FieldType, property.enumNames);
+                var icons = IconsOf(enumType, property.enumNames);
                 if (icons != null)
-                    IconButtons(position, property, icons);
+                    ValueButtons(position, property, icons);
                 else
                     NameButtons(position, property, names);
             }
@@ -48,20 +76,50 @@ namespace Chisel.Editors
             }
         }
 
-        // as the placement toggles and the operation choices are: icons, right aligned
-        static void IconButtons(Rect position, SerializedProperty property, GUIContent[][] icons)
+        static void ValueButtons(Rect position, SerializedProperty property, GUIContent[][] icons, string name = null)
         {
-            var chosen = property.hasMultipleDifferentValues ? -1 : property.enumValueIndex;
-            var size   = ToggleFlagsPropertyDrawer.Styles.kButtonSize;
-            var x      = Mathf.Max(position.x, position.xMax - icons.Length * size);
+            var chosen  = property.hasMultipleDifferentValues ? -1 : property.enumValueIndex;
+            var clicked = IconButtons(position, chosen, icons, name);
+            if (clicked != chosen)
+                property.enumValueIndex = clicked;
+        }
+
+        // as the placement toggles and the operation choices are: icons (inactive, active), right aligned. Returns the one
+        // clicked, else the one that was chosen (-1: none). With a name, what they set, that is in their tooltips
+        internal static int IconButtons(Rect position, int chosen, GUIContent[][] icons, string name = null)
+        {
+            var clicked = chosen;
             using var iconSize = new EditorGUIUtility.IconSizeScope(ToggleFlagsPropertyDrawer.Styles.kIconSize);
             for (int i = 0; i < icons.Length; i++)
             {
                 var style  = i == 0 ? IconStyles.left : i == icons.Length - 1 ? IconStyles.right : IconStyles.mid;
-                var button = new Rect(x + i * size, position.y, size, position.height);
-                if (GUI.Toggle(button, i == chosen, i == chosen ? icons[i][1] : icons[i][0], style) && i != chosen)
-                    property.enumValueIndex = i;
+                var button = IconButton(position, i, icons.Length);
+                var icon   = Named(i == chosen ? icons[i][1] : icons[i][0], button, name);
+                if (GUI.Toggle(button, i == chosen, icon, style) && i != chosen)
+                    clicked = i;
             }
+            return clicked;
+        }
+
+        // one button of the same look that is pressed while on, its icons inactive and active. Returns whether it is on
+        internal static bool IconToggle(Rect position, bool on, GUIContent[] icons, string name = null)
+        {
+            using var iconSize = new EditorGUIUtility.IconSizeScope(ToggleFlagsPropertyDrawer.Styles.kIconSize);
+            var button = IconButton(position, 0, 1);
+            return GUI.Toggle(button, on, Named(on ? icons[1] : icons[0], button, name), IconStyles.left);
+        }
+
+        // an icon with a name in front of its tooltip, while the mouse is over its button
+        static GUIContent Named(GUIContent icon, Rect button, string name)
+        {
+            return name != null && button.Contains(Event.current.mousePosition) ? new GUIContent(icon.text, icon.image, name + "\n" + icon.tooltip) : icon;
+        }
+
+        // where one of count buttons is in their row, narrower where the row has no room for them all
+        internal static Rect IconButton(Rect row, int index, int count)
+        {
+            var size = Mathf.Min(row.width / count, ToggleFlagsPropertyDrawer.Styles.kButtonSize);
+            return new Rect(row.xMax - (count - index) * size, row.y, size, row.height);
         }
 
         static class IconStyles

@@ -10,6 +10,9 @@ namespace Chisel.Editors
     public static class ChiselCompositeGUI
     {
         const int       kOperationToggleWidth   = 32;
+        const string    kAdditiveTooltip        = "Additive: adds its shape";
+        const string    kSubtractiveTooltip     = "Subtractive: cuts its shape out of what comes before it in the hierarchy";
+        const string    kIntersectingTooltip    = "Intersecting: of what comes before it in the hierarchy, keeps only what is inside its shape";
         const string    kAutomaticTooltip       = "Automatic: pulled out of a surface it adds, pushed into it it cuts (the other way round in the subtractive workflow); drawn away from any model it adds";
 
         class Styles
@@ -95,9 +98,9 @@ namespace Chisel.Editors
             if (s_Styles == null)
                 s_Styles = new Styles();
 
-            var additiveIcon        = ChiselDefaultGeneratorDetails.GetIconContent(CSGOperationType.Additive,     "Boolean Operation");
-            var subtractiveIcon     = ChiselDefaultGeneratorDetails.GetIconContent(CSGOperationType.Subtractive,  "Boolean Operation");
-            var intersectingIcon    = ChiselDefaultGeneratorDetails.GetIconContent(CSGOperationType.Intersecting, "Boolean Operation");
+            var additiveIcon        = ChiselEditorResources.GetIconContent(ChiselIcon.Additive,     kAdditiveTooltip);
+            var subtractiveIcon     = ChiselEditorResources.GetIconContent(ChiselIcon.Subtractive,  kSubtractiveTooltip);
+            var intersectingIcon    = ChiselEditorResources.GetIconContent(ChiselIcon.Intersecting, kIntersectingTooltip);
 
             using (new EditorGUIUtility.IconSizeScope(new Vector2(16, 16)))     // This ensures that the icons will be the same size on regular displays and HDPI displays
                                                                                 // Note that the loaded images are different sizes on different displays

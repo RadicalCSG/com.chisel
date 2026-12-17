@@ -36,6 +36,7 @@ namespace Chisel.Core
 
         // across, as wide in both directions, or with a width and a depth of its own
         [Tooltip("Whether it can be wider one way than the other; otherwise its diameter is the same all round")]
+        [BoolToggleIcons("Outline", "outline_circle", "Round: as wide in every direction", "outline_ellipse", "Elliptical: a width and a depth of its own")]
         public bool     isElliptical;
 
         // its width and, when elliptical, its depth on the same row
@@ -70,7 +71,7 @@ namespace Chisel.Core
             diameterX = diameterZ = math.max(math.abs(diameterX), math.abs(diameterZ));
         }
 
-        const float kHeightEpsilon = 0.001f;
+        internal const float kHeightEpsilon = 0.001f;
 
         public readonly bool  HaveRoundedTop		{ get { return topSegments > 0 && topHeight > kHeightEpsilon; } }
         public readonly bool  HaveRoundedBottom	{ get { return bottomSegments > 0 && bottomHeight > kHeightEpsilon; } }
