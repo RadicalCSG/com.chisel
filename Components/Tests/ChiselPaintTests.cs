@@ -706,7 +706,13 @@ namespace Chisel.Components.Tests
             return default;
         }
 
-        // New values on the same grid are copied into the mesh without building the brush again; a new grid builds it
+        // Building the box's brush again leaves the mark behind: a new buffer can get the address of the one it replaces, so
+        // comparing the two can't tell them apart. Set in what the diagnostics show, which nothing else reads
+        const int kBuiltMark = 12345;
+        static void MarkBuilt(ChiselModelComponent model, ChiselBoxComponent box)     => BuiltBuffer(model, box).Value.surfaces[0].hotspot.variations = kBuiltMark;
+        static bool IsBuiltAgain(ChiselModelComponent model, ChiselBoxComponent box) => BuiltBuffer(model, box).Value.surfaces[0].hotspot.variations != kBuiltMark;
+
+        // New values on the same grid are copied into the mesh without building the brush again; a new grid builds it once
         [Test]
         public void NewValues_AreDrawnWithoutBuildingTheBrush()
         {
@@ -714,18 +720,27 @@ namespace Chisel.Components.Tests
             var box   = Box(model, Vector3.zero);
             var paint = PaintTop(box, ChiselPaintAttribute.Color, ChiselPaintComponents.XYZW);
             Update();
-            var built = BuiltBuffer(model, box);
+            MarkBuilt(model, box);
 
             paint[0, 0] = new Vector4(0, 1, 1, 1);
             box.PaintChanged();
             Update();
             AssertValuesAt(RenderMesh(model), VertexAttribute.Color, new Vector3(0, 1, 0), new Vector4(0, 1, 1, 1), "the new value");
-            Assert.That(BuiltBuffer(model, box), Is.EqualTo(built), "the brush was built again for new values");
+            Assert.That(IsBuiltAgain(model, box), Is.False, "the brush was built again for new values");
 
-            box.SetSurfacePaint(ChiselSurfacePaint.Create(paint.surfaceIndex, paint.attribute, paint.components, Vector4.one,
-                                                          paint.origin, paint.cellU * 0.5f, paint.cellV * 0.5f, new Vector2Int(3, 3)));
+            var finer = ChiselSurfacePaint.Create(paint.surfaceIndex, paint.attribute, paint.components, Vector4.one,
+                                                  paint.origin, paint.cellU * 0.5f, paint.cellV * 0.5f, new Vector2Int(3, 3));
+            finer[0, 0] = new Vector4(1, 0, 0, 1);
+            box.SetSurfacePaint(finer);
             Update();
-            Assert.That(BuiltBuffer(model, box), Is.Not.EqualTo(built), "a new grid didn't build the brush");
+            Assert.That(IsBuiltAgain(model, box), Is.True, "a new grid didn't build the brush");
+
+            MarkBuilt(model, box);
+            finer[0, 0] = new Vector4(0, 0, 1, 1);
+            box.PaintChanged();
+            Update();
+            AssertValuesAt(RenderMesh(model), VertexAttribute.Color, new Vector3(0, 1, 0), new Vector4(0, 0, 1, 1), "a new value on the new grid");
+            Assert.That(IsBuiltAgain(model, box), Is.False, "the brush was built again for new values on the new grid");
         }
 
         // The grid moves with its generator
@@ -834,12 +849,12 @@ namespace Chisel.Components.Tests
             Box(model, new Vector3(1, 0, 0.5f));
             var paint = PaintTop(box, ChiselPaintAttribute.Color, ChiselPaintComponents.XYZW);
             Update();
-            var built = BuiltBuffer(model, box);
+            MarkBuilt(model, box);
 
             paint[0, 0] = new Vector4(0, 1, 1, 1);
             box.PaintChanged();
             Update();
-            Assert.That(BuiltBuffer(model, box), Is.EqualTo(built), "new values built the brush, so this didn't test them");
+            Assert.That(IsBuiltAgain(model, box), Is.False, "new values built the brush, so this didn't test them");
             var memory = ChiselTreeLookup.Value[model.Node].weldMemory;
             var id = CompactHierarchyManager.GetCompactNodeID(box.TopTreeNode);
             var slot = BrushSlots.Of(id);
