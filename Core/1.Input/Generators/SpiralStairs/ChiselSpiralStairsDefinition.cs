@@ -671,7 +671,7 @@ namespace Chisel.Core
         }
 
         // A guard rail's top and bottom, as it is built: from the line through the treads' fronts, its bottom never below the floor
-        void DrawRailSpirals(IChiselHandles handles, Color color, StairsSideType side, float apothem, int sides, in ChiselSpiralStairs built)
+        void DrawRailSpirals(IChiselHandleRenderer handles, Color color, StairsSideType side, float apothem, int sides, in ChiselSpiralStairs built)
         {
             var low   = settings.origin.y;
             var line  = low + settings.stepHeight;
@@ -727,7 +727,7 @@ namespace Chisel.Core
         }
 
         // The line up the outer cylinder through the bottom of each step's front, and the guard rails' tops and bottoms
-        void DrawSpirals(IChiselHandles handles, Color color, in ChiselSpiralStairs built)
+        void DrawSpirals(IChiselHandleRenderer handles, Color color, in ChiselSpiralStairs built)
         {
             var low         = built.origin.y;
             var outerSides  = built.outerSegments;
@@ -743,7 +743,7 @@ namespace Chisel.Core
         }
 
         // Around the sides at this distance from the middle, starting at this height, a step up per step, never below the floor
-        void DrawSpiral(IChiselHandles handles, Color color, float apothem, int sides, float bottom, float floor = float.NegativeInfinity)
+        void DrawSpiral(IChiselHandleRenderer handles, Color color, float apothem, int sides, float bottom, float floor = float.NegativeInfinity)
         {
             const int kSamplesPerSide = 4;
             var start     = math.radians(settings.startAngle);
@@ -770,7 +770,7 @@ namespace Chisel.Core
 
         // Its cylinders, which reach down to the ground also when the stairs start higher up, the line up its steps and its
         // guard rails, all as they are built. Returns the corners of the outer cylinder on its horizon (DrawCylinder)
-        internal int2 DrawOutline(IChiselHandles handles)
+        internal int2 DrawOutlineWithHorizon(IChiselHandles handles)
         {
             var built  = settings.AsBuilt;
             var color  = handles.color;
@@ -799,6 +799,14 @@ namespace Chisel.Core
                 renderer.RenderEllipse(center + Vector3.up * y, built.outerDiameter * 0.5f);
                 renderer.RenderEllipse(center + Vector3.up * y, built.innerDiameter * 0.5f);
             }
+        }
+
+        public override void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            var color = renderer.color;
+            DrawCircles(renderer);
+            DrawSpirals(renderer, color, settings.AsBuilt);
+            renderer.color = color;
         }
 
         // the scene view's button to wind the other way: the way it would wind then, seen from above
@@ -974,7 +982,7 @@ namespace Chisel.Core
 
                 var originalColor	= handles.color;
 
-                var horizon = DrawOutline(handles);
+                var horizon = DrawOutlineWithHorizon(handles);
 
                 // the total height, base included, just outside a line on the horizon; can be typed in
                 if (editing || (!angleDragged && !circleFocus && !baseEdgeFocus && !horizonFocus))

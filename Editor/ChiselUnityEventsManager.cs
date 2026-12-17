@@ -321,6 +321,7 @@ namespace Chisel.Editors
 
             //ChiselNodeHierarchyManager.firstStart = false;
             ChiselNodeHierarchyManager.UpdateAllTransformations();
+            ChiselModelManager.BuildModelsThatNoLongerMatchTheirMeshes();
             if (ChiselHotspotStore.CheckSettings())
                 ChiselProjectSettings.instance.Save();
             ChiselOutlineRenderer.Instance.OnTransformationChanged();

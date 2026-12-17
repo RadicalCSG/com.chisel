@@ -285,7 +285,13 @@ namespace Chisel.Core
         }
 
         static Vector3[] vertices = null;
-        
+
+        public override void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            if (BrushMeshFactory.GenerateCapsuleVertices(ref settings, ref vertices))
+                DrawOutline(renderer, settings, vertices, drawEnds: true);
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             var baseColor		= handles.color;

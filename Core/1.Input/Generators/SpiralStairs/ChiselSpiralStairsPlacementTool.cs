@@ -46,7 +46,7 @@ namespace Chisel.Core
                 previewDefinition.Validate();
                 var matrix = handles.matrix;
                 handles.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
-                previewDefinition.DrawOutline(handles);
+                previewDefinition.DrawOutlineWithHorizon(handles);
                 previewDefinition.DrawCircles(handles);
                 handles.matrix = matrix;
                 handles.DoRoundMeasurements(ref bounds, diameterName: "Outer Diameter");

@@ -84,6 +84,9 @@ namespace Chisel.Core
         static bool s_RemakeMeshes;
         static bool s_RebuildBrushes;
 
+        // the update that runs now makes every tree's meshes again (DebugVisualizations)
+        internal static bool RemakesEveryMesh => TreeUpdate.s_RemakeAll;
+
         // the Discarded debug visualization is shown (ExactCSGJob.collectDiscarded)
         static bool CollectDiscarded => (s_DebugVisualizations & (1 << AssignMeshesJob.kDiscardedVisualization)) != 0;
         // the User Hidden debug visualization is shown (ExactCSGJob.collectHidden)
@@ -916,7 +919,7 @@ namespace Chisel.Core
 
                             // Asked after the generators ran, so every brush has its mesh. A tree whose output is still
                             // what its input builds isn't built (see Flush(FinishMeshUpdate, CanSkipTreeUpdate)).
-                            if (!s_RemakeAll && canSkipTreeUpdate != null && canSkipTreeUpdate(tree))
+                            if (canSkipTreeUpdate != null && canSkipTreeUpdate(tree))
                             {
                                 SkipTreeUpdate(tree, treeCompactNodeID);
                                 continue;

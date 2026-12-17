@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Chisel.Core;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Chisel.Components.Tests
 {
@@ -135,6 +136,73 @@ namespace Chisel.Components.Tests
             }
         }
 
+        // A job that failed leaves a brush without the mesh its settings make, and the model without its geometry: that is
+        // no result to keep, whatever the settings hash to
+        [Test]
+        public void AModelWithABrushThatGotNoMesh_IsBuiltAgain()
+        {
+            var brush = (CSGTreeBrush)boxes[0].TopTreeNode;
+            brush.BrushMesh = BrushMeshInstance.InvalidInstance;
+            LogAssert.ignoreFailingMessages = true;     // the CSG says that the brush has no mesh
+            Update();
+            LogAssert.ignoreFailingMessages = false;
+            Assume.That(boxes[0].BuiltAShape, Is.False);
+            Save();
+            RenderableWithGeometry(models[1]).sharedMesh.bounds = kMarker;
+            Reopen();
+
+            Assert.That(boxes[0].TopTreeNode.Valid, Is.True, "the model kept what the failed build left");
+            Assert.That(boxes[0].BuiltAShape, Is.True);
+            Assert.That(RenderableWithGeometry(models[0]).sharedMesh.vertexCount, Is.GreaterThan(0));
+            Assert.That(IsMarked(models[1]), Is.True, "the model whose brushes all have a mesh was built again");
+        }
+
+        // Its problem is only known once it is built
+        [Test]
+        public void AGeneratorThatMakesNoShape_StillSaysSoWhenItsSceneIsOpenedAgain()
+        {
+            var shapeObject = new GameObject("Shape");
+            shapeObject.transform.SetParent(roots[0].transform, false);
+            var shape = shapeObject.AddComponent<ChiselExtrudedShapeComponent>();
+            shape.definition.shape = new Curve2D(new CurveControlPoint2D(0, 0), new CurveControlPoint2D(1, 0), new CurveControlPoint2D(2, 0));
+            shape.OnValidate();
+            Update();
+            Assume.That(shape.Problem, Is.EqualTo(ChiselShapeProblem.NoShape));
+            Save();
+            Reopen();
+
+            Assert.That(shape.Problem, Is.EqualTo(ChiselShapeProblem.NoShape));
+            Assert.That(WarningsOf(shape), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void AModelThatKeptItsMeshes_HasNoWarningsOnItsGenerators()
+        {
+            Save();
+            Reopen();
+            foreach (var box in boxes)
+            {
+                Assume.That(box.TopTreeNode.Valid, Is.False, "nothing was skipped");
+                Assert.That(WarningsOf(box), Is.Empty);
+            }
+        }
+
+        sealed class Warnings : IChiselMessageHandler
+        {
+            public readonly List<string> messages = new();
+            public MessageDestination Destination => MessageDestination.Hierarchy;
+            public void SetTitle(string name, UnityEngine.Object reference) { }
+            public void Warning(string message, Action buttonAction, string buttonText) { messages.Add(message); }
+            public void Warning(string message) { messages.Add(message); }
+        }
+
+        static List<string> WarningsOf(ChiselGeneratorComponent generator)
+        {
+            var warnings = new Warnings();
+            generator.GetMessages(warnings);
+            return warnings.messages;
+        }
+
         [Test]
         public void AModelThatKeptItsMeshes_CanBePicked()
         {
@@ -208,6 +276,217 @@ namespace Chisel.Components.Tests
             Update();
             Assert.That(CompactHierarchyManager.IsTreeUpdateSkipped(models[0].Node), Is.False);
             Assert.That(IsMarked(models[0]), Is.False, "the changed model wasn't built");
+            Assert.That(IsMarked(models[1]), Is.True, "the model that didn't change was built too");
+        }
+
+        // What a move in the editor does (ChiselUnityEventsManager)
+        [Test]
+        public void AModelThatKeptItsMeshes_IsBuiltWhenABrushIsMoved()
+        {
+            Save();
+            MarkSavedMeshes();
+            Reopen();
+            Assume.That(ChiselModelManager.HasNoNodes(models[0]), Is.True, "nothing was skipped");
+            boxes[0].transform.localPosition += new Vector3(0, 1, 0);
+            ChiselNodeHierarchyManager.NotifyTransformationChanged(new HashSet<ChiselNodeComponent> { boxes[0] });
+            Update();
+            Assert.That(IsMarked(models[0]), Is.False, "the model kept the meshes of where the box was");
+            Assert.That(RenderableWithGeometry(models[0]).sharedMesh.bounds.center.y - boxes[0].transform.localPosition.y,
+                        Is.EqualTo(RenderableWithGeometry(models[0]).sharedMesh.bounds.extents.y).Within(0.001f), "the box isn't drawn where it is");
+            Assert.That(IsMarked(models[1]), Is.True, "the model that didn't change was built too");
+        }
+
+        // Moving the model moves its meshes along: there is nothing to build
+        [Test]
+        public void AModelThatKeptItsMeshes_KeepsThemWhenItIsMovedItself()
+        {
+            Save();
+            MarkSavedMeshes();
+            Reopen();
+            models[0].transform.localPosition += new Vector3(0, 1, 0);
+            ChiselNodeHierarchyManager.NotifyTransformationChanged(new HashSet<ChiselNodeComponent> { models[0] });
+            Update();
+            Assert.That(IsMarked(models[0]), Is.True, "the moved model was built again");
+        }
+
+        // The CSG of a model without its nodes has nothing in it: running it would remove the model's geometry
+        [Test]
+        public void AModelThatKeptItsMeshes_IsBuiltWholeWhenItsTreeIsMarkedChanged()
+        {
+            Save();
+            MarkSavedMeshes();
+            Reopen();
+            models[0].Node.SetDirty();
+            ChiselModelManager.Instance.UpdateModels();
+            Assert.That(IsMarked(models[0]), Is.True, "the CSG ran on a model without its nodes");
+            Update();
+            Assert.That(RenderableWithGeometry(models[0]).sharedMesh.vertexCount, Is.EqualTo(24), "the box is gone");
+            Assert.That(IsMarked(models[0]), Is.False, "the model wasn't built");
+            Assert.That(IsMarked(models[1]), Is.True, "the other model was built too");
+        }
+
+        // What the Surface Browser and the material watcher call after they changed a generator
+        [Test]
+        public void AModelThatKeptItsMeshes_IsBuiltWhenAGeneratorIsMarkedChanged()
+        {
+            Save();
+            MarkSavedMeshes();
+            Reopen();
+            boxes[0].SetDirty();
+            Update();
+            Assert.That(IsMarked(models[0]), Is.False, "the generator's model wasn't built");
+            Assert.That(IsMarked(models[1]), Is.True, "the other model was built too");
+        }
+
+        [Test]
+        public void AModelThatKeptItsMeshes_IsBuiltWhenADecalIsAdded()
+        {
+            Save();
+            MarkSavedMeshes();
+            Reopen();
+            var decal = new GameObject("Decal");
+            decal.transform.SetParent(roots[0].transform, false);
+            decal.AddComponent<ChiselDecalComponent>();
+            Update();
+            Assert.That(RenderableWithGeometry(models[0]).sharedMesh.vertexCount, Is.GreaterThanOrEqualTo(24), "the box is gone");
+            Assert.That(IsMarked(models[1]), Is.True, "the other model was built too");
+        }
+
+        public enum DecalChange { Moved, Resized, GivenAnotherMaterial, Disabled }
+
+        // All of the model is built, as a rebuild would, not only where the decal was or is
+        [Test]
+        public void AModelThatKeptItsMeshes_IsBuiltWhenItsDecalChanges([Values] DecalChange change)
+        {
+            var decalObject = new GameObject("Decal");
+            var material    = new Material(Shader.Find("Hidden/InternalErrorShader"));
+            var other       = new Material(Shader.Find("Hidden/InternalErrorShader"));
+            try
+            {
+                // Looking down onto the top face of the box, which is the unit cube at the model's origin
+                decalObject.transform.SetParent(roots[0].transform, false);
+                decalObject.transform.localPosition = new Vector3(0.5f, 1.0f, 0.5f);
+                decalObject.transform.localRotation = Quaternion.Euler(90, 0, 0);
+                var decal = decalObject.AddComponent<ChiselDecalComponent>();
+                decal.Material = material;
+                decal.Size = new Vector3(0.5f, 0.5f, 0.5f);
+                Update();
+                var before = VerticesOf(models[0]);
+                Save();
+                MarkSavedMeshes();
+                Reopen();
+                Assume.That(boxes[0].TopTreeNode.Valid, Is.False, "nothing was skipped");
+
+                switch (change)
+                {
+                    case DecalChange.Moved:                decalObject.transform.localPosition += new Vector3(0.125f, 0, 0); break;
+                    case DecalChange.Resized:              decal.Size = new Vector3(0.25f, 0.25f, 0.5f); break;
+                    case DecalChange.GivenAnotherMaterial: decal.Material = other; break;
+                    case DecalChange.Disabled:             decalObject.SetActive(false); break;
+                }
+                Update();
+
+                var after = VerticesOf(models[0]);
+                Assert.That(boxes[0].TopTreeNode.Valid, Is.True, "the model wasn't built");
+                Assert.That(after, Is.Not.EqualTo(before), "the decal is where it was");
+                Assert.That(IsMarked(models[1]), Is.True, "the other model was built too");
+                ChiselNodeHierarchyManager.Rebuild();
+                Update();
+                Assert.That(after, Is.EqualTo(VerticesOf(models[0])), "not what a rebuild makes");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(decalObject);
+                UnityEngine.Object.DestroyImmediate(material);
+                UnityEngine.Object.DestroyImmediate(other);
+                Update();
+            }
+        }
+
+        // Every vertex the model draws with the material it is drawn with, in an order that doesn't depend on the build
+        static List<string> VerticesOf(ChiselModelComponent model)
+        {
+            var found = new List<string>();
+            foreach (var renderable in model.generated.renderables)
+            {
+                if (renderable == null || renderable.invalid || renderable.sharedMesh.vertexCount == 0)
+                    continue;
+                var vertices  = renderable.sharedMesh.vertices;
+                var materials = renderable.meshRenderer.sharedMaterials;
+                for (int i = 0; i < renderable.sharedMesh.subMeshCount; i++)
+                {
+                    foreach (var index in renderable.sharedMesh.GetIndices(i))
+                        found.Add($"{materials[i].GetEntityId()} {vertices[index]:F3}");
+                }
+            }
+            found.Sort(StringComparer.Ordinal);
+            return found;
+        }
+
+        // A debug view's meshes aren't saved, so showing one builds every model
+        [Test]
+        public void ModelsThatKeptTheirMeshes_AreWhole_WhenADebugViewIsShown([Values] bool shownBeforeOpening)
+        {
+            var before = CompactHierarchyManager.DebugVisualizations;
+            try
+            {
+                CompactHierarchyManager.DebugVisualizations = 0;
+                Update();
+                Save();
+                MarkSavedMeshes();
+                if (shownBeforeOpening)
+                    Reopen(() => CompactHierarchyManager.DebugVisualizations = ~0);
+                else
+                {
+                    Reopen();
+                    CompactHierarchyManager.DebugVisualizations = ~0;
+                    Update();
+                }
+                foreach (var model in models)
+                {
+                    Assert.That(RenderableWithGeometry(model).sharedMesh.vertexCount, Is.EqualTo(24), "the box is gone");
+                    Assert.That(IsMarked(model), Is.False, "the model wasn't built");
+                }
+            }
+            finally
+            {
+                CompactHierarchyManager.DebugVisualizations = before;
+            }
+        }
+
+        [Test]
+        public void AModelThatKeptItsMeshes_IsEmptyWithoutItsOnlyBrush([Values] bool deleted)
+        {
+            Save();
+            Reopen();
+            Assume.That(ChiselModelManager.HasNoNodes(models[0]), Is.True, "nothing was skipped");
+            if (deleted)
+                UnityEngine.Object.DestroyImmediate(boxes[0].gameObject);
+            else
+                boxes[0].gameObject.SetActive(false);
+            Update();
+            foreach (var renderable in models[0].generated.renderables)
+            {
+                if (renderable != null && !renderable.invalid)
+                    Assert.That(renderable.sharedMesh.vertexCount, Is.Zero, "the box is still drawn");
+            }
+        }
+
+        // An undo doesn't say what it changed, so only the models that no longer match their meshes are built
+        [Test]
+        public void AModelThatKeptItsMeshes_IsBuiltAfterAnUndo_OnlyWhenTheUndoChangedIt()
+        {
+            Save();
+            MarkSavedMeshes();
+            Reopen();
+            ChiselModelManager.BuildModelsThatNoLongerMatchTheirMeshes();
+            Update();
+            Assert.That(IsMarked(models[0]), Is.True, "a model was built though nothing changed");
+
+            boxes[0].transform.localPosition += new Vector3(0, 1, 0);
+            ChiselModelManager.BuildModelsThatNoLongerMatchTheirMeshes();
+            Update();
+            Assert.That(IsMarked(models[0]), Is.False, "the model kept the meshes of where the box was");
             Assert.That(IsMarked(models[1]), Is.True, "the model that didn't change was built too");
         }
 

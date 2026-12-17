@@ -177,19 +177,11 @@ namespace Chisel.Editors
         readonly Dictionary<CSGTreeBrush, CSGOperationType>  brushCarving		    = new();
         // the brushes of generators with a problem (ChiselGeneratorComponent.Problem), drawn always, in its color
         readonly Dictionary<CSGTreeBrush, ChiselShapeProblem> brushProblems	    = new();
-        // generators whose settings make no shape: drawn as their last good shape, or as a box without one
+        // generators whose settings make no shape: drawn as their settings describe it, or as a box when they describe nothing
         readonly List<ChiselGeneratorComponent>              shapelessGenerators    = new();
-        // the selected generators with a shape, whose outlines are kept as their last good shape
-        readonly List<ChiselGeneratorComponent>              selectedGenerators     = new();
-        readonly List<ChiselGeneratorComponent>              unusedLastGoodShapes   = new();
-
-        // What a generator's outline was while it had a shape, in its own space
-        sealed class LastGoodShape
-        {
-            public readonly List<ChiselWireframe> wireframes  = new();
-            public readonly List<Matrix4x4>       toGenerator = new();
-        }
-        readonly Dictionary<ChiselGeneratorComponent, LastGoodShape> lastGoodShapes = new();
+        // the lines of all of them, each in its own space, and where those of each end
+        readonly ChiselOutlineLines                          shapelessLines         = new();
+        readonly List<int>                                   shapelessLinesEnd      = new();
 
         // kept from one update to the next, so they're not made again every time
         readonly Dictionary<CSGTreeBrush, BrushOutline>      carvingOutlines	    = new();
@@ -393,9 +385,7 @@ namespace Chisel.Editors
             carvingOutlines.Clear();
             shapeOutlines.Clear();
             brushProblems.Clear();
-            shapelessGenerators.Clear();
-            selectedGenerators.Clear();
-            lastGoodShapes.Clear();
+            ForgetShapeless();
 
             s_UpdateBrushSelection = true;
             s_UpdateBrushWireframe = false;
@@ -412,7 +402,6 @@ namespace Chisel.Editors
             brushDirectlySelected.Clear();
             brushSelected.Clear();
             brushLocked.Clear();
-            selectedGenerators.Clear();
             locksVersion = ChiselEditability.LocksVersion;
             foreach (var shape in shapeOutlines.Values)
             {
@@ -465,8 +454,6 @@ namespace Chisel.Editors
                                 var transform = ChiselNodeHierarchyManager.FindModelTransformOfTransform(node.hierarchyItem.Transform);
                                 var asAShape  = IsOutlinedAsAShape(node);
                                 var locked    = ChiselEditability.IsLocked(node);
-                                if (!selectedGenerators.Contains(node))
-                                    selectedGenerators.Add(node);
                                 if (asAShape)
                                     MarkShape(node, transform, selected: true, locked, CSGOperationType.Additive);
                                 foreach (var treeBrush in foundTreeBrushes)
@@ -497,13 +484,12 @@ namespace Chisel.Editors
                 }
             }
             brushProblems.Clear();
-            shapelessGenerators.Clear();
+            ForgetShapeless();
             foreach (var sceneHierarchy in ChiselNodeHierarchyManager.sceneHierarchies.Values)
             {
                 foreach (var item in sceneHierarchy.RootItems)
                     FindProblems(item);
             }
-            ForgetUnusedLastGoodShapes();
 
             // the outlines of brushes no longer shown aren't kept
             if (carvingOutlines.Count > brushCarving.Count)
@@ -620,7 +606,7 @@ namespace Chisel.Editors
         }
 
         // The generators under item with a problem (ChiselGeneratorComponent.Problem): those that made no shape are drawn
-        // as their last good shape, the others as their brushes or shape
+        // as their settings describe it, the others as their brushes or shape
         void FindProblems(ChiselHierarchyItem item)
         {
             var component = item.Component;
@@ -630,7 +616,7 @@ namespace Chisel.Editors
             {
                 var problem = generator.Problem;
                 if (problem == ChiselShapeProblem.NoShape)
-                    shapelessGenerators.Add(generator);
+                    AddShapeless(generator);
                 else if (problem != ChiselShapeProblem.None)
                     AddProblemOutlines(generator, problem);
             }
@@ -657,73 +643,46 @@ namespace Chisel.Editors
             generatorBrushes.Clear();
         }
 
-        // a last good shape is kept while its generator is selected or has none
-        void ForgetUnusedLastGoodShapes()
+        static readonly Bounds kShapelessBox = new(Vector3.one * 0.5f, Vector3.one);
+
+        void AddShapeless(ChiselGeneratorComponent generator)
         {
-            foreach (var generator in lastGoodShapes.Keys)
+            var start = shapelessLines.points.Count;
+            generator.AddOutline(shapelessLines);
+            if (shapelessLines.points.Count == start)
             {
-                if (!generator || (!selectedGenerators.Contains(generator) && !shapelessGenerators.Contains(generator)))
-                    unusedLastGoodShapes.Add(generator);
+                shapelessLines.matrix = Matrix4x4.identity;
+                shapelessLines.RenderBox(kShapelessBox);
             }
-            foreach (var generator in unusedLastGoodShapes)
-                lastGoodShapes.Remove(generator);
-            unusedLastGoodShapes.Clear();
+            shapelessGenerators.Add(generator);
+            shapelessLinesEnd.Add(shapelessLines.points.Count);
         }
 
-        // The outlines of the selected generators that have a shape, as they are now, in each generator's own space
-        void KeepLastGoodShapes()
+        void ForgetShapeless()
         {
-            foreach (var generator in selectedGenerators)
-            {
-                if (!generator || !generator.BuiltAShape)
-                    continue;
-                if (!lastGoodShapes.TryGetValue(generator, out var lastGood))
-                    lastGoodShapes[generator] = lastGood = new LastGoodShape();
-                lastGood.wireframes.Clear();
-                lastGood.toGenerator.Clear();
-                var modelTransform  = ChiselNodeHierarchyManager.FindModelTransformOfTransform(generator.hierarchyItem.Transform);
-                var modelToWorld    = modelTransform ? modelTransform.localToWorldMatrix : Matrix4x4.identity;
-                var worldToGenerator = generator.transform.worldToLocalMatrix;
-                if (shapeOutlines.TryGetValue(generator.TopTreeNode, out var shape) && shape.wireframe != null)
-                {
-                    lastGood.wireframes.Add(shape.wireframe);
-                    lastGood.toGenerator.Add(worldToGenerator * modelToWorld * (Matrix4x4)shape.node.NodeToTreeSpaceMatrix);
-                    continue;
-                }
-                generatorBrushes.Clear();
-                ChiselModelManager.Instance.GetAllTreeBrushes(generator, generatorBrushes);
-                foreach (var brush in generatorBrushes)
-                {
-                    if (!brushOutlines.TryGetValue(new BrushOutline(null, brush), out var wireframe) || wireframe == null)
-                        continue;
-                    lastGood.wireframes.Add(wireframe);
-                    lastGood.toGenerator.Add(worldToGenerator * modelToWorld * (Matrix4x4)brush.NodeToTreeSpaceMatrix);
-                }
-                generatorBrushes.Clear();
-            }
+            shapelessGenerators.Clear();
+            shapelessLines.points.Clear();
+            shapelessLinesEnd.Clear();
         }
 
-        static readonly Vector3[] kBoxCorners =
+        // Where the lines of a generator that made no shape are in shapelessLines, and what puts them in the world
+        void GetShapelessLines(int index, out int start, out int end, out Matrix4x4 toWorld)
         {
-            new(0, 0, 0), new(1, 0, 0), new(1, 0, 1), new(0, 0, 1),
-            new(0, 1, 0), new(1, 1, 0), new(1, 1, 1), new(0, 1, 1)
-        };
+            start   = index == 0 ? 0 : shapelessLinesEnd[index - 1];
+            end     = shapelessLinesEnd[index];
+            toWorld = shapelessGenerators[index].GlobalTransformation;
+        }
 
-        // A generator that made no shape: its last good shape, or a box of one unit in its own space without one
-        void DrawShapeless(ChiselGeneratorComponent generator, Color color)
+        void DrawShapeless(Color color)
         {
-            var toWorld = generator.transform.localToWorldMatrix;
-            if (lastGoodShapes.TryGetValue(generator, out var lastGood) && lastGood.wireframes.Count > 0)
+            var points = shapelessLines.points;
+            for (int g = 0; g < shapelessGenerators.Count; g++)
             {
-                for (int i = 0; i < lastGood.wireframes.Count; i++)
-                    brushOutlineRenderer.DrawOutlines(toWorld * lastGood.toGenerator[i], lastGood.wireframes[i], color, thickness: 1.0f, onlyInnerLines: false);
-                return;
-            }
-            for (int i = 0; i < 4; i++)
-            {
-                brushOutlineRenderer.DrawLine(toWorld, kBoxCorners[i],     kBoxCorners[(i + 1) % 4],     color);
-                brushOutlineRenderer.DrawLine(toWorld, kBoxCorners[i + 4], kBoxCorners[(i + 1) % 4 + 4], color);
-                brushOutlineRenderer.DrawLine(toWorld, kBoxCorners[i],     kBoxCorners[i + 4],           color);
+                if (!shapelessGenerators[g])
+                    continue;
+                GetShapelessLines(g, out var start, out var end, out var toWorld);
+                for (int i = start; i < end; i += 2)
+                    brushOutlineRenderer.DrawLine(toWorld, points[i], points[i + 1], color);
             }
         }
 
@@ -908,7 +867,6 @@ namespace Chisel.Editors
                 else if (shape.wireframe.Dirty)
                     shape.wireframe.UpdateWireframe();
             }
-            KeepLastGoodShapes();
             s_UpdateBrushLineCache = true;
         }
 
@@ -968,11 +926,17 @@ namespace Chisel.Editors
             return false;
         }
 
-        // a generator that made no shape is drawn: as its last good shape (true), or as a box
-        internal bool IsDrawnShapeless(ChiselGeneratorComponent generator, out bool asItsLastGoodShape)
+        // whether a generator is drawn as one that made no shape, and the lines it is drawn with in the world, added to lines
+        // when given
+        internal bool TryGetShapelessLines(ChiselGeneratorComponent generator, List<Vector3> lines)
         {
-            asItsLastGoodShape = lastGoodShapes.TryGetValue(generator, out var lastGood) && lastGood.wireframes.Count > 0;
-            return shapelessGenerators.Contains(generator);
+            var index = shapelessGenerators.IndexOf(generator);
+            if (index < 0)
+                return false;
+            GetShapelessLines(index, out var start, out var end, out var toWorld);
+            for (int i = start; lines != null && i < end; i++)
+                lines.Add(toWorld.MultiplyPoint3x4(shapelessLines.points[i]));
+            return true;
         }
 
         internal bool HasOutline(CSGTreeBrush brush)
@@ -1117,11 +1081,7 @@ namespace Chisel.Editors
                             brushOutlineRenderer.DrawSimpleOutlines(transformation, shape.wireframe, shape.selected && !shapeProblem ? ColorManager.UnselectedOutlineColor : color);
                     }
                 }
-                foreach (var generator in shapelessGenerators)
-                {
-                    if (generator)
-                        DrawShapeless(generator, ColorManager.ProblemOutlineColor);
-                }
+                DrawShapeless(ColorManager.ProblemOutlineColor);
                 brushOutlineRenderer.End();
             }
         }

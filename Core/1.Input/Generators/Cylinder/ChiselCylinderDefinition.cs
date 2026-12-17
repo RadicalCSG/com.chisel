@@ -648,6 +648,13 @@ namespace Chisel.Core
             }
         }
 
+        public override void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            Vector3[] vertices = null;
+            settings.GetVertices(ref vertices);
+            DrawOutline(renderer, settings, vertices);
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             // Store our allocated handles in generatorState to avoid reallocating them every frame

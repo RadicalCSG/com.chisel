@@ -131,14 +131,25 @@ namespace Chisel.Components
 		static bool CanSkipTreeUpdate(CSGTree tree)
 		{
 			var instance = Instance;
-			if (!instance.s_SavedOutputCandidates.Remove(tree, out var model) || !model)
-				return false;
+			if (instance.s_SavedOutputCandidates.Remove(tree, out var model) && HasNoNodes(model))
+			{
+				instance.s_SkippedModels.Add(model);
+				// the meshes to make again aren't saved with the model
+				if (CompactHierarchyManager.RemakesEveryMesh)
+					BuildTheNodesOf(model);
+				return true;
+			}
 
-			if (!instance.s_ModelsWithoutNodes.Contains(model))
-				return false;
-
-			instance.s_SkippedModels.Add(model);
-			return true;
+			// Something changed the tree of a model whose generators aren't in it: running the CSG on it would remove the
+			// model's geometry, so it keeps its meshes until the next update has made the nodes
+			foreach (var withoutNodes in instance.s_ModelsWithoutNodes)
+			{
+				if (!withoutNodes || withoutNodes.Node != tree)
+					continue;
+				BuildTheNodesOf(withoutNodes);
+				return true;
+			}
+			return false;
 		}
 
 		readonly static CanSkipTreeUpdate canSkipTreeUpdateMethod = (CanSkipTreeUpdate)CanSkipTreeUpdate;
@@ -155,6 +166,7 @@ namespace Chisel.Components
 				return false;
 			var generated = model.generated;
 			return generated != null &&
+				   generated.everyShapeWasBuilt &&
 				   generated.componentInputHash.isValid &&
 				   generated.IsValid() &&
 				   GetComponentInputHash(model) == generated.componentInputHash;
@@ -225,6 +237,17 @@ namespace Chisel.Components
 			instance.s_ModelsBeingAsked.Clear();
 			return true;
 		}
+
+		/// <summary>Asks for the models without nodes whose meshes are no longer what their input builds. For an undo,
+		/// which doesn't say what it changed. Working that out reads the whole model, so it isn't for what does.</summary>
+		public static void BuildModelsThatNoLongerMatchTheirMeshes()
+		{
+			foreach (var model in Instance.s_ModelsWithoutNodes)
+			{
+				if (model && !WasAskedToBuild(model) && !KeepsItsSavedMeshes(model))
+					BuildTheNodesOf(model);
+			}
+		}
 #else
 		// A player keeps no saved meshes - the skip above is an editor feature - so every model builds its CSG, none is
 		// ever without nodes, and there is nothing to ask for
@@ -235,6 +258,7 @@ namespace Chisel.Components
 		internal static void BuildTheNodesOf(ChiselModelComponent model) { }
 		public static void BuildTheNodesOfNow(ChiselModelComponent model) { }
 		internal static bool BuildTheNodesOfEveryModel() { return false; }
+		public static void BuildModelsThatNoLongerMatchTheirMeshes() { }
 #endif
 
 		// Called when the model's tree is made: a model that was loaded may keep its saved meshes (see CanSkipTreeUpdate)
@@ -871,11 +895,14 @@ namespace Chisel.Components
 		/// same input (see <see cref="CompactHierarchyManager.GetTreeInputHash"/>), and the version of the code that
 		/// builds them. Invalid for a model without a tree.
 		/// </summary>
-		public static Hash128 GetInputHash(ChiselModelComponent model)
+		public static Hash128 GetInputHash(ChiselModelComponent model) { return GetInputHash(model, out _); }
+
+		static Hash128 GetInputHash(ChiselModelComponent model, out bool everyBrushHasAMesh)
 		{
+			everyBrushHasAMesh = false;
 			if (!model || !model.Node.Valid)
 				return default;
-			var hash = CompactHierarchyManager.GetTreeInputHash(model.Node, surfaceParameterIdentityMethod);
+			var hash = CompactHierarchyManager.GetTreeInputHash(model.Node, surfaceParameterIdentityMethod, out everyBrushHasAMesh);
 			if (!hash.isValid)
 				return default;
 			AppendEnvironment(ref hash);
@@ -1068,11 +1095,36 @@ namespace Chisel.Components
 					continue;
 				if (HasNoNodes(model))
 					continue;
-				var settled = !updating && model.Node.Valid && !model.Node.Dirty;
-				model.generated.inputHash          = settled ? GetInputHash(model) : default;
-				model.generated.componentInputHash = settled ? GetComponentInputHash(model) : default;
+				if (!updating && model.Node.Valid && !model.Node.Dirty)
+					StoreInputHashes(model);
+				else
+				{
+					model.generated.inputHash          = default;
+					model.generated.componentInputHash = default;
+					model.generated.everyShapeWasBuilt = false;
+				}
 			}
 			ChiselRenderObjects.StorePendingSelectionOwners();
+		}
+
+		internal static void StoreInputHashes(ChiselModelComponent model)
+		{
+			model.generated.inputHash          = GetInputHash(model, out var everyBrushHasAMesh);
+			model.generated.componentInputHash = GetComponentInputHash(model);
+			model.generated.everyShapeWasBuilt = everyBrushHasAMesh && EveryGeneratorHasAShape(model);
+		}
+
+		// A generator of several brushes that made none leaves an empty branch, which no brush of the tree tells
+		static bool EveryGeneratorHasAShape(ChiselModelComponent model)
+		{
+			using var _ = UnityEngine.Pool.ListPool<ChiselGeneratorComponent>.Get(out var generators);
+			model.GetComponentsInChildren(generators);
+			foreach (var generator in generators)
+			{
+				if (generator.TopTreeNode.Valid && !generator.BuiltAShape && generator.hierarchyItem.Model == model)
+					return false;
+			}
+			return true;
 		}
 
 		[UnityEditor.InitializeOnLoadMethod]

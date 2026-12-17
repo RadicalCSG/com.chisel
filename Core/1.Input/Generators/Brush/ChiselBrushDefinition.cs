@@ -320,6 +320,33 @@ namespace Chisel.Core
         {
         }
 
+        // an invalid brush can have anything in it: what doesn't refer to something in it is left out
+        public void DrawOutline(IChiselHandleRenderer renderer)
+        {
+            var vertices  = brushOutline?.vertices;
+            var halfEdges = brushOutline?.halfEdges;
+            var polygons  = brushOutline?.polygons;
+            if (vertices == null || halfEdges == null || polygons == null)
+                return;
+            foreach (var polygon in polygons)
+            {
+                var last = polygon.firstEdge + polygon.edgeCount - 1;
+                if (polygon.firstEdge < 0 || polygon.edgeCount < 2 || last >= halfEdges.Length)
+                    continue;
+                for (int previous = last, edge = polygon.firstEdge; edge <= last; previous = edge, edge++)
+                {
+                    var from = halfEdges[previous].vertexIndex;
+                    var to   = halfEdges[edge].vertexIndex;
+                    var twin = halfEdges[edge].twinIndex;
+                    // drawn by its twin, when that has the same two vertices
+                    if (twin >= 0 && twin < edge && halfEdges[twin].vertexIndex == from && halfEdges[twin].twinIndex == edge)
+                        continue;
+                    if (from >= 0 && from < vertices.Length && to >= 0 && to < vertices.Length)
+                        renderer.RenderLine(vertices[from], vertices[to]);
+                }
+            }
+        }
+
 		public void GetMessages(IChiselMessageHandler messages)
         {
             if (!IsValid || !ValidState)

@@ -105,6 +105,8 @@ namespace Chisel.Components
 
         public override UnityEngine.Hash128 GetDefinitionInputHash() { return definition.GetInputHash(); }
 
+        public override void AddOutline(ChiselOutlineLines lines) { lines.Add(definition); }
+
         public override string GetSurfaceName(int descriptionIndex) { return definition.GetSurfaceName(descriptionIndex); }
         public override bool IsSurfaceUsed(int descriptionIndex) { return definition.IsSurfaceUsed(descriptionIndex); }
         public override bool IsSurfaceListed(int descriptionIndex)
@@ -1381,6 +1383,10 @@ namespace Chisel.Components
             }
         }
 
+        /// <summary>Adds the lines of the shape its settings describe, whether they could be built or not, in the space of
+        /// <see cref="GlobalTransformation"/></summary>
+        public abstract void AddOutline(ChiselOutlineLines lines);
+
         static bool HasABrushWithAMesh(CSGTreeNode node)
         {
             switch (node.Type)
@@ -1403,13 +1409,15 @@ namespace Chisel.Components
 		// Will show a warning icon in hierarchy when generator has a problem (do not make this method slow, it is called a lot!)
 		public override void GetMessages(IChiselMessageHandler messages)
         {
-			if (!ValidNodes)
+            // A model that kept its saved meshes has no nodes yet, which is nothing wrong with its generators
+            var notBuiltYet = !ValidNodes && ChiselModelManager.HasNoNodes(hierarchyItem?.Model);
+			if (!ValidNodes && !notBuiltYet)
             {
                 messages.Warning(this is ChiselBrushComponent ? kBrushNodeIsInvalidMessage : kNotInTheTreeMessage);
 				return;
             }
 
-            if (!BuiltAShape)
+            if (!notBuiltYet && !BuiltAShape)
 			{
                 messages.Warning(this is ChiselBrushComponent ? kBrushNodeIsInvalidMessage : kNoShapeMessage);
 				return;
@@ -1593,7 +1601,11 @@ namespace Chisel.Components
         public override void SetDirty()
         {
             if (!ValidNodes)
+            {
+                // a model that kept its saved meshes has no nodes to mark yet
+                ChiselModelManager.BuildTheNodesOf(hierarchyItem.Model);
                 return;
+            }
 
             TopTreeNode.SetDirty();
             UpdateMeshesWhenModified();

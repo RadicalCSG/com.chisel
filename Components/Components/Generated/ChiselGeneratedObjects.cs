@@ -110,6 +110,10 @@ namespace Chisel.Components
         public Hash128                 inputHash;
 
         public Hash128                 componentInputHash;
+
+        // Whether every generator had its shape when the hashes were stored. When one didn't, its settings make none or the
+        // job that makes it failed, and these meshes are not what the hashes describe
+        public bool                    everyShapeWasBuilt;
         
         private ChiselGeneratedObjects() { }
 

@@ -75,6 +75,15 @@ namespace Chisel.Core
         /// </summary>
         public static Hash128 GetTreeInputHash(CSGTree tree, SurfaceParameterIdentity surfaceParameterIdentity)
         {
+            return GetTreeInputHash(tree, surfaceParameterIdentity, out _);
+        }
+
+        /// <inheritdoc cref="GetTreeInputHash(CSGTree, SurfaceParameterIdentity)"/>
+        /// <param name="everyBrushHasAMesh">False when a brush has no mesh: its generator's settings make none, or the job
+        /// that makes it failed. The tree's output then misses that brush</param>
+        public static Hash128 GetTreeInputHash(CSGTree tree, SurfaceParameterIdentity surfaceParameterIdentity, out bool everyBrushHasAMesh)
+        {
+            everyBrushHasAMesh = false;
             if (!tree.Valid || surfaceParameterIdentity == null)
                 return default;
 
@@ -90,6 +99,7 @@ namespace Chisel.Core
             var stack          = new NativeList<CompactNodeID>(64, Allocator.Temp);
             try
             {
+                everyBrushHasAMesh = true;
                 buffer.Add(kTreeInputHashVersion);
                 buffer.Add(ContentsCount);
 
@@ -123,7 +133,7 @@ namespace Chisel.Core
                     if (nodeType == CSGNodeType.Brush)
                     {
                         brushOrder.TryAdd(node.entityID, brushOrder.Count);
-                        AppendBrushMesh(ref buffer, brushMeshBlobs, node.brushMeshHash, identities, surfaceParameterIdentity);
+                        everyBrushHasAMesh &= AppendBrushMesh(ref buffer, brushMeshBlobs, node.brushMeshHash, identities, surfaceParameterIdentity);
                         continue;
                     }
 
@@ -158,7 +168,8 @@ namespace Chisel.Core
         }
 
         // Field by field where a struct could have padding, whose bytes are whatever the memory held
-        static void AppendBrushMesh(ref UnsafeAppendBuffer buffer, NativeParallelHashMap<int, RefCountedBrushMeshBlob> brushMeshBlobs, int brushMeshHash,
+        // Returns whether there is a mesh
+        static bool AppendBrushMesh(ref UnsafeAppendBuffer buffer, NativeParallelHashMap<int, RefCountedBrushMeshBlob> brushMeshBlobs, int brushMeshHash,
                                            Dictionary<ulong, Hash128> identities, SurfaceParameterIdentity surfaceParameterIdentity)
         {
             if (!brushMeshBlobs.IsCreated ||
@@ -166,7 +177,7 @@ namespace Chisel.Core
                 !item.brushMeshBlob.IsCreated)
             {
                 buffer.Add(-1);
-                return;
+                return false;
             }
 
             ref var brushMesh = ref item.brushMeshBlob.Value;
@@ -200,6 +211,7 @@ namespace Chisel.Core
                 buffer.Add(GetIdentity(identities, surfaceParameterIdentity, surface.parameters.parameter2));
                 buffer.Add((int)surface.parameters.colliderLayer);
             }
+            return true;
         }
 
         static void AppendArray<T>(ref UnsafeAppendBuffer buffer, ref Unity.Entities.BlobArray<T> array) where T : unmanaged
