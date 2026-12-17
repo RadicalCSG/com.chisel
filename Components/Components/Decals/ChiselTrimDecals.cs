@@ -971,7 +971,7 @@ namespace Chisel.Components
 
         /// <summary>
         /// Whether the CSG drew any of a brush's polygon at its last build: false for a surface it discarded (inside
-        /// another brush); true when the model hasn't been built
+        /// another brush); true when the model hasn't been built. A surface a decal replaces is drawn as that decal.
         /// </summary>
         public static bool IsDrawn(ChiselModelComponent model, CSGTreeBrush brush, int polygonIndex)
         {
@@ -986,7 +986,14 @@ namespace Chisel.Components
                 !data.brushRenderBufferLookup.TryGetValue(CompactHierarchyManager.GetCompactNodeID(brush), out var buffer) || !buffer.IsCreated)
                 return true;
             ref var surfaces = ref buffer.Value.surfaces;
-            return polygonIndex < 0 || polygonIndex >= surfaces.Length || surfaces[polygonIndex].indexCount > 0;
+            if (polygonIndex < 0 || polygonIndex >= surfaces.Length || surfaces[polygonIndex].indexCount > 0)
+                return true;
+            for (int s = 0; s < surfaces.Length; s++)
+            {
+                if (surfaces[s].decalEntityID != 0 && surfaces[s].baseSurfaceIndex == polygonIndex && surfaces[s].indexCount > 0)
+                    return true;
+            }
+            return false;
         }
 
         static bool Inside(in Face face, float3 point)

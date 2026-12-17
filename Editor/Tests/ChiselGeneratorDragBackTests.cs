@@ -77,7 +77,7 @@ namespace Chisel.Editors.Tests
             onScene   = editor.GetType().GetMethod("OnScene", BindingFlags.Instance | BindingFlags.NonPublic);
             handles   = new ChiselEditorHandles();
 
-            sceneView = EditorWindow.CreateWindow<SceneView>();
+            sceneView = TestSceneView.Open();
             sceneView.position     = new Rect(100, 100, 800, 600);
             sceneView.orthographic = false;
             // its panels can be over what is pressed on

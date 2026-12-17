@@ -119,6 +119,41 @@ namespace Chisel.Components.Tests
             return box;
         }
 
+        // Flipping the texture of a wall that is already drawn changes only the signs of its uvs, or swaps them between its
+        // corners: what is drawn has to follow
+        [Test]
+        public void FlippingATexture_ChangesWhatIsDrawn([Values] bool hotspot, [Values(1, 2, 3)] int flip, [Values(1, 2)] int walls)
+        {
+            SurfaceDetails Flipped(SurfaceDetails details, int which)
+            {
+                if (hotspot)
+                {
+                    details.hotspot.seed    = 1;
+                    details.hotspot.mirror  = (which & 1) != 0;
+                    details.hotspot.mirrorY = (which & 2) != 0;
+                } else
+                    details.UV0 = UVMatrix.TRS(new float2(0.25f, 0), details.UV0.PlaneNormal, 0, new float2((which & 1) != 0 ? -1 : 1, (which & 2) != 0 ? -1 : 1));
+                return details;
+            }
+            var model = Model();
+            var boxes = new List<ChiselBoxComponent>();
+            if (hotspot)
+            {
+                // a tile whose uvs are 0, 0.5 and 1
+                layout.pixelsPerUnit = 1024;
+                layout.tiles = new List<HotspotTile> { Rect(1, "A1", 0, 1024, 1024, 1024) };
+            } else
+                metadata.hotspotLayout = null;
+            for (int w = 0; w < walls; w++)
+                boxes.Add(Box(model, new float3(w, 0, 0), new float3(w + 1, 1, 1), details => Flipped(details, 0)));
+            float2[] Corners() => new[] { UVAt(model, new float3(0, 0, 0), new float3(0, 0, -1)), UVAt(model, new float3(0, 1, 0), new float3(0, 0, -1)),
+                                          UVAt(model, new float3(1, 0, 0), new float3(0, 0, -1)), UVAt(model, new float3(1, 1, 0), new float3(0, 0, -1)) };
+            var before = Corners();
+            foreach (var box in boxes)
+                UseHotspotMaterial(box, details => Flipped(details, flip));
+            Assert.That(Corners(), Is.Not.EqualTo(before));
+        }
+
         // The uv of the drawn vertex at a position on a face with this normal
         static float2 UVAt(ChiselModelComponent model, float3 position, float3 normal)
         {

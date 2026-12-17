@@ -99,6 +99,62 @@ namespace Chisel.Core.Tests
             }
         }
 
+        // Transparent decals of several materials, which share a mesh in each chunk and are ordered as they stack, not by brush
+        [Test]
+        public void RandomDecalEdits_GroupLikeEveryBrushGroupedAgain([Values(1u, 2u)] uint seed)
+        {
+            var random = new Random(seed * 104729u);
+            using var harness = ContentsTreeHarness.Build(Spread(seed, 40));
+            harness.JudgeEachUpdate = false;
+            var settings = ChiselDecalSettings.Default;
+            settings.transparent = true;
+            var decals = new System.Collections.Generic.List<ChiselDecalInstance>();
+            ulong nextID = 1;
+            ChiselDecalInstance Decal()
+            {
+                settings.size = new float3(random.NextFloat(1, 12), random.NextFloat(1, 12), 8);
+                var place = new float3(random.NextFloat(0, 80), 2, random.NextFloat(0, 80));
+                return new ChiselDecalInstance { entityID = nextID++, settings = settings, renderMaterial = 900 + (ulong)random.NextInt(3),
+                                                 decalToTree = float4x4.TRS(place, quaternion.LookRotation(new float3(0, -1, 0), new float3(0, 0, 1)), new float3(1)),
+                                                 destinationFlags = SurfaceDestinationFlags.Default };
+            }
+            for (int i = 0; i < 30; i++)
+                decals.Add(Decal());
+            for (int step = 0; step < 25; step++)
+            {
+                var at = random.NextInt(decals.Count);
+                switch (step == 0 ? 0 : random.NextInt(5))
+                {
+                    case 0:
+                    {
+                        var moved = decals[at];
+                        moved.decalToTree.c3.x += random.NextFloat(-3, 3);
+                        decals[at] = moved;
+                        break;
+                    }
+                    case 1: decals.RemoveAt(at); break;
+                    case 2: decals.Insert(at, Decal()); break;
+                    case 3: { var to = random.NextInt(decals.Count); (decals[at], decals[to]) = (decals[to], decals[at]); break; }
+                    default:
+                    {
+                        var brush = harness.Scene.roots[random.NextInt(harness.Scene.roots.Count)];
+                        harness.SetLocalToTree(brush, math.mul(float4x4.Translate(new float3(0.25f, 0, 0)), brush.localToTree));
+                        break;
+                    }
+                }
+                using (var given = new Unity.Collections.NativeArray<ChiselDecalInstance>(decals.ToArray(), Unity.Collections.Allocator.Temp))
+                    harness.Tree.SetDecals(given);
+                // also when the edit reached nothing
+                harness.Tree.SetDirty();
+                Assert.That(harness.Update(), Is.True, $"step {step}");
+                Assert.That(harness.LookupMismatches, Is.Null.Or.Empty, $"step {step}");
+            }
+            var drawn = 0;
+            foreach (var triangle in harness.Triangles)
+                drawn += triangle.material >= 900 && triangle.material < 903 ? 1 : 0;
+            Assert.That(drawn, Is.GreaterThan(0), "the decals are drawn");
+        }
+
         // A brush gone and a new one added in the same update: the hierarchy gives the new one the slot of the one gone, and
         // the memories that keep by slot (BrushSlots: the sections, the weld) take it as that brush gone and a new one there
         [Test]

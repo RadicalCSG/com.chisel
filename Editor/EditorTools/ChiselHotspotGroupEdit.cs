@@ -57,6 +57,39 @@ namespace Chisel.Editors
             return info.group > 0 ? info.groupVariations : info.variations;
         }
 
+        // The tile a surface was last drawn with, the layout it is of, and the material drawn there (the surface's own, a
+        // variant of it, or another sheet's)
+        public struct DrawnTile
+        {
+            public int                  id;
+            public ChiselHotspotLayout  layout;
+            public UnityEngine.Material material;
+
+            public readonly bool Equals(in DrawnTile other) => id == other.id && layout == other.layout && material == other.material;
+        }
+
+        // False when the surface isn't hotspot mapped, or not known yet
+        public static bool TryGetDrawnTile(SurfaceReference surface, out DrawnTile drawn)
+        {
+            drawn = default;
+            var own    = surface?.RenderMaterial;
+            var layout = HotspotTransformGUI.LayoutOf(own);
+            if (layout == null || !ChiselHotspotRepeats.TryGetMapping(surface, out var info, out var drawnMaterial))
+                return false;
+            var id       = info.tileId;
+            var material = UnityEngine.Resources.EntityIdToObject(drawnMaterial) as UnityEngine.Material;
+            if (material == null)
+                material = own;
+            var sheets = own.GetMetadataOfType<ChiselSurfaceMetadata>()?.hotspotSheets;
+            if (material != own && sheets != null && sheets.Contains(material))
+                layout = HotspotTransformGUI.LayoutOf(material);
+            // the layout may have changed since
+            if (layout == null || layout.IndexOfTile(id) < 0)
+                return false;
+            drawn = new DrawnTile { id = id, layout = layout, material = material };
+            return true;
+        }
+
         // The ids of a layout's tiles a surface could take, by its shape when it was last mapped; null when not known
         // (sheet, id) of the tiles the surface can take: its layout's (sheet 0) and those of the other sheets drawn with its
         // material (ChiselSurfaceMetadata.hotspotSheets, by place)

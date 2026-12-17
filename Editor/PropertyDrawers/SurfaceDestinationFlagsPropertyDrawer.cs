@@ -15,36 +15,54 @@ namespace Chisel.Editors
 		private readonly static GUIContent  kShadowReceivingContent	= new("Receive Shadows", "When set, the surface have shadows cast onto it, as long as the surface is visible. This cannot be disabled in deferred rendering modes.");
 		private readonly static GUIContent  kExcludedFromGIContent	= new("Exclude From GI", "When set, the surface is left out of baked global illumination. A surface that doesn't cast shadows always is.");
 		
-        public static float DefaultHeight
-        {
-            get
-            {
-                return (EditorGUI.GetPropertyHeight(SerializedPropertyType.Boolean, GUIContent.none) * 3);
-            }
-        }
-
         const float kToggleWidth = 18;
         static float LineHeight => EditorGUI.GetPropertyHeight(SerializedPropertyType.Boolean, GUIContent.none);
 
         static float LeftTextWidth  => math.max(EditorStyles.label.CalcSize(kShadowCastingContent).x, EditorStyles.label.CalcSize(kVisibleContent).x);
         static float RightTextWidth => math.max(EditorStyles.label.CalcSize(kShadowReceivingContent).x, EditorStyles.label.CalcSize(kCollidableContent).x);
 
-        /// <summary>Whether the toggles fit two to a row in the field's width; otherwise each gets its own row</summary>
-        internal static bool FitsTwoColumns(float fieldWidth)
+        // in three columns: what is seen and what is hit, the shadows, the global illumination
+        static float FirstTextWidth  => math.max(EditorStyles.label.CalcSize(kVisibleContent).x, EditorStyles.label.CalcSize(kCollidableContent).x);
+        static float ShadowTextWidth => math.max(EditorStyles.label.CalcSize(kShadowCastingContent).x, EditorStyles.label.CalcSize(kShadowReceivingContent).x);
+        static float LastTextWidth   => EditorStyles.label.CalcSize(kExcludedFromGIContent).x;
+
+        internal const int kMostColumns = 3;
+
+        // The width the toggles need in two or three columns; in one they take what they get
+        internal static float WidthFor(int columns)
         {
-            return fieldWidth >= LeftTextWidth + RightTextWidth + kToggleWidth * 2;
+            return columns >= 3 ? FirstTextWidth + ShadowTextWidth + LastTextWidth + kToggleWidth * 3 :
+                   columns == 2 ? LeftTextWidth + RightTextWidth + kToggleWidth * 2 : 0;
         }
 
-        internal static float HeightFor(float fieldWidth)
+        static int RowsOf(int columns) => columns >= 3 ? 2 : columns == 2 ? 3 : 5;
+
+        internal static float HeightOf(int columns) => LineHeight * RowsOf(columns);
+
+        /// <summary>How many columns of toggles fit in the field's width, at most three</summary>
+        internal static int ColumnsFor(float fieldWidth)
         {
-            return LineHeight * (FitsTwoColumns(fieldWidth) ? 3 : 5);
+            for (int columns = kMostColumns; columns > 1; columns--)
+            {
+                if (fieldWidth >= WidthFor(columns))
+                    return columns;
+            }
+            return 1;
         }
 
-        // Two toggles to a row when they fit and the rows were made for that, one to a row otherwise
-        internal static bool TwoColumnsIn(Rect position) => FitsTwoColumns(position.width) && position.height < LineHeight * 4;
+        internal static float HeightFor(float fieldWidth) => HeightOf(ColumnsFor(fieldWidth));
+
+        // As many columns as fit, or fewer when the rows were made for that
+        internal static int ColumnsIn(Rect position)
+        {
+            var columns = ColumnsFor(position.width);
+            while (columns > 1 && HeightOf(columns - 1) <= position.height + 0.01f)
+                columns--;
+            return columns;
+        }
 
         // How high the toggles are drawn in this rect
-        internal static float UsedHeight(Rect position) => LineHeight * (TwoColumnsIn(position) ? 3 : 5);
+        internal static float UsedHeight(Rect position) => HeightOf(ColumnsIn(position));
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
@@ -86,8 +104,20 @@ namespace Chisel.Editors
                     Rect button1, button2, button3, button4, button5;
                     var line = position;
                     line.height = EditorGUIUtility.singleLineHeight;
-                    // one toggle per row when they don't fit two to a row, or when the rows were made for that
-                    if (TwoColumnsIn(position))
+                    var columns = ColumnsIn(position);
+                    if (columns == 3)
+                    {
+                        var between     = (position.width - WidthFor(3)) / 3;
+                        var firstWidth  = FirstTextWidth  + kToggleWidth + between;
+                        var shadowWidth = ShadowTextWidth + kToggleWidth + between;
+
+                        button1 = line; button1.width = firstWidth;
+                        button2 = button1; button2.y += LineHeight;
+                        button3 = line; button3.x += firstWidth; button3.width = shadowWidth;
+                        button4 = button3; button4.y += LineHeight;
+                        button5 = line; button5.xMin += firstWidth + shadowWidth;
+                    } else
+                    if (columns == 2)
                     {
                         var textWidthLeft  = LeftTextWidth + kToggleWidth;
                         var textWidthRight = RightTextWidth + kToggleWidth;

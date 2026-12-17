@@ -18,7 +18,7 @@ namespace Chisel.Editors.Tests
         bool showedSubtractive, showedIntersecting;
         TestPreferences preferences;
         Object[] selection;
-        System.Type previousContext, previousTool;
+        TestActiveTool activeTool;
 
         ChiselModelComponent model;
         ChiselBoxComponent   additive, subtractive, intersecting, inSubtractiveComposite;
@@ -34,8 +34,7 @@ namespace Chisel.Editors.Tests
             preferences          = new TestPreferences();
             selection            = Selection.objects;
             Selection.objects    = new Object[0];
-            previousContext      = ToolManager.activeContextType;
-            previousTool         = ToolManager.activeToolType;
+            activeTool           = new TestActiveTool();
 
             ChiselColors.SubtractiveOutline.Value  = new Color(0.9f, 0.1f, 0.1f, 1);
             ChiselColors.IntersectingOutline.Value = new Color(0.1f, 0.9f, 0.1f, 1);
@@ -58,10 +57,7 @@ namespace Chisel.Editors.Tests
         public void TearDown()
         {
             Selection.objects = selection;
-            if (ToolManager.activeContextType != previousContext)
-                ToolManager.SetActiveContext(previousContext);
-            if (ToolManager.activeToolType != previousTool && previousTool != null)
-                ToolManager.SetActiveTool(previousTool);
+            activeTool.Dispose();
             Undo.RevertAllDownToGroup(undoGroup);
             for (int i = created.Count - 1; i >= 0; i--)
             {

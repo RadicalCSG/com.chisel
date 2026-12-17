@@ -18,25 +18,20 @@ namespace Chisel.Editors.Tests
     {
         GameObject root;
         Object[]   previousSelection;
-        Type       previousContext;
-        Type       previousTool;
+        TestActiveTool activeTool;
 
         [SetUp]
         public void SetUp()
         {
             previousSelection = Selection.objects;
-            previousContext   = ToolManager.activeContextType;
-            previousTool      = ToolManager.activeToolType;
+            activeTool        = new TestActiveTool();
         }
 
         [TearDown]
         public void TearDown()
         {
             Selection.objects = previousSelection;
-            if (ToolManager.activeContextType != previousContext)
-                ToolManager.SetActiveContext(previousContext);
-            if (ToolManager.activeToolType != previousTool && previousTool != null)
-                ToolManager.SetActiveTool(previousTool);
+            activeTool.Dispose();
             if (root)
                 Object.DestroyImmediate(root);
         }

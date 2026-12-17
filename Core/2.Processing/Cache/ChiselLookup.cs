@@ -16,6 +16,8 @@ namespace Chisel.Core
         public class Data
         {
             public JobHandle                            lastJobHandle;
+            // goes up with every update of the tree's meshes
+            public int                                  updateCount;
 
             public NativeList<CompactNodeID>            brushIDValues;
 
@@ -60,6 +62,10 @@ namespace Chisel.Core
             public NativeList<MinMaxAABB>                                       decalBounds;
             public NativeList<ChiselDecalTarget>                                decalTargets;
             public NativeList<DecalVolume>                                      decalVolumes;
+            // the bounds of decalVolumes, in the same order: what every rebuilt brush is compared with
+            public NativeList<MinMaxAABB>                                       decalVolumeBounds;
+            // how many of decalVolumes keep what they cut (DecalVolume.KeepsCut)
+            public int                                                          keptCutDecals;
             public NativeList<ChiselDecalTarget>                                decalVolumeTargets;
             // the polygon decals' outlines (ChiselDecalInstance.outlineStart), and their convex parts (DecalVolume.partStart)
             public NativeList<float2>                                           decalOutlines;
@@ -88,6 +94,14 @@ namespace Chisel.Core
             public NativeList<float3x2>                                         collapseMoves;
             // What the hotspot cut made of each brush's surfaces, kept while its inputs stay the same (OutputHotspotSections.CutModel)
             public NativeParallelHashMap<CompactNodeID, HotspotCutEntry>        hotspotCutCache;
+
+            // A brush's surfaces as its connected and cut hotspot surfaces are mapped; false for one without any
+            public bool TryGetMappedBuffer(CompactNodeID nodeID, out BlobAssetReference<ChiselBrushRenderBuffer> buffer)
+            {
+                buffer = hotspotCutCache.IsCreated && hotspotCutCache.TryGetValue(nodeID, out var cut) ? cut.result : default;
+                return buffer.IsCreated;
+            }
+
             // What the cleanup made of each brush's buffer, kept while the buffer stays the same (OutputMeshCleanup)
             public NativeParallelHashMap<CompactNodeID, MeshCleanupEntry>       meshCleanupCache;
             // What each brush's buffer became with its kept cuts drawn, by that buffer's serial (OutputKeptCuts)
@@ -138,6 +152,7 @@ namespace Chisel.Core
 				decalSequences              = new NativeList<int>(16, Allocator.Persistent);
 				decalBounds                 = new NativeList<MinMaxAABB>(16, Allocator.Persistent);
 				decalVolumes                = new NativeList<DecalVolume>(16, Allocator.Persistent);
+				decalVolumeBounds           = new NativeList<MinMaxAABB>(16, Allocator.Persistent);
 				hotspotLinks                = new NativeList<HotspotLink>(4, Allocator.Persistent);
 				paintLayers                 = new NativeList<ChiselPaintLayer>(4, Allocator.Persistent);
 				paintLayerHashes            = new NativeList<uint>(4, Allocator.Persistent);
@@ -345,6 +360,8 @@ namespace Chisel.Core
                 if (decalSequences.IsCreated)     decalSequences.Dispose();
                 if (decalBounds.IsCreated)        decalBounds.Dispose();
                 if (decalVolumes.IsCreated)       decalVolumes.Dispose();
+                if (decalVolumeBounds.IsCreated)  decalVolumeBounds.Dispose();
+                decalVolumeBounds = default;
                 if (decalTargets.IsCreated)       decalTargets.Dispose();
                 if (decalVolumeTargets.IsCreated) decalVolumeTargets.Dispose();
                 decalTargets = default;

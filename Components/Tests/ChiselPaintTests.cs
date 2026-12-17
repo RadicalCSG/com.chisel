@@ -742,6 +742,50 @@ namespace Chisel.Components.Tests
             AssertValuesAt(RenderMesh(model), VertexAttribute.Color, new Vector3(5, 1, 0), new Vector4(1, 0, 0, 1), "moved with it");
         }
 
+        // Moving the pivot leaves the shape and its paint where they are, also when it is built again; a pivot offset alone
+        // moves them together
+        [Test]
+        public void Paint_StaysOnItsSurface_WhenThePivotMoves([Values] bool offsetOnly)
+        {
+            var model = Model();
+            var box   = Box(model, Vector3.zero);
+            PaintTop(box, ChiselPaintAttribute.Color, ChiselPaintComponents.XYZW);
+            Update();
+            var moved = offsetOnly ? new Vector3(0.5f, 0.25f, 0.5f) : Vector3.zero;
+            if (offsetOnly)
+                box.PivotOffset = moved;
+            else
+                box.SetPivot(new Vector3(0.5f, 1, 0.5f));
+            for (int i = 0; i < 2; i++)
+            {
+                Update();
+                var mesh = RenderMesh(model);
+                var message = i == 0 ? "moved" : "built again";
+                AssertValuesAt(mesh, VertexAttribute.Color, moved + new Vector3(0, 1, 0), new Vector4(1, 0, 0, 1), message);
+                AssertValuesAt(mesh, VertexAttribute.Color, moved + new Vector3(1, 1, 0), new Vector4(0, 1, 0, 1), message);
+                AssertValuesAt(mesh, VertexAttribute.Color, moved + new Vector3(0, 1, 1), new Vector4(0, 0, 1, 1), message);
+                box.PaintChanged();
+                box.SetDirty();
+            }
+        }
+
+        // A mode's default with the signs of two of its values flipped is another default
+        [Test]
+        public void ADefaultWithFlippedSigns_IsDrawn()
+        {
+            var model = Model();
+            Box(model, Vector3.zero);
+            foreach (var value in new[] { new Vector4(1, 2, 3, 4), new Vector4(-1, -2, 3, 4) })
+            {
+                var mode = profile.modes[1];
+                mode.defaultValue = value;
+                profile.modes[1] = mode;
+                ChiselPaintMaterials.Changed();
+                Update();
+                AssertValuesAt(RenderMesh(model), VertexAttribute.TexCoord2, new Vector3(0, 1, 0), value, "the default");
+            }
+        }
+
         // The mesh the scene view shows: the renderer's own, or the copy drawn in its place
         static Mesh VisibleMesh(ChiselModelComponent model)
         {

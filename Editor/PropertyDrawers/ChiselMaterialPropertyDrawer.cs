@@ -1,4 +1,5 @@
 ﻿using System;
+using Chisel.Components;
 using Chisel.Core;
 using UnityEngine;
 using UnityEditor;
@@ -27,6 +28,16 @@ namespace Chisel.Editors
 		// and margins
 		float lastFieldWidth;
 		float FieldWidth => lastFieldWidth > 0 ? lastFieldWidth : EditorGUIUtility.currentViewWidth - EditorGUIUtility.labelWidth - 24;
+
+		// The first surface with this material, when the material has a hotspot layout: its tile is shown
+		static SurfaceReference FirstHotspotSurface(SerializedProperty chiselMaterialProp)
+		{
+			var materialProp = chiselMaterialProp.FindPropertyRelative(ChiselMaterial.kMaterialFieldName);
+			if (materialProp == null || HotspotTransformGUI.LayoutOf(materialProp.objectReferenceValue as Material) == null)
+				return null;
+			var surfaces = SurfaceDetailsPropertyDrawer.SurfacesOf(chiselMaterialProp);
+			return surfaces.Count > 0 ? surfaces[0] : null;
+		}
 
 		public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
 		{
@@ -61,7 +72,7 @@ namespace Chisel.Editors
 					}
 
 					propRect.height = previewSize;
-					ChiselUVToolCommon.ShowMaterialProp(propRect, chiselMaterialProp);
+					ChiselUVToolCommon.ShowMaterialProp(propRect, chiselMaterialProp, FirstHotspotSurface(chiselMaterialProp));
 				}
 				if (EditorGUI.EndChangeCheck())
 				{

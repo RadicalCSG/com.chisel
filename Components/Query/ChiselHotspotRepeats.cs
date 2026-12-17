@@ -10,6 +10,18 @@ namespace Chisel.Components
         // What the last build of the surface's brush drew; false when it drew nothing yet or the surface isn't in it
         internal static bool TryGetBuilt(SurfaceReference surface, out BlobAssetReference<ChiselBrushRenderBuffer> buffer)
         {
+            return TryGetBuilt(surface, asMapped: false, out buffer);
+        }
+
+        // The same, with its hotspot surfaces as they are mapped and cut. A connected surface's tile, repeats and material
+        // are its group's, and those are only there: in what a brush's build made they are what it would take by itself
+        internal static bool TryGetMapped(SurfaceReference surface, out BlobAssetReference<ChiselBrushRenderBuffer> buffer)
+        {
+            return TryGetBuilt(surface, asMapped: true, out buffer);
+        }
+
+        static bool TryGetBuilt(SurfaceReference surface, bool asMapped, out BlobAssetReference<ChiselBrushRenderBuffer> buffer)
+        {
             buffer = default;
             if (surface == null || !surface.node || !surface.brush.Valid)
                 return false;
@@ -21,23 +33,37 @@ namespace Chisel.Components
                 return false;
             var data = lookups[model.Node];
             data.lastJobHandle.Complete();
-            if (!data.brushRenderBufferLookup.IsCreated ||
-                !data.brushRenderBufferLookup.TryGetValue(CompactHierarchyManager.GetCompactNodeID(surface.brush), out buffer) || !buffer.IsCreated)
+            var nodeID = CompactHierarchyManager.GetCompactNodeID(surface.brush);
+            if ((!asMapped || !data.TryGetMappedBuffer(nodeID, out buffer)) &&
+                (!data.brushRenderBufferLookup.IsCreated || !data.brushRenderBufferLookup.TryGetValue(nodeID, out buffer) || !buffer.IsCreated))
                 return false;
             return surface.surfaceIndex >= 0 && surface.surfaceIndex < buffer.Value.surfaces.Length;
         }
 
-        // The section input a surface was last built with; false when it has none
+        // The tile a surface was last mapped with, its group's when it is connected, and the material it is drawn with;
+        // false when it isn't hotspot mapped
+        public static bool TryGetMapping(SurfaceReference surface, out HotspotSurfaceInfo info, out UnityEngine.EntityId material)
+        {
+            info = default; material = default;
+            if (!TryGetMapped(surface, out var buffer))
+                return false;
+            ref var mapped = ref buffer.Value.surfaces[surface.surfaceIndex];
+            info     = mapped.hotspot;
+            material = UnityEngine.EntityId.FromULong(mapped.destinationParameters.parameter1);
+            return info.IsMapped;
+        }
+
+        // The section input a surface was last mapped with, its group's when it is connected; false when it has none
         public static bool TryGetSectionInput(SurfaceReference surface, out HotspotSectionInput input)
         {
             input = default;
-            if (!TryGetBuilt(surface, out var buffer))
+            if (!TryGetMapped(surface, out var buffer))
                 return false;
             input = buffer.Value.surfaces[surface.surfaceIndex].sectionInput;
             return input.count > 0;
         }
 
-        // Where the surface's repeats that keep their size start, over their size, along the axes they repeat along (0
+        // Where the surface's repeats that keep their size start, over their size, along the axes they may repeat along (0
         // along the others): its interior's repeats (interior), or a tile's own exact size repeats; false when it has
         // none
         public static bool TryGetOrigin(SurfaceReference surface, out bool interior, out float2 origin, out float2 size)
@@ -54,9 +80,7 @@ namespace Chisel.Components
             }
             if (HotspotSections.PartialRepeatStart(input, out var start, out var length))
             {
-                var acrossRepeats = input.repeatX > 1 || (input.lastRepeat.x > 0 && input.lastRepeat.x < 1);
-                var upRepeats     = input.repeatY > 1 || (input.lastRepeat.y > 0 && input.lastRepeat.y < 1);
-                origin = new float2(acrossRepeats ? (float)start.x : 0, upRepeats ? (float)start.y : 0);
+                origin = math.select(0, (float2)start, input.repeats);
                 size   = (float2)length;
                 return true;
             }

@@ -376,7 +376,7 @@ namespace Chisel.Core
                 var end  = start;
                 var hash = 0u;
                 for (; end < slots.Length && slots[end].material == material; end++)
-                    hash = math.hash(new uint4(hash, (uint)slots[end].attribute, (uint)slots[end].components, math.hash(math.asuint(slots[end].defaultValue))));
+                    hash = slots[end].AppendTo(hash);
                 data.paintMaterials.TryAdd(material, new ChiselPaintRange { start = start, count = end - start, hash = hash });
                 start = end;
             }

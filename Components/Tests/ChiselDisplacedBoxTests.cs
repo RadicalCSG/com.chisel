@@ -54,7 +54,7 @@ namespace Chisel.Components.Tests
         }
 
         // The box's top (surface 0) as a grid of 3 by 3 points, every one at height
-        static ChiselSurfacePaint Top(float height)
+        internal static ChiselSurfacePaint Top(float height)
         {
             var grid = ChiselSurfacePaint.Create(0, ChiselPaintAttribute.Color, ChiselPaintComponents.X, Vector4.zero,
                                                  new Vector3(0, 1, 0), Vector3.right, Vector3.forward, new Vector2Int(3, 3));
@@ -870,6 +870,125 @@ namespace Chisel.Components.Tests
             box.DisplacementChanged();
             Update();
             AreEqual(new Vector3(2, 1.25f, 2), DrawnBounds(model).max, "raised under the dab");
+        }
+
+        [Test]
+        public void ATopRaisedAndLoweredInTurns_HasNoHoles()
+        {
+            var box = Box(out var model);
+            box.Min = new float3(-2, -1, -2);
+            box.Max = new float3(2, 1, 2);
+            Update();
+            box.SetSurfaceDisplacement(ChiselDisplacementTests.Checkerboard(0.5f));
+            Update();
+            // seen from above a top without holes covers the whole box
+            var area = 0.0;
+            foreach (var renderable in model.generated.renderables)
+            {
+                if (renderable == null || renderable.sharedMesh == null)
+                    continue;
+                var vertices  = renderable.sharedMesh.vertices;
+                var triangles = renderable.sharedMesh.triangles;
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    var a = vertices[triangles[i]];
+                    area += 0.5 * math.max(0, Vector3.Cross(vertices[triangles[i + 1]] - a, vertices[triangles[i + 2]] - a).y);
+                }
+            }
+            Assert.That(area, Is.EqualTo(16).Within(1e-2));
+        }
+
+        // The top as a slope: 0.2, 0.3 and 0.4 high along x
+        static ChiselSurfacePaint Slope()
+        {
+            var grid = Top(0);
+            for (int i = 0; i < grid.PointCount; i++)
+                grid[i] = new Vector4(0.2f + 0.1f * (i % 3), 0, 0, 0);
+            return grid;
+        }
+
+        // Where the model's vertices are, in mm
+        static HashSet<int3> DrawnPoints(ChiselModelComponent model, Vector3 moved = default)
+        {
+            var points = new HashSet<int3>();
+            foreach (var renderable in model.generated.renderables)
+            {
+                if (renderable == null || renderable.sharedMesh == null)
+                    continue;
+                foreach (var vertex in renderable.sharedMesh.vertices)
+                    points.Add((int3)math.round((float3)(vertex + moved) * 1000));
+            }
+            Assert.That(points, Is.Not.Empty, "the model draws nothing");
+            return points;
+        }
+
+        // Moving the pivot moves the object under its shape: nothing drawn moves, then or when the box is built again
+        [Test]
+        public void MovingThePivot_LeavesTheDisplacementOnItsSurface([Values] bool turned)
+        {
+            var box = Box(out var model);
+            if (turned)
+            {
+                box.transform.localRotation = Quaternion.Euler(0, 90, 0);
+                ChiselNodeHierarchyManager.UpdateTreeNodeTransformation(box);
+            }
+            box.SetSurfaceDisplacement(Slope());
+            Update();
+            var before = DrawnPoints(model);
+
+            box.SetPivot(new Vector3(1, 0.5f, 1));
+            Update();
+            Assert.That(DrawnPoints(model), Is.EquivalentTo(before), "moved");
+            box.SetDirty();
+            Update();
+            Assert.That(DrawnPoints(model), Is.EquivalentTo(before), "built again");
+        }
+
+        // A pivot offset alone moves the shape away from its object, its displacement with it
+        [Test]
+        public void APivotOffset_MovesTheDisplacementWithTheShape()
+        {
+            var box = Box(out var model);
+            box.SetSurfaceDisplacement(Slope());
+            Update();
+            var offset = new Vector3(3, 0.5f, -1);
+            var expected = DrawnPoints(model, offset);
+
+            box.PivotOffset = offset;
+            Update();
+            Assert.That(DrawnPoints(model), Is.EquivalentTo(expected), "moved");
+            box.SetDirty();
+            Update();
+            Assert.That(DrawnPoints(model), Is.EquivalentTo(expected), "built again");
+        }
+
+        // The same heights the other way up along a side: the upper half raised, then the lower
+        [Test]
+        public void AGridTurnedOver_RaisesTheOtherHalf()
+        {
+            var box = Box(out var model);
+            box.Min = new float3(0, -1, 0);
+            Update();
+            ref var mesh = ref BrushMeshManager.GetBrushMeshBlob(((CSGTreeBrush)box.TopTreeNode).BrushMesh).Value;
+            var side = -1;
+            for (int p = 0; p < mesh.polygons.Length; p++)
+            {
+                if (mesh.localPlanes[p].x > 0.99f)
+                    side = mesh.polygons[p].descriptionIndex;
+            }
+            void Raise(Vector3 up)
+            {
+                var grid = ChiselSurfacePaint.Create(side, ChiselPaintAttribute.Color, ChiselPaintComponents.X, Vector4.zero,
+                                                     new Vector3(2, 0, 0), Vector3.forward, up, new Vector2Int(3, 2));
+                for (int i = 0; i < 3; i++)
+                    grid[i, 1] = new Vector4(0.5f, 0, 0, 0);
+                box.SetSurfaceDisplacement(grid);
+                Update();
+            }
+            Raise(Vector3.up);
+            Assert.That(DrawnPoints(model), Contains.Item(new int3(2500, 1000, 0)).And.Not.Contains(new int3(2500, -1000, 0)), "the upper half");
+            Raise(Vector3.down);
+            Assert.That(DrawnPoints(model), Contains.Item(new int3(2500, -1000, 0)).And.Not.Contains(new int3(2500, 1000, 0)), "the lower half");
         }
 
         [Test]

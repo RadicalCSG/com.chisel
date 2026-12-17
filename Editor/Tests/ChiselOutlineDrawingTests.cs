@@ -18,7 +18,7 @@ namespace Chisel.Editors.Tests
         static void InASceneView(Action action)
         {
             var focused   = EditorWindow.focusedWindow;
-            var sceneView = EditorWindow.CreateWindow<SceneView>();
+            var sceneView = TestSceneView.Open();
             var repainted = false;
             void OnSceneGUI(SceneView view)
             {

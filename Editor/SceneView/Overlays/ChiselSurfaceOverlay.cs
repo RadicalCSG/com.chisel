@@ -14,15 +14,15 @@ namespace Chisel.Editors
     {
         const string kOverlayTitle = "Surface Options";
         
-        public const int kMinWidth = ((252 + 32) - ((32 + 2) * ChiselPlacementToolsSelectionWindow.kToolsWide)) + (ChiselPlacementToolsSelectionWindow.kButtonSize * ChiselPlacementToolsSelectionWindow.kToolsWide);
-        public readonly static GUILayoutOption kMinWidthLayout = GUILayout.MinWidth(kMinWidth);
+        // the surface flags fit in two rows beside the preview
+        internal static float MinWidth => ChiselUVToolCommon.WidthForShortestMaterialProp;
 
         // shown while its tool is in use: Unity's active tool, whatever tool comes next
         public bool visible => UnityEditor.EditorTools.ToolManager.activeToolType == typeof(ChiselUVTool);
 
         public override void OnGUI()
         {
-            EditorGUILayout.GetControlRect(false, 0, kMinWidthLayout);
+            EditorGUILayout.GetControlRect(false, 0, GUILayout.MinWidth(MinWidth));
             var sceneView = containerWindow as SceneView;
             ChiselUVTool.ModeButtonsGUI();
             ChiselUVToolCommon.Instance.OnSceneSettingsGUI(sceneView);

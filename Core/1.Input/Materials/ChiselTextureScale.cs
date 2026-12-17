@@ -33,6 +33,7 @@ namespace Chisel.Core
         {
             if (material == null)
                 return null;
+            using var read = new ChiselMaterialRead(material);
             var shader = material.shader;
             if (shader != null)
             {

@@ -217,6 +217,7 @@ namespace Chisel.Editors
         private static void OnPostUpdateModels()
         {
             ChiselOutlineRenderer.Instance.OnGeneratedMeshesChanged();
+            HotspotTilePreviews.OnGeneratedMeshesChanged();
         }
 
         private static void OnPostResetModels()

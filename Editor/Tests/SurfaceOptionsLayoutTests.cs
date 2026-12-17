@@ -9,6 +9,10 @@ namespace Chisel.Editors.Tests
     [TestFixture]
     public class SurfaceOptionsLayoutTests
     {
+        // The labels are measured with the editor's styles, which only exist once a window was drawn
+        [OneTimeSetUp]
+        public void LoadStyles() => GUIEventWindow.Run(new Event { type = EventType.Layout }, () => { });
+
         // However wide the overlay, the surface flags fit between the material and the physics material: in a narrow one
         // they go one to a row, and the block grows for them
         [Test]
@@ -20,6 +24,17 @@ namespace Chisel.Editors.Tests
                 var flags = ChiselUVToolCommon.FlagsRect(position);
                 Assert.That(SurfaceDestinationFlagsPropertyDrawer.UsedHeight(flags), Is.LessThanOrEqualTo(flags.height + 0.01f), $"at {width} wide");
             }
+        }
+
+        // As wide as the overlay always is, the flags take two rows, beside a preview as high as the block
+        [Test]
+        public void TheSurfaceFlags_TakeTwoRows_InTheOverlay()
+        {
+            var width = ChiselSurfaceOverlay.MinWidth;
+            var position = new Rect(0, 0, width, ChiselUVToolCommon.MaterialPropHeight(width));
+            var flags = ChiselUVToolCommon.FlagsRect(position);
+            Assert.That(flags.x, Is.GreaterThan(0), "beside the preview");
+            Assert.That(SurfaceDestinationFlagsPropertyDrawer.UsedHeight(flags), Is.EqualTo(SurfaceDestinationFlagsPropertyDrawer.HeightFor(1000)).Within(0.01f));
         }
 
         // The same in the inspector: a surface's material block makes room for its flags at the width its field has
@@ -52,7 +67,7 @@ namespace Chisel.Editors.Tests
         public void HotspotDiagnostics_AreOnlyDrawnWhereTheirOverlayIs()
         {
             var mode = ChiselHotspotDiagnosticsView.Mode;
-            var sceneView = EditorWindow.CreateWindow<SceneView>();
+            var sceneView = TestSceneView.Open();
             try
             {
                 ChiselHotspotDiagnosticsView.Mode = HotspotDiagnosticMode.Distortion;

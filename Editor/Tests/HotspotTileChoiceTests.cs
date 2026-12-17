@@ -346,6 +346,46 @@ namespace Chisel.Editors.Tests
             Assert.That(picker.Group.pinned, Is.EqualTo(Vector2Int.zero));
         }
 
+        // A click pins the tile under the mouse and leaves the picker open; a double click on a tile closes it
+        [Test]
+        public void ADoubleClickOnATile_PinsItAndClosesThePicker()
+        {
+            var (trims, _, _) = Boxes();
+            int Pinned() => trims[0].SurfaceDetails.hotspot.pinnedTile;
+            var picker = new HotspotTilePicker(() => trims);
+            PopupWindow.Show(new Rect(100, 100, 100, 18), picker);
+            var window = picker.editorWindow;
+            try
+            {
+                void Click(Vector2 at, int clicks)
+                {
+                    window.SendEvent(new Event { type = EventType.Layout, mousePosition = at });
+                    window.SendEvent(new Event { type = EventType.MouseDown, button = 0, clickCount = clicks, mousePosition = at });
+                }
+                // the sheet is in the middle of the popup, its second tile right of the middle: down until the click is on it
+                var onTile = Vector2.zero;
+                var size = window.position.size;
+                for (float y = 40; y < size.y && Pinned() != 2; y += 15)
+                {
+                    onTile = new Vector2(size.x * 0.5f + 20, y);
+                    Click(onTile, 1);
+                }
+                Assert.That(Pinned(), Is.EqualTo(2));
+                Assert.That((bool)window, Is.True, "one click leaves it open");
+
+                // there are no tiles in the lower part of the sheet
+                Click(new Vector2(size.x * 0.5f, size.y - 90), 2);
+                Assert.That((bool)window, Is.True, "a double click beside the tiles leaves it open");
+                Click(onTile, 2);
+                Assert.That((bool)window, Is.False, "a double click on a tile closes it");
+                Assert.That(Pinned(), Is.EqualTo(2));
+            }
+            finally
+            {
+                if (window) window.Close();
+            }
+        }
+
         // The pages: the material's own texture first (Base), its variants (a preview), then its other sheets
         [Test]
         public void ThePages_AreBaseVariantsThenOtherSheets()

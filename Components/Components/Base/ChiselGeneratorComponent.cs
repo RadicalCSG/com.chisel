@@ -922,7 +922,7 @@ namespace Chisel.Components
             {
                 var key = madeWith;
                 foreach (var plane in planes)
-                    key = Unity.Mathematics.math.hash(new Unity.Mathematics.uint2(key, Unity.Mathematics.math.hash(plane)));
+                    key = HashExtensions.Append(key, plane);
                 key = Unity.Mathematics.math.hash(new Unity.Mathematics.uint2(key, (uint)under));
                 if (set.brushes.Count == 1 && set.brushes[0].key == key && set.brushes[0].brush.Valid)
                     return;
@@ -1039,6 +1039,15 @@ namespace Chisel.Components
             return mappings;
         }
 
+        static void MoveGrids(System.Collections.Generic.List<ChiselSurfacePaint> grids, Vector3 moved)
+        {
+            foreach (var grid in grids)
+            {
+                if (grid != null)
+                    grid.origin += moved;
+            }
+        }
+
         // The grid is in the generator's space, its brushes are that moved by the pivot offset
         ChiselSurfacePaint InBrushSpace(ChiselSurfacePaint heights)
         {
@@ -1106,16 +1115,24 @@ namespace Chisel.Components
             return hash;
         }
 
-        int DisplacementHash()
+        UnityEngine.Hash128 DisplacementHash()
         {
-            var hash = pivotOffset.GetHashCode();
+            var hash = new UnityEngine.Hash128();
             foreach (var heights in surfaceDisplacement)
             {
                 if (heights == null || heights.values == null)
                     continue;
-                hash = System.HashCode.Combine(hash, heights.surfaceIndex, heights.origin, heights.cellU, heights.cellV, heights.resolution);
-                foreach (var value in heights.values)
-                    hash = System.HashCode.Combine(hash, value);
+                var header = new Unity.Mathematics.int4(heights.surfaceIndex, heights.resolution.x, heights.resolution.y, (int)heights.components);
+                // where the brushes have it
+                var origin = heights.origin - pivotOffset;
+                var cellU  = heights.cellU;
+                var cellV  = heights.cellV;
+                hash.Append(ref header);
+                hash.Append(ref origin);
+                hash.Append(ref cellU);
+                hash.Append(ref cellV);
+                if (heights.values.Length > 0)
+                    hash.Append(heights.values);
             }
             return hash;
         }
@@ -1206,7 +1223,13 @@ namespace Chisel.Components
             {
                 if (value == pivotOffset)
                     return;
+                // the grids are in the generator's space, and stay on the shape, which moves in it
+                var moved = value - pivotOffset;
                 pivotOffset = value;
+                MoveGrids(surfaceDisplacement, moved);
+                MoveGrids(surfacePaint, moved);
+                if (surfacePaint.Count > 0)
+                    ChiselPaintManager.SetDirty(this);
 
                 // Let the hierarchy manager know that this node has moved, so we can regenerate meshes
                 ChiselNodeHierarchyManager.UpdateTreeNodeTransformation(this);
@@ -1462,7 +1485,7 @@ namespace Chisel.Components
         [HideInInspector] int prevMaterialHash;
         [HideInInspector] UnityEngine.Hash128 prevDefinitionHash;
         [HideInInspector] int prevContents = -1;
-        [HideInInspector] int prevDisplacementHash;
+        [HideInInspector] UnityEngine.Hash128 prevDisplacementHash;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void ClearHashes()
@@ -1470,7 +1493,7 @@ namespace Chisel.Components
             prevMaterialHash = 0;
             prevDefinitionHash = default;
             prevContents = -1;
-            prevDisplacementHash = 0;
+            prevDisplacementHash = default;
 #if UNITY_EDITOR
 			ChiselUnityVisibilityManager.EnsureVisibilityInitialized(this); 
 #endif
@@ -1533,7 +1556,7 @@ namespace Chisel.Components
             // the generator's own brush is made with its displaced surfaces moved in (DisplacedInset)
             var currDefinitionHash  = GetDefinitionInputHash();
             currDefinitionHash.Append(DisplacedSurfaces());
-            var currDisplacementHash = Node.Type == CSGNodeType.Branch ? DisplacementHash() : 0;
+            var currDisplacementHash = Node.Type == CSGNodeType.Branch ? DisplacementHash() : default;
             var ownChanged     = prevMaterialHash != currMaterialHash || prevDefinitionHash != currDefinitionHash ||
                                  Node.Operation != operation || prevContents != contents;
             var columnsChanged = prevDisplacementHash != currDisplacementHash;

@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -10,7 +11,7 @@ namespace Chisel.Core.Tests
     [TestFixture]
     public class FailedTreeUpdateTests
     {
-        // Two trees updated together, the second failing as it is initialized (its decals can't be copied): the first
+        // Two trees updated together, the second failing as it is initialized (where its decals changed can't be copied): the first
         // one's temporaries, and what the second had made, are freed all the same
         [Test]
         public void ATreeThatFailsToInitialize_LeavesNothingAllocated()
@@ -30,7 +31,7 @@ namespace Chisel.Core.Tests
                     var a = good.CreateBrush(brushMesh: instance);
                     var b = bad.CreateBrush(brushMesh: instance);
                     var data = ChiselTreeLookup.Value[bad];
-                    data.decalVolumes.Dispose();
+                    data.changedDecalBounds.Dispose();
                     try
                     {
                         LogAssert.Expect(LogType.Exception, new Regex("."));
@@ -39,7 +40,7 @@ namespace Chisel.Core.Tests
                     }
                     finally
                     {
-                        data.decalVolumes = new NativeList<DecalVolume>(16, Allocator.Persistent);
+                        data.changedDecalBounds = new NativeList<MinMaxAABB>(16, Allocator.Persistent);
                         a.Destroy(); b.Destroy();
                         good.Destroy(); bad.Destroy();
                     }

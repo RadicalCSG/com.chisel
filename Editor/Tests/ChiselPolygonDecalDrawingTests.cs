@@ -14,7 +14,7 @@ namespace Chisel.Editors.Tests
     public sealed class ChiselPolygonDecalDrawingTests
     {
         readonly List<Object> created = new();
-        System.Type previousContext, previousTool;
+        TestActiveTool activeTool;
         Object[] selection;
         SceneView sceneView;
         EditorWindow focused;
@@ -28,8 +28,7 @@ namespace Chisel.Editors.Tests
         public void SetUp()
         {
             selection       = Selection.objects;
-            previousContext = ToolManager.activeContextType;
-            previousTool    = ToolManager.activeToolType;
+            activeTool      = new TestActiveTool();
             focused         = EditorWindow.focusedWindow;
 
             // clicks snap onto the square's corners: snapping on, to a grid of 1 at the origin, whatever is set in the editor
@@ -84,10 +83,7 @@ namespace Chisel.Editors.Tests
             if (sceneView)
                 sceneView.Close();
             Selection.objects = selection;
-            if (ToolManager.activeContextType != previousContext)
-                ToolManager.SetActiveContext(previousContext);
-            if (ToolManager.activeToolType != previousTool && previousTool != null)
-                ToolManager.SetActiveTool(previousTool);
+            activeTool.Dispose();
             for (int i = created.Count - 1; i >= 0; i--)
             {
                 if (created[i]) Object.DestroyImmediate(created[i]);
@@ -119,7 +115,7 @@ namespace Chisel.Editors.Tests
             floor.transform.localScale    = new Vector3(4, 1, 4);
             UpdateModels();
 
-            sceneView = EditorWindow.CreateWindow<SceneView>();
+            sceneView = TestSceneView.Open();
             sceneView.position = new Rect(100, 100, 800, 600);
             sceneView.orthographic = false;
             sceneView.LookAt(Vector3.zero, Quaternion.Euler(60, 0, 0), 6, false, true);

@@ -8,21 +8,20 @@ namespace Chisel.Editors.Tests
     [TestFixture]
     public sealed class ChiselEditGeneratorToolTests
     {
-        Type              previousTool;
+        TestActiveTool    activeTool;
         VisualizationMode previousMode;
 
         [SetUp]
         public void SetUp()
         {
-            previousTool = ToolManager.activeToolType;
+            activeTool   = new TestActiveTool();
             previousMode = ChiselOutlineRenderer.VisualizationMode;
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (ToolManager.activeToolType != previousTool && previousTool != null)
-                ToolManager.SetActiveTool(previousTool);
+            activeTool.Dispose();
             ChiselOutlineRenderer.VisualizationMode = previousMode;
         }
 

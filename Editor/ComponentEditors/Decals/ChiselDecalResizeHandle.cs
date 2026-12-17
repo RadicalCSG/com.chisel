@@ -164,7 +164,7 @@ namespace Chisel.Editors
             s_Decal.Settings = settings;
             Undo.FlushUndoRecordObjects();
             EditorUtility.SetDirty(s_Decal);
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(s_Decal);
         }
 
         internal static void End()

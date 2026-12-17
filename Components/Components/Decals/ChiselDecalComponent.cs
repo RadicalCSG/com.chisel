@@ -113,21 +113,21 @@ namespace Chisel.Components
         public ChiselDecalShape Shape
         {
             get => shape;
-            set { if (shape == value) return; shape = value; ChiselDecalManager.SetDirty(); }
+            set { if (shape == value) return; shape = value; ChiselDecalManager.SetDirty(this); }
         }
 
         /// <summary>How a trim decal fills its edge: the whole edge (Stretch, Repeat, Fit), or one image at the decal (Single)</summary>
         public ChiselTrimFill TrimFill
         {
             get => trimFill;
-            set { if (trimFill == value) return; trimFill = value; ChiselDecalManager.SetDirty(); }
+            set { if (trimFill == value) return; trimFill = value; ChiselDecalManager.SetDirty(this); }
         }
 
         /// <summary>The tile of the material's hotspot layout the image is (a trim sheet's image), 0 for the whole texture</summary>
         public int ImageTile
         {
             get => imageTile;
-            set { if (imageTile == value) return; imageTile = value; ChiselDecalManager.SetDirty(); }
+            set { if (imageTile == value) return; imageTile = value; ChiselDecalManager.SetDirty(this); }
         }
 
         /// <summary>The part of the texture the image is, in texture coordinates: all of it, or its tile's bounds</summary>
@@ -210,14 +210,14 @@ namespace Chisel.Components
             s.reach       = defaults.reach;
             s.size        = defaults.SizeFor(ImageAspectOf(Material, imageTile), s.size.z);
             Settings = s;
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(this);
         }
 
         /// <summary>The image's lower half on both surfaces, mirrored across the edge, instead of its upper half on the second</summary>
         public bool TrimMirror
         {
             get => trimMirror;
-            set { if (trimMirror == value) return; trimMirror = value; ChiselDecalManager.SetDirty(); }
+            set { if (trimMirror == value) return; trimMirror = value; ChiselDecalManager.SetDirty(this); }
         }
 
         // A box decal's first target is the surface it is limited to (none: every surface it reaches); a trim decal's
@@ -248,7 +248,7 @@ namespace Chisel.Components
                 var target = TargetList[0];
                 target.part.all = value;
                 TargetList[0] = target;
-                ChiselDecalManager.SetDirty();
+                ChiselDecalManager.SetDirty(this);
             }
         }
 
@@ -276,7 +276,7 @@ namespace Chisel.Components
                 changed = true;
             }
             if (changed)
-                ChiselDecalManager.SetDirty();
+                ChiselDecalManager.SetDirty(this);
         }
 
         /// <summary>The edge the first pair of targets lies on (see <see cref="TrimEdgeOf"/>)</summary>
@@ -285,7 +285,7 @@ namespace Chisel.Components
             if (trimEdges.Count == 0)
                 trimEdges.Add(-1);
             trimEdges[0] = edgeIndex < 0 ? -1 : edgeIndex * 2 + (onSecond ? 1 : 0);
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(this);
         }
 
         /// <summary>Adds an edge to a trim decal's chain: a pair of targets and the edge they lie on. False, and nothing
@@ -310,7 +310,7 @@ namespace Chisel.Components
                 trimEdges.Add(-1);
             trimEdges.RemoveRange(pair, trimEdges.Count - pair);
             trimEdges.Add(code);
-            ChiselDecalManager.SetDirty();
+            ChiselDecalManager.SetDirty(this);
             return true;
         }
 

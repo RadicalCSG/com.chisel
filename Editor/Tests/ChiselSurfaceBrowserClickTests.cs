@@ -15,6 +15,7 @@ namespace Chisel.Editors.Tests
         readonly List<Object> pinged = new();
         ChiselSurfaceBrowserWindow window;
         TestPreferences preferences;
+        TestActiveTool activeTool;
         Object[]   selection;
         GameObject box;
 
@@ -23,6 +24,9 @@ namespace Chisel.Editors.Tests
         {
             preferences = new TestPreferences();
             selection   = Selection.objects;
+            // with a surface tool, a material clicked on also goes on what is selected
+            activeTool  = new TestActiveTool();
+            Tools.current = Tool.Move;
             AssetDatabase.DeleteAsset(kFolder);
             AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
             box = new GameObject("Box", typeof(ChiselBoxComponent));
@@ -40,6 +44,7 @@ namespace Chisel.Editors.Tests
             Selection.objects = selection;
             Object.DestroyImmediate(box);
             AssetDatabase.DeleteAsset(kFolder);
+            activeTool?.Dispose();
             preferences?.Dispose();
         }
 

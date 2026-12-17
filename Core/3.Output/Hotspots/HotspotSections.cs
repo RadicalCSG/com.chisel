@@ -33,6 +33,8 @@ namespace Chisel.Core
         public float2           lastRepeat;
         // how far the repeats are moved along, a part of one (0 along an axis that does not repeat)
         public float2           offset;
+        // the axes the tile may repeat along, also when it fits only once
+        public bool2            repeats;
         // how far a bordered tile's interior repeats are moved along, a part of one (BuildInteriorRepeats)
         public float2           interiorOffset;
         // the border along each side of the tile as the sections lay it (t0, t1, t1 + t2 - t0, t2; or the triangle's):
@@ -118,7 +120,7 @@ namespace Chisel.Core
                 count = count, f0 = f0, f1 = f1, f2 = f2, t0 = t0, t1 = t1, t2 = t2,
                 textureSize = layout.textureSize, border = tile.border, pixelsPerUnit = tile.pixelsPerUnit * density, flags = tile.flags,
                 repeatX = choice.repeatX, repeatY = choice.repeatY, lastRepeat = choice.lastRepeat, right = right, up = up,
-                offset = new float2(across ? shift.x : 0, along ? shift.y : 0),
+                offset = new float2(across ? shift.x : 0, along ? shift.y : 0), repeats = new bool2(across, along),
                 interiorOffset = count == 4 ? shift : float2.zero,
                 maxRepeats = layout.maxRepeats, maxTriangles = layout.maxTriangles,
                 sideStart = tile.sideStart, sideCount = tile.sideCount, padding = layout.interiorPadding, world = world,

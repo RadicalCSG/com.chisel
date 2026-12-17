@@ -267,6 +267,33 @@ namespace Chisel.Components.Tests
             Assert.That(columns.Exists(c => !c.additive && c.seenFace == 4 && Inside(c, new float3(1.5f, 0.7f, 0.1f))), Is.False, "and no lower");
         }
 
+        // A column with the key of one already made takes its brush, so two different columns must not share one. Round the
+        // origin columns' planes are each other's with signs flipped.
+        [Test]
+        public void ColumnsThatDiffer_HaveKeysThatDiffer()
+        {
+            var box = new float4[] { new(-1, 0, 0, -2), new(1, 0, 0, -2), new(0, -1, 0, -1), new(0, 1, 0, -1), new(0, 0, -1, -2), new(0, 0, 1, -2) };
+            var columns = new List<ChiselDisplacementColumn>();
+            ChiselDisplacement.Columns(Checkerboard(0.5f), Vector3.up, box, columns);
+            var made = new Dictionary<uint, ChiselDisplacementColumn>();
+            foreach (var column in columns)
+            {
+                if (!made.TryAdd(column.key, column))
+                    Assert.That(column.planes, Is.EqualTo(made[column.key].planes), "the planes of columns with the same key");
+            }
+            Assert.That(made.Count, Is.GreaterThan(32));
+        }
+
+        // The top of a box from (-2,-1,-2) to (2,1,2): its points raised and lowered in turns
+        internal static ChiselSurfacePaint Checkerboard(float height)
+        {
+            var grid = ChiselSurfacePaint.Create(0, Core.ChiselPaintAttribute.Color, Core.ChiselPaintComponents.X, Vector4.zero,
+                                                 new Vector3(-2, 1, -2), Vector3.right, Vector3.forward, new Vector2Int(5, 5));
+            for (int i = 0; i < grid.PointCount; i++)
+                grid[i] = new Vector4((i & 1) == 0 ? height : -height, 0, 0, 0);
+            return grid;
+        }
+
         [Test]
         public void Thickness_IsHowFarTheOtherSideIs()
         {

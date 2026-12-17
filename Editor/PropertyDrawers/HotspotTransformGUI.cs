@@ -32,7 +32,9 @@ namespace Chisel.Editors
             return metadata != null ? metadata.hotspotLayout : null;
         }
 
-        public static float Height => 4 * EditorGUIUtility.singleLineHeight + 3 * kSpacing;
+        // the rows of OnGUI, and the one of TileGUI
+        public static float Height => 3 * EditorGUIUtility.singleLineHeight + 2 * kSpacing;
+        public static float TileHeight => EditorGUIUtility.singleLineHeight;
 
         // the steps beside the rotation field, counter-clockwise ones first; positive turns clockwise seen from in front
         internal static readonly float[] kTurns = { -90, -45, -15, 15, 45, 90 };
@@ -121,12 +123,8 @@ namespace Chisel.Editors
             return field;
         }
 
-        // variations: how many the surfaces have (ChiselHotspotGroupEdit.MostVariations); Next Variation is off at 1, and
-        // for a pinned tile when it is not known (-1)
-        // surfaces: the ones the tile is chosen for (HotspotTilePicker), asked again while the picker is open
-        // descriptionIndex: the surface's, which the seed is hashed with (the variation the arrows step from)
-        internal static void OnGUI(Rect position, SerializedProperty hotspotProp, ChiselHotspotLayout layout, bool hasLabel = true, int variations = -1,
-                                 System.Func<IEnumerable<SurfaceReference>> surfaces = null, int descriptionIndex = 0)
+        // How the tile lies on the surface: translation, scale and rotation
+        internal static void OnGUI(Rect position, SerializedProperty hotspotProp, bool hasLabel = true)
         {
             var offsetX  = hotspotProp.FindPropertyRelative(nameof(HotspotSurface.offset) + ".x");
             var offsetY  = hotspotProp.FindPropertyRelative(nameof(HotspotSurface.offset) + ".y");
@@ -134,8 +132,6 @@ namespace Chisel.Editors
             var mirror   = hotspotProp.FindPropertyRelative(nameof(HotspotSurface.mirror));
             var mirrorY  = hotspotProp.FindPropertyRelative(nameof(HotspotSurface.mirrorY));
             var rotation = hotspotProp.FindPropertyRelative(nameof(HotspotSurface.rotation));
-            var pinned   = hotspotProp.FindPropertyRelative(nameof(HotspotSurface.pinnedTile));
-            var seed     = hotspotProp.FindPropertyRelative(nameof(HotspotSurface.seed));
 
             var prevMixed  = EditorGUI.showMixedValue;
             var prevIndent = EditorGUI.indentLevel;
@@ -177,9 +173,29 @@ namespace Chisel.Editors
                 var newRotation = RotationField(field, ShownRotation(rotation.floatValue));
                 if (EditorGUI.EndChangeCheck())
                     rotation.floatValue = StoredRotation(newRotation);
+            }
+            finally
+            {
+                EditorGUI.showMixedValue = prevMixed;
                 EditorGUI.indentLevel = prevIndent;
+            }
+        }
 
-                field = Row(ref position, kTileContents, hasLabel);
+        // The tile the surfaces keep, and the steps through their variations
+        // variations: how many the surfaces have (ChiselHotspotGroupEdit.MostVariations); Next Variation is off at 1, and
+        // for a pinned tile when it is not known (-1)
+        // surfaces: the ones the tile is chosen for (HotspotTilePicker), asked again while the picker is open
+        // descriptionIndex: the surface's, which the seed is hashed with (the variation the arrows step from)
+        internal static void TileGUI(Rect position, SerializedProperty hotspotProp, bool hasLabel = true, int variations = -1,
+                                     System.Func<IEnumerable<SurfaceReference>> surfaces = null, int descriptionIndex = 0)
+        {
+            var pinned = hotspotProp.FindPropertyRelative(nameof(HotspotSurface.pinnedTile));
+            var seed   = hotspotProp.FindPropertyRelative(nameof(HotspotSurface.seed));
+
+            var prevIndent = EditorGUI.indentLevel;
+            try
+            {
+                var field = Row(ref position, kTileContents, hasLabel);
                 EditorGUI.indentLevel = 0;
                 var previous = new Rect(field.xMax - 2 * kStepWidth, field.y, kStepWidth, field.height);
                 var next     = new Rect(field.xMax - kStepWidth, field.y, kStepWidth, field.height);
@@ -203,11 +219,9 @@ namespace Chisel.Editors
                     if (EditorGUI.DropdownButton(field, shown, FocusType.Keyboard))
                         HotspotTilePicker.Show(field, surfaces);
                 }
-
             }
             finally
             {
-                EditorGUI.showMixedValue = prevMixed;
                 EditorGUI.indentLevel = prevIndent;
             }
         }

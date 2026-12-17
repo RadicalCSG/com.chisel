@@ -246,7 +246,7 @@ namespace Chisel.Editors
                 {
                     if (renderable == null || !renderable.Valid || renderable.debugVisualizationRenderer || !renderable.HasGeometry || !renderable.container)
                         continue;
-                    var view = Build(renderable, buffers, mode, ref summary, model, groups);
+                    var view = Build(renderable, buffers, data, mode, ref summary, model, groups);
                     if (view == null)
                         continue;
                     views.Add(view);
@@ -260,7 +260,7 @@ namespace Chisel.Editors
         }
 
         static View Build(ChiselRenderObjects renderable, Unity.Collections.NativeParallelHashMap<CompactNodeID, Unity.Entities.BlobAssetReference<ChiselBrushRenderBuffer>> buffers,
-                          HotspotDiagnosticMode mode, ref Summary summary, ChiselModelComponent model, HashSet<(ChiselModelComponent, int)> groups)
+                          ChiselTreeLookup.Data data, HotspotDiagnosticMode mode, ref Summary summary, ChiselModelComponent model, HashSet<(ChiselModelComponent, int)> groups)
         {
             var lookup = renderable.triangleBrushes;
             var selectionIDs = lookup?.perTriangleSelectionIDLookup;
@@ -298,7 +298,8 @@ namespace Chisel.Editors
                 var isDecal = false;
                 for (int s = 0; s < surfaces.Length && !isDecal; s++)
                     isDecal = surfaces[s].decalEntityID != 0 && surfaces[s].decalEntityID == description.entityID;
-                var info = surfaces[description.surfaceIndex].hotspot;
+                var info = data.TryGetMappedBuffer(description.brushNodeID, out var mapped)
+                             ? mapped.Value.surfaces[description.surfaceIndex].hotspot : surfaces[description.surfaceIndex].hotspot;
                 if (isDecal || !info.IsMapped)
                 {
                     if (isDecal) summary.decals++; else summary.notMapped++;

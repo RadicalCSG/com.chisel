@@ -72,6 +72,16 @@ namespace Chisel.Core
 			return math.hash(&copy, sizeof(T));
 		}
 
+		// The hash of what came before a value, with the value's bytes added to it (xxHash32). math.hash of a vector or a
+		// matrix only multiplies its elements and adds them up: two flipped signs, for instance, cancel out in it, so it
+		// can't tell whether something changed. For values without padding.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public static uint Append<T>(uint hash, in T value) where T : unmanaged
+		{
+			var copy = value;
+			return math.hash(&copy, sizeof(T), hash);
+		}
+
 		// The blob's data, as long as the header in front of it (BlobAssetHeader: 32 bytes, its length at 8) gives a sane size
 		public static bool TryHash128<T>(this BlobAssetReference<T> blob, out uint4 hash) where T : unmanaged
 		{

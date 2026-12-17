@@ -63,7 +63,7 @@ namespace Chisel.Editors.Tests
             brush.OnValidate();
             editable = new ChiselEditableOutline(brush);
 
-            sceneView = EditorWindow.CreateWindow<SceneView>();
+            sceneView = TestSceneView.Open();
             sceneView.position     = new Rect(100, 100, 800, 600);
             sceneView.orthographic = false;
             sceneView.LookAtDirect(pivot, Quaternion.LookRotation(new Vector3(-1, -0.6f, -1.4f)), 4);
