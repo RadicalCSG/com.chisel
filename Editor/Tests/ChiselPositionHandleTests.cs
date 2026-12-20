@@ -46,7 +46,7 @@ namespace Chisel.Editors.Tests
             finally
             {
                 SceneView.duringSceneGui -= OnSceneGUI;
-                sceneView.Close();
+                TestSceneView.Close(sceneView);
                 if (focused)
                     focused.Focus();
             }

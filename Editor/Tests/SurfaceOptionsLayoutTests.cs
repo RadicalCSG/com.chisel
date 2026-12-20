@@ -80,7 +80,7 @@ namespace Chisel.Editors.Tests
             finally
             {
                 ChiselHotspotDiagnosticsView.Mode = mode;
-                sceneView.Close();
+                TestSceneView.Close(sceneView);
             }
         }
     }

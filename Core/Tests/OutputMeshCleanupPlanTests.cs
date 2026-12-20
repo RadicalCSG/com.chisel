@@ -105,17 +105,35 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // The cleanup as an update runs it with the tree's memory and cache: planned, the outlines made, the planned brushes
-        // cleaned up, the results handed to the brushes and kept
+        // The cleanup as an update runs it, in its jobs, with the tree's memory and cache: planned, the outlines made, the
+        // planned brushes cleaned up, the results handed to the brushes and kept, the outlines freed
         static void CleanUp(NativeList<BrushData> brushes, Planned planned)
         {
-            PlanInJobs(brushes, planned);
-            OutputMeshCleanup.Outlines(brushes, planned.outlineBrushes, planned.outlines);
-            for (int i = 0; i < planned.work.Length; i++)
-                planned.work[i] = OutputMeshCleanup.CleanPlanned(planned.work[i], brushes.AsArray(), planned.neighbours.AsArray(), planned.outlines.AsArray(), planned.cache);
-            using var patched = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(Allocator.Temp);
-            OutputMeshCleanup.Finish(brushes, patched, planned.work, planned.cache, planned.memory);
-            planned.FreeOutlines(); // a later plan writes over them without freeing them
+            using var patched = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(Allocator.TempJob);
+            var handle = MeshCleanupPlanJobs.Schedule(true, brushes, planned.cache, planned.memory, planned.work, planned.neighbours, planned.outlineBrushes, planned.outlines, false, default);
+            handle = new MeshCleanupOutlinesJob
+            {
+                brushRenderData = brushes.AsDeferredJobArray(),
+                outlineBrushes  = planned.outlineBrushes.AsDeferredJobArray(),
+                outlines        = planned.outlines.AsDeferredJobArray()
+            }.Schedule(planned.outlineBrushes, 4, handle);
+            handle = new CleanMeshesJob
+            {
+                brushRenderData  = brushes.AsDeferredJobArray(),
+                neighbours       = planned.neighbours.AsDeferredJobArray(),
+                outlines         = planned.outlines.AsDeferredJobArray(),
+                meshCleanupCache = planned.cache,
+                work             = planned.work.AsDeferredJobArray()
+            }.Schedule(planned.work, 1, handle);
+            new FinishMeshCleanupJob
+            {
+                work                 = planned.work,
+                brushRenderData      = brushes,
+                patchedRenderBuffers = patched,
+                meshCleanupCache     = planned.cache,
+                outlines             = planned.outlines,
+                memory               = planned.memory
+            }.Schedule(handle).Complete();
             Assert.That(patched.Length, Is.Zero, "every result kept by the cache");
         }
 

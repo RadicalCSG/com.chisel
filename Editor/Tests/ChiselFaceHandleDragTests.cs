@@ -46,7 +46,7 @@ namespace Chisel.Editors.Tests
             GUIUtility.hotControl      = 0;
             GUIUtility.keyboardControl = 0;
             if (sceneView)
-                sceneView.Close();
+                TestSceneView.Close(sceneView);
             if (focused)
                 focused.Focus();
             if (root)
