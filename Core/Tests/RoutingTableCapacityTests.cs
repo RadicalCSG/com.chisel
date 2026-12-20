@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Jobs;
 
 namespace Chisel.Core.Tests
 {
@@ -14,6 +15,17 @@ namespace Chisel.Core.Tests
         {
             return new CompactNodeID(new CompactHierarchyID(new SlotIndex { index = 1, generation = 1 }),
                                      new SlotIndex { index = index, generation = 1 });
+        }
+
+        // CreateRoutingTableJob over every brush of its order list, compiled by Burst as an update runs it; without a tree
+        // memory (no table kept), its counters not looked at
+        static void RunRoutingJob(CreateRoutingTableJob job)
+        {
+            using var treeStructure = new NativeReference<TreeStructureMemory>(Allocator.TempJob);
+            using var stats         = new NativeArray<int>((int)ExactCSGStat.Count, Allocator.TempJob);
+            job.treeStructure = treeStructure;
+            job.stats         = stats;
+            job.Schedule(job.allUpdateBrushIndexOrders, 1).Complete();
         }
 
         /// <summary>
@@ -115,7 +127,7 @@ namespace Chisel.Core.Tests
                     compactTreeRef            = treeRef,
                     routingTableLookup        = output
                 };
-                job.Execute(0);
+                RunRoutingJob(job);
             }
             finally
             {
@@ -161,13 +173,13 @@ namespace Chisel.Core.Tests
                 touched.Add(touching);
                 output.Resize(1, NativeArrayOptions.ClearMemory);
 
-                new CreateRoutingTableJob
+                RunRoutingJob(new CreateRoutingTableJob
                 {
                     allUpdateBrushIndexOrders = orders,
                     brushesTouchedByBrushes   = touched,
                     compactTreeRef            = treeRef,
                     routingTableLookup        = output
-                }.Execute(0);
+                });
 
                 Assert.That(output[0].IsCreated, Is.True, "no routing table was written");
                 ref var table = ref output[0].Value;
@@ -361,14 +373,14 @@ namespace Chisel.Core.Tests
                     touched.Add(touching);
                 output.Resize(depth, NativeArrayOptions.ClearMemory);
 
-                new CreateRoutingTableJob
+                RunRoutingJob(new CreateRoutingTableJob
                 {
                     allUpdateBrushIndexOrders = orders,
                     brushesTouchedByBrushes   = touched,
                     compactTreeRef            = treeRef,
                     routingTableLookup        = output,
                     rowsPerNodeCopyLimit      = rowsPerNodeCopyLimit
-                }.Execute(0);
+                });
 
                 if (!output[nodeOrder].IsCreated)
                     return null;

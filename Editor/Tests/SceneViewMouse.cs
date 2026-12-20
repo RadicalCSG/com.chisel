@@ -50,7 +50,7 @@ namespace Chisel.Editors.Tests
             GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
             Snapping.SnapSettings = snapSettings;
             if (sceneView)
-                sceneView.Close();
+                TestSceneView.Close(sceneView);
             if (focused)
                 focused.Focus();
             activeTool.Dispose();

@@ -58,7 +58,7 @@ namespace Chisel.Editors.Tests
             {
                 // a next scene view can start out as the last one was
                 sceneView.overlayCanvas.overlaysEnabled = overlaysEnabled;
-                sceneView.Close();
+                TestSceneView.Close(sceneView);
             }
             if (focused)
                 focused.Focus();

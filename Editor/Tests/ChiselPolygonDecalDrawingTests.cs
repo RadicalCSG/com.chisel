@@ -81,7 +81,7 @@ namespace Chisel.Editors.Tests
             toggles.Dispose();
             Grid.DefaultGrid.GridToWorldSpace = gridToWorld;
             if (sceneView)
-                sceneView.Close();
+                TestSceneView.Close(sceneView);
             Selection.objects = selection;
             activeTool.Dispose();
             for (int i = created.Count - 1; i >= 0; i--)

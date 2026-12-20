@@ -126,14 +126,23 @@ namespace Chisel.Core.Tests
         {
             for (int b = 0; b < brushes.Count; b++)
             {
+                // asserted only where a corner is off: an Assert per corner pair costs more than the check itself
                 foreach (var face in brushes[b])
                 {
                     foreach (var corner in face.corners)
-                        Assert.That(math.abs(math.dot(face.plane.xyz, corner) + face.plane.w), Is.LessThan(kEpsilon), $"brush {b}: a face out of its plane");
+                    {
+                        var distance = math.abs(math.dot(face.plane.xyz, corner) + face.plane.w);
+                        if (!(distance < kEpsilon))
+                            Assert.That(distance, Is.LessThan(kEpsilon), $"brush {b}: a face out of its plane");
+                    }
                     foreach (var other in brushes[b])
                     {
                         foreach (var corner in other.corners)
-                            Assert.That(math.dot(face.plane.xyz, corner) + face.plane.w, Is.LessThan(kEpsilon), $"brush {b} isn't convex");
+                        {
+                            var distance = math.dot(face.plane.xyz, corner) + face.plane.w;
+                            if (!(distance < kEpsilon))
+                                Assert.That(distance, Is.LessThan(kEpsilon), $"brush {b} isn't convex");
+                        }
                     }
                 }
             }

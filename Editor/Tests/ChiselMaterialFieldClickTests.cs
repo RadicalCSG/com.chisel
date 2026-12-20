@@ -21,6 +21,8 @@ namespace Chisel.Editors.Tests
         static readonly Vector2 kOnButton   = new(205, 19);
 
         readonly List<GameObject> objects = new();
+        // where the field is drawn, changed for every test: Unity opens no popup where one closed less than 0.2 seconds ago
+        float           offset;
         TestPreferences preferences;
         Object[] selection;
         Material brick, stone;
@@ -28,6 +30,7 @@ namespace Chisel.Editors.Tests
         [SetUp]
         public void SetUp()
         {
+            offset      = offset == 0 ? 30 : 0;
             preferences = new TestPreferences();
             selection   = Selection.objects;
             if (!AssetDatabase.IsValidFolder(kFolder))
@@ -79,13 +82,15 @@ namespace Chisel.Editors.Tests
         static GeneratorSurface[] BrickOf(params ChiselGeneratorComponent[] generators) =>
             generators.SelectMany(generator => new[] { new GeneratorSurface(generator, 0), new GeneratorSurface(generator, 1) }).ToArray();
 
-        static void Click(Vector2 position, Material material, int clickCount = 1, bool mixed = false, bool enabled = true)
+        void Click(Vector2 position, Material material, int clickCount = 1, bool mixed = false, bool enabled = true)
         {
+            position.y += offset;
+            var field = new Rect(kField.x, kField.y + offset, kField.width, kField.height);
             GUIEventWindow.Run(new Event { type = EventType.MouseDown, button = 0, clickCount = clickCount, mousePosition = position }, () =>
             {
                 var wasEnabled = GUI.enabled;
                 GUI.enabled = enabled;
-                try { ChiselMaterialField.Draw(kField, material, mixed, false, GUIContent.none, _ => { }); }
+                try { ChiselMaterialField.Draw(field, material, mixed, false, GUIContent.none, _ => { }); }
                 catch (ExitGUIException) { }
                 finally { GUI.enabled = wasEnabled; }
             });
