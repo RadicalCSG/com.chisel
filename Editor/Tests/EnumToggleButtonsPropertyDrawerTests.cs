@@ -11,14 +11,15 @@ namespace Chisel.Editors.Tests
     {
         static readonly string[] kNames = { "Clockwise", "Counterclockwise" };
 
-        static float TextWidth(string name) => EditorStyles.miniButtonMid.CalcSize(new GUIContent(name)).x;
+        // a name's width without the editor's styles, which are there only while a GUI is drawn
+        static float TextWidth(string name) => 12 + name.Length * 7;
 
         [Test]
         public void WhereTheyFit_EveryNameIsShownWhole_AndTheRowIsFilled()
         {
             var available = TextWidth(kNames[0]) + TextWidth(kNames[1]) + 2;
             var widths = new float[kNames.Length];
-            EnumToggleButtonsPropertyDrawer.ButtonWidths(kNames, available, widths);
+            EnumToggleButtonsPropertyDrawer.ButtonWidths(kNames, available, widths, TextWidth);
             for (int i = 0; i < kNames.Length; i++)
                 Assert.That(widths[i], Is.GreaterThanOrEqualTo(TextWidth(kNames[i])), kNames[i]);
             Assert.That(widths[0] + widths[1], Is.EqualTo(available).Within(1e-3f));
@@ -106,7 +107,7 @@ namespace Chisel.Editors.Tests
         public void WithRoomToSpare_TheLongerNameGetsTheWiderButton()
         {
             var widths = new float[kNames.Length];
-            EnumToggleButtonsPropertyDrawer.ButtonWidths(kNames, 400, widths);
+            EnumToggleButtonsPropertyDrawer.ButtonWidths(kNames, 400, widths, TextWidth);
             Assert.That(widths[1], Is.GreaterThan(widths[0]));
             Assert.That(widths[0] + widths[1], Is.EqualTo(400).Within(1e-3f));
         }
