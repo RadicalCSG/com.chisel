@@ -245,7 +245,7 @@ namespace Chisel.Editors
         {
             if (s_Widths.Length < names.Length)
                 s_Widths = new float[names.Length];
-            ButtonWidths(names, position.width, s_Widths);
+            ButtonWidths(names, position.width, s_Widths, s_NameWidth);
             var chosen = property.hasMultipleDifferentValues ? -1 : property.enumValueIndex;
             var x = position.x;
             for (int i = 0; i < names.Length; i++)
@@ -260,16 +260,21 @@ namespace Chisel.Editors
 
         static float[] s_Widths = new float[4];
         static readonly GUIContent s_Measured = new();
+        // how wide a button with a name is; only while a GUI is drawn, as the editor's styles are there only then
+        static readonly System.Func<string, float> s_NameWidth = name =>
+        {
+            s_Measured.text = name;
+            return EditorStyles.miniButtonMid.CalcSize(s_Measured).x;
+        };
 
-        /// <summary>The buttons' widths, filling available: each its name's width, and what is left (or missing) shared by
-        /// how long the names are, so a long name isn't cut off beside a short one</summary>
-        internal static void ButtonWidths(string[] names, float available, float[] widths)
+        /// <summary>The buttons' widths, filling available: each its name's width (nameWidth), and what is left (or
+        /// missing) shared by how long the names are, so a long name isn't cut off beside a short one</summary>
+        internal static void ButtonWidths(string[] names, float available, float[] widths, System.Func<string, float> nameWidth)
         {
             float total = 0;
             for (int i = 0; i < names.Length; i++)
             {
-                s_Measured.text = names[i];
-                widths[i] = EditorStyles.miniButtonMid.CalcSize(s_Measured).x;
+                widths[i] = nameWidth(names[i]);
                 total += widths[i];
             }
             if (total <= 0)
