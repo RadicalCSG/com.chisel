@@ -93,7 +93,7 @@ namespace Chisel.Editors
 
         // the one preview drawn last
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-        static readonly ChiselKeptPreviews s_Previews = new();
+        static readonly ChiselPreviewCache s_Previews = new();
 
         static void ThumbnailGUI(Rect thumbnail, Material material, bool mixed)
         {
@@ -137,10 +137,10 @@ namespace Chisel.Editors
         }
 
         /// <summary>Gives every surface of a new generator the active material; false when there is none</summary>
-        public static bool GiveTo(ChiselGeneratorComponent generator) => GiveTo(generator, ChiselSurfaceBrowserPrefs.ActiveMaterial);
+        public static bool ApplyTo(ChiselGeneratorComponent generator) => ApplyTo(generator, ChiselSurfaceBrowserPrefs.ActiveMaterial);
 
         /// <summary>Gives every surface of a new generator this material; false when there is none</summary>
-        public static bool GiveTo(ChiselGeneratorComponent generator, Material material)
+        public static bool ApplyTo(ChiselGeneratorComponent generator, Material material)
         {
             if (material == null || !generator)
                 return false;

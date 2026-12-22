@@ -25,8 +25,8 @@ namespace Chisel.Core
             public ulong serial;
             // where the brush is in this update's brushes, and the update that saw it last
             public int   brush;
-            public int   stamp;
-            public bool  alive;
+            public int   version;
+            public bool  inUse;
         }
 
         // A surface in a group: its brush's slot, where it is in its brush's surfaces of the query, its lightmap area
@@ -43,7 +43,7 @@ namespace Chisel.Core
             public SurfaceGroupKey key;
             public int3  cell;
             public int   final;
-            public bool  alive;
+            public bool  inUse;
             public bool  dirty;
             // in brush order, with what their final group gives each (parameter, chunk, layer, decal stack) given
             public UnsafeList<SubMeshSurface> surfaces;
@@ -54,9 +54,9 @@ namespace Chisel.Core
         public struct FinalGroup
         {
             public SurfaceGroupKey key;
-            public bool  alive;
+            public bool  inUse;
             public bool  dirty;
-            // the stamp of the update that last changed its surfaces: the same version, the same surfaces
+            // the version of the update that last changed its surfaces: the same version, the same surfaces
             public int   version;
             public UnsafeList<int>            fines;
             public UnsafeList<SubMeshSurface> merged;
@@ -133,7 +133,7 @@ namespace Chisel.Core
             }
         }
 
-        // What a section's mesh was found to be made from (FindKeptSectionHashesJob), by what its surfaces are
+        // What a section's mesh was found to be made from (FindReusedSectionHashesJob), by what its surfaces are
         public struct SectionHashes
         {
             public uint4 section;
@@ -148,7 +148,7 @@ namespace Chisel.Core
         // by brush slot (BrushSlots.Of)
         public NativeList<BrushSlot>                     slots;
         public NativeList<Query>                         queries;
-        public NativeReference<int>                      stamp;
+        public NativeReference<int>                      version;
         public NativeReference<bool>                     valid;
         // what the groups were made with: with another area budget everything is grouped again
         public NativeReference<float>                    lightmapAreaBudget;
@@ -166,7 +166,7 @@ namespace Chisel.Core
             {
                 slots              = new NativeList<BrushSlot>(1024, allocator),
                 queries            = new NativeList<Query>(16, allocator),
-                stamp              = new NativeReference<int>(allocator),
+                version            = new NativeReference<int>(allocator),
                 valid              = new NativeReference<bool>(allocator),
                 lightmapAreaBudget = new NativeReference<float>(allocator),
                 lastFull           = new NativeReference<bool>(allocator),
@@ -199,7 +199,7 @@ namespace Chisel.Core
                 queries.Dispose();
             }
             if (slots.IsCreated)              slots.Dispose();
-            if (stamp.IsCreated)              stamp.Dispose();
+            if (version.IsCreated)            version.Dispose();
             if (valid.IsCreated)              valid.Dispose();
             if (lightmapAreaBudget.IsCreated) lightmapAreaBudget.Dispose();
             if (lastFull.IsCreated)           lastFull.Dispose();
@@ -239,7 +239,7 @@ namespace Chisel.Core
                     memory.lightmapAreaBudget.Value = lightmapAreaBudget;
                 }
                 memory.valid.Value = false;
-                var stamp = ++memory.stamp.Value;
+                var version = ++memory.version.Value;
                 slotOfBrush.Resize(count, NativeArrayOptions.UninitializedMemory);
                 changed.Clear();
                 touched.Clear();
@@ -255,9 +255,9 @@ namespace Chisel.Core
                         memory.slots.Resize(s + 1, NativeArrayOptions.ClearMemory);
                     var slot   = memory.slots[s];
                     // a slot another brush had: that one is gone, its surfaces are taken out as this one's are put in
-                    var isNew  = !slot.alive || slot.id != id;
+                    var isNew  = !slot.inUse || slot.id != id;
                     if (isNew)
-                        slot = new MeshSectionMemory.BrushSlot { id = id, alive = true, brush = -1 };
+                        slot = new MeshSectionMemory.BrushSlot { id = id, inUse = true, brush = -1 };
                     else
                     {
                         // the groups keep their brushes in the order they had: another order groups everything again
@@ -267,7 +267,7 @@ namespace Chisel.Core
                     var isChanged = isNew || serial == 0 || serial != slot.serial;
                     slot.serial = serial;
                     slot.brush  = b;
-                    slot.stamp  = stamp;
+                    slot.version = version;
                     memory.slots[s] = slot;
                     slotOfBrush[b]  = s;
                     if (isChanged)
@@ -285,7 +285,7 @@ namespace Chisel.Core
                 for (int s = 0; s < memory.slots.Length; s++)
                 {
                     var slot = memory.slots[s];
-                    if (slot.alive && slot.stamp != stamp)
+                    if (slot.inUse && slot.version != version)
                         touched.Add(s);
                 }
                 break;
@@ -360,7 +360,7 @@ namespace Chisel.Core
         /// <summary>One query's groups made again where the touched brushes were and are: their surfaces taken out and the
         /// changed brushes' put in (keyed), each group changed put back in brush order, the final groups of the cells
         /// touched made again</summary>
-        public static unsafe void Apply(ref MeshSectionMemory.Query q, int t, int queryCount, bool split, float lightmapAreaBudget, int stamp,
+        public static unsafe void Apply(ref MeshSectionMemory.Query q, int t, int queryCount, bool split, float lightmapAreaBudget, int version,
                                         NativeArray<MeshSectionMemory.BrushSlot> slots, NativeArray<bool> touchedSlot, NativeArray<int> touched,
                                         NativeArray<int> changed, NativeArray<int> slotOfBrush, NativeArray<KeyedSurface> keyed, NativeArray<int> keyedStart)
         {
@@ -444,7 +444,7 @@ namespace Chisel.Core
                 for (int d = 0; d < dirtyFines.Length; d++)
                 {
                     ref var fine = ref q.fines.ElementAt(dirtyFines[d]);
-                    if (fine.alive && fine.final < 0)
+                    if (fine.inUse && fine.final < 0)
                         SetFinal(ref q, dirtyFines[d], fine.key, touchedFinals);
                 }
             } else
@@ -496,12 +496,12 @@ namespace Chisel.Core
                 var g = touchedFinals[i];
                 ref var final = ref q.finals.ElementAt(g);
                 final.dirty   = false;
-                final.version = stamp;
+                final.version = version;
                 if (final.fines.Length == 0)
                 {
                     if (final.merged.IsCreated) final.merged.Dispose();
                     final.fines.Dispose();
-                    final.alive = false;
+                    final.inUse = false;
                     q.finalOf.Remove(final.key);
                     q.freeFinals.Add(g);
                     continue;
@@ -573,7 +573,7 @@ namespace Chisel.Core
             for (int g = 0; g < q.finals.Length; g++)
             {
                 var final = q.finals[g];
-                if (!final.alive)
+                if (!final.inUse)
                     continue;
                 order.Add(g);
                 total += final.fines.Length == 1 ? q.fines[final.fines[0]].surfaces.Length : final.merged.Length;
@@ -594,14 +594,14 @@ namespace Chisel.Core
         /// <summary>The slots of the brushes no longer there freed, and the memory taken as it is</summary>
         public static void Finish(ref MeshSectionMemory memory, NativeArray<int> touched)
         {
-            var stamp = memory.stamp.Value;
+            var version = memory.version.Value;
             for (int i = 0; i < touched.Length; i++)
             {
                 var s    = touched[i];
                 var slot = memory.slots[s];
-                if (!slot.alive || slot.stamp == stamp)
+                if (!slot.inUse || slot.version == version)
                     continue;
-                slot.alive = false;
+                slot.inUse = false;
                 memory.slots[s] = slot;
             }
             memory.valid.Value = true;
@@ -636,7 +636,7 @@ namespace Chisel.Core
                 key      = key,
                 cell     = cell,
                 final    = -1,
-                alive    = true,
+                inUse    = true,
                 surfaces = new UnsafeList<SubMeshSurface>(16, Allocator.Persistent),
                 entries  = new UnsafeList<MeshSectionMemory.Entry>(16, Allocator.Persistent)
             };
@@ -684,7 +684,7 @@ namespace Chisel.Core
             q.fineOf.Remove(fine.key);
             fine.surfaces.Dispose();
             fine.entries.Dispose();
-            fine.alive = false;
+            fine.inUse = false;
             fine.final = -1;
             q.freeFines.Add(f);
         }
@@ -723,7 +723,7 @@ namespace Chisel.Core
             }
             if (!q.finalOf.TryGetValue(key, out var g))
             {
-                var final = new MeshSectionMemory.FinalGroup { key = key, alive = true, fines = new UnsafeList<int>(2, Allocator.Persistent) };
+                var final = new MeshSectionMemory.FinalGroup { key = key, inUse = true, fines = new UnsafeList<int>(2, Allocator.Persistent) };
                 if (q.freeFinals.Length > 0)
                 {
                     g = q.freeFinals[q.freeFinals.Length - 1];

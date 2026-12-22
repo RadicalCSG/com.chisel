@@ -199,7 +199,7 @@ namespace Chisel.Core
             void Edge(Vector3 center, Vector3 half, Vector3 normal)
             {
                 handles.color     = baseColor;
-                handles.backfaced = handles.IsSufaceBackFaced(center, normal);
+                handles.backfaced = handles.IsSurfaceBackFaced(center, normal);
                 if (handles.DoEdgeHandle1DOffset(out Vector3 moved, Axis.Z, center - half, center + half, Vector3.forward, renderLine: false, undoMessage: "Change End Length"))
                     longer = moved.z * inwards;
                 handles.backfaced = false;
@@ -292,7 +292,7 @@ namespace Chisel.Core
 
             {
                 {
-                    var isTopBackfaced		= handles.IsSufaceBackFaced(topPoint, upVector);
+                    var isTopBackfaced		= handles.IsSurfaceBackFaced(topPoint, upVector);
 
                     handles.backfaced = isTopBackfaced;
                     heightDragged = handles.DoDirectionHandle(ref topPoint, upVector);
@@ -303,7 +303,7 @@ namespace Chisel.Core
                 }
                 
                 {
-                    var isBottomBackfaced	= handles.IsSufaceBackFaced(bottomPoint, -upVector);
+                    var isBottomBackfaced	= handles.IsSurfaceBackFaced(bottomPoint, -upVector);
 
                     handles.backfaced = isBottomBackfaced;
                     heightDragged |= handles.DoDirectionHandle(ref bottomPoint, -upVector);
@@ -314,7 +314,7 @@ namespace Chisel.Core
                 }
 
                 {
-                    var isTopBackfaced		= handles.IsSufaceBackFaced(frontPoint, forwardVector);
+                    var isTopBackfaced		= handles.IsSurfaceBackFaced(frontPoint, forwardVector);
                     
                     handles.backfaced = isTopBackfaced;
                     frontDragged = handles.DoDirectionHandle(ref frontPoint, forwardVector);
@@ -322,7 +322,7 @@ namespace Chisel.Core
                 }
                 
                 {
-                    var isBottomBackfaced	= handles.IsSufaceBackFaced(backPoint, -forwardVector);
+                    var isBottomBackfaced	= handles.IsSurfaceBackFaced(backPoint, -forwardVector);
                     
                     handles.backfaced = isBottomBackfaced;
                     backDragged = handles.DoDirectionHandle(ref backPoint, -forwardVector);
@@ -330,7 +330,7 @@ namespace Chisel.Core
                 }
 
                 {
-                    var isTopBackfaced		= handles.IsSufaceBackFaced(leftPoint, rightVector);
+                    var isTopBackfaced		= handles.IsSurfaceBackFaced(leftPoint, rightVector);
                     
                     handles.backfaced = isTopBackfaced;                    
                     leftDragged = handles.DoDirectionHandle(ref leftPoint, rightVector);
@@ -338,7 +338,7 @@ namespace Chisel.Core
                 }
                 
                 {
-                    var isBottomBackfaced	= handles.IsSufaceBackFaced(rightPoint, -rightVector);
+                    var isBottomBackfaced	= handles.IsSurfaceBackFaced(rightPoint, -rightVector);
                     
                     handles.backfaced = isBottomBackfaced;
                     rightDragged = handles.DoDirectionHandle(ref rightPoint, -rightVector);

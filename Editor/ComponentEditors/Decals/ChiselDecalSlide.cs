@@ -101,7 +101,7 @@ namespace Chisel.Editors
 
             // the parent first: its undo record holds the decal's transform as it is now, which the move below would
             // otherwise leave out
-            PutUnder(transform, hit.treeNode.transform, backHome: hit.treeNode == s_StartNode);
+            ParentUnder(transform, hit.treeNode.transform, backHome: hit.treeNode == s_StartNode);
 
             if (!ChiselLockGUI.TryRecord(new Object[] { decal, transform }, s_UndoName))
                 return null;
@@ -138,7 +138,7 @@ namespace Chisel.Editors
         }
 
         // The sliding decal under a brush, or back where it was in the hierarchy
-        static void PutUnder(Transform transform, Transform brush, bool backHome)
+        static void ParentUnder(Transform transform, Transform brush, bool backHome)
         {
             var parent = backHome ? s_StartParent : brush;
             if (transform.parent == parent || !ChiselEditability.TrySetParent(transform, parent, s_UndoName))
@@ -180,7 +180,7 @@ namespace Chisel.Editors
             if (!same)
             {
                 s_GrabOnEdge = Vector3.zero;
-                PutUnder(transform, candidate.a.brush.transform, backHome: StaysOnStartNode(candidate));
+                ParentUnder(transform, candidate.a.brush.transform, backHome: StaysOnStartNode(candidate));
             }
             if (!ChiselLockGUI.TryRecord(new Object[] { trim, transform }, s_UndoName))
                 return null;

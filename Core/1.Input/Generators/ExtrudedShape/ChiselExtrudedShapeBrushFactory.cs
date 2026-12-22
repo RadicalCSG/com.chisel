@@ -790,7 +790,7 @@ namespace Chisel.Core
         // How far a point (x, y) of the shape goes along the path from matrix0 to matrix1, along matrix0's z: x * travel.x +
         // y * travel.y + travel.z. Where the path bends round a point inside the shape, the part beyond it goes back
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static float3 TravelAlong(float4x4 matrix0, float4x4 matrix1)
+        static float3 DistanceAlongPath(float4x4 matrix0, float4x4 matrix1)
         {
             var direction = math.normalizesafe(matrix0.c2.xyz);
             return new float3(math.dot(matrix1.c0.xyz - matrix0.c0.xyz, direction),
@@ -820,8 +820,8 @@ namespace Chisel.Core
         // The two ends of such a step cross, and their hull isn't the step: it is built in parts (StepParts)
         internal static bool CrossesItsTurn(in UnsafeList<SegmentVertex> shapeVertices, Range range, float4x4 matrix0, float4x4 matrix1)
         {
-            return Crosses(in shapeVertices, range, TravelAlong(matrix0, matrix1)) ||
-                   Crosses(in shapeVertices, range, TravelAlong(matrix1, matrix0));
+            return Crosses(in shapeVertices, range, DistanceAlongPath(matrix0, matrix1)) ||
+                   Crosses(in shapeVertices, range, DistanceAlongPath(matrix1, matrix0));
         }
 
         /// <summary>What a corner of a part of the shape's piece has besides its vertex (StepParts)</summary>
@@ -854,8 +854,8 @@ namespace Chisel.Core
                 vertices.Clear();
                 sources.Clear();
                 ranges.Clear();
-                var endAlong   = TravelAlong(matrix0, matrix1);
-                var startAlong = TravelAlong(matrix1, matrix0);
+                var endAlong   = DistanceAlongPath(matrix0, matrix1);
+                var startAlong = DistanceAlongPath(matrix1, matrix0);
                 var startToEnd = math.mul(math.inverse(matrix1), matrix0);
                 AddPart(in shapeVertices, range, -startAlong,  endAlong, startToEnd);
                 AddPart(in shapeVertices, range,  startAlong, -endAlong, startToEnd);
@@ -863,7 +863,7 @@ namespace Chisel.Core
 
             public static bool MovesItsTurn(in UnsafeList<SegmentVertex> shapeVertices, Range range, float4x4 matrix0, float4x4 matrix1)
             {
-                return MovesItsTurn(in shapeVertices, range, TravelAlong(matrix1, matrix0), math.mul(math.inverse(matrix1), matrix0));
+                return MovesItsTurn(in shapeVertices, range, DistanceAlongPath(matrix1, matrix0), math.mul(math.inverse(matrix1), matrix0));
             }
 
             // whether the step moves the line it turns round in the shape, by more than a tenth of a mm across the piece: it

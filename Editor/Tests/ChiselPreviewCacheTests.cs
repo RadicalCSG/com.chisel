@@ -7,12 +7,12 @@ using UnityEngine.TestTools;
 namespace Chisel.Editors.Tests
 {
     // A thumbnail is shown until the next one is there
-    public sealed class ChiselKeptPreviewsTests
+    public sealed class ChiselPreviewCacheTests
     {
-        const string kFolder = "Assets/__ChiselKeptPreviewsTests";
+        const string kFolder = "Assets/__ChiselPreviewCacheTests";
         const double kMaxSeconds = 10;
 
-        ChiselKeptPreviews previews;
+        ChiselPreviewCache previews;
         ChiselSurfaceBrowserWindow window;
         Material material;
 
@@ -22,9 +22,9 @@ namespace Chisel.Editors.Tests
             AssetDatabase.DeleteAsset(kFolder);
             AssetDatabase.CreateFolder("Assets", kFolder.Substring("Assets/".Length));
             material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            AssetDatabase.CreateAsset(material, kFolder + "/KeptPreview.mat");
+            AssetDatabase.CreateAsset(material, kFolder + "/CachedPreview.mat");
             AssetDatabase.SaveAssetIfDirty(material);
-            previews = new ChiselKeptPreviews();
+            previews = new ChiselPreviewCache();
         }
 
         [TearDown]
@@ -228,8 +228,8 @@ namespace Chisel.Editors.Tests
             window.position = new Rect(100, 100, 1000, 600);
             window.SetMode(ChiselSurfaceBrowserModel.Mode.Materials);
             window.ShowQuickAccess(ChiselSurfaceBrowserModel.QuickAccess.All);
-            window.LearnNow();
-            window.SetSearch("KeptPreview");
+            window.IndexNow();
+            window.SetSearch("CachedPreview");
             Assert.That(window.Shown.Count, Is.EqualTo(1));
             yield return Load();
             var until = EditorApplication.timeSinceStartup + kMaxSeconds;

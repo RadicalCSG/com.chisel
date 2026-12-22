@@ -74,7 +74,7 @@ namespace Chisel.Editors.Tests
             window.pingAsset = pinged.Add;
             window.SetMode(mode);
             window.ShowQuickAccess(ChiselSurfaceBrowserModel.QuickAccess.All);
-            window.LearnNow();
+            window.IndexNow();
             window.SetSearch("Clicked");
             Assert.That(window.Shown.Count, Is.EqualTo(1), "only its card is shown");
             window.SendEvent(new Event { type = EventType.Layout });

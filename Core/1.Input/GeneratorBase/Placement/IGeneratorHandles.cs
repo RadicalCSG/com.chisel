@@ -705,7 +705,7 @@ namespace Chisel.Core
         bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle[] handles, string undoMessage = null);
 
 
-        bool IsSufaceBackFaced(Vector3 point, Vector3 normal);
+        bool IsSurfaceBackFaced(Vector3 point, Vector3 normal);
 
         bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null);
         bool DoShapeHandle(ref Curve2D shape, string undoMessage = null);

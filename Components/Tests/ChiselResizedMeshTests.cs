@@ -19,7 +19,7 @@ namespace Chisel.Components.Tests
             LoadedModels.AssertNone();
             // the drawer only takes changes in the player loop, unless a test says otherwise
             ChiselRenderObjects.s_FindDrawerUpdate  = () => null;
-            ChiselRenderObjects.s_DrawerTookInFrame = -1;
+            ChiselRenderObjects.s_LastDrawerFrame = -1;
         }
 
         [TearDown]
@@ -92,7 +92,7 @@ namespace Chisel.Components.Tests
             var before = Drawn(model);
             var mesh   = before.sharedMesh;
             var count  = IndexCount(mesh);
-            before.TakenByDrawer();
+            before.MarkUsedByDrawer();
 
             // overlapping the other box splits its faces
             moved.Min = new float3(1, 1, 1);
@@ -130,7 +130,7 @@ namespace Chisel.Components.Tests
             var model = TwoBoxes(out var moved);
             var drawn = Drawn(model);
             var mesh  = drawn.sharedMesh;
-            drawn.TakenByDrawer();
+            drawn.MarkUsedByDrawer();
             moved.Min = new float3(1, 1, 1);
             moved.Max = new float3(3, 3, 3);
             Update();
@@ -145,7 +145,7 @@ namespace Chisel.Components.Tests
             var model = TwoBoxes(out _);
             var drawn = Drawn(model);
             var mesh  = drawn.sharedMesh;
-            drawn.TakenByDrawer();
+            drawn.MarkUsedByDrawer();
             drawn.Destroy();
             AssertOutlivesRendersUntilThePlayerLoopRan(mesh);
         }
@@ -167,7 +167,7 @@ namespace Chisel.Components.Tests
                 taken       = drawn.meshFilter.sharedMesh;
                 oldWasThere = mesh != null;
             };
-            drawn.TakenByDrawer();
+            drawn.MarkUsedByDrawer();
             moved.Min = new float3(1, 1, 1);
             moved.Max = new float3(3, 3, 3);
             Update();
@@ -197,7 +197,7 @@ namespace Chisel.Components.Tests
             var model = TwoBoxes(out var moved);
             var drawn = Drawn(model);
             var taken = drawn.sharedMesh;
-            drawn.TakenByDrawer();
+            drawn.MarkUsedByDrawer();
             moved.Min = new float3(1, 1, 1);
             moved.Max = new float3(3, 3, 3);
             Update();

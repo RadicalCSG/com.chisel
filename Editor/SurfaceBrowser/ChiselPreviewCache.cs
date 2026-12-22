@@ -10,11 +10,11 @@ namespace Chisel.Editors
     // which loses the rest of what is being painted, so it is only asked while laying out, and what is kept is painted.
     // Unity doesn't make a variant's preview again for changes to its parent that aren't saved, so those are rendered here.
     // Holds copies of only what was drawn last
-    sealed class ChiselKeptPreviews : IDisposable
+    sealed class ChiselPreviewCache : IDisposable
     {
-        const string kName = "Chisel kept preview";
+        const string kName = "Chisel cached preview";
 
-        struct Kept
+        struct Entry
         {
             public Texture2D copy;
             public EntityId  source;    // Unity's preview when it was made
@@ -23,7 +23,7 @@ namespace Chisel.Editors
             public int       paint;     // when it was drawn last
         }
 
-        readonly Dictionary<EntityId, Kept> kept = new();
+        readonly Dictionary<EntityId, Entry> entries = new();
         readonly List<EntityId> notDrawn = new();
         int paint;
 
@@ -32,19 +32,19 @@ namespace Chisel.Editors
         const int    kRenderSize    = 128;
         double renderedSeconds;
 
-        internal int Count => kept.Count;
+        internal int Count => entries.Count;
 
         /// <summary>Whether a preview couldn't be made yet, and the view should be painted again</summary>
         public bool IsBehind { get; private set; }
 
-        public ChiselKeptPreviews() { AssemblyReloadEvents.beforeAssemblyReload += Dispose; }
+        public ChiselPreviewCache() { AssemblyReloadEvents.beforeAssemblyReload += Dispose; }
 
         public void Dispose()
         {
             AssemblyReloadEvents.beforeAssemblyReload -= Dispose;
-            foreach (var entry in kept.Values)
+            foreach (var entry in entries.Values)
                 UnityEngine.Object.DestroyImmediate(entry.copy);
-            kept.Clear();
+            entries.Clear();
         }
 
         /// <summary>Gets the material's preview from Unity if it has a new one; not to be called while painting</summary>
@@ -52,7 +52,7 @@ namespace Chisel.Editors
         {
             var id      = material.GetEntityId();
             var preview = AssetPreview.GetAssetPreview(material);
-            var known   = kept.TryGetValue(id, out var entry) && entry.copy != null;
+            var known   = entries.TryGetValue(id, out var entry) && entry.copy != null;
             var source  = preview != null ? preview.GetEntityId() : default;
             if (HasUnsavedParent(material))
             {
@@ -61,7 +61,7 @@ namespace Chisel.Editors
                 {
                     if (known)
                         UnityEngine.Object.DestroyImmediate(entry.copy);
-                    entry = new Kept { copy = texture, source = source, rendered = true, material = current };
+                    entry = new Entry { copy = texture, source = source, rendered = true, material = current };
                     known = true;
                 }
                 else if (!known && preview != null)
@@ -86,7 +86,7 @@ namespace Chisel.Editors
             if (!known)
                 return;
             entry.paint = paint;
-            kept[id] = entry;
+            entries[id] = entry;
         }
 
         /// <summary>The material's preview as it was when last asked for, the one before while it is rendered again; null
@@ -94,25 +94,25 @@ namespace Chisel.Editors
         public Texture Of(Material material)
         {
             var id = material.GetEntityId();
-            if (!kept.TryGetValue(id, out var entry) || entry.copy == null)
+            if (!entries.TryGetValue(id, out var entry) || entry.copy == null)
                 return null;
             entry.paint = paint;
-            kept[id] = entry;
+            entries[id] = entry;
             return entry.copy;
         }
 
         /// <summary>All of a view was drawn: what it no longer shows is let go</summary>
         public void EndPaint()
         {
-            foreach (var pair in kept)
+            foreach (var pair in entries)
             {
                 if (pair.Value.paint != paint)
                     notDrawn.Add(pair.Key);
             }
             foreach (var id in notDrawn)
             {
-                UnityEngine.Object.DestroyImmediate(kept[id].copy);
-                kept.Remove(id);
+                UnityEngine.Object.DestroyImmediate(entries[id].copy);
+                entries.Remove(id);
             }
             notDrawn.Clear();
             paint++;

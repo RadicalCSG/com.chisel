@@ -23,7 +23,7 @@ namespace Chisel.Editors
         static readonly GUIContent kPushInContent        = new GUIContent("Push In", "The shape becomes a brush, Extrude Height deep, that cuts into its brush.");
 
         /// <summary>Whether a polygon decal takes a material: a surface's, never a decal's</summary>
-        internal static bool TakesMaterial(Material material) => ChiselMaterialField.Takes(material, decals: false);
+        internal static bool AcceptsMaterial(Material material) => ChiselMaterialField.Accepts(material, decals: false);
 
         static void MaterialField(SerializedProperty material)
         {

@@ -706,7 +706,7 @@ namespace Chisel.Components.Tests
             settings.projection = projection;
             settings.size       = new Unity.Mathematics.float3(1, 1, 1);
             decal.Settings = settings;
-            Assert.That(decal.TakesUVScale, Is.False);
+            Assert.That(decal.UsesUVScale, Is.False);
             Update();
             Assert.That(model.Node.GetDecalCount(), Is.EqualTo(1));
             var uvs = DecalUVs(model);
@@ -725,17 +725,17 @@ namespace Chisel.Components.Tests
             foreach (var shape in new[] { ChiselDecalShape.Box, ChiselDecalShape.Trim })
             {
                 decal.Shape = shape;
-                Assert.That(decal.TakesUVScale, Is.True, $"the whole texture, {shape}");
+                Assert.That(decal.UsesUVScale, Is.True, $"the whole texture, {shape}");
             }
             decal.Material  = decalMaterial = SheetMaterial(decalMaterial);
-            Assert.That(decal.TakesUVScale, Is.True, "a hotspot material's whole texture");
+            Assert.That(decal.UsesUVScale, Is.True, "a hotspot material's whole texture");
             decal.ImageTile = 1;
-            Assert.That(decal.TakesUVScale, Is.False, "a trim's tile");
+            Assert.That(decal.UsesUVScale, Is.False, "a trim's tile");
             decal.Shape = ChiselDecalShape.Box;
-            Assert.That(decal.TakesUVScale, Is.True, "an orthographic box's tile");
+            Assert.That(decal.UsesUVScale, Is.True, "an orthographic box's tile");
             decal.ImageTile = 99;
             decal.Shape = ChiselDecalShape.Trim;
-            Assert.That(decal.TakesUVScale, Is.True, "a tile the layout hasn't is the whole texture");
+            Assert.That(decal.UsesUVScale, Is.True, "a tile the layout hasn't is the whole texture");
         }
 
         [Test]

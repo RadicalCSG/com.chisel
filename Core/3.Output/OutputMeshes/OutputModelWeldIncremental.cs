@@ -920,8 +920,8 @@ namespace Chisel.Core
         // jobs did it: what they made is kept.
         public static void RecordIncremental(NativeList<BrushData> brushes, ref WeldMemory memory, ref WeldState state, NativeList<float3x2> moves)
         {
-            state.remake.Clear();
-            state.remade.Clear();
+            state.rebuild.Clear();
+            state.rebuilt.Clear();
             if (state.scope.all.Value)
             {
                 RecordFull(brushes, ref memory, ref state, moves);
@@ -1040,7 +1040,7 @@ namespace Chisel.Core
                     moves.Add(pair.Value);
             }
 
-            // every brush near them made again (RemakeBrush, FinishRemake); one the same as it was keeps its buffer
+            // every brush near them made again (RebuildBrush, FinishRebuild); one the same as it was keeps its buffer
             foreach (var key in surfaces)
                 memory.slots.ElementAt(memory.slotOfBrush[(int)(key >> 32)]).dirty = true;
             WeldState.FreeWork(state.work);
@@ -1051,20 +1051,20 @@ namespace Chisel.Core
             for (int b = 0; b < brushes.Length; b++)
             {
                 if (memory.slots[memory.slotOfBrush[b]].dirty)
-                    state.remake.Add(b);
+                    state.rebuild.Add(b);
             }
-            state.remade.Resize(state.remake.Length, NativeArrayOptions.ClearMemory);
+            state.rebuilt.Resize(state.rebuild.Length, NativeArrayOptions.ClearMemory);
             surfaces.Dispose(); points.Dispose(); brushOfSlot.Dispose();
         }
 
-        // One brush of remake made again from its buffer, its rounds and the moves, into remadeOf (brushes run apart: it
+        // One brush of rebuild built again from its buffer, its rounds and the moves, into rebuiltOf (brushes run apart: it
         // only reads the memory)
-        public static void RemakeBrush(int r, NativeArray<BrushData> brushes, in WeldMemory memory, NativeArray<int> remake, NativeArray<Remade> remadeOf)
+        public static void RebuildBrush(int r, NativeArray<BrushData> brushes, in WeldMemory memory, NativeArray<int> rebuild, NativeArray<Rebuilt> rebuiltOf)
         {
-            var b = remake[r];
+            var b = rebuild[r];
             var brush = memory.brushes[memory.slotOfBrush[b]];
-            // freed within this update (FinishRemake, ClearWeldJob)
-            var remade = new Remade { work = new UnsafeList<Working>(4, Allocator.TempJob) };
+            // freed within this update (FinishRebuild, ClearWeldJob)
+            var rebuilt = new Rebuilt { work = new UnsafeList<Working>(4, Allocator.TempJob) };
             var final = new NativeList<WeldEntry>(64, Allocator.Temp);
             ref var surfacesOf = ref brushes[b].brushRenderBuffer.Value.surfaces;
             for (int s = 0; s < surfacesOf.Length; s++)
@@ -1075,49 +1075,49 @@ namespace Chisel.Core
                     FreeWorking(copy);
                     continue;
                 }
-                remade.work.Add(copy);
+                rebuilt.work.Add(copy);
                 Diff(ref surfacesOf[s], copy, final);
             }
-            remade.same = !memory.slots[memory.slotOfBrush[b]].changed && SameEntries(brush.final, final);
-            if (!remade.same)
+            rebuilt.same = !memory.slots[memory.slotOfBrush[b]].changed && SameEntries(brush.final, final);
+            if (!rebuilt.same)
             {
-                remade.final = new UnsafeList<WeldEntry>(final.Length, Allocator.TempJob);
+                rebuilt.final = new UnsafeList<WeldEntry>(final.Length, Allocator.TempJob);
                 for (int i = 0; i < final.Length; i++)
-                    remade.final.Add(final[i]);
+                    rebuilt.final.Add(final[i]);
             }
             final.Dispose();
-            remadeOf[r] = remade;
+            rebuiltOf[r] = rebuilt;
         }
 
-        // What RemakeBrush made, taken in brush by brush as the weld's work and stored again
-        public static void FinishRemake(ref WeldMemory memory, ref WeldState state)
+        // What RebuildBrush made, taken in brush by brush as the weld's work and stored again
+        public static void FinishRebuild(ref WeldMemory memory, ref WeldState state)
         {
-            for (int r = 0; r < state.remake.Length; r++)
+            for (int r = 0; r < state.rebuild.Length; r++)
             {
-                var b = state.remake[r];
+                var b = state.rebuild[r];
                 ref var brush = ref memory.brushes.ElementAt(memory.slotOfBrush[b]);
-                var remade = state.remade[r];
-                if (remade.same)
+                var rebuilt = state.rebuilt[r];
+                if (rebuilt.same)
                 {
                     memory.slots.ElementAt(memory.slotOfBrush[b]).dirty = false;
-                    remade.Free();
+                    rebuilt.Free();
                     continue;
                 }
-                SetFinal(ref brush, remade.final);
-                for (int w = 0; w < remade.work.Length; w++)
+                SetFinal(ref brush, rebuilt.final);
+                for (int w = 0; w < rebuilt.work.Length; w++)
                 {
-                    var copy = remade.work[w];
+                    var copy = rebuilt.work[w];
                     state.workIndex.TryAdd(Key(b, copy.surface), state.work.Length);
                     state.work.Add(copy);
                 }
-                if (remade.work.Length > 0)
+                if (rebuilt.work.Length > 0)
                     state.copies.Add(new WeldCopy { brush = b });
                 // the work is the state's now
-                remade.work.Dispose();
-                remade.final.Dispose();
+                rebuilt.work.Dispose();
+                rebuilt.final.Dispose();
             }
-            state.remake.Clear();
-            state.remade.Clear();
+            state.rebuild.Clear();
+            state.rebuilt.Clear();
         }
 
         // Welding everything: the moves the collapse made, and what the weld made of every brush
@@ -1538,9 +1538,9 @@ namespace Chisel.Core
                 RecordRounds(brushes, ref memory, ref state);
                 Collapse(brushes, ref state, moves);
                 RecordIncremental(brushes, ref memory, ref state, moves);
-                for (int r = 0; r < state.remake.Length; r++)
-                    RemakeBrush(r, brushes.AsArray(), in memory, state.remake.AsArray(), state.remade.AsArray());
-                FinishRemake(ref memory, ref state);
+                for (int r = 0; r < state.rebuild.Length; r++)
+                    RebuildBrush(r, brushes.AsArray(), in memory, state.rebuild.AsArray(), state.rebuilt.AsArray());
+                FinishRebuild(ref memory, ref state);
                 var copies = state.copies.AsArray();
                 for (int i = 0; i < copies.Length; i++)
                     copies[i] = CopyPlanned(copies[i], brushes.AsArray(), state.work, state.workIndex, state.decisions, default);

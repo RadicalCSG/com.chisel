@@ -120,7 +120,7 @@ namespace Chisel.Components.Tests
             Bake(RendererOf(model), 0, kBakedScaleOffset);
 
             Grow(box);
-            ChiselLightmapUVManager.ForgetBakedLightmaps();
+            ChiselLightmapUVManager.ClearBakedLightmaps();
 
             UndoAndUpdate();
             Assert.That(RendererOf(model).lightmapIndex, Is.EqualTo(-1));

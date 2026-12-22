@@ -123,7 +123,7 @@ namespace Chisel.Core
                 }
                 case ChiselPathTangentMode.AutoSmooth:
                 {
-                    MadeTangents(index, out tangentIn, out tangentOut);
+                    AutoTangents(index, out tangentIn, out tangentOut);
                     return;
                 }
                 default:
@@ -135,7 +135,7 @@ namespace Chisel.Core
             }
         }
 
-        void MadeTangents(int index, out Vector3 tangentIn, out Vector3 tangentOut)
+        void AutoTangents(int index, out Vector3 tangentIn, out Vector3 tangentOut)
         {
             var count    = segments.Length;
             var position = segments[index].position;
@@ -190,7 +190,7 @@ namespace Chisel.Core
             var hasOwn = point.tangentMode != ChiselPathTangentMode.Linear && point.tangentMode != ChiselPathTangentMode.AutoSmooth;
             var getsOwn = mode != ChiselPathTangentMode.Linear && mode != ChiselPathTangentMode.AutoSmooth;
             if (getsOwn && !hasOwn)
-                MadeTangents(index, out point.tangentIn, out point.tangentOut);
+                AutoTangents(index, out point.tangentIn, out point.tangentOut);
             point.SetTangentMode(mode);
             segments[index] = point;
         }

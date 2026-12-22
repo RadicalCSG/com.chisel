@@ -19,8 +19,8 @@ namespace Chisel.Core
             public MinMaxAABB box;
             // where the brush is in this update's brushes, and the update that saw it last
             public int        brush;
-            public int        stamp;
-            public bool       alive;
+            public int        version;
+            public bool       inUse;
             public bool       hasBuffer;
             // what the cache gave the brush at the last plan that planned it (OutputMeshCleanup.PlanFromMemory), or what the
             // cleanup made of it (Finish); pending: planned to be cleaned up and not yet given what was made
@@ -32,7 +32,7 @@ namespace Chisel.Core
         public NativeList<Slot>                          slots;
         // the slots each slot's brush touches, both ways
         public NativeParallelMultiHashMap<int, int>      touching;
-        public NativeReference<int>                      stamp;
+        public NativeReference<int>                      version;
         public NativeReference<bool>                     valid;
         // whether the last plan measured every brush again, and how many it measured
         public NativeReference<bool>                     lastFull;
@@ -52,7 +52,7 @@ namespace Chisel.Core
             {
                 slots        = new NativeList<Slot>(1024, allocator),
                 touching     = new NativeParallelMultiHashMap<int, int>(4096, allocator),
-                stamp        = new NativeReference<int>(allocator),
+                version      = new NativeReference<int>(allocator),
                 valid        = new NativeReference<bool>(allocator),
                 lastFull     = new NativeReference<bool>(allocator),
                 lastMeasured = new NativeReference<int>(allocator),
@@ -76,7 +76,7 @@ namespace Chisel.Core
         {
             if (slots.IsCreated)        slots.Dispose();
             if (touching.IsCreated)     touching.Dispose();
-            if (stamp.IsCreated)        stamp.Dispose();
+            if (version.IsCreated)      version.Dispose();
             if (valid.IsCreated)        valid.Dispose();
             if (lastFull.IsCreated)     lastFull.Dispose();
             if (lastMeasured.IsCreated) lastMeasured.Dispose();

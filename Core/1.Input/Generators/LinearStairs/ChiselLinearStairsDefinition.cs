@@ -133,7 +133,7 @@ namespace Chisel.Core
 
         #region Properties
 
-        const float kStepSmudgeValue = BrushMeshFactory.LineairStairsData.kStepSmudgeValue;
+        const float kStepSmudgeValue = BrushMeshFactory.LinearStairsData.kStepSmudgeValue;
 
 
         public float	Width  { get { return BoundsSize.x; } set { var size = BoundsSize; size.x = value; BoundsSize = size; } }
@@ -252,10 +252,10 @@ namespace Chisel.Core
         }
 
         // what the brushes are built from: the stairs as built
-        readonly BrushMeshFactory.LineairStairsData Description()
+        readonly BrushMeshFactory.LinearStairsData Description()
         {
             var built = AsBuilt;
-            return new BrushMeshFactory.LineairStairsData(built.SortedBounds,
+            return new BrushMeshFactory.LinearStairsData(built.SortedBounds,
                                                           built.stepHeight, built.stepDepth,
                                                           built.treadHeight,
                                                           built.nosingDepth, built.nosingWidth,
@@ -266,7 +266,7 @@ namespace Chisel.Core
         }
 
         /// <summary>The part the brush at this place of stairs built from a description is</summary>
-        internal static Part PartOf(in BrushMeshFactory.LineairStairsData description, int brushIndex)
+        internal static Part PartOf(in BrushMeshFactory.LinearStairsData description, int brushIndex)
         {
             if (brushIndex < description.startTread)      return Part.Step;
             if (brushIndex < description.startLeftSide)   return Part.Tread;

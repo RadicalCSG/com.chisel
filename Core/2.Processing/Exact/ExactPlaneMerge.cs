@@ -249,7 +249,7 @@ namespace Chisel.Core
         }
 
         // The cells a face is put in
-        public static void HomeCells(in Face face, ref NativeList<CellKey> cells)
+        public static void CellsOf(in Face face, ref NativeList<CellKey> cells)
         {
             cells.Clear();
             PlaneValues(face.key, false, out long a, out long b, out long c, out long offset);
@@ -412,14 +412,14 @@ namespace Chisel.Core
 
         static void AddToIndex(NativeParallelMultiHashMap<CellKey, int> index, in Face face, int slot, ref NativeList<CellKey> cells)
         {
-            HomeCells(face, ref cells);
+            CellsOf(face, ref cells);
             for (int c = 0; c < cells.Length; c++)
                 index.Add(cells[c], slot);
         }
 
         static void RemoveFromIndex(NativeParallelMultiHashMap<CellKey, int> index, in Face face, int slot, ref NativeList<CellKey> cells)
         {
-            HomeCells(face, ref cells);
+            CellsOf(face, ref cells);
             for (int c = 0; c < cells.Length; c++)
                 index.Remove(cells[c], slot);
         }
@@ -575,10 +575,10 @@ namespace Chisel.Core
             public BlobAssetReference<ExactBrush> blob;
             // its faces: slots firstFace up to firstFace + capacity, faceCount of them used
             public int  firstFace, faceCount, capacity;
-            public int  stamp;
+            public int  version;
             // the merge changed its planes, so ExactMergedRebuildJob replaces its ExactBrush with the same faces
             public bool rebuiltByMerge;
-            public bool alive;
+            public bool inUse;
         }
 
         struct ResultOfGroup : IGroupVisitor
@@ -636,26 +636,26 @@ namespace Chisel.Core
                 for (int r = 0; r < changed.Length; r++)
                     rebuilt.Add(changed[r].nodeOrder);
 
-                int stamp = ++memory.stamp.Value;
+                int version = ++memory.version.Value;
                 bool full = !memory.valid.Value || memory.freeFaces.Value > memory.faces.Length / 2 + 4096;
                 if (full)
                     memory.Clear();
                 // With the brushes the last merge saw, at the orders it saw them (none added, removed or moved), only a
                 // brush built again since then can have another ExactBrush: one this update built again (changed), or one
-                // the last merge did. Otherwise every brush is looked at; a brush not looked at keeps the stamp it had,
+                // the last merge did. Otherwise every brush is looked at; a brush not looked at keeps the version it had,
                 // which only the removal below reads, after a pass that looked at every brush.
                 bool sameBrushes = !full && !brushListChanged && memory.brushOf.Count() == brushes.Length;
                 int visited = 0;
                 if (sameBrushes)
                 {
                     for (int m = 0; m < memory.mergeRebuilt.Length; m++)
-                        visited += Visit(ref memory, memory.brushes[memory.mergeRebuilt[m]].indexOrder, exactBrushCache, rebuilt, stamp, ref dirty);
+                        visited += Visit(ref memory, memory.brushes[memory.mergeRebuilt[m]].indexOrder, exactBrushCache, rebuilt, version, ref dirty);
                     for (int r = 0; r < changed.Length; r++)
-                        visited += Visit(ref memory, changed[r], exactBrushCache, rebuilt, stamp, ref dirty);
+                        visited += Visit(ref memory, changed[r], exactBrushCache, rebuilt, version, ref dirty);
                 } else
                 {
                     for (int b = 0; b < brushes.Length; b++)
-                        visited += Visit(ref memory, brushes[b], exactBrushCache, rebuilt, stamp, ref dirty);
+                        visited += Visit(ref memory, brushes[b], exactBrushCache, rebuilt, version, ref dirty);
                 }
                 memory.mergeRebuilt.Clear();
                 memory.lastVisited.Value = visited;
@@ -673,7 +673,7 @@ namespace Chisel.Core
                     for (int brush = 0; brush < memory.brushes.Length; brush++)
                     {
                         var entry = memory.brushes[brush];
-                        if (!entry.alive || entry.stamp == stamp)
+                        if (!entry.inUse || entry.version == version)
                             continue;
                         if (!RemoveFaces(ref memory, brush, ref seeds, ref cells))
                         {
@@ -683,7 +683,7 @@ namespace Chisel.Core
                         entry = memory.brushes[brush];
                         memory.freeFaces.Value += entry.capacity;
                         entry.capacity = 0;
-                        entry.alive = false;
+                        entry.inUse = false;
                         entry.blob  = default;
                         memory.brushes[brush] = entry;
                         memory.brushOf.Remove(entry.id);
@@ -805,7 +805,7 @@ namespace Chisel.Core
         // Dirty (its faces to be taken out and put in again) when it is new, built again in this update, or has another
         // ExactBrush than the merge saw that the merge did not make. 1 when it was looked at, 0 when it already was.
         static int Visit(ref ExactPlaneMergeMemory memory, IndexOrder indexOrder, NativeList<BlobAssetReference<ExactBrush>> exactBrushCache,
-                         NativeHashSet<int> rebuilt, int stamp, ref NativeList<int> dirty)
+                         NativeHashSet<int> rebuilt, int version, ref NativeList<int> dirty)
         {
             var blob = exactBrushCache[indexOrder.nodeOrder];
             bool isDirty;
@@ -818,16 +818,16 @@ namespace Chisel.Core
             } else
             {
                 var known = memory.brushes[brush];
-                if (known.stamp == stamp)
+                if (known.version == version)
                     return 0;
                 isDirty = rebuilt.Contains(indexOrder.nodeOrder) || (known.blob != blob && !known.rebuiltByMerge);
             }
             var entry = memory.brushes[brush];
             entry.indexOrder     = indexOrder;
             entry.blob           = blob;
-            entry.stamp          = stamp;
+            entry.version        = version;
             entry.rebuiltByMerge = false;
-            entry.alive          = true;
+            entry.inUse          = true;
             memory.brushes[brush] = entry;
             if (isDirty)
                 dirty.Add(brush);
@@ -874,7 +874,7 @@ namespace Chisel.Core
         // the next face of its group, round the group back to itself; -1 for a free slot
         public NativeList<int>                                                 next;
         public NativeParallelMultiHashMap<ExactPlaneMerge.CellKey, int>        cells;
-        public NativeReference<int>                                            stamp;
+        public NativeReference<int>                                            version;
         public NativeReference<int>                                            freeFaces;
         public NativeReference<bool>                                           valid;
         // what the last merge did: merged everything again (full), how many faces it grouped again, and how many brushes it
@@ -895,7 +895,7 @@ namespace Chisel.Core
                 faces      = new NativeList<ExactPlaneMerge.Face>(256, allocator),
                 next       = new NativeList<int>(256, allocator),
                 cells      = new NativeParallelMultiHashMap<ExactPlaneMerge.CellKey, int>(256, allocator),
-                stamp      = new NativeReference<int>(allocator),
+                version    = new NativeReference<int>(allocator),
                 freeFaces  = new NativeReference<int>(allocator),
                 valid      = new NativeReference<bool>(allocator),
                 lastFull   = new NativeReference<bool>(allocator),
@@ -924,7 +924,7 @@ namespace Chisel.Core
             if (faces.IsCreated)      faces.Dispose();
             if (next.IsCreated)       next.Dispose();
             if (cells.IsCreated)      cells.Dispose();
-            if (stamp.IsCreated)      stamp.Dispose();
+            if (version.IsCreated)    version.Dispose();
             if (freeFaces.IsCreated)  freeFaces.Dispose();
             if (valid.IsCreated)      valid.Dispose();
             if (lastFull.IsCreated)   lastFull.Dispose();

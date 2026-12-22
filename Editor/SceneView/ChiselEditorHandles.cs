@@ -221,7 +221,7 @@ namespace Chisel.Editors
         }
 
 
-        public bool IsSufaceBackFaced(Vector3 point, Vector3 normal)
+        public bool IsSurfaceBackFaced(Vector3 point, Vector3 normal)
         {
             var inverseMatrix = UnityEditor.Handles.inverseMatrix;
             var cameraLocalPos = inverseMatrix.MultiplyPoint(camera.transform.position);
@@ -1997,7 +1997,7 @@ namespace Chisel.Editors
             {
                 case EventType.Layout:
                 case EventType.MouseMove:  UnityEditor.HandleUtility.AddControl(controlID, UnityEditor.HandleUtility.DistanceToCircle(position, size)); break;
-                case EventType.Repaint:    SceneHandles.RenderBordererdTriangle(position, size); break;
+                case EventType.Repaint:    SceneHandles.RenderBorderedTriangle(position, size); break;
             }
         }
 
@@ -2007,7 +2007,7 @@ namespace Chisel.Editors
             {
                 case EventType.Layout:
                 case EventType.MouseMove:  UnityEditor.HandleUtility.AddControl(controlID, UnityEditor.HandleUtility.DistanceToCircle(position, size)); break;
-                case EventType.Repaint:    SceneHandles.RenderBordererdDiamond(position, size); break;
+                case EventType.Repaint:    SceneHandles.RenderBorderedDiamond(position, size); break;
             }
         }
 

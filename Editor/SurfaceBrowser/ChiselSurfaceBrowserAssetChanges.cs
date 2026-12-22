@@ -3,7 +3,7 @@ using UnityEditor;
 
 namespace Chisel.Editors
 {
-    // Which assets were imported, deleted or moved, so the Surface Browser learns again only those. Kept on entering play
+    // Which assets were imported, deleted or moved, so the Surface Browser indexes again only those. Kept on entering play
     // mode: an open Surface Browser subscribes in OnEnable, which isn't called again then
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]

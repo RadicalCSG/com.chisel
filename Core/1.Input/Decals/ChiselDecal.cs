@@ -202,7 +202,7 @@ namespace Chisel.Core
         public readonly bool Fades => transparent && fadeDistance.y > 0;
 
         /// <summary>Whether the decal is drawn over a part of its surface that it cut out and kept</summary>
-        public readonly bool KeepsCut => transparent && cutsSurface;
+        public readonly bool IsTransparentCut => transparent && cutsSurface;
 
         /// <summary>How far the decal is sheared, in degrees, so its image frame is a parallelogram: x leans the image's
         /// sides (x moves with y), y leans its top and bottom (y moves with x). The shear is about the decal's origin.</summary>

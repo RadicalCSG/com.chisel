@@ -123,7 +123,7 @@ namespace Chisel.Components
 		/// <summary>Scratch for <see cref="BuildTheNodesOfEveryModel"/>, which writes to one set while reading the other.</summary>
 		readonly List<ChiselModelComponent> s_ModelsBeingAsked = new();
 
-		/// <summary>Set by <see cref="ForgetSavedOutputs"/> until the next update is done. A rebuild asks for
+		/// <summary>Set by <see cref="ClearSavedOutputs"/> until the next update is done. A rebuild asks for
 		/// everything to be built before the trees are remade, so this has to outlive <see cref="OnTreeCreated"/>
 		/// running again.</summary>
 		bool s_BuildEverything;
@@ -135,7 +135,7 @@ namespace Chisel.Components
 			{
 				instance.s_SkippedModels.Add(model);
 				// the meshes to make again aren't saved with the model
-				if (CompactHierarchyManager.RemakesEveryMesh)
+				if (CompactHierarchyManager.RebuildsEveryMesh)
 					BuildTheNodesOf(model);
 				return true;
 			}
@@ -282,7 +282,7 @@ namespace Chisel.Components
 		/// Makes every model whose tree was just made build its CSG at the next update, instead of keeping the meshes
 		/// it was saved with.
 		/// </summary>
-		public void ForgetSavedOutputs()
+		public void ClearSavedOutputs()
 		{
 #if UNITY_EDITOR
 			// A rebuild is asked for before the trees are remade, and OnTreeCreated runs again while it happens,

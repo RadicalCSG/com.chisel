@@ -339,7 +339,7 @@ namespace Chisel.Core
                 }
 
                 {
-                    var isTopBackfaced = handles.IsSufaceBackFaced(topPoint, normal);
+                    var isTopBackfaced = handles.IsSurfaceBackFaced(topPoint, normal);
                     var topLoopHasFocus = false;
                     handles.backfaced = isTopBackfaced;
                     for (int j = settings.sides - 1, i = 0; i < settings.sides; j = i, i++)
@@ -365,7 +365,7 @@ namespace Chisel.Core
                 }
                 
                 {
-                    var isBottomBackfaced	= handles.IsSufaceBackFaced(bottomPoint, -normal);
+                    var isBottomBackfaced	= handles.IsSurfaceBackFaced(bottomPoint, -normal);
                     var bottomLoopHasFocus = false;
                     handles.backfaced = isBottomBackfaced;
                     for (int j = settings.sides - 1, i = 0; i < settings.sides; j = i, i++)

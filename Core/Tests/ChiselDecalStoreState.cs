@@ -21,7 +21,7 @@ namespace Chisel.Core.Tests
             Add(text, "volume bounds", data.decalVolumeBounds);
             Add(text, "volume targets", data.decalVolumeTargets);
             Add(text, "volume parts", data.decalVolumeParts);
-            text.Append("kept cuts ").Append(data.keptCutDecals);
+            text.Append("transparent cuts ").Append(data.transparentCutDecals);
             return text.ToString();
         }
 

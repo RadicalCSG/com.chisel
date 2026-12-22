@@ -70,30 +70,30 @@ namespace Chisel.Core.Tests
 			public bool Edit(Action<ContentsTreeHarness> edit, string what)
 			{
 				edit(kept);
-				bool keptTree = Update(kept, true, what);
+				bool reusedTree = Update(kept, true, what);
 				edit(built);
 				Update(built, false, what);
 				AssertSameTriangles(what);
-				return keptTree;
+				return reusedTree;
 			}
 
 			static bool Update(ContentsTreeHarness harness, bool keep, string what)
 			{
 				var keepTree = CompactHierarchyManager.KeepCompactTree;
-				var verify   = CompactHierarchyManager.VerifyKeptCompactTree;
+				var verify   = CompactHierarchyManager.VerifyReusedCompactTree;
 				try
 				{
 					CompactHierarchyManager.KeepCompactTree       = keep;
-					CompactHierarchyManager.VerifyKeptCompactTree = keep;
+					CompactHierarchyManager.VerifyReusedCompactTree = keep;
 					harness.Update();
 					if (!keep)
-						Assert.That(Stat(ExactCSGStat.CompactTreesKept), Is.Zero, $"{what}: kept while switched off");
-					return Stat(ExactCSGStat.CompactTreesKept) > 0;
+						Assert.That(Stat(ExactCSGStat.CompactTreesReused), Is.Zero, $"{what}: kept while switched off");
+					return Stat(ExactCSGStat.CompactTreesReused) > 0;
 				}
 				finally
 				{
 					CompactHierarchyManager.KeepCompactTree       = keepTree;
-					CompactHierarchyManager.VerifyKeptCompactTree = verify;
+					CompactHierarchyManager.VerifyReusedCompactTree = verify;
 				}
 			}
 
@@ -354,7 +354,7 @@ namespace Chisel.Core.Tests
 						harness.SetOperation(Named(harness, "post 2"), CSGOperationType.Subtractive);
 					Shift(harness, "post 1", new float3(0, step % 2 == 0 ? 0.25f : -0.25f, 0));
 					harness.Update();
-					kept += Stat(ExactCSGStat.CompactTreesKept);
+					kept += Stat(ExactCSGStat.CompactTreesReused);
 				}
 				Assert.That(kept, Is.GreaterThan(0), "no compact tree was kept");
 			}

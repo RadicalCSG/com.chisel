@@ -62,13 +62,13 @@ namespace Chisel.Editors.Tests
             return window;
         }
 
-        // every material listed and learned, all of them shown
+        // every material listed and indexed, all of them shown
         void ListEverything()
         {
             window.position = new Rect(100, 100, 1000, 600);
             window.ShowQuickAccess(ChiselSurfaceBrowserModel.QuickAccess.All);
             window.SendEvent(new Event { type = EventType.Layout });
-            window.LearnNow();
+            window.IndexNow();
         }
 
         bool Lists(Material material) => window.Shown.Any(item => item.guid == ChiselSurfaceBrowserPrefs.ItemOf(material));
@@ -160,7 +160,7 @@ namespace Chisel.Editors.Tests
             ChiselSurfaceBrowserPrefs.ActiveMaterial = brick;
             foreach (var generator in new ChiselGeneratorComponent[] { Generator<ChiselBoxComponent>(), Generator<ChiselLinearStairsComponent>() })
             {
-                Assert.That(ChiselActiveMaterial.GiveTo(generator), Is.True);
+                Assert.That(ChiselActiveMaterial.ApplyTo(generator), Is.True);
                 var surfaces = generator.SurfaceDefinition.surfaces;
                 Assume.That(surfaces.Length, Is.GreaterThan(0));
                 foreach (var surface in surfaces)
@@ -321,7 +321,7 @@ namespace Chisel.Editors.Tests
         public void WithoutAnActiveMaterial_ANewBrushKeepsItsDefaults()
         {
             var box = Generator<ChiselBoxComponent>();
-            Assert.That(ChiselActiveMaterial.GiveTo(box), Is.False);
+            Assert.That(ChiselActiveMaterial.ApplyTo(box), Is.False);
             foreach (var surface in box.SurfaceDefinition.surfaces)
                 Assert.That(surface.RenderMaterial, Is.EqualTo(ChiselProjectSettings.DefaultWallMaterial));
         }

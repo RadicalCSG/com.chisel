@@ -93,14 +93,14 @@ namespace Chisel.Editors.Tests
             return brush.SurfaceDefinition.GetSurface(brush.definition.BrushOutline.polygons[face].descriptionIndex);
         }
 
-        static readonly Vector3[] kKeptSides = { Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+        static readonly Vector3[] kRemainingSides = { Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
 
         [Test]
         public void KeepingWhatIsBehind_CutsOffWhatIsInFront()
         {
             var brush = Box(new Vector3(5, 0, 0));
             var surfacesBefore = new Dictionary<Vector3, ChiselSurface>();
-            foreach (var side in kKeptSides)
+            foreach (var side in kRemainingSides)
                 surfacesBefore[side] = SurfaceFacing(brush, side);
 
             var left = ChiselBrushClip.Apply(new[] { brush }, kPlane, ChiselClipMode.KeepBehind);
@@ -111,7 +111,7 @@ namespace Chisel.Editors.Tests
                 Assert.That(vertex.x, Is.LessThanOrEqualTo(5.25f + 1e-4f), $"{vertex}");
             AssertCutFaceHasTheActiveMaterial(brush, Vector3.right);
             // the faces the cut leaves keep their own surfaces, though their order changed
-            foreach (var side in kKeptSides)
+            foreach (var side in kRemainingSides)
                 Assert.That(SurfaceFacing(brush, side), Is.SameAs(surfacesBefore[side]), $"the surface of the face facing {side}");
         }
 
@@ -174,7 +174,7 @@ namespace Chisel.Editors.Tests
         {
             var brush = Box(new Vector3(5, 0, 0));
             var was   = new Dictionary<Vector3, int>();
-            foreach (var side in kKeptSides)
+            foreach (var side in kRemainingSides)
                 was[side] = brush.definition.BrushOutline.polygons[CutFace(brush, side)].descriptionIndex;
             for (int s = 0; s < brush.SurfaceDefinition.surfaces.Length; s++)
                 brush.SetSurfacePaint(ChiselSurfacePaint.Create(s, ChiselPaintAttribute.Color, ChiselPaintComponents.X, new Vector4(s, 0, 0, 0),
@@ -182,7 +182,7 @@ namespace Chisel.Editors.Tests
 
             ChiselBrushClip.Apply(new[] { brush }, kPlane, ChiselClipMode.KeepBehind);
 
-            foreach (var side in kKeptSides)
+            foreach (var side in kRemainingSides)
             {
                 var surface = brush.definition.BrushOutline.polygons[CutFace(brush, side)].descriptionIndex;
                 var paint   = brush.GetSurfacePaint(surface, ChiselPaintAttribute.Color);
@@ -191,7 +191,7 @@ namespace Chisel.Editors.Tests
             }
             var cut = brush.definition.BrushOutline.polygons[CutFace(brush, Vector3.right)].descriptionIndex;
             Assert.That(brush.GetSurfacePaint(cut, ChiselPaintAttribute.Color), Is.Null, "the cut has none");
-            Assert.That(brush.SurfacePaint.Count, Is.EqualTo(kKeptSides.Length), "the paint of the face cut away goes");
+            Assert.That(brush.SurfacePaint.Count, Is.EqualTo(kRemainingSides.Length), "the paint of the face cut away goes");
         }
 
         [TestCase(ChiselClipMode.KeepBehind)]

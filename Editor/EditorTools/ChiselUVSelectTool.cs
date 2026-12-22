@@ -31,7 +31,7 @@ namespace Chisel.Editors
         static bool          s_Dragged;
         static SelectionType s_PressType;
         // the key up of an Escape that cancelled a drag, which would otherwise deselect everything
-        static bool          s_SwallowEscape;
+        static bool          s_ConsumeEscape;
 
         static bool Holding => s_ControlID != 0 && GUIUtility.hotControl == s_ControlID;
         internal static bool Dragging => Holding && s_Dragged;
@@ -62,7 +62,7 @@ namespace Chisel.Editors
                     s_Start         = evt.mousePosition;
                     s_Current       = evt.mousePosition;
                     s_Dragged       = false;
-                    s_SwallowEscape = false;
+                    s_ConsumeEscape = false;
                     s_PressType     = ChiselRectSelectionManager.GetSelectionType(evt);
                     evt.Use();
                     return Step.Pressed;
@@ -93,15 +93,15 @@ namespace Chisel.Editors
                     if (evt.keyCode != ChiselKeyboardDefaults.kCancelKey || !Holding)
                         return Step.None;
                     Cancel();
-                    s_SwallowEscape = true;
+                    s_ConsumeEscape = true;
                     evt.Use();
                     return Step.Cancelled;
                 }
                 case EventType.KeyUp:
                 {
-                    if (evt.keyCode != ChiselKeyboardDefaults.kCancelKey || !s_SwallowEscape)
+                    if (evt.keyCode != ChiselKeyboardDefaults.kCancelKey || !s_ConsumeEscape)
                         return Step.None;
-                    s_SwallowEscape = false;
+                    s_ConsumeEscape = false;
                     evt.Use();
                     return Step.None;
                 }

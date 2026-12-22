@@ -8,7 +8,7 @@ namespace Chisel.Core
     public sealed partial class BrushMeshFactory
     {
         internal static bool GenerateLinearStairsSubMeshes(NativeList<BlobAssetReference<BrushMeshBlob>> brushMeshes, int subMeshOffset, 
-                                                           in LineairStairsData description, in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, 
+                                                           in LinearStairsData description, in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, 
                                                            Allocator allocator = Allocator.Persistent)// Indirect
 		{
 
@@ -195,10 +195,10 @@ namespace Chisel.Core
                 if (description.sideFrontOffset > 0)
                 {
                     var front = subMeshOffset + description.startSideFronts;
-                    if (LineairStairsData.HasFront(in description.leftSideDescription))
+                    if (LinearStairsData.HasFront(in description.leftSideDescription))
                         brushMeshes[front++] = SideFront(brushMeshes, subMeshOffset + description.startLeftSide, description.leftSideDescription.subMeshCount,
                                                          description.bounds.Max.x - description.leftSideWidth, description.bounds.Max.x, in description, ref surfaceDefinition, allocator);
-                    if (LineairStairsData.HasFront(in description.rightSideDescription))
+                    if (LinearStairsData.HasFront(in description.rightSideDescription))
                         brushMeshes[front++] = SideFront(brushMeshes, subMeshOffset + description.startRightSide, description.rightSideDescription.subMeshCount,
                                                          description.bounds.Min.x, description.bounds.Min.x + description.rightSideWidth, in description, ref surfaceDefinition, allocator);
                 }
@@ -209,13 +209,13 @@ namespace Chisel.Core
         // where the texture of a step with its top here starts, as AlignedUpright has it for the steps
         // The lowest smooth step, on a base, has its bottom a tread higher than the others; its back corner stays down
         // on the slope of their undersides, and the base's corner under it with it
-        static float LowestBackDrop(int i, in LineairStairsData description)
+        static float LowestBackDrop(int i, in LinearStairsData description)
         {
             return (i > 0 && i == description.stepCount - 1 && description.haveBase &&
                     description.riserType == StairsRiserType.Smooth) ? description.treadHeight : 0;
         }
 
-        static float StepTextureBottom(float top, in LineairStairsData description)
+        static float StepTextureBottom(float top, in LinearStairsData description)
         {
             var origin = description.bounds.Max.y;
             return origin + (math.ceil((top - origin) / description.stepHeight - 0.001f) - 1) * description.stepHeight;
@@ -226,7 +226,7 @@ namespace Chisel.Core
 
         // In front of a side wall, as far out as asked: its front face pushed out straight, top and bottom flat
         static BlobAssetReference<BrushMeshBlob> SideFront(NativeList<BlobAssetReference<BrushMeshBlob>> brushMeshes, int first, int count, float minX, float maxX,
-                                                           in LineairStairsData description, ref InternalChiselSurfaceArray surfaceDefinition, Allocator allocator)
+                                                           in LinearStairsData description, ref InternalChiselSurfaceArray surfaceDefinition, Allocator allocator)
         {
             var front = float.NegativeInfinity;
             for (int i = first; i < first + count; i++)
@@ -272,7 +272,7 @@ namespace Chisel.Core
         // Steps solid down to the floor, seen from the side: one shape under them all, flat on top at the back, sloping down
         // to the floor along the steps' inner corners and flat on the floor, and on its slope a small three sided piece for
         // each step, between its top and its front. So the back, the bottom and each side of the solid is a single face
-        static void GenerateFilledDown(NativeList<BlobAssetReference<BrushMeshBlob>> brushMeshes, int subMeshOffset, in LineairStairsData description,
+        static void GenerateFilledDown(NativeList<BlobAssetReference<BrushMeshBlob>> brushMeshes, int subMeshOffset, in LinearStairsData description,
                                        float minX, float maxX, float firstTop, ref InternalChiselSurfaceArray surfaceDefinition, Allocator allocator)
         {
             var floor     = description.bounds.Min.y;
@@ -334,7 +334,7 @@ namespace Chisel.Core
         // its fronts and back have it from the floor up, as the walls beside it, and across from the stairs' side, so the
         // solid and its walls show one texture in front and at the back
         static BlobAssetReference<BrushMeshBlob> FilledDownPiece(NativeList<float3> vertices, float minX, float maxX, float frontZ, bool fromFloor,
-                                                                 in LineairStairsData description, ref InternalChiselSurfaceArray surfaceDefinition, Allocator allocator)
+                                                                 in LinearStairsData description, ref InternalChiselSurfaceArray surfaceDefinition, Allocator allocator)
         {
             using var indices = new NativeList<int>(18, Allocator.Temp);
             // a fan of triangles over its corners, which are in the order the other step pieces have theirs
@@ -425,7 +425,7 @@ namespace Chisel.Core
 
         // A wall that goes down beside the steps has its texture placed as theirs, so its front and back run on from
         // theirs where they meet
-        static BlobAssetReference<BrushMeshBlob> TexturedAsTheSteps(BlobAssetReference<BrushMeshBlob> wall, in LineairStairsData description)
+        static BlobAssetReference<BrushMeshBlob> TexturedAsTheSteps(BlobAssetReference<BrushMeshBlob> wall, in LinearStairsData description)
         {
             // its faces to the sides are turned with the rest of the side walls'
             return AlignedUpright(wall, new float3(description.bounds.Min.x + description.rightSideWidth, description.bounds.Max.y, 0),
@@ -436,7 +436,7 @@ namespace Chisel.Core
         // the top step back to where it reaches the floor (or the stairs' front). It stays clear of the steps, so nothing
         // of it shows at their risers. Seen from the side (z towards the front, y up), the slope goes through the back of
         // the second step's bottom, rising a step per step's depth towards the back.
-        static BlobAssetReference<BrushMeshBlob> BandUnderSlope(float minX, float maxX, in LineairStairsData description,
+        static BlobAssetReference<BrushMeshBlob> BandUnderSlope(float minX, float maxX, in LinearStairsData description,
                                                                  ref InternalChiselSurfaceArray surfaceDefinition, Allocator allocator)
         {
             var aspect    = description.stepHeight / description.stepDepth;
@@ -503,7 +503,7 @@ namespace Chisel.Core
         }
 
         private static void GenerateStairsSide(NativeList<BlobAssetReference<BrushMeshBlob>> brushMeshes, int startIndex, int stepCount, float minX, float maxX, 
-                                               StairsSideType sideType, in LineairStairsData description, ref InternalChiselSurfaceArray surfaceDefinition, 
+                                               StairsSideType sideType, in LinearStairsData description, ref InternalChiselSurfaceArray surfaceDefinition, 
                                                in LinearStairsSideData side, Allocator allocator = Allocator.Persistent)// Indirect
 		{
             var min = new float3(minX, description.bounds.Max.y - description.treadHeight - description.stepHeight, description.bounds.Min.z + description.stepDepthOffset);
@@ -1445,7 +1445,7 @@ namespace Chisel.Core
             }
         }
     
-        internal struct LineairStairsData
+        internal struct LinearStairsData
         {
 
             public const float kStepSmudgeValue = 0.0001f;
@@ -1514,7 +1514,7 @@ namespace Chisel.Core
             public LinearStairsSideData leftSideDescription;
             public LinearStairsSideData rightSideDescription;
 
-            public LineairStairsData(MinMaxAABB      bounds,
+            public LinearStairsData(MinMaxAABB       bounds,
                                      float           stepHeight,
                                      float           stepDepth,
                                      float           treadHeight,

@@ -111,7 +111,7 @@ namespace Chisel.Editors
             }
         }
 
-        public static void RenderBordererdDiamond(Vector3 position, float size)
+        public static void RenderBorderedDiamond(Vector3 position, float size)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
@@ -180,7 +180,7 @@ namespace Chisel.Editors
             }
         }
 
-        public static void RenderBordererdTriangle(Vector3 position, float size)
+        public static void RenderBorderedTriangle(Vector3 position, float size)
         {
             if (Event.current.type != EventType.Repaint)
                 return;

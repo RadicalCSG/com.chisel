@@ -165,8 +165,8 @@ namespace Chisel.Core
                 else continue;
                 if (OnOneLine(positions[u], positions[w], positions[d]))
                     continue;
-                Unown(owner, t, u, m, w);
-                Unown(owner, n, u, w, d);
+                RemoveOwner(owner, t, u, m, w);
+                RemoveOwner(owner, n, u, w, d);
                 indices[t * 3] = u; indices[t * 3 + 1] = m; indices[t * 3 + 2] = d;
                 indices[n * 3] = m; indices[n * 3 + 1] = w; indices[n * 3 + 2] = d;
                 Own(owner, t, u, m, d);
@@ -178,14 +178,14 @@ namespace Chisel.Core
 
         static long EdgeKey(int from, int to) => ((long)from << 32) | (uint)to;
 
-        static void Unown(NativeParallelHashMap<long, int> owner, int triangle, int a, int b, int c)
+        static void RemoveOwner(NativeParallelHashMap<long, int> owner, int triangle, int a, int b, int c)
         {
-            Unown(owner, triangle, EdgeKey(a, b));
-            Unown(owner, triangle, EdgeKey(b, c));
-            Unown(owner, triangle, EdgeKey(c, a));
+            RemoveOwner(owner, triangle, EdgeKey(a, b));
+            RemoveOwner(owner, triangle, EdgeKey(b, c));
+            RemoveOwner(owner, triangle, EdgeKey(c, a));
         }
 
-        static void Unown(NativeParallelHashMap<long, int> owner, int triangle, long key)
+        static void RemoveOwner(NativeParallelHashMap<long, int> owner, int triangle, long key)
         {
             if (owner.TryGetValue(key, out var current) && current == triangle)
                 owner.Remove(key);

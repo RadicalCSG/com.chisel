@@ -37,7 +37,7 @@ namespace Chisel.Core.Tests
             return -1;
         }
 
-        static void AssertKept(BrushMesh before, BrushMesh after, float3 normal)
+        static void AssertFaceRemains(BrushMesh before, BrushMesh after, float3 normal)
         {
             var was = FaceFacing(before, normal);
             var now = FaceFacing(after, normal);
@@ -65,7 +65,7 @@ namespace Chisel.Core.Tests
             Assert.That(after.polygons.Length, Is.EqualTo(7));
             AssertCornersWereTheBrushes(before, after);
             foreach (var normal in new[] { new float3(1, 0, 0), new float3(-1, 0, 0), new float3(0, 1, 0), new float3(0, -1, 0), new float3(0, 0, 1), new float3(0, 0, -1) })
-                AssertKept(before, after, normal);
+                AssertFaceRemains(before, after, normal);
 
             // the cut, facing the corner, numbered as a new face
             var cut = FaceFacing(after, new float3(1, 1, 1));
@@ -87,7 +87,7 @@ namespace Chisel.Core.Tests
             Assert.That(after.polygons.Length, Is.EqualTo(5));
             AssertCornersWereTheBrushes(before, after);
             foreach (var normal in new[] { new float3(-1, 0, 0), new float3(0, -1, 0), new float3(0, 0, 1), new float3(0, 0, -1) })
-                AssertKept(before, after, normal);
+                AssertFaceRemains(before, after, normal);
             var slope = FaceFacing(after, new float3(1, 1, 0));
             Assert.That(slope, Is.Not.EqualTo(-1), "the slope");
             Assert.That(after.polygons[slope].descriptionIndex, Is.EqualTo(kNewFace), "the slope's surface");

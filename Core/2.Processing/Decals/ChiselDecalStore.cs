@@ -68,7 +68,7 @@ namespace Chisel.Core
             given.targets  = targets;
             given.outlines = outlines;
             Store(&given);
-            data.keptCutDecals = given.keptCutDecals;
+            data.transparentCutDecals = given.transparentCutDecals;
             DecalsChanged();
 
             if (data.changedDecalBounds.Length > changedBefore)
@@ -97,7 +97,7 @@ namespace Chisel.Core
             given.decals    = decals;
             given.outlines  = outlines;
             var updated = Update(&given) != 0;
-            data.keptCutDecals = given.keptCutDecals;
+            data.transparentCutDecals = given.transparentCutDecals;
             DecalsChanged();
 
             if (data.changedDecalBounds.Length > changedBefore)
@@ -116,7 +116,7 @@ namespace Chisel.Core
                 decalOutlines      = data.decalOutlines,
                 decalVolumes       = data.decalVolumes,
                 decalVolumeBounds  = data.decalVolumeBounds,
-                keptCutDecals      = data.keptCutDecals,
+                transparentCutDecals = data.transparentCutDecals,
                 decalVolumeTargets = data.decalVolumeTargets,
                 decalVolumeParts   = data.decalVolumeParts,
                 changedDecalBounds = data.changedDecalBounds
@@ -160,7 +160,7 @@ namespace Chisel.Core
             // Write
             public NativeList<DecalVolume>                      decalVolumes;
             public NativeList<MinMaxAABB>                       decalVolumeBounds;
-            public int                                          keptCutDecals;
+            public int                                          transparentCutDecals;
             public NativeList<ChiselDecalTarget>                decalVolumeTargets;
             public NativeList<DecalPlanes>                      decalVolumeParts;
 
@@ -330,12 +330,12 @@ namespace Chisel.Core
                 decalVolumes.Clear();
                 decalVolumes.AddRange(volumes.AsArray());
                 decalVolumeBounds.Clear();
-                keptCutDecals = 0;
+                transparentCutDecals = 0;
                 for (int i = 0; i < volumes.Length; i++)
                 {
                     decalVolumeBounds.Add(new MinMaxAABB { Min = volumes[i].boundsMin, Max = volumes[i].boundsMax });
-                    if (volumes[i].KeepsCut)
-                        keptCutDecals++;
+                    if (volumes[i].IsTransparentCut)
+                        transparentCutDecals++;
                 }
             }
 
@@ -377,7 +377,7 @@ namespace Chisel.Core
                         var bounds = new MinMaxAABB { Min = volume.boundsMin, Max = volume.boundsMax };
                         AddChanged(decalBounds[index]);
                         AddChanged(bounds);
-                        keptCutDecals += (volume.KeepsCut ? 1 : 0) - (volumeBefore.KeepsCut ? 1 : 0);
+                        transparentCutDecals += (volume.IsTransparentCut ? 1 : 0) - (volumeBefore.IsTransparentCut ? 1 : 0);
                         decalBounds[index]             = bounds;
                         decalVolumes[volumeIndex]      = volume;
                         decalVolumeBounds[volumeIndex] = bounds;

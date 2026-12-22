@@ -10,14 +10,14 @@ namespace Chisel.Editors
     {
         /// <summary>Gives every surface of a new generator the default UV scale, keeping its translation and rotation. It
         /// sets the scale rather than multiplying it, so giving it again changes nothing.</summary>
-        public static void GiveTo(ChiselGeneratorComponent generator)
+        public static void ApplyTo(ChiselGeneratorComponent generator)
         {
             var defaultScale = ChiselEditorSettings.DefaultUVScale;
-            GiveTo(generator, new Vector2(defaultScale, defaultScale));
+            ApplyTo(generator, new Vector2(defaultScale, defaultScale));
         }
 
         /// <summary>Gives every surface of a new generator this UV scale, keeping its translation and rotation</summary>
-        public static void GiveTo(ChiselGeneratorComponent generator, Vector2 uvScale)
+        public static void ApplyTo(ChiselGeneratorComponent generator, Vector2 uvScale)
         {
             if (!generator)
                 return;

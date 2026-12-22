@@ -121,7 +121,7 @@ namespace Chisel.Components
 
         /// <summary>Whether surfaces drawn with this material take paint in this attribute: its shader's profile has a mode
         /// in it. Paint of a surface whose material doesn't is kept, but not drawn and not subdividing it.</summary>
-        public static bool TakesPaint(Material material, ChiselPaintAttribute attribute)
+        public static bool SupportsPaint(Material material, ChiselPaintAttribute attribute)
         {
             var profile = material ? Find(material.shader) : null;
             if (profile == null)

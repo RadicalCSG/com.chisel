@@ -71,21 +71,21 @@ namespace Chisel.Core
             set
             {
                 if ((value & ~s_DebugVisualizations) != 0)
-                    s_RemakeMeshes = true;
+                    s_RebuildMeshes = true;
                 // what the CSG removed, and the surfaces the user hid, are only built while they are shown: every brush is
                 // built again
                 const int kBuiltWhileShown = (1 << AssignMeshesJob.kDiscardedVisualization) | (1 << AssignMeshesJob.kUserHiddenVisualization);
                 if (((value ^ s_DebugVisualizations) & kBuiltWhileShown) != 0)
-                    s_RebuildBrushes = s_RemakeMeshes = true;
+                    s_RebuildBrushes = s_RebuildMeshes = true;
                 s_DebugVisualizations = value;
             }
         }
         static int  s_DebugVisualizations;
-        static bool s_RemakeMeshes;
+        static bool s_RebuildMeshes;
         static bool s_RebuildBrushes;
 
         // the update that runs now makes every tree's meshes again (DebugVisualizations)
-        internal static bool RemakesEveryMesh => TreeUpdate.s_RemakeAll;
+        internal static bool RebuildsEveryMesh => TreeUpdate.s_RebuildAll;
 
         // the Discarded debug visualization is shown (ExactCSGJob.collectDiscarded)
         static bool CollectDiscarded => (s_DebugVisualizations & (1 << AssignMeshesJob.kDiscardedVisualization)) != 0;
@@ -103,13 +103,13 @@ namespace Chisel.Core
         internal static bool KeepRoutingTables = true;
         // CreateRoutingTableJob builds every table it keeps too, and counts ExactCSGStat.RoutingTableMismatch where the two
         // differ
-        internal static bool VerifyKeptRoutingTables;
+        internal static bool VerifyReusedRoutingTables;
 
         // BuildCompactTreeJob keeps the last update's compact tree while the hierarchy's structure and the number of
         // contents are the same
         internal static bool KeepCompactTree = true;
         // BuildCompactTreeJob builds the tree it keeps too, and counts ExactCSGStat.CompactTreeMismatch where the two differ
-        internal static bool VerifyKeptCompactTree;
+        internal static bool VerifyReusedCompactTree;
 
         #region Update / Rebuild
 
@@ -130,8 +130,8 @@ namespace Chisel.Core
 			CompactHierarchyManager.GetAllTrees(instance.allTrees);
             // Check if we have a tree that needs updates
             instance.updatedTrees.Clear();
-            TreeUpdate.s_RemakeAll = s_RemakeMeshes;
-            s_RemakeMeshes = false;
+            TreeUpdate.s_RebuildAll = s_RebuildMeshes;
+            s_RebuildMeshes = false;
             if (s_RebuildBrushes)
             {
                 s_RebuildBrushes = false;
@@ -145,7 +145,7 @@ namespace Chisel.Core
                     hierarchy.SetBrushesDirty(treeCompactNodeID);
                 }
             }
-            CompactHierarchyManager.GetTreesNeedingUpdate(instance.allTrees, TreeUpdate.s_RemakeAll, instance.updatedTrees);
+            CompactHierarchyManager.GetTreesNeedingUpdate(instance.allTrees, TreeUpdate.s_RebuildAll, instance.updatedTrees);
             if (instance.updatedTrees.Length == 0)
                 return false;
 
@@ -154,7 +154,7 @@ namespace Chisel.Core
                 TreeUpdate.s_ModifiedBrushCount   = 0;
                 System.Array.Clear(TreeUpdate.s_LastExactCSGStats, 0, TreeUpdate.s_LastExactCSGStats.Length);
 				allTrees = TreeUpdate.ScheduleTreeMeshJobs(finishMeshUpdates, instance.updatedTrees, canSkipTreeUpdate);
-                TreeUpdate.s_RemakeAll = false;
+                TreeUpdate.s_RebuildAll = false;
 
                 LastUpdateModifiedBrushCount = TreeUpdate.s_ModifiedBrushCount;
                 ReportExactCSGFailures();
@@ -185,7 +185,7 @@ namespace Chisel.Core
 
         const Allocator defaultAllocator = Allocator.TempJob;
         // what a tree's update works in, kept for its next update (ChiselTreeLookup.Data.updateTemporaries)
-        const Allocator keptAllocator    = Allocator.Persistent;
+        const Allocator persistentAllocator = Allocator.Persistent;
 
 #if UNITY_6000_7_OR_NEWER
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -193,7 +193,7 @@ namespace Chisel.Core
         internal struct TreeUpdate
         {
             // this round makes every tree's meshes again (DebugVisualizations)
-            internal static bool s_RemakeAll;
+            internal static bool s_RebuildAll;
             internal static int  s_ModifiedBrushCount;
 
 
@@ -282,7 +282,7 @@ namespace Chisel.Core
                 public HotspotCutState                      hotspotCut;
                 // The brushes the cleanup works on, written with brushRenderData (OutputMeshCleanup)
                 public NativeList<MeshCleanupWork>          meshCleanup;
-                public NativeList<KeptCutWork>              keptCuts;
+                public NativeList<TransparentCutWork>       keptCuts;
                 public NativeList<int>                      meshCleanupNeighbours;
                 public NativeList<int>                      meshCleanupOutlineBrushes;
                 public NativeList<OutputMeshCleanup.BrushOutlines> meshCleanupOutlines;
@@ -295,10 +295,10 @@ namespace Chisel.Core
 
                 public NativeList<ChiselMeshUpdate>         meshUpdatesColliders;
                 public NativeList<ChiselMeshUpdate>         meshUpdatesRenderables;
-                public NativeList<ChiselMeshUpdate>         meshUpdatesKept;
-                public NativeList<ChiselMeshUpdate>         meshUpdatesKeptColliders;
-                public NativeList<ChiselMeshUpdate>         meshUpdatesKeptDebugVisualizations;
-                public NativeArray<bool>                    keptSections;
+                public NativeList<ChiselMeshUpdate>         meshUpdatesReused;
+                public NativeList<ChiselMeshUpdate>         meshUpdatesReusedColliders;
+                public NativeList<ChiselMeshUpdate>         meshUpdatesReusedDebugVisualizations;
+                public NativeArray<bool>                    reusedSections;
                 public NativeArray<uint>                    sectionLightmapHashes;
                 public NativeList<ChiselMeshUpdate>         meshUpdatesDebugVisualizations;
                 // where each surface of the render meshes goes (PrepareRenderCopiesJob)
@@ -365,9 +365,9 @@ namespace Chisel.Core
                     if (t.subMeshDescriptions.IsCreated)            t.subMeshDescriptions.Dispose();
                     if (t.meshUpdatesColliders.IsCreated)           t.meshUpdatesColliders.Dispose();
                     if (t.meshUpdatesRenderables.IsCreated)         t.meshUpdatesRenderables.Dispose();
-                    if (t.meshUpdatesKept.IsCreated)                t.meshUpdatesKept.Dispose();
-                    if (t.meshUpdatesKeptColliders.IsCreated)       t.meshUpdatesKeptColliders.Dispose();
-                    if (t.meshUpdatesKeptDebugVisualizations.IsCreated) t.meshUpdatesKeptDebugVisualizations.Dispose();
+                    if (t.meshUpdatesReused.IsCreated)              t.meshUpdatesReused.Dispose();
+                    if (t.meshUpdatesReusedColliders.IsCreated)     t.meshUpdatesReusedColliders.Dispose();
+                    if (t.meshUpdatesReusedDebugVisualizations.IsCreated) t.meshUpdatesReusedDebugVisualizations.Dispose();
                     if (t.meshUpdatesDebugVisualizations.IsCreated) t.meshUpdatesDebugVisualizations.Dispose();
                     if (t.renderCopyRanges.IsCreated)               t.renderCopyRanges.Dispose();
                     if (t.renderCopyChunks.IsCreated)               t.renderCopyChunks.Dispose();
@@ -395,7 +395,7 @@ namespace Chisel.Core
                     if (t.brushesTouchedByBrushDisposeList.IsCreated) t.brushesTouchedByBrushDisposeList.Dispose();
                     if (t.brushRenderBufferDisposeList.IsCreated)   t.brushRenderBufferDisposeList.Dispose();
                     if (t.exactBrushDisposeList.IsCreated)          t.exactBrushDisposeList.Dispose();
-                    if (t.keptSections.IsCreated)                   t.keptSections.Dispose();
+                    if (t.reusedSections.IsCreated)                 t.reusedSections.Dispose();
                     if (t.sectionLightmapHashes.IsCreated)          t.sectionLightmapHashes.Dispose();
                     if (t.exactCapture.IsCreated)                   t.exactCapture.Dispose();
                     t = default;
@@ -644,9 +644,9 @@ namespace Chisel.Core
 
                 ref var compactHierarchy = ref CompactHierarchyManager.GetHierarchy(this.treeCompactNodeID);
 
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.transformTreeBrushIndicesList, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.nodes, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.brushes, keptAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.transformTreeBrushIndicesList, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.nodes, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.brushes, persistentAllocator);
 
                 unsafe
                 {
@@ -663,41 +663,41 @@ namespace Chisel.Core
                 this.maxNodeOrder = this.brushCount;
 
                 Temporaries.meshDataArray   = default;
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshDatas, keptAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshDatas, persistentAllocator);
 
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushesThatNeedIndirectUpdateHashMap, brushCount, keptAllocator);
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushesThatNeedIndirectUpdate, brushCount, keptAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushesThatNeedIndirectUpdateHashMap, brushCount, persistentAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushesThatNeedIndirectUpdate, brushCount, persistentAllocator);
 
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushIntersectionsWith, brushCount, keptAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushIntersectionsWith, brushCount, persistentAllocator);
 
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.nodeIDValueToNodeOrderOffsetRef, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.surfaceCountRef, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.compactTreeRef, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.needRemappingRef, keptAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.nodeIDValueToNodeOrderOffsetRef, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.surfaceCountRef, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.compactTreeRef, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.needRemappingRef, persistentAllocator);
 
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.rebuildTreeBrushIndexOrders, brushCount, keptAllocator);
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.surfaceOnlyBrushIndexOrders, brushCount, keptAllocator);
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.allUpdateBrushIndexOrders, brushCount, keptAllocator);
-                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.allBrushMeshIDs, brushCount, keptAllocator);
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushRenderData, brushCount, keptAllocator);
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.allTreeBrushIndexOrders, brushCount, keptAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.rebuildTreeBrushIndexOrders, brushCount, persistentAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.surfaceOnlyBrushIndexOrders, brushCount, persistentAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.allUpdateBrushIndexOrders, brushCount, persistentAllocator);
+                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.allBrushMeshIDs, brushCount, persistentAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushRenderData, brushCount, persistentAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.allTreeBrushIndexOrders, brushCount, persistentAllocator);
                 Temporaries.allTreeBrushIndexOrders.Resize(brushCount, NativeArrayOptions.ClearMemory);
 
-                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.brushIntersectionsWithRange, brushCount, keptAllocator);
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.nodeIDValueToNodeOrder, brushCount, keptAllocator);
-                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.brushMeshLookup, brushCount, keptAllocator);
+                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.brushIntersectionsWithRange, brushCount, persistentAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.nodeIDValueToNodeOrder, brushCount, persistentAllocator);
+                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.brushMeshLookup, brushCount, persistentAllocator);
 
-                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.brushBrushIntersections, brushCount, keptAllocator);
-                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.exactCSGStats, (int)ExactCSGStat.Count, keptAllocator);
+                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.brushBrushIntersections, brushCount, persistentAllocator);
+                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.exactCSGStats, (int)ExactCSGStat.Count, persistentAllocator);
                 this.captureExact                           = ExactCSGCapture.Enabled;
                 // written by one job (ExactPlaneMergeJob), as large as the merge needs
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.mergedBrushIndexOrders, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.mergedPlanes, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.mergedPlaneOffsets, keptAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.mergedBrushIndexOrders, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.mergedPlanes, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.mergedPlaneOffsets, persistentAllocator);
 
                 // Where the decals changed since the last update. The next update starts from here. The decals themselves are
                 // read where the tree keeps them: every job that does is done before the update is, so they can't change meanwhile
-                NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.changedDecalBounds, chiselLookupValues.changedDecalBounds.AsArray(), keptAllocator);
+                NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.changedDecalBounds, chiselLookupValues.changedDecalBounds.AsArray(), persistentAllocator);
                 chiselLookupValues.changedDecalBounds.Clear();
 
                 // The hotspot layouts; the brushes drawn on one edited since the last update are mapped again
@@ -711,58 +711,58 @@ namespace Chisel.Core
                     ChiselHotspotStore.Gather(hotspotTiles, hotspotLayouts, hotspotTileSides, hotspotVariants);
                     ChiselHotspotStore.LayoutHashes(layoutHashes);
                     var previous = chiselLookupValues.hotspotLayoutHashes;
-                    NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.changedHotspotLayouts, layoutHashes.Length + 1, keptAllocator);
+                    NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.changedHotspotLayouts, layoutHashes.Length + 1, persistentAllocator);
                     for (int i = 0; i < layoutHashes.Length; i++)
                         Temporaries.changedHotspotLayouts[i + 1] = i >= previous.Length || previous[i] != layoutHashes[i];
                     previous.Clear();
                     previous.AddRange(layoutHashes.AsArray());
-                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotTiles, hotspotTiles.AsArray(), keptAllocator);
-                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotLayouts, hotspotLayouts.AsArray(), keptAllocator);
-                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotTileSides, hotspotTileSides.AsArray(), keptAllocator);
-                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotVariants, hotspotVariants.AsArray(), keptAllocator);
-                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotLinks, chiselLookupValues.hotspotLinks.AsArray(), keptAllocator);
+                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotTiles, hotspotTiles.AsArray(), persistentAllocator);
+                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotLayouts, hotspotLayouts.AsArray(), persistentAllocator);
+                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotTileSides, hotspotTileSides.AsArray(), persistentAllocator);
+                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotVariants, hotspotVariants.AsArray(), persistentAllocator);
+                    NativeCollectionHelpers.EnsureCopyOf(ref Temporaries.hotspotLinks, chiselLookupValues.hotspotLinks.AsArray(), persistentAllocator);
                     ChiselPaintStore.UpdateMaterials(chiselLookupValues);
                     Temporaries.paint          = ChiselPaintLookup.Of(chiselLookupValues);
                 }
 
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.subMeshDescriptions, keptAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.subMeshDescriptions, persistentAllocator);
 
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesColliders, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesRenderables, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesKept, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesKeptColliders, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesKeptDebugVisualizations, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesDebugVisualizations, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.renderCopyRanges, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.renderCopyChunks, keptAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesColliders, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesRenderables, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesReused, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesReusedColliders, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesReusedDebugVisualizations, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshUpdatesDebugVisualizations, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.renderCopyRanges, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.renderCopyChunks, persistentAllocator);
 
                 Temporaries.vertexBufferContents.EnsureInitialized();
 
                 #region MeshQueries
-                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.meshQueries, MeshQuery.DefaultQueries.Length, keptAllocator);
+                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.meshQueries, MeshQuery.DefaultQueries.Length, persistentAllocator);
                 Temporaries.meshQueries.CopyFrom(MeshQuery.DefaultQueries);
                 Temporaries.meshQueriesLength   = Temporaries.meshQueries.Length;
                 Temporaries.meshQueries.Sort(kMeshQueryComparer);
                 #endregion
 
-                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.subMeshSurfaces, Temporaries.meshQueriesLength, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.patchedRenderBuffers, keptAllocator);
+                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.subMeshSurfaces, Temporaries.meshQueriesLength, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.patchedRenderBuffers, persistentAllocator);
                 if (Temporaries.hotspotCut.groups.IsCreated)
                     Temporaries.hotspotCut.Clear();
                 else
-                    Temporaries.hotspotCut = HotspotCutState.Create(keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanup, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.keptCuts, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanupNeighbours, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanupOutlineBrushes, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanupOutlines, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.contentsVolumeNodes, keptAllocator);
-                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.contentsVolumePlanes, keptAllocator);
+                    Temporaries.hotspotCut = HotspotCutState.Create(persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanup, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.keptCuts, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanupNeighbours, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanupOutlineBrushes, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.meshCleanupOutlines, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.contentsVolumeNodes, persistentAllocator);
+                NativeCollectionHelpers.EnsureCreatedAndClear(ref Temporaries.contentsVolumePlanes, persistentAllocator);
                 // the weld and the hotspot groups were cleared as the last update finished (FreeTemporaries)
                 if (!Temporaries.weld.work.IsCreated)
-                    Temporaries.weld = WeldState.Create(keptAllocator);
+                    Temporaries.weld = WeldState.Create(persistentAllocator);
                 if (!Temporaries.hotspotFind.matches.IsCreated)
-                    Temporaries.hotspotFind = FindState.Create(keptAllocator);
+                    Temporaries.hotspotFind = FindState.Create(persistentAllocator);
 
                 if (chiselLookupValues.basePolygonCache.Length < newBrushCount)
                     chiselLookupValues.basePolygonCache.Resize(newBrushCount, NativeArrayOptions.ClearMemory);
@@ -786,12 +786,12 @@ namespace Chisel.Core
                     chiselLookupValues.exactFaceCache.Resize(newBrushCount, NativeArrayOptions.ClearMemory);
 
                 // the blobs the caches let go of, written in parallel: room for one of each brush
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.basePolygonDisposeList, chiselLookupValues.basePolygonCache.Length, keptAllocator);
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.treeSpaceVerticesDisposeList, chiselLookupValues.treeSpaceVerticesCache.Length, keptAllocator);
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushesTouchedByBrushDisposeList, chiselLookupValues.brushesTouchedByBrushCache.Length, keptAllocator);
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushRenderBufferDisposeList, chiselLookupValues.brushRenderBufferCache.Length, keptAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.basePolygonDisposeList, chiselLookupValues.basePolygonCache.Length, persistentAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.treeSpaceVerticesDisposeList, chiselLookupValues.treeSpaceVerticesCache.Length, persistentAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushesTouchedByBrushDisposeList, chiselLookupValues.brushesTouchedByBrushCache.Length, persistentAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.brushRenderBufferDisposeList, chiselLookupValues.brushRenderBufferCache.Length, persistentAllocator);
                 // a brush can be replaced twice: built again (ExactInputJob), then with merged planes (ExactMergedRebuildJob)
-                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.exactBrushDisposeList, math.max(1, 2 * math.max(brushCount, chiselLookupValues.exactBrushCache.Length)), keptAllocator);
+                NativeCollectionHelpers.EnsureCapacityAndClear(ref Temporaries.exactBrushDisposeList, math.max(1, 2 * math.max(brushCount, chiselLookupValues.exactBrushCache.Length)), persistentAllocator);
 
                 #endregion
             }
@@ -914,7 +914,7 @@ namespace Chisel.Core
                             if (!compactHierarchy.IsValidCompactNodeID(treeCompactNodeID))
                                 continue;
 
-                            if (!compactHierarchy.IsNodeDirty(treeCompactNodeID) && !s_RemakeAll)
+                            if (!compactHierarchy.IsNodeDirty(treeCompactNodeID) && !s_RebuildAll)
                                 continue;
 
                             // Asked after the generators ran, so every brush has its mesh. A tree whose output is still
@@ -1003,7 +1003,7 @@ namespace Chisel.Core
                                     if (treeUpdate.updateCount <= 0 &&
                                         !treeUpdate.brushListChanged &&
                                         !(treeUpdate.paintValuesChanged && treeUpdate.brushCount > 0) &&
-                                        !(s_RemakeAll && treeUpdate.brushCount > 0))
+                                        !(s_RebuildAll && treeUpdate.brushCount > 0))
                                         continue;
 
                                     treeUpdate.JobHandles.SeedResourceWriter(JobHandleType.compactHierarchyJobHandle, sharedCompactHierarchy);
@@ -1080,7 +1080,7 @@ namespace Chisel.Core
                                 !treeUpdate.brushListChanged &&
                                 !treeUpdate.paintValuesChanged &&
                                 treeUpdate.brushCount > 0 &&
-                                !s_RemakeAll)
+                                !s_RebuildAll)
                                 continue;
 
                             //
@@ -1100,9 +1100,9 @@ namespace Chisel.Core
 									    meshUpdatesColliders            = treeUpdate.Temporaries.meshUpdatesColliders,
 									    meshUpdatesRenderables          = treeUpdate.Temporaries.meshUpdatesRenderables,
 									    meshUpdatesDebugVisualizations  = treeUpdate.Temporaries.meshUpdatesDebugVisualizations,
-									    meshUpdatesKept                 = treeUpdate.Temporaries.meshUpdatesKept,
-									    meshUpdatesKeptColliders        = treeUpdate.Temporaries.meshUpdatesKeptColliders,
-									    meshUpdatesKeptDebugVisualizations = treeUpdate.Temporaries.meshUpdatesKeptDebugVisualizations,
+									    meshUpdatesReused               = treeUpdate.Temporaries.meshUpdatesReused,
+									    meshUpdatesReusedColliders      = treeUpdate.Temporaries.meshUpdatesReusedColliders,
+									    meshUpdatesReusedDebugVisualizations = treeUpdate.Temporaries.meshUpdatesReusedDebugVisualizations,
 									    contentsVolumeNodes             = treeUpdate.Temporaries.contentsVolumeNodes,
 									    contentsVolumePlanes            = treeUpdate.Temporaries.contentsVolumePlanes
                                     };
@@ -1479,10 +1479,10 @@ namespace Chisel.Core
                         nodes               = Temporaries.nodes,
                         compactHierarchy    = CompactHierarchyManager.GetReadOnlyHierarchy(treeCompactNodeID),
                         keepTree            = KeepCompactTree,
-                        verifyKeptTree      = VerifyKeptCompactTree,
+                        verifyReusedTree    = VerifyReusedCompactTree,
 
                         // Read / Write
-                        keptTree            = chiselLookupValues.keptCompactTree,
+                        reusedTree          = chiselLookupValues.reusedCompactTree,
                         stats               = Temporaries.exactCSGStats,
 
                         // Write
@@ -2097,7 +2097,7 @@ namespace Chisel.Core
                         compactTreeRef            = Temporaries.compactTreeRef,
                         treeStructure             = chiselLookupValues.treeStructure,
                         keepTables                = KeepRoutingTables,
-                        verifyKeptTables          = VerifyKeptRoutingTables,
+                        verifyReusedTables        = VerifyReusedRoutingTables,
 
                         // Read / Write
                         routingTableLookup        = chiselLookupValues.routingTableCache,
@@ -2296,7 +2296,7 @@ namespace Chisel.Core
                                 scope           = weld.scope,
                                 edgeCounts      = weld.edgeCounts.AsDeferredJobArray(),
                                 shortPairs      = weld.shortPairs.AsDeferredJobArray(),
-                                keptCorners     = weld.keptCorners.AsDeferredJobArray()
+                                pinnedCorners   = weld.pinnedCorners.AsDeferredJobArray()
                             };
                             shortEdgesJob.Schedule(runInParallel, Temporaries.brushRenderData, 16,
                                 JobHandles.Read(JobHandleType.decalVolumesJobHandle),
@@ -2329,14 +2329,14 @@ namespace Chisel.Core
                                 JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
                         }
                         // the brushes the incremental weld makes again, apart, then taken in
-                        var remakeJob = new RemakeWeldedBrushesJob
+                        var rebuildJob = new RebuildWeldedBrushesJob
                         {
                             brushRenderData = Temporaries.brushRenderData.AsDeferredJobArray(),
                             weldMemory      = chiselLookupValues.weldMemory,
-                            remake          = weld.remake.AsDeferredJobArray(),
-                            remade          = weld.remade.AsDeferredJobArray()
+                            rebuild         = weld.rebuild.AsDeferredJobArray(),
+                            rebuilt         = weld.rebuilt.AsDeferredJobArray()
                         };
-                        remakeJob.Schedule(runInParallel, weld.remake, 1,
+                        rebuildJob.Schedule(runInParallel, weld.rebuild, 1,
                             JobHandles.Read(JobHandleType.decalVolumesJobHandle),
                             JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
                         var finishJob = new CollapseStepJob { step = 4, brushRenderData = Temporaries.brushRenderData, collapseMoves = chiselLookupValues.collapseMoves, weld = weld, weldMemory = chiselLookupValues.weldMemory };
@@ -2464,7 +2464,7 @@ namespace Chisel.Core
                         brushKeys       = Temporaries.hotspotCut.brushKeys.AsDeferredJobArray(),
                         brushCuts       = Temporaries.hotspotCut.brushCuts.AsDeferredJobArray(),
                         slotOfBrush     = chiselLookupValues.hotspotStageMemory.slotOfBrush.AsDeferredJobArray(),
-                        keptContent     = chiselLookupValues.hotspotStageMemory.keptContent.AsDeferredJobArray(),
+                        unchangedContent = chiselLookupValues.hotspotStageMemory.unchangedContent.AsDeferredJobArray(),
                         stageBrushes    = chiselLookupValues.hotspotStageMemory.brushes.AsDeferredJobArray(),
                         sectionedSurfaces = chiselLookupValues.hotspotStageMemory.sectionedSurfaces
                     };
@@ -2576,39 +2576,39 @@ namespace Chisel.Core
                         JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
 
                     // last: it copies the finished triangles. Once more after the last such decal is gone, to free what it kept
-                    var anyKeptCuts = chiselLookupValues.keptCutDecals > 0;
-                    if (anyKeptCuts || chiselLookupValues.drewKeptCuts)
+                    var anyTransparentCuts = chiselLookupValues.transparentCutDecals > 0;
+                    if (anyTransparentCuts || chiselLookupValues.drewTransparentCuts)
                     {
-                        var prepareKeptCutsJob = new PrepareKeptCutsJob
+                        var prepareTransparentCutsJob = new PrepareTransparentCutsJob
                         {
                             brushRenderData = Temporaries.brushRenderData,
-                            keptCutCache    = chiselLookupValues.keptCutCache,
+                            transparentCutCache = chiselLookupValues.transparentCutCache,
                             work            = Temporaries.keptCuts
                         };
-                        prepareKeptCutsJob.Schedule(runInParallel,
+                        prepareTransparentCutsJob.Schedule(runInParallel,
                             JobHandles.Read(JobHandleType.decalVolumesJobHandle),
                             JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
 
-                        var drawKeptCutsJob = new DrawKeptCutsJob
+                        var drawTransparentCutsJob = new DrawTransparentCutsJob
                         {
                             meshQueries     = Temporaries.meshQueries,
                             brushRenderData = Temporaries.brushRenderData.AsDeferredJobArray(),
                             work            = Temporaries.keptCuts.AsDeferredJobArray()
                         };
-                        drawKeptCutsJob.Schedule(runInParallel, Temporaries.keptCuts, 4,
+                        drawTransparentCutsJob.Schedule(runInParallel, Temporaries.keptCuts, 4,
                             JobHandles.Read(JobHandleType.meshQueriesJobHandle, JobHandleType.decalVolumesJobHandle),
                             JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
 
-                        var finishKeptCutsJob = new FinishKeptCutsJob
+                        var finishTransparentCutsJob = new FinishTransparentCutsJob
                         {
                             brushRenderData = Temporaries.brushRenderData,
-                            keptCutCache    = chiselLookupValues.keptCutCache,
+                            transparentCutCache = chiselLookupValues.transparentCutCache,
                             work            = Temporaries.keptCuts
                         };
-                        finishKeptCutsJob.Schedule(runInParallel,
+                        finishTransparentCutsJob.Schedule(runInParallel,
                             JobHandles.Read(JobHandleType.decalVolumesJobHandle),
                             JobHandles.Write(JobHandleType.brushRenderDataJobHandle));
-                        chiselLookupValues.drewKeptCuts = anyKeptCuts;
+                        chiselLookupValues.drewTransparentCuts = anyTransparentCuts;
                     }
                 }
                 #endregion
@@ -2678,21 +2678,21 @@ namespace Chisel.Core
                 #endregion
             }
 
-            // Marks the sections whose mesh is made from the same as last time (Temporaries.keptSections), remembers what each
+            // Marks the sections whose mesh is made from the same as last time (Temporaries.reusedSections), remembers what each
             // was made from, and gives each render mesh the hash of what its lightmap layout is made from
-            // (Temporaries.sectionLightmapHashes); returns how many are kept (FindKeptSectionHashesJob says which).
-            int FindKeptSections(NativeParallelHashMap<RenderMeshKey, uint4> hashes, MeshSectionMemory memory)
+            // (Temporaries.sectionLightmapHashes); returns how many are kept (FindReusedSectionHashesJob says which).
+            int FindReusedSections(NativeParallelHashMap<RenderMeshKey, uint4> hashes, MeshSectionMemory memory)
             {
                 var sections = Temporaries.vertexBufferContents.subMeshSections;
-                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.keptSections, math.max(1, sections.Length), keptAllocator);
-                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.sectionLightmapHashes, math.max(1, sections.Length), keptAllocator);
+                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.reusedSections, math.max(1, sections.Length), persistentAllocator);
+                NativeCollectionHelpers.EnsureExactSizeAndClear(ref Temporaries.sectionLightmapHashes, math.max(1, sections.Length), persistentAllocator);
                 using var kept = new NativeReference<int>(Allocator.TempJob);
                 using var sectionHashes = new NativeArray<uint4>(math.max(1, sections.Length), Allocator.TempJob);
                 using var hashed        = new NativeArray<bool>(math.max(1, sections.Length), Allocator.TempJob);
                 using var quickHashes   = new NativeArray<uint4>(math.max(1, sections.Length), Allocator.TempJob);
                 using var quickHashed   = new NativeArray<bool>(math.max(1, sections.Length), Allocator.TempJob);
                 using var differs       = new NativeArray<bool>(math.max(1, sections.Length), Allocator.TempJob);
-                var hashing = new FindKeptSectionHashesJob
+                var hashing = new FindReusedSectionHashesJob
                 {
                     sections              = sections,
                     descriptions          = Temporaries.subMeshDescriptions,
@@ -2721,14 +2721,14 @@ namespace Chisel.Core
                     sectionCount          = sections.Length,
                     remembered            = memory.sectionHashes
                 }.Schedule(hashing);
-                new FindKeptSectionsJob
+                new FindReusedSectionsJob
                 {
                     sections      = sections,
                     descriptions  = Temporaries.subMeshDescriptions,
                     sectionHashes = sectionHashes,
                     hashed        = hashed,
                     hashes        = hashes,
-                    keptSections  = Temporaries.keptSections,
+                    reusedSections = Temporaries.reusedSections,
                     kept          = kept
                 }.Schedule(remembering).Complete();
                 return kept.Value;
@@ -2750,7 +2750,7 @@ namespace Chisel.Core
                     JobHandles[JobHandleType.subMeshDescriptionsJobHandle].writeBarrier.Complete();
                     JobHandles[JobHandleType.subMeshSurfacesJobHandle].writeBarrier.Complete();
                     // a render mesh made from the same as last time is kept as it is
-                    var keptCount = FindKeptSections(chiselLookupValues.renderMeshHashes, chiselLookupValues.meshSectionMemory);
+                    var reusedCount = FindReusedSections(chiselLookupValues.renderMeshHashes, chiselLookupValues.meshSectionMemory);
                     // and a debug visualization no draw mode shows is not made
                     var hiddenCount = 0;
                     var sections = Temporaries.vertexBufferContents.subMeshSections;
@@ -2759,7 +2759,7 @@ namespace Chisel.Core
                         if (AssignMeshesJob.HiddenDebugVisualization(sections[i].meshQuery, DebugVisualizations))
                             hiddenCount++;
                     }
-                    var meshAllocations = sections.Length - keptCount - hiddenCount;
+                    var meshAllocations = sections.Length - reusedCount - hiddenCount;
 
                     Temporaries.meshDataArray = UnityEngine.Mesh.AllocateWritableMeshData(meshAllocations);
 
@@ -2776,7 +2776,7 @@ namespace Chisel.Core
                         meshDescriptions = Temporaries.vertexBufferContents.meshDescriptions,
                         subMeshSections  = Temporaries.vertexBufferContents.subMeshSections,
                         meshDatas        = Temporaries.meshDatas,
-                        keptSections     = Temporaries.keptSections,
+                        reusedSections   = Temporaries.reusedSections,
                         debugVisualizations = DebugVisualizations,
                         sectionLightmapHashes = Temporaries.sectionLightmapHashes,
 
@@ -2787,9 +2787,9 @@ namespace Chisel.Core
 						meshUpdatesColliders          = Temporaries.meshUpdatesColliders,
 						meshUpdatesRenderable         = Temporaries.meshUpdatesRenderables,
 						meshUpdatesDebugVisualization = Temporaries.meshUpdatesDebugVisualizations,
-						meshUpdatesKept               = Temporaries.meshUpdatesKept,
-						meshUpdatesKeptColliders      = Temporaries.meshUpdatesKeptColliders,
-						meshUpdatesKeptDebugVisualization = Temporaries.meshUpdatesKeptDebugVisualizations,
+						meshUpdatesReused             = Temporaries.meshUpdatesReused,
+						meshUpdatesReusedColliders    = Temporaries.meshUpdatesReusedColliders,
+						meshUpdatesReusedDebugVisualization = Temporaries.meshUpdatesReusedDebugVisualizations,
                     };
                     assignMeshesJob.Schedule(runInParallel,
                         JobHandles.Read(

@@ -13,7 +13,7 @@ namespace Chisel.Core
 {
     // A tree's compact tree as its last build made it, and what it was built from: the hierarchy's structure version
     // (CompactHierarchy.StructureVersion) and the number of contents
-    struct KeptCompactTree : IDisposable
+    struct ReusedCompactTree : IDisposable
     {
         public BlobAssetReference<CompactTree> tree;
         public ulong structureVersion;
@@ -36,13 +36,13 @@ namespace Chisel.Core
         public CompactNodeID treeCompactNodeID;
         public int           contentsCount;
         public bool          keepTree;
-        public bool          verifyKeptTree;
+        public bool          verifyReusedTree;
         [NoAlias, ReadOnly] public NativeList<CompactNodeID> brushes;
         [NoAlias, ReadOnly] public NativeList<CompactNodeID> nodes;
         [NoAlias, ReadOnly] public CompactHierarchy.ReadOnly compactHierarchy;
 
         // Read / Write
-        [NoAlias] public NativeReference<KeptCompactTree>    keptTree;
+        [NoAlias] public NativeReference<ReusedCompactTree>  reusedTree;
         // Only its own counters, which no other job writes, and atomically: the jobs before the CSG that write other
         // counters run beside it
         [NativeDisableContainerSafetyRestriction]
@@ -53,12 +53,12 @@ namespace Chisel.Core
 
         public void Execute()
         {
-            var kept    = keptTree.Value;
+            var kept    = reusedTree.Value;
             var version = compactHierarchy.StructureVersion;
             if (keepTree && kept.built && kept.structureVersion == version && kept.contentsCount == contentsCount)
             {
-                Count(ExactCSGStat.CompactTreesKept);
-                if (verifyKeptTree)
+                Count(ExactCSGStat.CompactTreesReused);
+                if (verifyReusedTree)
                 {
                     var check = CompactTreeBuilder.Create(compactHierarchy, nodes.AsArray(), brushes.AsArray(), treeCompactNodeID, contentsCount);
                     if (!Same(kept.tree, check))
@@ -71,14 +71,14 @@ namespace Chisel.Core
             }
 
             kept.Dispose();
-            kept = new KeptCompactTree
+            kept = new ReusedCompactTree
             {
                 tree             = CompactTreeBuilder.Create(compactHierarchy, nodes.AsArray(), brushes.AsArray(), treeCompactNodeID, contentsCount),
                 structureVersion = version,
                 contentsCount    = contentsCount,
                 built            = true
             };
-            keptTree.Value       = kept;
+            reusedTree.Value     = kept;
             compactTreeRef.Value = kept.tree;
         }
 

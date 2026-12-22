@@ -46,13 +46,13 @@ namespace Chisel.Core
         internal static unsafe void SetGeneration(BlobAssetReference<ExactBrush> brush, BlobAssetReference<ExactBrush> previous, long* counter)
         {
             ref var value = ref brush.Value;
-            if (previous.IsCreated && SeenTheSame(ref previous.Value, ref value))
+            if (previous.IsCreated && SameInput(ref previous.Value, ref value))
                 value.generation = previous.Value.generation;
             else
                 value.generation = (ulong)Interlocked.Increment(ref *counter);
         }
 
-        static bool SeenTheSame(ref ExactBrush a, ref ExactBrush b)
+        static bool SameInput(ref ExactBrush a, ref ExactBrush b)
         {
             if (a.cornerCount != b.cornerCount || a.planes.Length != b.planes.Length)
                 return false;

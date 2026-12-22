@@ -16,7 +16,7 @@ namespace Chisel.Editors
             public string[] labels = Array.Empty<string>();
             public bool     preset;    // a generator material preset, not a material
 
-            // What the model learned of it (Learn), kept until it is marked stale: until it is known it isn't counted,
+            // What indexing found of it (Index), kept until it is marked stale: until it is known it isn't counted,
             // and a filter that asks about it leaves it out
             public bool     known;
             public bool     hidden;
@@ -67,7 +67,7 @@ namespace Chisel.Editors
             }
         }
 
-        // the mode an item is listed in. Whether a material is a decal is known once it is learned: until then it waits
+        // the mode an item is listed in. Whether a material is a decal is known once it is indexed: until then it waits
         // among the materials
         static Mode ModeOf(Item item) { return item.preset ? Mode.Presets : item.known && item.decal ? Mode.Decals : Mode.Materials; }
 
@@ -83,7 +83,7 @@ namespace Chisel.Editors
             public string           name;
             public Func<Item, bool> has;
             public Mode             mode = Mode.Materials;
-            // a plain trait: none of these (learned from what was learned of them, not asked again)
+            // a plain trait: none of these (worked out from what indexing found, not asked again)
             internal List<Trait>    noneOf;
         }
         public enum TraitFilter { Any, With, Without }
@@ -122,7 +122,7 @@ namespace Chisel.Editors
         /// <summary>The next of Any, With, Without, round again</summary>
         public static TraitFilter Next(TraitFilter filter) { return (TraitFilter)(((int)filter + 1) % 3); }
 
-        // an item is filtered only on the traits of its own mode; presets have none. One not learned yet passes only when
+        // an item is filtered only on the traits of its own mode; presets have none. One not indexed yet passes only when
         // no filter asks.
         bool PassesTraits(Item item)
         {
@@ -142,7 +142,7 @@ namespace Chisel.Editors
             return true;
         }
 
-        /// <summary>How many of the visible items learned in this mode have a trait: none when it's another mode's</summary>
+        /// <summary>How many of the visible items indexed in this mode have a trait: none when it's another mode's</summary>
         public int CountWith(Trait trait)
         {
             if (trait == null || trait.mode != mode)
@@ -156,8 +156,8 @@ namespace Chisel.Editors
         public Func<Item, bool> isInScene    = _ => false;
         public Func<IReadOnlyList<string>> recent = () => Array.Empty<string>();
         public Func<string, bool> isHidden   = ChiselProjectSettings.IsHidden;
-        // learns what an item's asset holds itself (its labels), before the rest is learned of it
-        public Action<Item> learnAsset;
+        // indexes what an item's asset holds itself (its labels), before the rest of it is indexed
+        public Action<Item> indexAsset;
 
         readonly List<Item> items = new();
         readonly Dictionary<string, Item> byGuid = new();
@@ -165,7 +165,7 @@ namespace Chisel.Editors
 
         public Item ItemOf(string guid) { return guid != null && byGuid.TryGetValue(guid, out var item) ? item : null; }
 
-        /// <summary>The items listed: each is learned afterwards, a batch at a time (LearnSome)</summary>
+        /// <summary>The items listed: each is indexed afterwards, a batch at a time (IndexSome)</summary>
         public void SetItems(IEnumerable<Item> newItems)
         {
             foreach (var item in items)
@@ -187,7 +187,7 @@ namespace Chisel.Editors
         }
 
         /// <summary>An item added, or one listed already given its path, name and kind again (moved or renamed): it is
-        /// learned again</summary>
+        /// indexed again</summary>
         public void AddOrUpdate(Item item)
         {
             if (byGuid.TryGetValue(item.guid, out var listed))
@@ -228,10 +228,10 @@ namespace Chisel.Editors
             return hidden;
         }
 
-        #region Learning
-        // the items to learn (again), in the order they were marked
+        #region Indexing
+        // the items to index (again), in the order they were marked
         readonly Queue<Item> queue = new();
-        // of the visible items learned: per mode how many, and of the materials how many have each trait and are not
+        // of the visible items indexed: per mode how many, and of the materials how many have each trait and are not
         // set up
         readonly int[] shownCounts = new int[3];
         readonly List<int> traitCounts = new();
@@ -239,8 +239,8 @@ namespace Chisel.Editors
         // the quick lists asked of the outside (favorites, recent, in the scene), counted once until they change
         readonly Dictionary<(Mode, QuickAccess), int> listCounts = new();
 
-        /// <summary>Whether items are waiting to be learned</summary>
-        public bool Learning => queue.Count > 0;
+        /// <summary>Whether items are waiting to be indexed</summary>
+        public bool IsIndexing => queue.Count > 0;
 
         public void MarkStale(Item item)
         {
@@ -252,7 +252,7 @@ namespace Chisel.Editors
 
         public void MarkStale(string guid) { MarkStale(ItemOf(guid)); }
 
-        /// <summary>Every item is learned again, its folder's being hidden too</summary>
+        /// <summary>Every item is indexed again, its folder's being hidden too</summary>
         public void MarkAllStale()
         {
             hiddenByFolder.Clear();
@@ -263,37 +263,37 @@ namespace Chisel.Editors
         /// <summary>The favorites, recently used or what the scene uses changed: they are counted again when asked</summary>
         public void QuickListsChanged() { listCounts.Clear(); }
 
-        /// <summary>Learns items until the time (in seconds) is up, at least one; how many it learned</summary>
-        public int LearnSome(double seconds)
+        /// <summary>Indexes items until the time (in seconds) is up, at least one; how many it indexed</summary>
+        public int IndexSome(double seconds)
         {
             var clock   = System.Diagnostics.Stopwatch.StartNew();
-            var learned = 0;
-            while (queue.Count > 0 && (learned == 0 || clock.Elapsed.TotalSeconds < seconds))
+            var indexed = 0;
+            while (queue.Count > 0 && (indexed == 0 || clock.Elapsed.TotalSeconds < seconds))
             {
                 var item = queue.Dequeue();
                 item.queued = false;
                 if (item.removed)
                     continue;
-                Learn(item);
-                learned++;
+                Index(item);
+                indexed++;
             }
-            return learned;
+            return indexed;
         }
 
-        /// <summary>Learns every item again, all at once</summary>
-        public void LearnAll()
+        /// <summary>Indexes every item again, all at once</summary>
+        public void IndexAll()
         {
             MarkAllStale();
             while (queue.Count > 0)
-                LearnSome(double.MaxValue);
+                IndexSome(double.MaxValue);
         }
 
-        void Learn(Item item)
+        void Index(Item item)
         {
             Forget(item);
             if (traitCounts.Count != traits.Count)
             {
-                // the traits changed: what was learned of them is not what they are now
+                // the traits changed: what indexing found of them is not what they are now
                 ClearCounts();
                 foreach (var other in items)
                 {
@@ -304,7 +304,7 @@ namespace Chisel.Editors
                     }
                 }
             }
-            learnAsset?.Invoke(item);
+            indexAsset?.Invoke(item);
             item.hidden    = HiddenPath(item);
             item.decal     = !item.preset && isDecal(item);
             item.setUp     = item.preset || isSetUp(item);
@@ -334,21 +334,21 @@ namespace Chisel.Editors
                 }
             }
             item.known = true;
-            Tally(item, 1);
+            AddToCounts(item, 1);
             listCounts.Clear();
         }
 
-        // takes what was learned of an item out of the counts
+        // takes what indexing found of an item out of the counts
         void Forget(Item item)
         {
             if (!item.known)
                 return;
-            Tally(item, -1);
+            AddToCounts(item, -1);
             item.known = false;
             listCounts.Clear();
         }
 
-        void Tally(Item item, int sign)
+        void AddToCounts(Item item, int sign)
         {
             if (item.hidden)
                 return;
@@ -516,7 +516,7 @@ namespace Chisel.Editors
             return int.MaxValue;
         }
 
-        /// <summary>How many visible items learned are in a quick access list: kept as they are learned, the lists asked
+        /// <summary>How many visible items indexed are in a quick access list: kept as they are indexed, the lists asked
         /// of the outside counted once until they change (QuickListsChanged)</summary>
         public int Count(QuickAccess quick)
         {

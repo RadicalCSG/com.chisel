@@ -479,7 +479,7 @@ namespace Chisel.Components
                 if (renderables[i] == null || renderables[i].invalid)
                     continue;
                 // a kept mesh is the one its container was set for
-                if (sameState && renderables[i].containerApplied && renderables[i].meshKept)
+                if (sameState && renderables[i].containerApplied && renderables[i].meshReused)
                     continue;
                 var query = renderables[i].query;
                 bool isRenderable   = (query & SurfaceDestinationFlags.Renderable) == SurfaceDestinationFlags.Renderable;
@@ -588,12 +588,12 @@ namespace Chisel.Components
                     }
                 }
                 var containerTransform = generatedDataContainer.transform;
-                var keptCount = meshUpdates.meshUpdatesKept.IsCreated ? meshUpdates.meshUpdatesKept.Length : 0;
-                var found = new ChiselRenderObjects[meshUpdates.meshUpdatesRenderables.Length + keptCount];
+                var reusedCount = meshUpdates.meshUpdatesReused.IsCreated ? meshUpdates.meshUpdatesReused.Length : 0;
+                var found = new ChiselRenderObjects[meshUpdates.meshUpdatesRenderables.Length + reusedCount];
                 var missing = false;
-                for (int k = 0; k < keptCount; k++)
+                for (int k = 0; k < reusedCount; k++)
                 {
-                    var kept  = meshUpdates.meshUpdatesKept[k];
+                    var kept  = meshUpdates.meshUpdatesReused[k];
                     var query = RendererQuery((int)kept.objectIndex);
                     if (!existing.Remove((query, kept.surfaceParameter, kept.chunk), out var renderable) || !renderable.HasGeometry)
                     {
@@ -602,7 +602,7 @@ namespace Chisel.Components
                         renderable = null;
                     }
                     if (renderable != null)
-                        renderable.meshKept = true;
+                        renderable.meshReused = true;
                     found[meshUpdates.meshUpdatesRenderables.Length + k] = renderable;
                 }
                 for (int i = 0; i < meshUpdates.meshUpdatesRenderables.Length; i++)
@@ -615,7 +615,7 @@ namespace Chisel.Components
                         renderable.surfaceParameter = update.surfaceParameter;
                         renderable.chunk = update.chunk;
                     }
-                    renderable.meshKept = false;
+                    renderable.meshReused = false;
                     found[i] = renderable;
                     update.objectIndex = (ulong)i;
                     meshUpdates.meshUpdatesRenderables[i] = update;
@@ -656,12 +656,12 @@ namespace Chisel.Components
                 }
                 var containerTransform = generatedDataContainer.transform;
                 var updates   = meshUpdates.meshUpdatesDebugVisualizations;
-                var keptCount = meshUpdates.meshUpdatesKeptDebugVisualizations.IsCreated ? meshUpdates.meshUpdatesKeptDebugVisualizations.Length : 0;
-                var found     = new ChiselRenderObjects[updates.Length + keptCount];
+                var reusedCount = meshUpdates.meshUpdatesReusedDebugVisualizations.IsCreated ? meshUpdates.meshUpdatesReusedDebugVisualizations.Length : 0;
+                var found     = new ChiselRenderObjects[updates.Length + reusedCount];
                 var missing   = false;
-                for (int k = 0; k < keptCount; k++)
+                for (int k = 0; k < reusedCount; k++)
                 {
-                    var kept = meshUpdates.meshUpdatesKeptDebugVisualizations[k];
+                    var kept = meshUpdates.meshUpdatesReusedDebugVisualizations[k];
                     if (!existing.Remove(((int)kept.objectIndex, kept.chunk), out var renderable) || !renderable.HasGeometry)
                     {
                         missing = true;
@@ -861,13 +861,13 @@ namespace Chisel.Components
 
 
                 // a kept collider keeps its mesh and its bake; one that has gone missing builds the model again
-                Profiler.BeginSample("Kept.Colliders");
-                var keptColliders = ListPool<ChiselColliderObjects>.Get();
-                if (meshUpdates.meshUpdatesKeptColliders.IsCreated)
+                Profiler.BeginSample("Reused.Colliders");
+                var reusedColliders = ListPool<ChiselColliderObjects>.Get();
+                if (meshUpdates.meshUpdatesReusedColliders.IsCreated)
                 {
-                    foreach (var keptUpdate in meshUpdates.meshUpdatesKeptColliders)
+                    foreach (var reusedUpdate in meshUpdates.meshUpdatesReusedColliders)
                     {
-                        if (!colliderOf.Remove((keptUpdate.objectIndex, keptUpdate.chunk, keptUpdate.colliderLayer), out var found) ||
+                        if (!colliderOf.Remove((reusedUpdate.objectIndex, reusedUpdate.chunk, reusedUpdate.colliderLayer), out var found) ||
                             colliders[found] == null || !colliders[found].IsValid())
                             found = -1;
                         if (found < 0)
@@ -875,7 +875,7 @@ namespace Chisel.Components
                             ChiselNodeHierarchyManager.RebuildTreeNodes(model);
                             continue;
                         }
-                        keptColliders.Add(colliders[found]);
+                        reusedColliders.Add(colliders[found]);
                         colliders[found] = null;
                     }
                 }
@@ -893,12 +893,12 @@ namespace Chisel.Components
                 var changedColliders = new ChiselColliderObjects[colliderCount];
                 for (int i = 0; i < colliderCount; i++)
                     changedColliders[i] = colliderObjects[i];
-                colliders = new ChiselColliderObjects[colliderCount + keptColliders.Count];
+                colliders = new ChiselColliderObjects[colliderCount + reusedColliders.Count];
                 for (int i = 0; i < colliderCount; i++)
                     colliders[i] = colliderObjects[i];
-                for (int i = 0; i < keptColliders.Count; i++)
-                    colliders[colliderCount + i] = keptColliders[i];
-                ListPool<ChiselColliderObjects>.Release(keptColliders);
+                for (int i = 0; i < reusedColliders.Count; i++)
+                    colliders[colliderCount + i] = reusedColliders[i];
+                ListPool<ChiselColliderObjects>.Release(reusedColliders);
                 RemoveUnusedColliderLayerContainers();
                 Profiler.EndSample();
 

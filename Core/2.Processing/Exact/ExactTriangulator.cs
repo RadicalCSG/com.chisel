@@ -45,7 +45,7 @@ namespace Chisel.Core
         ExactList<int>    loopLeftmost;     // node of each loop's lexicographically smallest vertex
         ExactList<int>    holes;
         ExactList<int>    candidates;
-        ExactList<double> nodeBounds;       // approximate (u, v) per vertex, for conservative culling (FilterSlack)
+        ExactList<double> nodeBounds;       // approximate (u, v) per vertex, for conservative culling (FilterErrorBound)
         ExactList<int>    twins;            // per triangle corner slot (the edge from that corner on): the slot of the same
                                             // edge in the triangle across it, -1 where it may not be flipped
         ExactList<int>    edgeRecords, edgeRecordsSorted, vertexCounts;
@@ -60,11 +60,11 @@ namespace Chisel.Core
         ExactList<double> candidateU;
         ExactList<int>    candidateOrder, candidateMerge;
         // Every edge of every loop by the cells its box covers, for bridging a face with many nodes: a uniform grid, each
-        // cell a list from edgeHead[cell] through edgeCells (an edge's two vertices and the next entry, -1 at the end). edgeSlack
+        // cell a list from edgeHead[cell] through edgeCells (an edge's two vertices and the next entry, -1 at the end). edgeErrorBound
         // is the largest slack BoxesMayMeet takes on this face; edgeSize is 0 when there is no grid.
         ExactList<int>    edgeHead;
         ExactList<EdgeEntry> edgeCells;
-        double edgeMinU, edgeMinV, edgeScaleU, edgeScaleV, edgeSlack;
+        double edgeMinU, edgeMinV, edgeScaleU, edgeScaleV, edgeErrorBound;
         int    edgeSize;
 
         // a face with more nodes than gridAbove is bridged with candidateOrder and the edge grid, a loop with more is clipped
@@ -387,16 +387,16 @@ namespace Chisel.Core
         const double kUnitRoundoff = 1.1102230246251565e-16;   // 2^-53
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static double FilterSlack(double largestMagnitude) => largestMagnitude * (16 * kUnitRoundoff);
+        static double FilterErrorBound(double largestMagnitude) => largestMagnitude * (16 * kUnitRoundoff);
 
-        // Conservative approximate test: false only when the boxes of (a, b) and (c, d) are apart (see FilterSlack).
+        // Conservative approximate test: false only when the boxes of (a, b) and (c, d) are apart (see FilterErrorBound).
         bool BoxesMayMeet(int a, int b, int c, int d)
         {
             double au = nodeBounds[a * 2], av = nodeBounds[a * 2 + 1], bu = nodeBounds[b * 2], bv = nodeBounds[b * 2 + 1];
             double cu = nodeBounds[c * 2], cv = nodeBounds[c * 2 + 1], du = nodeBounds[d * 2], dv = nodeBounds[d * 2 + 1];
             double scale = Math.Max(Math.Max(Math.Max(Math.Abs(au), Math.Abs(av)), Math.Max(Math.Abs(bu), Math.Abs(bv))),
                                     Math.Max(Math.Max(Math.Abs(cu), Math.Abs(cv)), Math.Max(Math.Abs(du), Math.Abs(dv))));
-            double slack = FilterSlack(scale);
+            double slack = FilterErrorBound(scale);
             if (Math.Max(au, bu) + slack < Math.Min(cu, du) || Math.Max(cu, du) + slack < Math.Min(au, bu)) return false;
             if (Math.Max(av, bv) + slack < Math.Min(cv, dv) || Math.Max(cv, dv) + slack < Math.Min(av, bv)) return false;
             return true;
@@ -544,7 +544,7 @@ namespace Chisel.Core
                 scale = Math.Max(scale, Math.Abs(u));
             }
             SortCandidates(ref vertices, 0, count, false);
-            double slack = FilterSlack(scale);
+            double slack = FilterErrorBound(scale);
             int runEnd = 0;
             for (int k = 0; k < count; k++)
             {
@@ -606,7 +606,7 @@ namespace Chisel.Core
             if (edgeSize > 0)
             {
                 // the edges in the cells of the bridge's box, widened as BoxesMayMeet widens it: every edge it may meet
-                EdgeCells(a, b, edgeSlack, out int u0, out int u1, out int v0, out int v1);
+                EdgeCells(a, b, edgeErrorBound, out int u0, out int u1, out int v0, out int v1);
                 for (int cv = v0; cv <= v1; cv++)
                 for (int cu = u0; cu <= u1; cu++)
                 {
@@ -648,7 +648,7 @@ namespace Chisel.Core
             edgeMinU   = minU; edgeMinV = minV;
             edgeScaleU = maxU > minU ? edgeSize / (maxU - minU) : 0;
             edgeScaleV = maxV > minV ? edgeSize / (maxV - minV) : 0;
-            edgeSlack  = FilterSlack(Math.Max(Math.Max(Math.Abs(minU), Math.Abs(maxU)), Math.Max(Math.Abs(minV), Math.Abs(maxV))));
+            edgeErrorBound = FilterErrorBound(Math.Max(Math.Max(Math.Abs(minU), Math.Abs(maxU)), Math.Max(Math.Abs(minV), Math.Abs(maxV))));
             edgeHead.Clear(); edgeHead.Resize(edgeSize * edgeSize);
             for (int c = 0; c < edgeHead.Length; c++)
                 edgeHead[c] = -1;
@@ -875,7 +875,7 @@ namespace Chisel.Core
             double maxU = Math.Max(nodeBounds[a * 2], Math.Max(nodeBounds[b * 2], nodeBounds[c * 2]));
             double minV = Math.Min(nodeBounds[a * 2 + 1], Math.Min(nodeBounds[b * 2 + 1], nodeBounds[c * 2 + 1]));
             double maxV = Math.Max(nodeBounds[a * 2 + 1], Math.Max(nodeBounds[b * 2 + 1], nodeBounds[c * 2 + 1]));
-            double slack = FilterSlack(Math.Max(Math.Max(Math.Abs(minU), Math.Abs(maxU)), Math.Max(Math.Abs(minV), Math.Abs(maxV))));
+            double slack = FilterErrorBound(Math.Max(Math.Max(Math.Abs(minU), Math.Abs(maxU)), Math.Max(Math.Abs(minV), Math.Abs(maxV))));
             u0 = CellU(minU - slack); u1 = CellU(maxU + slack);
             v0 = CellV(minV - slack); v1 = CellV(maxV + slack);
         }
@@ -1064,7 +1064,7 @@ namespace Chisel.Core
         }
 
         // Conservative approximate test: false only when p lies outside the box of the triangle (a, b, c), exactly (see
-        // FilterSlack; a point inside the box is no larger than the box's largest coordinate).
+        // FilterErrorBound; a point inside the box is no larger than the box's largest coordinate).
         bool PointMayBeInTriangle(int a, int b, int c, int p)
         {
             double pu = nodeBounds[p * 2], pv = nodeBounds[p * 2 + 1];
@@ -1073,7 +1073,7 @@ namespace Chisel.Core
             double minV = Math.Min(nodeBounds[a * 2 + 1], Math.Min(nodeBounds[b * 2 + 1], nodeBounds[c * 2 + 1]));
             double maxV = Math.Max(nodeBounds[a * 2 + 1], Math.Max(nodeBounds[b * 2 + 1], nodeBounds[c * 2 + 1]));
             double scale = Math.Max(Math.Max(Math.Abs(minU), Math.Abs(maxU)), Math.Max(Math.Abs(minV), Math.Abs(maxV)));
-            double slack = FilterSlack(scale);
+            double slack = FilterErrorBound(scale);
             return pu >= minU - slack && pu <= maxU + slack && pv >= minV - slack && pv <= maxV + slack;
         }
     }

@@ -48,14 +48,14 @@ namespace Chisel.Editors
         List<ChiselSurfaceBrowserModel.Item> shown = new();
         List<ChiselSurfaceBrowserModel.Folder> folderTree = new();
         List<KeyValuePair<string, int>> labels = new();
-        // the assets are listed once; after that only the ones that change are learned again, a batch per frame
+        // the assets are listed once; after that only the ones that change are indexed again, a batch per frame
         bool listed;
-        // how long a frame may spend learning materials (seconds), and how often what depends on them is made again
+        // how long a frame may spend indexing materials (seconds), and how often what depends on them is made again
         // while it does (folders, labels, the grid)
-        const double kLearnSeconds   = 0.004;
+        const double kIndexSeconds   = 0.004;
         const double kRebuildSeconds = 0.5;
         double lastRebuild;
-        bool rebuildWhenLearned;
+        bool rebuildWhenIndexed;
         // what the lists of quick access were last made from: when one changes they are counted and filtered again
         int sceneVersion = -1, prefsVersion = -1, paintVersion = -1;
         string hiddenFoldersKey;
@@ -89,20 +89,20 @@ namespace Chisel.Editors
             Select(ChiselSurfaceBrowserPrefs.ItemOf(material));
         }
 
-        /// <summary>Learns every material waiting to be learned, and shows what that changes</summary>
-        internal void LearnNow()
+        /// <summary>Indexes every material waiting to be indexed, and shows what that changes</summary>
+        internal void IndexNow()
         {
             Refresh();
-            while (model.Learning)
-                model.LearnSome(double.MaxValue);
+            while (model.IsIndexing)
+                model.IndexSome(double.MaxValue);
             Rebuild();
         }
 
-        internal ChiselKeptPreviews previews;
+        internal ChiselPreviewCache previews;
 
         void OnEnable()
         {
-            previews = new ChiselKeptPreviews();
+            previews = new ChiselPreviewCache();
             // also when the editor opens it again with its layout
             titleContent = new GUIContent("Surface Browser", ChiselEditorResources.LoadIconImages(ChiselIcon.SurfaceBrowser)?[0]);
             model.isFavorite  = item => ChiselSurfaceBrowserPrefs.IsFavorite(item.guid);
@@ -110,7 +110,7 @@ namespace Chisel.Editors
             model.isInScene   = item => ChiselSceneMaterialUsage.UsesOf(item.guid) > 0;
             model.isDecal     = item => ChiselSurfaceBrowserDecals.IsDecal(Load(item));
             model.isSetUp     = item => MetadataOf(Load(item)) != null;
-            model.learnAsset  = item => item.labels = ChiselAssetLabels.Get(item.preset ? (UnityEngine.Object)LoadPreset(item) : Load(item));
+            model.indexAsset  = item => item.labels = ChiselAssetLabels.Get(item.preset ? (UnityEngine.Object)LoadPreset(item) : Load(item));
             model.traits.Clear();
             model.traits.AddRange(Traits());
             // only unticked filters are kept; one ticked under the earlier "with it" filters is just ticked now
@@ -147,7 +147,7 @@ namespace Chisel.Editors
             UnhoverPart();
         }
 
-        // the selected material was changed here: it is learned again, and what depends on it made again once it is.
+        // the selected material was changed here: it is indexed again, and what depends on it made again once it is.
         // Assets made, deleted, moved or renamed come in through OnAssetsChanged.
         void MarkDirty()
         {
@@ -160,18 +160,18 @@ namespace Chisel.Editors
                     model.AddOrUpdate(ChiselMaterialCatalog.ItemAt(path, selectedGuid, type == typeof(ChiselGeneratorMaterialPreset)));
             }
             model.MarkStale(selectedGuid);
-            rebuildWhenLearned = true;
+            rebuildWhenIndexed = true;
             Repaint();
         }
 
-        // hidden folders are changed in the project settings: every asset is learned again when they changed
+        // hidden folders are changed in the project settings: every asset is indexed again when they changed
         void OnFocus()
         {
             if (listed && HiddenFoldersKey() != hiddenFoldersKey)
             {
                 hiddenFoldersKey = HiddenFoldersKey();
                 model.MarkAllStale();
-                rebuildWhenLearned = true;
+                rebuildWhenIndexed = true;
             }
             UpdatePartHighlight();
             Repaint();
@@ -182,7 +182,7 @@ namespace Chisel.Editors
         // repaints now and then, so the selection and scene counts stay current
         void OnInspectorUpdate() { Repaint(); }
 
-        // the asset last loaded: learning an item asks several things of its material in a row
+        // the asset last loaded: indexing an item asks several things of its material in a row
         static ChiselSurfaceBrowserModel.Item s_LoadedItem;
         static Material s_Loaded;
 
@@ -197,23 +197,23 @@ namespace Chisel.Editors
             return s_Loaded;
         }
 
-        // only the assets that changed are learned again
+        // only the assets that changed are indexed again
         void OnAssetsChanged(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
         {
             if (!listed)
                 return;
             if (ChiselMaterialCatalog.ApplyAssetChanges(model, imported, deleted, moved, presets: true))
             {
-                rebuildWhenLearned = true;
+                rebuildWhenIndexed = true;
                 Repaint();
             }
         }
 
-        // a material or preset changed in the editor (its settings, its metadata) is learned again
+        // a material or preset changed in the editor (its settings, its metadata) is indexed again
         void OnChangesPublished(ref ObjectChangeEventStream stream)
         {
             if (ChiselMaterialCatalog.ApplyObjectChanges(model, ref stream))
-                rebuildWhenLearned = true;
+                rebuildWhenIndexed = true;
         }
 
         static ChiselSurfaceMetadata MetadataOf(Material material)
@@ -301,7 +301,7 @@ namespace Chisel.Editors
             }
         }
 
-        // The assets are listed once, by path, without loading them; each is learned afterwards, a batch per frame
+        // The assets are listed once, by path, without loading them; each is indexed afterwards, a batch per frame
         void Refresh()
         {
             if (listed)
@@ -313,33 +313,33 @@ namespace Chisel.Editors
             Rebuild();
         }
 
-        // what depends on what was learned of the assets: the folders, labels and the grid
+        // what depends on what indexing found of the assets: the folders, labels and the grid
         void Rebuild()
         {
             lastRebuild = EditorApplication.timeSinceStartup;
-            rebuildWhenLearned = false;
+            rebuildWhenIndexed = false;
             folderTree = model.BuildFolders(includeHidden: false);
             labels  = model.Labels();
             Filter();
             RenameNewPreset();
         }
 
-        // learns a batch of assets, and makes again what depends on them now and then while it does, and once done;
+        // indexes a batch of assets, and makes again what depends on them now and then while it does, and once done;
         // counts and filters the quick access lists again when what they are made from changed
-        void LearnAndKeepUp()
+        void IndexAndKeepUp()
         {
             if (!listed)
                 return;
             var repaint = false;
-            if (model.Learning)
+            if (model.IsIndexing)
             {
-                model.LearnSome(kLearnSeconds);
-                rebuildWhenLearned = true;
+                model.IndexSome(kIndexSeconds);
+                rebuildWhenIndexed = true;
                 repaint = true;
                 if (EditorApplication.timeSinceStartup - lastRebuild > kRebuildSeconds)
                     Rebuild();
             }
-            if (!model.Learning && rebuildWhenLearned)
+            if (!model.IsIndexing && rebuildWhenIndexed)
             {
                 Rebuild();
                 repaint = true;
@@ -1217,7 +1217,7 @@ namespace Chisel.Editors
 
         void Update()
         {
-            LearnAndKeepUp();
+            IndexAndKeepUp();
             ForgetEndedDrag();
             if (pendingRenameGuid == null)
                 return;

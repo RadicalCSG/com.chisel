@@ -44,7 +44,7 @@ namespace Chisel.Core
         [NoAlias, ReadOnly] public NativeReference<BlobAssetReference<CompactTree>>         compactTreeRef;
         [NoAlias, ReadOnly] public NativeReference<TreeStructureMemory>                     treeStructure;
         [NoAlias, ReadOnly] public bool                                                     keepTables;
-        [NoAlias, ReadOnly] public bool                                                     verifyKeptTables;
+        [NoAlias, ReadOnly] public bool                                                     verifyReusedTables;
 
         // Read / Write: a brush's table is kept when it was built from what it would be built from now, else replaced
         [NativeDisableParallelForRestriction]
@@ -86,8 +86,8 @@ namespace Chisel.Core
 
             if (built.IsCreated && built == previous)
             {
-                Count(ExactCSGStat.RoutingTablesKept);
-                if (verifyKeptTables)
+                Count(ExactCSGStat.RoutingTablesReused);
+                if (verifyReusedTables)
                 {
                     var check = Build(processedNodeID, ref brushesTouchedByBrush.Value);
                     if (!SameTable(ref previous.Value, check))

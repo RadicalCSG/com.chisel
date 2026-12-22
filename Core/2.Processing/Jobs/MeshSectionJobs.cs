@@ -55,7 +55,7 @@ namespace Chisel.Core
                 queries            = memory.queries.AsDeferredJobArray(),
                 meshQueries        = meshQueries,
                 lightmapAreaBudget = lightmapAreaBudget,
-                stamp              = memory.stamp,
+                version            = memory.version,
                 slots              = memory.slots.AsDeferredJobArray(),
                 touchedSlot        = touchedSlot.AsDeferredJobArray(),
                 touched            = touched.AsDeferredJobArray(),
@@ -175,7 +175,7 @@ namespace Chisel.Core
         [NativeDisableParallelForRestriction] [NoAlias] public NativeArray<MeshSectionMemory.Query> queries;
         [NoAlias, ReadOnly] public NativeArray<MeshQuery> meshQueries;
         public float lightmapAreaBudget;
-        [NoAlias, ReadOnly] public NativeReference<int> stamp;
+        [NoAlias, ReadOnly] public NativeReference<int> version;
         [NoAlias, ReadOnly] public NativeArray<MeshSectionMemory.BrushSlot> slots;
         [NoAlias, ReadOnly] public NativeArray<bool> touchedSlot;
         [NoAlias, ReadOnly] public NativeArray<int>  touched;
@@ -188,7 +188,7 @@ namespace Chisel.Core
         {
             ref var query = ref UnsafeUtility.ArrayElementAsRef<MeshSectionMemory.Query>(queries.GetUnsafePtr(), t);
             MeshSections.Apply(ref query, t, meshQueries.Length, PrepareSubSections.LightmapSplit(meshQueries[t], lightmapAreaBudget), lightmapAreaBudget,
-                               stamp.Value, slots, touchedSlot, touched, changed, slotOfBrush, keyed, keyedStart);
+                               version.Value, slots, touchedSlot, touched, changed, slotOfBrush, keyed, keyedStart);
         }
     }
 

@@ -149,7 +149,7 @@ namespace Chisel.Editors.Tests
             }
             window.SetMode(ChiselSurfaceBrowserModel.Mode.Materials);
             window.ShowQuickAccess(ChiselSurfaceBrowserModel.QuickAccess.All);
-            window.LearnNow();
+            window.IndexNow();
             window.SetSearch("RefreshInView");
             var inView = window.MaterialsOf(0, 10);
             Assert.That(inView, Is.EquivalentTo(materials));

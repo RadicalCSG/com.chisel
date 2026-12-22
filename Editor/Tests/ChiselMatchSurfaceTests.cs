@@ -97,7 +97,7 @@ namespace Chisel.Editors.Tests
             var beneath = FloorSurface();
             var box     = Box("box");
 
-            ChiselMatchSurface.GiveTo(box, beneath);
+            ChiselMatchSurface.ApplyTo(box, beneath);
 
             AssertEverySurface(box, floorMaterial, new Vector2(3, 4));
         }
@@ -109,7 +109,7 @@ namespace Chisel.Editors.Tests
             var beneath = FloorSurface();
             var box     = Box("box");
 
-            ChiselMatchSurface.GiveTo(box, beneath);
+            ChiselMatchSurface.ApplyTo(box, beneath);
 
             AssertEverySurface(box, active, new Vector2(2, 2));
         }
@@ -121,7 +121,7 @@ namespace Chisel.Editors.Tests
             ChiselEditorSettings.MatchSurface = true;
             var box = Box("box");
 
-            ChiselMatchSurface.GiveTo(box, null);
+            ChiselMatchSurface.ApplyTo(box, null);
 
             AssertEverySurface(box, active, new Vector2(2, 2));
         }

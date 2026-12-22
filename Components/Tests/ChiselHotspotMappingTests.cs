@@ -1113,7 +1113,7 @@ namespace Chisel.Components.Tests
             var topRight   = UVAt(model, new float3(4, 2, -0.125f), kFront);
             Assert.That(math.abs((topRight - bottomLeft).x - (topRight - bottomLeft).y), Is.LessThan(1e-5f), $"square: {bottomLeft} .. {topRight}");
             // and back to what they do by themselves
-            Assert.That(ChiselHotspotLinks.Forget(FrontOf(left), FrontOf(right)), Is.True, "forgotten");
+            Assert.That(ChiselHotspotLinks.ResetToAutomatic(FrontOf(left), FrontOf(right)), Is.True, "forgotten");
             Update();
             AreEqual(new float2(0.5f, 0.75f), UVAt(model, new float3(2, 0, -0.125f), kFront), "together again: bottom left");
         }
@@ -1229,7 +1229,7 @@ namespace Chisel.Components.Tests
             Update();
             Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.GreaterThan(0), "a link");
 
-            Assert.That(ChiselHotspotLinks.Forget(FrontOf(left), FrontOf(right)), Is.True, "forgotten");
+            Assert.That(ChiselHotspotLinks.ResetToAutomatic(FrontOf(left), FrontOf(right)), Is.True, "forgotten");
             given = ChiselHotspotLinks.TreeLinkUpdates;
             Update();
             Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.GreaterThan(0), "the tree is told it has none left");

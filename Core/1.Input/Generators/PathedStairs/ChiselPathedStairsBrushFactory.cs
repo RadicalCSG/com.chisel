@@ -46,7 +46,7 @@ namespace Chisel.Core
                 SidesOf(closedLoop, i == 1, i == shapeVertices.Length - 1, leftSide, rightSide, out var segmentLeftSide, out var segmentRightSide);
 
                 var endIsCorner = (closedLoop || i != shapeVertices.Length - 1) && IsControlPoint(in shapeVertices, i);
-                var description = new LineairStairsData(bounds, stepHeight, stepDepth, treadHeight,
+                var description = new LinearStairsData(bounds, stepHeight, stepDepth, treadHeight,
                                                         nosingDepth, nosingWidth: 0, plateauHeight,
                                                         riserType, riserDepth,
                                                         segmentLeftSide, segmentRightSide,
@@ -79,7 +79,7 @@ namespace Chisel.Core
                     continue;
                 SidesOf(closedLoop, i == 1, i == shapeVertices.Length - 1, leftSide, rightSide, out var segmentLeftSide, out var segmentRightSide);
                 var endIsCorner = (closedLoop || i != shapeVertices.Length - 1) && IsControlPoint(in shapeVertices, i);
-                var description = new LineairStairsData(bounds, stepHeight, stepDepth, treadHeight,
+                var description = new LinearStairsData(bounds, stepHeight, stepDepth, treadHeight,
                                                         nosingDepth, nosingWidth: 0, plateauHeight,
                                                         riserType, riserDepth,
                                                         segmentLeftSide, segmentRightSide,
@@ -206,7 +206,7 @@ namespace Chisel.Core
                 // points inside a curve join two parts without a wall
                 var endIsCorner   = endIsJoin && IsControlPoint(in shapeVertices, vi2);
 
-                var description = new LineairStairsData(bounds,
+                var description = new LinearStairsData(bounds,
                                                         stepHeight, stepDepth,
                                                         treadHeight,
                                                         nosingDepth, nosingWidth,
@@ -588,12 +588,12 @@ namespace Chisel.Core
 
         // A corner's wall: the right side of stairs with no other side, with a piece in front of it reaching out past the
         // steps as far as asked, at least as far as the treads' noses
-        static LineairStairsData CornerWallData(MinMaxAABB bounds, float stepHeight, float stepDepth, float treadHeight,
+        static LinearStairsData CornerWallData(MinMaxAABB bounds, float stepHeight, float stepDepth, float treadHeight,
                                                 float nosingDepth, float plateauHeight, StairsRiserType riserType, float riserDepth,
                                                 StairsSideType cornerSide, float sideWidth, float sideHeight, float sideDepth, float sideFrontOffset,
                                                 float topSideLength)
         {
-            return new LineairStairsData(bounds, stepHeight, stepDepth, treadHeight, nosingDepth, nosingWidth: 0, plateauHeight,
+            return new LinearStairsData(bounds, stepHeight, stepDepth, treadHeight, nosingDepth, nosingWidth: 0, plateauHeight,
                                          riserType, riserDepth, StairsSideType.None, cornerSide,
                                          sideWidth, sideHeight, sideDepth, leftAsSet: true, rightAsSet: true,
                                          sideFrontOffset: math.max(nosingDepth + kInsideWall, sideFrontOffset), topSideLength: topSideLength,
@@ -601,7 +601,7 @@ namespace Chisel.Core
         }
 
         // its pieces: the wall's own, then the one in front of it
-        static int CornerWallCount(in LineairStairsData wall)
+        static int CornerWallCount(in LinearStairsData wall)
         {
             if (!wall.rightSideDescription.enabled)
                 return 0;

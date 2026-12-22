@@ -137,7 +137,7 @@ namespace Chisel.Components
 
         /// <summary>Whether UV Scale and UV Offset move its image. A hotspot tile can only be repeated by cutting the decal
         /// into pieces, which only an orthographic box is; a trim's fill and length say how often it repeats there.</summary>
-        public bool TakesUVScale => (shape == ChiselDecalShape.Box && Settings.projection == ChiselDecalProjection.Orthographic) ||
+        public bool UsesUVScale => (shape == ChiselDecalShape.Box && Settings.projection == ChiselDecalProjection.Orthographic) ||
                                     ImageRect == kWholeTexture;
 
         /// <summary>A tile's bounds in a material's hotspot layout, in texture coordinates; the whole texture without one</summary>

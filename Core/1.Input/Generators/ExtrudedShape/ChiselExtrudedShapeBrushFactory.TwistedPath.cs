@@ -297,8 +297,8 @@ namespace Chisel.Core
                 travels.Resize(rings, NativeArrayOptions.ClearMemory);
                 for (int r = 1; r < rings; r++)
                 {
-                    travels[r - 1] = new float3x2(travels[r - 1].c0, -TravelAlong(matrices[r], matrices[r - 1]));
-                    travels[r]     = new float3x2(TravelAlong(matrices[r - 1], matrices[r]), travels[r].c1);
+                    travels[r - 1] = new float3x2(travels[r - 1].c0, -DistanceAlongPath(matrices[r], matrices[r - 1]));
+                    travels[r]     = new float3x2(DistanceAlongPath(matrices[r - 1], matrices[r]), travels[r].c1);
                 }
                 if (closed)
                 {

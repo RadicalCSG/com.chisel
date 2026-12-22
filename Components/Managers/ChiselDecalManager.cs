@@ -461,8 +461,8 @@ namespace Chisel.Components
                     return;
                 }
 
-                if (all || s_Dirty || !GiveChangedDecals())
-                    GiveAllDecals();
+                if (all || s_Dirty || !ApplyChangedDecals())
+                    ApplyAllDecals();
                 // what this update gave the trees moved the version, and is what they have now
                 s_SeenDecalsVersion = ChiselDecalStore.Version;
                 s_Dirty = false;
@@ -480,7 +480,7 @@ namespace Chisel.Components
         }
 
         // Every decal of every model described again, and given to the models' trees that don't have them like that
-        static void GiveAllDecals()
+        static void ApplyAllDecals()
         {
             foreach (var model in s_ModelList)
                 s_Models[model].StartAgain();
@@ -549,7 +549,7 @@ namespace Chisel.Components
 
         // Only the decals of s_ChangedStates described again, and given to the trees that have them. False when that isn't
         // enough (a decal has more or fewer instances than it had, or is on other surfaces): then all have to be given
-        static bool GiveChangedDecals()
+        static bool ApplyChangedDecals()
         {
             foreach (var model in s_ModelList)
             {
@@ -566,13 +566,13 @@ namespace Chisel.Components
             foreach (var model in s_ModelList)
             {
                 var state = s_Models[model];
-                if (state.changed.Count > 0 && !GiveChanged(state))
+                if (state.changed.Count > 0 && !ApplyChanged(state))
                     return false;
             }
             return true;
         }
 
-        static bool GiveChanged(ModelState state)
+        static bool ApplyChanged(ModelState state)
         {
             var count      = state.changed.Count;
             var pointCount = 0;
@@ -1123,7 +1123,7 @@ namespace Chisel.Components
             for (int t = 0; t < s_Tiles.Count; t++)
             {
                 var decal = s_Tiles[t];
-                if (!decal.settings.KeepsCut)
+                if (!decal.settings.IsTransparentCut)
                     continue;
                 decal.settings.transparent = false;
                 s_Tiles[t] = decal;

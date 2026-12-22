@@ -167,7 +167,7 @@ namespace Chisel.Editors
             PlacementToolDefinition.OnCreate(ref generatedComponent.definition, shape);
             PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, height);
             generatedComponent.OnValidate();
-            ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
+            ChiselMatchSurface.ApplyTo(generatedComponent, surfaceBeneath);
             generatedComponent.ResetTreeNodes();
             return generatedComponent;
         }
@@ -207,7 +207,7 @@ namespace Chisel.Editors
                         generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
                         PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, height);
                         generatedComponent.OnValidate();
-                        ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
+                        ChiselMatchSurface.ApplyTo(generatedComponent, surfaceBeneath);
                         generatedComponent.ClearHashes();
                     }
                     break;
@@ -308,7 +308,7 @@ namespace Chisel.Editors
             generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
             PlacementToolDefinition.Place(ref generatedComponent.definition, bounds);
             generatedComponent.OnValidate();
-            ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
+            ChiselMatchSurface.ApplyTo(generatedComponent, surfaceBeneath);
 
             Lift(flags, height);
             generatedComponent.ResetTreeNodes();
@@ -372,7 +372,7 @@ namespace Chisel.Editors
             generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
             tool.Place(ref generatedComponent.definition, bounds);
             generatedComponent.OnValidate();
-            ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
+            ChiselMatchSurface.ApplyTo(generatedComponent, surfaceBeneath);
 
             Lift(flags, height);
 

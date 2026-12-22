@@ -19,7 +19,7 @@ namespace Chisel.Editors
         public readonly static GUIContent	kPaintSpacingContents   = new("Paint Spacing", "How far apart the points this surface is painted at are, in metres: the surface is cut at them. Changing it resamples the paint it has.");
 
         // Whether the material's shader takes paint (has a paint profile)
-        public static bool TakesPaint(Material material)
+        public static bool SupportsPaint(Material material)
         {
             return material && ChiselPaintProfiles.Find(material.shader) != null;
         }
@@ -140,7 +140,7 @@ namespace Chisel.Editors
                     SurfaceFlagsPropertyDrawer.DefaultHeight +
                     kSpacing + 
                     SmoothingGroupPropertyDrawer.GetDefaultHeight(smoothingGroupProp.propertyPath, true) +
-                    (TakesPaint(MaterialOf(property)) && PaintSpacingOf(property) != null ? kSpacing + EditorGUIUtility.singleLineHeight : 0);
+                    (SupportsPaint(MaterialOf(property)) && PaintSpacingOf(property) != null ? kSpacing + EditorGUIUtility.singleLineHeight : 0);
         }
 
         // The object read again, keeping what the inspector changed before it drew the surfaces (the contents, say) and
@@ -199,7 +199,7 @@ namespace Chisel.Editors
                     EditorGUI.PropertyField(position, smoothingGroupProp, !hasLabel ? GUIContent.none : kSmoothingGroupContents, false);
 
                     var paintSpacingProp = PaintSpacingOf(property);
-                    if (paintSpacingProp != null && TakesPaint(MaterialOf(property)))
+                    if (paintSpacingProp != null && SupportsPaint(MaterialOf(property)))
                     {
                         position.y += position.height + kSpacing;
                         position.height = EditorGUIUtility.singleLineHeight;

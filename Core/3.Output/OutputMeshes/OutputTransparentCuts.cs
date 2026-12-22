@@ -4,26 +4,26 @@ using Unity.Mathematics;
 
 namespace Chisel.Core
 {
-    // A brush's buffer with its kept cuts drawn, kept while the buffer it was made from stays the same
-    internal struct KeptCutEntry
+    // A brush's buffer with its transparent cuts drawn, kept while the buffer it was made from stays the same
+    internal struct TransparentCutEntry
     {
         public BlobAssetReference<ChiselBrushRenderBuffer> result;
         public bool used;
     }
 
-    // A brush whose kept cuts are drawn in this update
-    internal struct KeptCutWork
+    // A brush whose transparent cuts are drawn in this update
+    internal struct TransparentCutWork
     {
         public int   brush;
         public ulong serial;
         public BlobAssetReference<ChiselBrushRenderBuffer> result;
     }
 
-    // After everything else that changes a surface's triangles: the parts of it that decals cut out and kept (KeptCutRegion)
+    // After everything else that changes a surface's triangles: the parts of it that decals cut out and kept (TransparentCutRegion)
     // are joined with the rest of it again, so it is one surface with one lightmap chart, and each of those decals gets a
     // copy of the triangles of the parts it covers, with its own image on them. The weld, the hotspot cut, the cleanup and
     // the smoothing only ever saw the part itself, so a decal's triangles are the surface's, with the same depth.
-    internal static class OutputKeptCuts
+    internal static class OutputTransparentCuts
     {
         struct Geometry : System.IDisposable
         {
@@ -60,18 +60,18 @@ namespace Chisel.Core
 
         // The brushes with such decals get the buffer made for them before, by the serial of the one they have now; those
         // without one go in work
-        public static void Prepare(NativeList<BrushData> brushes, NativeParallelHashMap<ulong, KeptCutEntry> cache, NativeList<KeptCutWork> work)
+        public static void Prepare(NativeList<BrushData> brushes, NativeParallelHashMap<ulong, TransparentCutEntry> cache, NativeList<TransparentCutWork> work)
         {
             work.Clear();
             for (int b = 0; b < brushes.Length; b++)
             {
                 var data = brushes[b];
-                if (!data.brushRenderBuffer.IsCreated || data.brushRenderBuffer.Value.keptCutRegions.Length == 0)
+                if (!data.brushRenderBuffer.IsCreated || data.brushRenderBuffer.Value.transparentCutRegions.Length == 0)
                     continue;
                 var serial = data.brushRenderBuffer.Value.serial;
                 if (!cache.TryGetValue(serial, out var entry))
                 {
-                    work.Add(new KeptCutWork { brush = b, serial = serial });
+                    work.Add(new TransparentCutWork { brush = b, serial = serial });
                     continue;
                 }
                 entry.used = true;
@@ -81,14 +81,14 @@ namespace Chisel.Core
             }
         }
 
-        public static void Finish(NativeList<BrushData> brushes, NativeParallelHashMap<ulong, KeptCutEntry> cache, NativeList<KeptCutWork> work)
+        public static void Finish(NativeList<BrushData> brushes, NativeParallelHashMap<ulong, TransparentCutEntry> cache, NativeList<TransparentCutWork> work)
         {
             for (int i = 0; i < work.Length; i++)
             {
                 var data = brushes[work[i].brush];
                 data.brushRenderBuffer = work[i].result;
                 brushes[work[i].brush] = data;
-                cache.Add(work[i].serial, new KeptCutEntry { result = work[i].result, used = true });
+                cache.Add(work[i].serial, new TransparentCutEntry { result = work[i].result, used = true });
             }
             work.Clear();
 
@@ -108,7 +108,7 @@ namespace Chisel.Core
         }
 
         // Whether a part is still drawn as what it was cut from (hotspot mapping can give it another sheet's material)
-        static bool JoinsBelow(ref ChiselBrushRenderBuffer buffer, in KeptCutRegion region)
+        static bool JoinsBelow(ref ChiselBrushRenderBuffer buffer, in TransparentCutRegion region)
         {
             ref var part  = ref buffer.surfaces[region.slot];
             ref var below = ref buffer.surfaces[region.below];
@@ -121,9 +121,9 @@ namespace Chisel.Core
 
         static bool IsUnder(ref ChiselBrushRenderBuffer buffer, int region, int decal)
         {
-            for (int r = region; r >= 0; r = buffer.keptCutRegions[r].parent)
+            for (int r = region; r >= 0; r = buffer.transparentCutRegions[r].parent)
             {
-                if (buffer.keptCutRegions[r].decal == decal)
+                if (buffer.transparentCutRegions[r].decal == decal)
                     return true;
             }
             return false;
@@ -144,9 +144,9 @@ namespace Chisel.Core
                 for (int s = 0; s < original.surfaces.Length; s++)
                     surfaces[s].CopyDescription(ref original.surfaces[s]);
 
-                for (int r = 0; r < original.keptCutRegions.Length; r++)
+                for (int r = 0; r < original.transparentCutRegions.Length; r++)
                 {
-                    var region = original.keptCutRegions[r];
+                    var region = original.transparentCutRegions[r];
                     if (!JoinsBelow(ref original, region))
                         continue;
                     // its own slot stays empty
@@ -156,9 +156,9 @@ namespace Chisel.Core
                     changed[region.below] = true;
                     Join(builder, ref original, region.below, ref surfaces[region.below], geometry);
                 }
-                for (int d = 0; d < original.keptCutDecals.Length; d++)
+                for (int d = 0; d < original.transparentCutDecals.Length; d++)
                 {
-                    var slot = original.keptCutDecals[d].slot;
+                    var slot = original.transparentCutDecals[d].slot;
                     changed[slot] = true;
                     DrawDecal(builder, ref original, d, ref surfaces[slot], geometry);
                 }
@@ -212,9 +212,9 @@ namespace Chisel.Core
             var chart       = from.vertexCount > 0 ? from.lightmapChart : new float4(new float2(float.PositiveInfinity), new float2(float.NegativeInfinity));
             var shapeHash   = from.shapeHashValue;
             var surfaceHash = from.surfaceHashValue;
-            for (int r = 0; r < original.keptCutRegions.Length; r++)
+            for (int r = 0; r < original.transparentCutRegions.Length; r++)
             {
-                var region = original.keptCutRegions[r];
+                var region = original.transparentCutRegions[r];
                 if (region.below != below || !JoinsBelow(ref original, region))
                     continue;
                 ref var part = ref original.surfaces[region.slot];
@@ -234,14 +234,14 @@ namespace Chisel.Core
         // A decal over every part it covers, and over what could not be cut, where it has triangles of its own already
         static void DrawDecal(BlobBuilder builder, ref ChiselBrushRenderBuffer original, int index, ref ChiselSurfaceRenderBuffer to, in Geometry geometry)
         {
-            var decal = original.keptCutDecals[index];
+            var decal = original.transparentCutDecals[index];
             ref var from = ref original.surfaces[decal.slot];
             geometry.Clear();
             geometry.Add(ref from);
             var first = geometry.render.Length;
-            for (int r = 0; r < original.keptCutRegions.Length; r++)
+            for (int r = 0; r < original.transparentCutRegions.Length; r++)
             {
-                ref var part = ref original.surfaces[original.keptCutRegions[r].slot];
+                ref var part = ref original.surfaces[original.transparentCutRegions[r].slot];
                 if (part.indexCount == 0 || !IsUnder(ref original, r, index))
                     continue;
                 var start = geometry.render.Length;

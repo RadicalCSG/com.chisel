@@ -2140,15 +2140,15 @@ namespace Chisel.Core
                 allTrees.Length = TreeQueries.GetAllTrees(manager, allTrees.GetUnsafePtr());
         }
 
-        // The valid trees of trees that need to be built (NodeStatusFlags.TreeNeedsUpdate), or all of them when remakeAll
-        internal static unsafe void GetTreesNeedingUpdate(NativeList<CSGTree> trees, bool remakeAll, NativeList<CSGTree> result)
+        // The valid trees of trees that need to be built (NodeStatusFlags.TreeNeedsUpdate), or all of them when rebuildAll
+        internal static unsafe void GetTreesNeedingUpdate(NativeList<CSGTree> trees, bool rebuildAll, NativeList<CSGTree> result)
         {
             result.Clear();
             if (trees.Length == 0)
                 return;
             result.ResizeUninitialized(trees.Length);
             fixed (CompactHierarchyManagerInstance* manager = &instance)
-                result.Length = TreeQueries.GetTreesNeedingUpdate(manager, trees.GetUnsafeReadOnlyPtr(), trees.Length, remakeAll ? 1 : 0, result.GetUnsafePtr());
+                result.Length = TreeQueries.GetTreesNeedingUpdate(manager, trees.GetUnsafeReadOnlyPtr(), trees.Length, rebuildAll ? 1 : 0, result.GetUnsafePtr());
         }
 
         
@@ -2532,11 +2532,11 @@ namespace Chisel.Core
             return count;
         }
 
-        // The valid trees of trees that need to be built, or all valid ones when remakeAll isn't 0, into result, which has
+        // The valid trees of trees that need to be built, or all valid ones when rebuildAll isn't 0, into result, which has
         // room for all of them; gives how many. A tree whose NodeID is still in use has its hierarchy, since destroying
         // the tree frees both
         [BurstCompile]
-        public static unsafe int GetTreesNeedingUpdate(CompactHierarchyManagerInstance* manager, CSGTree* trees, int treeCount, int remakeAll, CSGTree* result)
+        public static unsafe int GetTreesNeedingUpdate(CompactHierarchyManagerInstance* manager, CSGTree* trees, int treeCount, int rebuildAll, CSGTree* result)
         {
             var count = 0;
             for (int t = 0; t < treeCount; t++)
@@ -2548,7 +2548,7 @@ namespace Chisel.Core
                     index < 0 || index >= manager->nodes.Length)
                     continue;
                 var compactNodeID = manager->nodes[index];
-                if (remakeAll == 0)
+                if (rebuildAll == 0)
                 {
                     var hierarchyIndex = manager->hierarchyIDLookup.GetIndex(compactNodeID.hierarchyID.slotIndex);
                     var hierarchy = (CompactHierarchy*)manager->hierarchies.GetUnsafeReadOnlyPtr() + hierarchyIndex;

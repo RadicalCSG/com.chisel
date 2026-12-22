@@ -29,7 +29,7 @@ namespace Chisel.Editors
         static SelectionType s_PressType;
         static SelectionType s_ReleasedType;
         // the key up of an Escape that cancelled a drag, which would otherwise deselect the brush
-        static bool          s_SwallowEscape;
+        static bool          s_ConsumeEscape;
 
         static bool Holding  => s_ControlID != 0 && GUIUtility.hotControl == s_ControlID;
         internal static bool Dragging => Holding && s_Dragged;
@@ -141,15 +141,15 @@ namespace Chisel.Editors
                     if (evt.keyCode != KeyCode.Escape || !Holding)
                         break;
                     Cancel();
-                    s_SwallowEscape = true;
+                    s_ConsumeEscape = true;
                     evt.Use();
                     break;
                 }
                 case EventType.KeyUp:
                 {
-                    if (evt.keyCode != KeyCode.Escape || !s_SwallowEscape)
+                    if (evt.keyCode != KeyCode.Escape || !s_ConsumeEscape)
                         break;
-                    s_SwallowEscape = false;
+                    s_ConsumeEscape = false;
                     evt.Use();
                     break;
                 }

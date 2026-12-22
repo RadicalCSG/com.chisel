@@ -52,11 +52,11 @@ namespace Chisel.Editors.Tests
         public void AField_TakesOnlyTheMaterialsItsFor()
         {
             var crack = Decal();
-            Assert.That(ChiselMaterialField.Takes(brick, decals: false), Is.True);
-            Assert.That(ChiselMaterialField.Takes(crack, decals: false), Is.False);
-            Assert.That(ChiselMaterialField.Takes(crack, decals: true), Is.True);
-            Assert.That(ChiselMaterialField.Takes(brick, decals: true), Is.False);
-            Assert.That(ChiselMaterialField.Takes(null, decals: true), Is.False);
+            Assert.That(ChiselMaterialField.Accepts(brick, decals: false), Is.True);
+            Assert.That(ChiselMaterialField.Accepts(crack, decals: false), Is.False);
+            Assert.That(ChiselMaterialField.Accepts(crack, decals: true), Is.True);
+            Assert.That(ChiselMaterialField.Accepts(brick, decals: true), Is.False);
+            Assert.That(ChiselMaterialField.Accepts(null, decals: true), Is.False);
         }
 
         // a renderer's first material slot, as a material property
@@ -78,14 +78,14 @@ namespace Chisel.Editors.Tests
             var other = MaterialSlot(out _);
             ChiselMaterialField.Pick(serialized.targetObject, slot.propertyPath, brick);
 
-            Assert.That(ChiselMaterialField.TakePicked(other), Is.False, "another object's field");
-            Assert.That(ChiselMaterialField.TakePicked(slot), Is.True);
+            Assert.That(ChiselMaterialField.ApplyPicked(other), Is.False, "another object's field");
+            Assert.That(ChiselMaterialField.ApplyPicked(slot), Is.True);
             Assert.That(slot.objectReferenceValue, Is.EqualTo(brick));
-            Assert.That(ChiselMaterialField.TakePicked(slot), Is.False, "taken once");
+            Assert.That(ChiselMaterialField.ApplyPicked(slot), Is.False, "taken once");
             Assert.That(ChiselSurfaceBrowserPrefs.Recent[0], Is.EqualTo(ChiselSurfaceBrowserPrefs.ItemOf(brick)));
 
             ChiselMaterialField.Pick(serialized.targetObject, slot.propertyPath, null);
-            Assert.That(ChiselMaterialField.TakePicked(slot), Is.True, "None");
+            Assert.That(ChiselMaterialField.ApplyPicked(slot), Is.True, "None");
             Assert.That(slot.objectReferenceValue, Is.Null);
         }
 
@@ -117,7 +117,7 @@ namespace Chisel.Editors.Tests
             Assert.That(ChiselMaterialField.EyedropperActive, Is.True);
             Assert.That(ChiselMaterialField.PickFrom(surfaces[0]), Is.True);
             Assert.That(ChiselMaterialField.EyedropperActive, Is.False, "stopped after a pick");
-            Assert.That(ChiselMaterialField.TakePicked(slot), Is.True);
+            Assert.That(ChiselMaterialField.ApplyPicked(slot), Is.True);
             Assert.That(slot.objectReferenceValue, Is.EqualTo(stone));
         }
 
@@ -142,9 +142,9 @@ namespace Chisel.Editors.Tests
 
         static ChiselMaterialPicker Picker(Material current, bool decals)
         {
-            // what the project holds now, all learned, as an open picker has it once it has learned them
+            // what the project holds now, all indexed, as an open picker has it once it has indexed them
             ChiselMaterialCatalog.Reset();
-            ChiselMaterialCatalog.LearnAll();
+            ChiselMaterialCatalog.IndexAll();
             return new ChiselMaterialPicker(current, decals, _ => { });
         }
 

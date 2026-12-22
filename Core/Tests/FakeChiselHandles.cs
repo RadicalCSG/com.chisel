@@ -297,7 +297,7 @@ namespace Chisel.Core.Tests
             return true;
         }
         public bool DoDistanceHandle(ref float distance, Vector3 center, Vector3 normal, IChiselHandle[] handles, string undoMessage = null) { return false; }
-        public bool IsSufaceBackFaced(Vector3 point, Vector3 normal) { return false; }
+        public bool IsSurfaceBackFaced(Vector3 point, Vector3 normal) { return false; }
         // the box the next box handle is dragged to, as the box handle gives it: a side dragged past the one across from it
         // leaves its size negative
         public Bounds? boundsDraggedTo;

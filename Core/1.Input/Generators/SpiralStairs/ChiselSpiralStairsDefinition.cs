@@ -609,7 +609,7 @@ namespace Chisel.Core
             {
                 var middle = (vertices[i] + vertices[j] + vertices[i + sides] + vertices[j + sides]) * 0.25f;
                 var normal = middle - center; normal.y = 0;
-                return !handles.IsSufaceBackFaced(middle, normal);
+                return !handles.IsSurfaceBackFaced(middle, normal);
             }
 
             void EndLine(Vector3 from, Vector3 to, Color lineColor)

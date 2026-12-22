@@ -63,19 +63,19 @@ namespace Chisel.Components
                 transform.SetLocal(trsMatrix);
         }
 
-		readonly static Dictionary<string, string> s_CleanedupTypenames = new();
+		readonly static Dictionary<string, string> s_CleanedUpTypeNames = new();
 
         static string NameOf(Type type)
         {
             string orgTypename = type.Name;
-            if (!s_CleanedupTypenames.TryGetValue(orgTypename, out var typename))
+            if (!s_CleanedUpTypeNames.TryGetValue(orgTypename, out var typename))
             {
                 typename = orgTypename;
                 if (typename.StartsWith("Chisel"))
                     typename = typename.Substring("Chisel".Length);
                 if (typename.EndsWith("Component"))
                     typename = typename.Substring(0, typename.Length - "Component".Length);
-                s_CleanedupTypenames[orgTypename] = typename;
+                s_CleanedUpTypeNames[orgTypename] = typename;
             }
             return typename;
         }

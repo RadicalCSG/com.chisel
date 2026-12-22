@@ -38,7 +38,7 @@ namespace Chisel.Editors
         }
 
         // Gives a material property what was picked for it; true when it took something
-        internal static bool TakePicked(SerializedProperty property)
+        internal static bool ApplyPicked(SerializedProperty property)
         {
             if (!s_Picked.HasValue || property == null)
                 return false;
@@ -54,14 +54,14 @@ namespace Chisel.Editors
         internal static void ClearPicked() { s_Picked = null; }
 
         /// <summary>Whether a field for decals, or for surfaces, takes a material</summary>
-        internal static bool Takes(Material material, bool decals)
+        internal static bool Accepts(Material material, bool decals)
         {
             return material != null && ChiselSurfaceBrowserDecals.IsDecal(material) == decals;
         }
 
         public static void Draw(Rect position, SerializedProperty property, bool decals = false)
         {
-            TakePicked(property);
+            ApplyPicked(property);
             var material = property.objectReferenceValue as Material;
             Field(position, material, property.hasMultipleDifferentValues, decals, kNoneContent, () => Open(position, property, decals),
                   dragged => property.objectReferenceValue = dragged);
@@ -160,7 +160,7 @@ namespace Chisel.Editors
         static Material Dragged(bool decals)
         {
             foreach (var dragged in DragAndDrop.objectReferences)
-                if (dragged is Material material && Takes(material, decals)) return material;
+                if (dragged is Material material && Accepts(material, decals)) return material;
             return null;
         }
 
@@ -270,7 +270,7 @@ namespace Chisel.Editors
         const float  kThumb       = 56;
         const float  kRecentThumb = 42;
         const int    kGridRows    = 4;
-        const double kLearnSeconds = 0.01;
+        const double kIndexSeconds = 0.01;
         const string kSearchControl = "ChiselMaterialPickerSearch";
 
         const string kEyedropperTooltip = "Pick a material from a Chisel surface in the Scene view (Escape stops)";
@@ -295,7 +295,7 @@ namespace Chisel.Editors
         Vector2 scroll;
         bool focused;
         Texture2D checker;
-        ChiselKeptPreviews previews;
+        ChiselPreviewCache previews;
 
         public ChiselMaterialPicker(Material current, bool decals, Action<Material> pick, Action eyedropper = null)
         {
@@ -303,10 +303,10 @@ namespace Chisel.Editors
             this.decals = decals;
             this.pick = pick;
             this.eyedropper = eyedropper;
-            bool Takes(string path) => ChiselMaterialField.Takes(AssetDatabase.LoadAssetAtPath<Material>(path), decals);
-            favorites = MaterialPaths(ChiselSurfaceBrowserPrefs.Favorites, AssetDatabase.GUIDToAssetPath, ChiselProjectSettings.IsHidden, Takes);
-            recent    = MaterialPaths(ChiselSurfaceBrowserPrefs.Recent, AssetDatabase.GUIDToAssetPath, ChiselProjectSettings.IsHidden, Takes);
-            ChiselMaterialCatalog.LearnSome(kLearnSeconds);
+            bool Accepts(string path) => ChiselMaterialField.Accepts(AssetDatabase.LoadAssetAtPath<Material>(path), decals);
+            favorites = MaterialPaths(ChiselSurfaceBrowserPrefs.Favorites, AssetDatabase.GUIDToAssetPath, ChiselProjectSettings.IsHidden, Accepts);
+            recent    = MaterialPaths(ChiselSurfaceBrowserPrefs.Recent, AssetDatabase.GUIDToAssetPath, ChiselProjectSettings.IsHidden, Accepts);
+            ChiselMaterialCatalog.IndexSome(kIndexSeconds);
             UpdateList();
             var currentPath = current != null ? AssetDatabase.GetAssetPath(current) : null;
             highlighted = listed.Count == 0 ? -1 : Mathf.Max(0, listed.IndexOf(currentPath));
@@ -355,7 +355,7 @@ namespace Chisel.Editors
             return paths;
         }
 
-        // the materials learned so far that the field takes, by name, keeping the highlighted one highlighted
+        // the materials indexed so far that the field takes, by name, keeping the highlighted one highlighted
         void UpdateList()
         {
             var highlightedPath = highlighted >= 0 && highlighted < listed.Count ? listed[highlighted] : null;
@@ -380,7 +380,7 @@ namespace Chisel.Editors
         {
             editorWindow.wantsMouseMove = true;
             checker = HotspotSheetView.CreateChecker();
-            previews = new ChiselKeptPreviews();
+            previews = new ChiselPreviewCache();
         }
 
         public override void OnClose()
@@ -393,10 +393,10 @@ namespace Chisel.Editors
         public override void OnGUI(Rect rect)
         {
             var currentEvent = Event.current;
-            // the materials not learned yet are learned while it's open, a little at a time
-            if (currentEvent.type == EventType.Layout && ChiselMaterialCatalog.Learning)
+            // the materials not indexed yet are indexed while it's open, a little at a time
+            if (currentEvent.type == EventType.Layout && ChiselMaterialCatalog.IsIndexing)
             {
-                ChiselMaterialCatalog.LearnSome(kLearnSeconds);
+                ChiselMaterialCatalog.IndexSome(kIndexSeconds);
                 UpdateList();
                 editorWindow.Repaint();
             }
@@ -443,7 +443,7 @@ namespace Chisel.Editors
             var title = decals ? "DECAL MATERIALS" : "MATERIALS";
             if (named >= 0 && named < listed.Count)
                 title += "  " + Path.GetFileNameWithoutExtension(listed[named]);
-            else if (listed.Count == 0 && ChiselMaterialCatalog.Learning)
+            else if (listed.Count == 0 && ChiselMaterialCatalog.IsIndexing)
                 title += "  (finding them)";
             Header(new Rect(rect.x, y, rect.width, kHeader), title);
             y += kHeader;

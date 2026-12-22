@@ -33,7 +33,7 @@ namespace Chisel.Editors.Tests
             var modes = new[] { ControlPointConstraint.Mirrored, ControlPointConstraint.Broken, ControlPointConstraint.Rounded, ControlPointConstraint.Straight };
             foreach (var mode in modes)
             {
-                curve = Utility.ToggleContraint(curve, 1);
+                curve = Utility.ToggleConstraint(curve, 1);
                 Assert.That(curve.controlPoints[1].constraint1, Is.EqualTo(mode));
                 Assert.That(curve.controlPoints[1].constraint2, Is.EqualTo(mode));
             }
@@ -45,13 +45,13 @@ namespace Chisel.Editors.Tests
         {
             var curve = new Curve2D(new CurveControlPoint2D(0, 0), new CurveControlPoint2D(8, 0), new CurveControlPoint2D(8, 4), new CurveControlPoint2D(0, 4));
             for (int i = 0; i < 3; i++)
-                curve = Utility.ToggleContraint(curve, 1);
+                curve = Utility.ToggleConstraint(curve, 1);
             Assert.That(curve.controlPoints[1].constraint1, Is.EqualTo(ControlPointConstraint.Rounded));
             Assert.That(curve.controlPoints[1].radius, Is.EqualTo(1));
 
             curve.controlPoints[1].radius = 2.5f;
             for (int i = 0; i < 4; i++)
-                curve = Utility.ToggleContraint(curve, 1);
+                curve = Utility.ToggleConstraint(curve, 1);
             Assert.That(curve.controlPoints[1].radius, Is.EqualTo(2.5f));
         }
 
@@ -61,7 +61,7 @@ namespace Chisel.Editors.Tests
         {
             var curve = Square(4);
             for (int i = 0; i < 3; i++)
-                curve = Utility.ToggleContraint(curve, 1);
+                curve = Utility.ToggleConstraint(curve, 1);
             Assert.That(CurveControlPoint2D.HasTangent(curve.controlPoints[1].constraint1), Is.False);
             Assert.That(CurveControlPoint2D.HasTangent(curve.controlPoints[1].constraint2), Is.False);
             var outline = Utility.GetOutline(curve, 16);
@@ -76,11 +76,11 @@ namespace Chisel.Editors.Tests
             curve.closed = false;
             curve.controlPoints[0].constraint1 = ControlPointConstraint.Rounded;
             curve.controlPoints[0].constraint2 = ControlPointConstraint.Rounded;
-            curve = Utility.ToggleContraint(curve, 0);
+            curve = Utility.ToggleConstraint(curve, 0);
             Assert.That(curve.controlPoints[0].constraint1, Is.EqualTo(ControlPointConstraint.Straight));
-            curve = Utility.ToggleContraint(curve, 0);
+            curve = Utility.ToggleConstraint(curve, 0);
             Assert.That(curve.controlPoints[0].constraint1, Is.EqualTo(ControlPointConstraint.Broken));
-            curve = Utility.ToggleContraint(curve, 0);
+            curve = Utility.ToggleConstraint(curve, 0);
             Assert.That(curve.controlPoints[0].constraint1, Is.EqualTo(ControlPointConstraint.Straight));
         }
 

@@ -11,7 +11,7 @@ namespace Chisel.Core
     {
         public CompactNodeID id;
         public bool used;
-        // the update that last had it (HotspotStageMemory.stamp)
+        // the update that last had it (HotspotStageMemory.version)
         public uint seen;
         public UnsafeList<byte>  kinds;
         public UnsafeList<uint4> hashes;
@@ -56,11 +56,11 @@ namespace Chisel.Core
         // how many surfaces of the model have hotspot sections (HotspotStageBrush.sections)
         public NativeReference<int>   sectionedSurfaces;
         // the update (counted by Prepare), and how many slots are used
-        public NativeReference<uint> stamp;
+        public NativeReference<uint> version;
         public NativeReference<int>  usedCount;
         // this update, brush by brush: its slot, and whether its kinds and its content hash are what was kept
         public NativeList<int>  slotOfBrush;
-        public NativeList<bool> keptKinds, keptContent;
+        public NativeList<bool> unchangedKinds, unchangedContent;
         // this update, the brushes whose kinds are made again (MakeKinds)
         public NativeList<int>  redo;
         // the brushes' own buffers holding group ids (OutputHotspotSections.StartCutKeys)
@@ -76,11 +76,11 @@ namespace Chisel.Core
                 valid       = new NativeReference<bool>(allocator),
                 candidates  = new NativeReference<int>(allocator),
                 sectionedSurfaces = new NativeReference<int>(allocator),
-                stamp      = new NativeReference<uint>(allocator),
+                version    = new NativeReference<uint>(allocator),
                 usedCount   = new NativeReference<int>(allocator),
                 slotOfBrush = new NativeList<int>(64, allocator),
-                keptKinds   = new NativeList<bool>(64, allocator),
-                keptContent = new NativeList<bool>(64, allocator),
+                unchangedKinds = new NativeList<bool>(64, allocator),
+                unchangedContent = new NativeList<bool>(64, allocator),
                 redo        = new NativeList<int>(64, allocator)
             };
         }
@@ -97,11 +97,11 @@ namespace Chisel.Core
             if (valid.IsCreated)       valid.Dispose();
             if (candidates.IsCreated)  candidates.Dispose();
             if (sectionedSurfaces.IsCreated) sectionedSurfaces.Dispose();
-            if (stamp.IsCreated)      stamp.Dispose();
+            if (version.IsCreated)    version.Dispose();
             if (usedCount.IsCreated)   usedCount.Dispose();
             if (slotOfBrush.IsCreated) slotOfBrush.Dispose();
-            if (keptKinds.IsCreated)   keptKinds.Dispose();
-            if (keptContent.IsCreated) keptContent.Dispose();
+            if (unchangedKinds.IsCreated) unchangedKinds.Dispose();
+            if (unchangedContent.IsCreated) unchangedContent.Dispose();
             if (redo.IsCreated)        redo.Dispose();
             if (groupedBuffers.IsCreated) groupedBuffers.Dispose();
         }
@@ -116,10 +116,10 @@ namespace Chisel.Core
             var sameLayouts = valid.Value && layoutsKey.Value.Equals(key);
             layoutsKey.Value = key;
             valid.Value = false;
-            var now = ++stamp.Value;
+            var now = ++version.Value;
             slotOfBrush.ResizeUninitialized(brushes.Length);
-            keptKinds.ResizeUninitialized(brushes.Length);
-            keptContent.ResizeUninitialized(brushes.Length);
+            unchangedKinds.ResizeUninitialized(brushes.Length);
+            unchangedContent.ResizeUninitialized(brushes.Length);
             redo.Clear();
             for (int b = 0; b < brushes.Length; b++)
             {
@@ -142,13 +142,13 @@ namespace Chisel.Core
                 brush.seen = now;
                 slotOfBrush[b] = slot;
                 var same = known && b < sameBuffer.Length && sameBuffer[b] && brush.kinds.IsCreated;
-                var contentKept = same && brush.hasContent;
-                var kindsKept   = same && sameLayouts;
-                keptContent[b] = contentKept;
-                keptKinds[b]   = kindsKept;
-                if (!contentKept)
+                var contentUnchanged = same && brush.hasContent;
+                var kindsUnchanged = same && sameLayouts;
+                unchangedContent[b] = contentUnchanged;
+                unchangedKinds[b] = kindsUnchanged;
+                if (!contentUnchanged)
                     brush.hasContent = false;
-                if (kindsKept)
+                if (kindsUnchanged)
                     continue;
                 var surfaceCount = same ? brush.kinds.Length :
                                    brushes[b].brushRenderBuffer.IsCreated ? brushes[b].brushRenderBuffer.Value.surfaces.Length : 0;

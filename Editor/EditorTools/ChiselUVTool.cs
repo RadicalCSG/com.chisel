@@ -29,9 +29,9 @@ namespace Chisel.Editors
         public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselUVTool); }
 
         #region Keyboard Shortcut
-        const string kEditModeShotcutName = kToolName + " Mode";
-        internal const string kShortcutId = ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShotcutName;
-        [Shortcut(kShortcutId, ChiselKeyboardDefaults.SwitchToUVMode, displayName = kEditModeShotcutName)]
+        const string kEditModeShortcutName = kToolName + " Mode";
+        internal const string kShortcutId = ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShortcutName;
+        [Shortcut(kShortcutId, ChiselKeyboardDefaults.SwitchToUVMode, displayName = kEditModeShortcutName)]
         public static void ActivateTool() { ToolManager.SetActiveTool<ChiselUVTool>(); }
         #endregion
 
