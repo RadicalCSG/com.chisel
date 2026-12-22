@@ -72,15 +72,15 @@ namespace Chisel.Core
         // how far above the object's position the bottom of the stairs is, set by dragging the bottom handle; only its
         // height is used: moving the stairs sideways is what their transform is for
         [Tooltip("How far above the object's position the bottom of the stairs is; dragging the bottom handle changes it")]
-        [DistanceValue] public float3   origin;
+        [DistanceValue, SceneHandle] public float3   origin;
         [Tooltip("How high the stairs are, from the floor to the top step; at least a step")]
-        [DistanceValue] public float	height;
+        [DistanceValue, SceneHandle] public float	height;
         [Tooltip("How wide the stairs are, across the outside of the steps")]
-        [DistanceValue] public float    outerDiameter;
+        [DistanceValue, SceneHandle] public float    outerDiameter;
         [Tooltip("How wide the open space in the middle is; 0 for steps that meet in the center")]
-        [DistanceValue] public float    innerDiameter;
+        [DistanceValue, SceneHandle] public float    innerDiameter;
         [Tooltip("How high each step rises above the one below it")]
-        [DistanceValue] public float    stepHeight;
+        [DistanceValue, PlacementOption] public float stepHeight;
         [ConditionalName("Tread Thickness"), Tooltip("How thick the slab on top of each step is; 0 for none. There is no tread without a front overhang")]
         [DistanceValue] public float    treadHeight;
         [ConditionalName("Tread Front Overhang"), Tooltip("How far each tread sticks out over the step below it; 0 for no tread")]
@@ -91,14 +91,14 @@ namespace Chisel.Core
         [ConditionalHide(nameof(riserType), StairsRiserType.None, StairsRiserType.ThickRiser, StairsRiserType.Smooth, StairsRiserType.FillDown)]
         [DistanceValue] public float    riserDepth;
         [Tooltip("Where the lowest step is around the center, in degrees")]
-        [AngleValue   ] public float    startAngle;
+        [AngleValue,    SceneHandle] public float    startAngle;
         [ConditionalName("Turn Angle"), Tooltip("How far the stairs turn from the lowest step to the top one, in degrees; more than 360 goes round more than once")]
-        [AngleValue   ] public float    rotation; // can be >360 degrees
-        [EnumToggleButtons, Tooltip("Which way the stairs turn going up, seen from above")]
+        [AngleValue,    SceneHandle] public float    rotation; // can be >360 degrees
+        [EnumToggleButtons, Tooltip("Which way the stairs turn going up, seen from above"), PlacementOption, SceneHandle]
         public SpiralStairsWinding      winding;
         [ConditionalName("Inner Segments"), Tooltip("How many straight pieces make up the round open middle")]
         public int					    innerSegments;
-        [ConditionalName("Outer Segments"), Tooltip("How many straight pieces make up the round outside")]
+        [ConditionalName("Outer Segments"), Tooltip("How many straight pieces make up the round outside"), PlacementOption]
         public int					    outerSegments;
         [ConditionalName("Under The Steps"), Tooltip("What is under the steps: nothing, a board at the back of each step, solid blocks, a sloped underside, or solid down to the floor")]
         [EnumToggleButtons] public StairsRiserType		    riserType;
@@ -571,9 +571,6 @@ namespace Chisel.Core
     // https://www.archdaily.com/896537/how-to-calculate-spiral-staircase-dimensions-and-designs
     // https://www.google.com/imgres?imgurl=https%3A%2F%2Fwww.visualarq.com%2Fwp-content%2Fuploads%2Fsites%2F2%2F2014%2F07%2FSpiral-stair-landings.png&imgrefurl=https%3A%2F%2Fwww.visualarq.com%2Fsupport%2Ftips%2Fhow-can-i-create-spiral-stairs-can-i-add-landings%2F&docid=Tk82BDe0l2fZmM&tbnid=DTs7Bc10UxKpWM%3A&vet=10ahUKEwiL8_nBtLXeAhWC-qQKHUO4CBQQMwhCKAIwAg..i&w=880&h=656&client=firefox-b-ab&bih=625&biw=1649&q=spiral%20stairs%20parameters&ved=0ahUKEwiL8_nBtLXeAhWC-qQKHUO4CBQQMwhCKAIwAg&iact=mrc&uact=8#h=656&imgdii=DTs7Bc10UxKpWM:&vet=10ahUKEwiL8_nBtLXeAhWC-qQKHUO4CBQQMwhCKAIwAg..i&w=880
     [Serializable]
-#if UNITY_6000_7_OR_NEWER
-    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-#endif
     public class ChiselSpiralStairsDefinition : SerializedBranchGenerator<ChiselSpiralStairs>
     {
         public const string kNodeTypeName = "Spiral Stairs";
@@ -583,8 +580,13 @@ namespace Chisel.Core
         //
 
 
-        static Vector3[] s_InnerVertices;
-        static Vector3[] s_OuterVertices;
+        // what its handles use from one event to the next: its circles to drag, and the corners of its cylinders as drawn
+        sealed class EditState
+        {
+            public IChiselEllipsoidHandle[] circles;
+            public Vector3[]                innerVertices;
+            public Vector3[]                outerVertices;
+        }
 
         const float kHiddenDashSize = 2.0f;
 
@@ -769,8 +771,10 @@ namespace Chisel.Core
         }
 
         // Its cylinders, which reach down to the ground also when the stairs start higher up, the line up its steps and its
-        // guard rails, all as they are built. Returns the corners of the outer cylinder on its horizon (DrawCylinder)
-        internal int2 DrawOutlineWithHorizon(IChiselHandles handles)
+        // guard rails, all as they are built. Returns the corners of the outer cylinder on its horizon (DrawCylinder), of the
+        // corners of its cylinders it puts in innerVertices and outerVertices. The spirals don't depend on the camera, and are
+        // drawn from what the handles cached of them
+        internal int2 DrawOutlineWithHorizon(IChiselHandles handles, ref Vector3[] innerVertices, ref Vector3[] outerVertices)
         {
             var built  = settings.AsBuilt;
             var color  = handles.color;
@@ -778,13 +782,14 @@ namespace Chisel.Core
             var ground = new BrushMeshFactory.ChiselCircleDefinition { height = math.min(0, settings.origin.y) };
 
             top.diameterX = top.diameterZ = ground.diameterX = ground.diameterZ = built.innerDiameter;
-            BrushMeshFactory.GetConicalFrustumVertices(ground, top, settings.innerSegments, ref s_InnerVertices);
+            BrushMeshFactory.GetConicalFrustumVertices(ground, top, settings.innerSegments, ref innerVertices);
             top.diameterX = top.diameterZ = ground.diameterX = ground.diameterZ = built.outerDiameter;
-            BrushMeshFactory.GetConicalFrustumVertices(ground, top, settings.outerSegments, ref s_OuterVertices);
+            BrushMeshFactory.GetConicalFrustumVertices(ground, top, settings.outerSegments, ref outerVertices);
 
-            var horizon = DrawCylinder(handles, s_OuterVertices, settings.outerSegments, settings.origin, color, uprights: false);
-            DrawSpirals(handles, color, in built);
-            DrawCylinder(handles, s_InnerVertices, settings.innerSegments, settings.origin, color, uprights: built.HaveColumn);
+            var horizon = DrawCylinder(handles, outerVertices, settings.outerSegments, settings.origin, color, uprights: false);
+            handles.color = color;
+            handles.DrawCachedOutline(this, static (renderer, stairs) => stairs.DrawSpirals(renderer, renderer.color, stairs.settings.AsBuilt));
+            DrawCylinder(handles, innerVertices, settings.innerSegments, settings.origin, color, uprights: built.HaveColumn);
             handles.color = color;
             return horizon;
         }
@@ -920,12 +925,14 @@ namespace Chisel.Core
 
                 float minOuterDiameter = innerDiameter + ChiselSpiralStairs.kMinStairsDepth;
                 // circles to drag directly, top and bottom of each cylinder, as a cylinder has
-                if (handles.generatorState is not IChiselEllipsoidHandle[] circles || circles.Length != 7)
+                if (handles.generatorState is not EditState state)
+                    handles.generatorState = state = new EditState();
+                var circles = state.circles;
+                if (circles == null)
                 {
-                    circles = new IChiselEllipsoidHandle[7];
+                    state.circles = circles = new IChiselEllipsoidHandle[7];
                     for (int c = 0; c < circles.Length; c++)
                         circles[c] = handles.CreateEllipsoidHandle(Vector3.zero, Vector3.up, 0, 0);
-                    handles.generatorState = circles;
                 }
                 var groundPoint = normal * math.min(0, originalOrigin.y);
                 // a circle between the ends is always seen from inside: its outside is away from the camera
@@ -982,14 +989,15 @@ namespace Chisel.Core
 
                 var originalColor	= handles.color;
 
-                var horizon = DrawOutlineWithHorizon(handles);
+                var horizon = DrawOutlineWithHorizon(handles, ref state.innerVertices, ref state.outerVertices);
+                var outerVertices = state.outerVertices;
 
                 // the total height, base included, just outside a line on the horizon; can be typed in
                 if (editing || (!angleDragged && !circleFocus && !baseEdgeFocus && !horizonFocus))
                 {
                     var ground     = groundPoint.y;
                     var totalTop   = originalOrigin.y + originalHeight;
-                    var corner     = s_OuterVertices[horizon.y];
+                    var corner     = outerVertices[horizon.y];
                     var outside    = new Vector3(corner.x, 0, corner.z);
                     var typedTotal = totalTop - ground;
                     if (handles.DoDistanceMeasurement(ref typedTotal, outside + normal * ground, outside + normal * totalTop, "Change Height", offsetDirection: outside.normalized, name: "Height"))
@@ -1001,7 +1009,7 @@ namespace Chisel.Core
                 // height's side. The same place for either winding, so it stays under the mouse
                 if (!angleDragged)
                 {
-                    var corner   = s_OuterVertices[horizon.x != horizon.y ? horizon.x : (horizon.y + settings.outerSegments / 2) % settings.outerSegments];
+                    var corner   = outerVertices[horizon.x != horizon.y ? horizon.x : (horizon.y + settings.outerSegments / 2) % settings.outerSegments];
                     var sideways = new Vector3(corner.x, 0, corner.z);
                     var middle   = normal * ((groundPoint.y + originalTopPoint.y) * 0.5f);
                     otherWinding = handles.DoLabelButton(sideways + middle, sideways.normalized, WindingButtonText(settings.winding), "Change Winding");

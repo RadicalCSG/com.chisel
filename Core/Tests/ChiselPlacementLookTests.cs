@@ -53,16 +53,12 @@ namespace Chisel.Core.Tests
             {
                 change?.Invoke(tool);
                 var drawn = new FakeChiselHandles();
-                Seen(() => type.GetMethod("OnPaint").Invoke(tool, new object[] { drawn, bounds }));
+                Seen(() => PlacementPaint.PaintAny(tool, drawn, bounds));
 
-                var update   = type.GetMethod("OnUpdate");
-                var made     = (IChiselNodeGenerator)Activator.CreateInstance(update.GetParameters()[0].ParameterType.GetElementType());
-                made.Reset();
-                var arguments = new object[] { made };
-                type.GetMethod("OnCreate").Invoke(tool, arguments);
-                arguments = new[] { arguments[0], bounds };
-                update.Invoke(tool, arguments);
-                made = (IChiselNodeGenerator)arguments[0];
+                var place     = type.GetMethod("Place");
+                var arguments = new object[] { Activator.CreateInstance(place.GetParameters()[0].ParameterType.GetElementType()), bounds };
+                place.Invoke(tool, arguments);
+                var made = (IChiselNodeGenerator)arguments[0];
                 made.Validate();
                 return (drawn, made);
             }
@@ -163,6 +159,20 @@ namespace Chisel.Core.Tests
             }
         }
 
+        // drawn downwards, what is shown is still the generator that is made of it, as it is when edited
+        [Test]
+        public void DrawnDown_ItsOutlineIsTheOneItHasWhileEdited([ValueSource(nameof(kTools))] Type type)
+        {
+            var (drawn, made) = Placed(type, AroundItsOrigin(type, Box(4, -3, 4)));
+            var edited = Edited(made);
+            Assert.That(edited.outlines, Is.Not.Empty);
+            foreach (var line in edited.outlines)
+            {
+                if (Vector3.Distance(line.from, line.to) > kEpsilon)
+                    Assert.That(Has(drawn.outlines, line), Is.True, $"{line.from} - {line.to}");
+            }
+        }
+
         [Test]
         public void SomethingRoundIsNotDrawnInASquare([ValueSource(nameof(kRoundTools))] Type type, [Values(0, 3)] float height)
         {
@@ -204,7 +214,7 @@ namespace Chisel.Core.Tests
         [Test]
         public void ACone_IsDrawnAsACone()
         {
-            var drawn = Placed(typeof(ChiselCylinderPlacementTool), Box(4, 3, 4), tool => ((ChiselCylinderPlacementTool)tool).cylinderType = CylinderShapeType.Cone).drawn;
+            var drawn = Placed(typeof(ChiselCylinderPlacementTool), Box(4, 3, 4), tool => ((ChiselCylinderPlacementTool)tool).options.settings.type = CylinderShapeType.Cone).drawn;
             foreach (var (from, to) in drawn.outlines)
                 foreach (var point in new[] { from, to })
                     if (point.y > 3 - kEpsilon)

@@ -774,6 +774,13 @@ namespace Chisel.Editors
         }
         
         static ChiselRenderer HandleRenderer { get { return GetHandleRenderer(Camera.current); } }
+
+        // the renderer the lines drawn for the camera that is drawing go into
+        internal static ChiselRenderer CurrentHandleRenderer => HandleRenderer;
+
+        // the lines cached in a cached outline, as drawn in the space of Handles.matrix
+        internal static void DrawCached(ChiselCachedOutline outline) { HandleRenderer.DrawCached(outline, UnityEditor.Handles.matrix, UnityEditor.Handles.inverseMatrix, Camera.current); }
+
         #region Vector3 versions
         public static void DrawLine(Matrix4x4 transformation, Vector3 from, Vector3 to, Color color, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { HandleRenderer.DrawLine(transformation, from, to, color, lineMode, thickness, dashSize); }
         public static void DrawLine(Matrix4x4 transformation, Vector3 from, Vector3 to, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { HandleRenderer.DrawLine(transformation, from, to, lineMode, thickness, dashSize); }

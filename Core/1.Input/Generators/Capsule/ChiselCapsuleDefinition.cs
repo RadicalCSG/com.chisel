@@ -29,10 +29,10 @@ namespace Chisel.Core
         };
 		public static ChiselCapsule DefaultSettings { get { return kDefaultSettings; } }
 
-		[DistanceValue] public float    height;
-        [DistanceValue] public float    topHeight;
-        [DistanceValue] public float    bottomHeight;
-        [DistanceValue] public float    offsetY;
+		[DistanceValue, SceneHandle] public float    height;
+        [DistanceValue, SceneHandle] public float    topHeight;
+        [DistanceValue, SceneHandle] public float    bottomHeight;
+        [DistanceValue, SceneHandle] public float    offsetY;
 
         // across, as wide in both directions, or with a width and a depth of its own
         [Tooltip("Whether it can be wider one way than the other; otherwise its diameter is the same all round")]
@@ -40,14 +40,14 @@ namespace Chisel.Core
         public bool     isElliptical;
 
         // its width and, when elliptical, its depth on the same row
-        [ConditionalName("Diameter"), ConditionalPair(nameof(diameterZ), nameof(isElliptical)), DistanceValue]
+        [ConditionalName("Diameter"), ConditionalPair(nameof(diameterZ), nameof(isElliptical)), DistanceValue, SceneHandle]
         public float    diameterX;
         [HideInInspector, DistanceValue]
         public float    diameterZ;
 
-        public int      sides;
-        public int      topSegments;
-        public int      bottomSegments;
+        [PlacementOption] public int sides;
+        [PlacementOption] public int topSegments;
+        [PlacementOption] public int bottomSegments;
 
 
         #region Properties
@@ -212,15 +212,9 @@ namespace Chisel.Core
     }
 
     [Serializable]
-#if UNITY_6000_7_OR_NEWER
-    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-#endif
     public class ChiselCapsuleDefinition : SerializedBrushGenerator<ChiselCapsule>
     {
         public const string kNodeTypeName = "Capsule";
-
-        //[NamedItems(overflow = "Side {0}")]
-        //public ChiselSurfaceDefinition  surfaceDefinition;
 
         
         #region OnEdit
@@ -251,59 +245,55 @@ namespace Chisel.Core
             var topSegments			= topHemisphere    ? settings.topSegments    : 0;
             var bottomSegments		= bottomHemisphere ? settings.bottomSegments : 0;
 
-            var extraVertices		= settings.ExtraVertexCount;
-            var bottomVertex		= settings.BottomVertex;
-            var topVertex			= settings.TopVertex;
-
-            var rings				= settings.RingCount;
-            var bottomRing			= (bottomHemisphere) ? (rings - bottomSegments) : rings - 1;
+            var rings				= new VertexRings(settings.ExtraVertexCount, sides, settings.RingCount,
+                                                      firstPole: topHemisphere    ? settings.TopVertex    : -1,
+                                                      lastPole:  bottomHemisphere ? settings.BottomVertex : -1);
+            var bottomRing			= (bottomHemisphere) ? (rings.count - bottomSegments) : rings.count - 1;
             var topRing				= (topHemisphere   ) ? (topSegments - 1) : 0;
 
             var edgeColor    = renderer.color;
             var segmentColor = ChiselHandleColors.Segment(edgeColor);
 
-            for (int i = 0, j = extraVertices; i < rings; i++, j += sides)
+            for (int i = 0; i < rings.count; i++)
             {
                 bool isCapRing = (i == topRing || i == bottomRing);
                 if (isCapRing && !drawEnds)
                     continue;
                 renderer.color = isCapRing ? edgeColor : segmentColor;
-                renderer.RenderOutline(vertices, j, sides);
+                renderer.RenderRing(vertices, rings, i);
             }
 
             renderer.color = segmentColor;
-            for (int k = 0; k < sides; k++)
-            {
-                if (topHemisphere)
-                    renderer.RenderLine(vertices[topVertex], vertices[extraVertices + k]);
-                for (int i = 0, j = extraVertices; i < rings - 1; i++, j += sides)
-                    renderer.RenderLine(vertices[j + k], vertices[j + k + sides]);
-                if (bottomHemisphere)
-                    renderer.RenderLine(vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)]);
-            }
+            renderer.RenderLinesThroughRings(vertices, rings);
             renderer.color = edgeColor;
         }
 
-        static Vector3[] vertices = null;
-
-        public override void DrawOutline(IChiselHandleRenderer renderer)
+        void DrawOutline(IChiselHandleRenderer renderer, bool drawEnds)
         {
+            Vector3[] vertices = null;
             if (BrushMeshFactory.GenerateCapsuleVertices(ref settings, ref vertices))
-                DrawOutline(renderer, settings, vertices, drawEnds: true);
+                DrawOutline(renderer, settings, vertices, drawEnds);
         }
+
+        public override void DrawOutline(IChiselHandleRenderer renderer) { DrawOutline(renderer, drawEnds: true); }
+
+        // the vertices its handles are on, kept from one event to the next
+        sealed class EditState { public Vector3[] vertices; }
 
         public override void OnEdit(IChiselHandles handles)
         {
             var baseColor		= handles.color;
             var normal			= Vector3.up;
 
-
-            if (BrushMeshFactory.GenerateCapsuleVertices(ref settings, ref vertices))
+            if (handles.generatorState is not EditState state)
+                handles.generatorState = state = new EditState();
+            if (BrushMeshFactory.GenerateCapsuleVertices(ref settings, ref state.vertices))
             {
                 handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, settings, vertices);
+                handles.DrawCachedOutline(this, static (renderer, capsule) => capsule.DrawOutline(renderer, drawEnds: false));
                 handles.color = baseColor;
             }
+            var vertices = state.vertices;
 
             var topPoint	= normal * (settings.offsetY + settings.height);
             var bottomPoint = normal * (settings.offsetY);
@@ -407,13 +397,11 @@ namespace Chisel.Core
                     settings.diameterZ  = radius2D.x * 2.0f;
                 }
                 // a drag that would make it flat isn't taken
-                if (math.abs(topPoint.y - bottomPoint.y) >= ChiselGeneratorLimits.kMinSize)
+                if (handles.TryGetHeight(bottomPoint.y, topPoint.y, heightDragged, out var height))
                 {
-                    settings.height     = topPoint.y - bottomPoint.y;
+                    settings.height     = height;
                     settings.offsetY    = bottomPoint.y;
-                } else
-                if (heightDragged)
-                    handles.RefuseChange();
+                }
                 settings.topHeight      = topHeight;
                 settings.bottomHeight   = bottomHeight;
             }

@@ -22,6 +22,16 @@ namespace Chisel.Core
             else             low  = math.min(low, high - minSize);
             return (high - low, (low + high) * 0.5f);
         }
+
+        /// <summary>A size after the sizes of the box around it, shown as they were, were typed in: only those typed in
+        /// change. A typed height keeps the sign of the height: built downwards, it stays built downwards</summary>
+        public static float3 TypedSize(float3 size, float3 shown, float3 typed)
+        {
+            if (typed.x != shown.x) size.x = typed.x;
+            if (typed.z != shown.z) size.z = typed.z;
+            if (typed.y != shown.y) size.y = (size.y < 0 ? -1 : 1) * typed.y;
+            return size;
+        }
     }
 
     /// <summary>A generator that names its surfaces, for the inspector</summary>

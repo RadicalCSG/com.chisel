@@ -360,9 +360,31 @@ namespace Chisel.Editors
             LineQuads.AddOutlines(items, matrices, zTestLinesManager.Vertices, noZTestLinesManager.Vertices);
         }
 
+        // Draws the lines cached in a cached outline at once, as drawing them one by one in the space of matrix would. inverse:
+        // matrix's inverse, which puts the camera in that space for the lines drawn only where a side faces it
+        internal void DrawCached(ChiselCachedOutline outline, Matrix4x4 matrix, Matrix4x4 inverse, Camera camera)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+            var hasCamera    = camera != null;
+            var orthographic = hasCamera && camera.orthographic;
+            var view         = !hasCamera ? Vector3.zero
+                             : orthographic ? -inverse.MultiplyVector(camera.transform.forward)
+                                            : inverse.MultiplyPoint(camera.transform.position);
+            var pixelsPerPoint = LineMeshManager.PixelsPerPoint;
+            LineQuads.AddCached(zTestLinesManager.Vertices,   matrix, outline.zTest,   pixelsPerPoint, hasCamera, orthographic, view);
+            LineQuads.AddCached(noZTestLinesManager.Vertices, matrix, outline.noZTest, pixelsPerPoint, hasCamera, orthographic, view);
+        }
+
+        // the corners of the lines drawn with or without depth test since Begin
+        internal NativeList<LineVertex> LineVertices(LineMode lineMode)
+        {
+            return lineMode == LineMode.ZTest ? zTestLinesManager.Vertices : noZTestLinesManager.Vertices;
+        }
+
         public void Begin()
         {
-            zTestLinesManager.Begin();			
+            zTestLinesManager.Begin();
             noZTestLinesManager.Begin();
             pointManager.Begin();
             polygonManager.Begin();

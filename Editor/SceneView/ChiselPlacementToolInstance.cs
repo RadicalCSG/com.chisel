@@ -40,7 +40,7 @@ namespace Chisel.Editors
         }
         
 
-        protected PlacementToolDefinitionType      PlacementToolDefinition
+        protected internal PlacementToolDefinitionType PlacementToolDefinition
         {
             get
             {
@@ -52,19 +52,62 @@ namespace Chisel.Editors
         protected Type                                          generatorType   = typeof(Generator);
         protected ChiselNodeGeneratorComponent<DefinitionType>  generatedComponent;
 
-        readonly static string[] kExcludeProperties = new[] { "m_Script" };
+        /// <summary>The generator made of what is being drawn; null while nothing is</summary>
+        internal ChiselNodeGeneratorComponent<DefinitionType>   DrawnComponent => generatedComponent;
+
+        /// <summary>What the generator being drawn is made of besides the tool's options: what is drawn, in its frame,
+        /// over the model beneath it, with the operation chosen. While it and the options stay the same it isn't made again</summary>
+        protected struct PreviewKey : IEquatable<PreviewKey>
+        {
+            public Bounds               bounds;
+            public float                height;
+            public Matrix4x4            transformation;
+            public ChiselModelComponent modelBeneathCursor;
+            public CSGOperationType?    forceOperation;
+
+            // exactly the same: a change too small to see still changes what is made
+            public bool Equals(PreviewKey other)
+            {
+                return bounds.Equals(other.bounds) && height.Equals(other.height) && transformation.Equals(other.transformation) &&
+                       ReferenceEquals(modelBeneathCursor, other.modelBeneathCursor) && forceOperation == other.forceOperation;
+            }
+            public override bool Equals(object obj) => obj is PreviewKey other && Equals(other);
+            public override int GetHashCode() => HashCode.Combine(bounds, height, transformation, forceOperation);
+        }
+
+        // what the generator being drawn was last made of, and the options it was made with; nothing before it's drawn
+        PreviewKey  previewKey;
+        object[]    previewOptions;
+        bool        hasPreviewKey;
+
+        /// <summary>Whether input or the tool's options differ from what the generator being drawn was last made of; they
+        /// are remembered for the next time</summary>
+        protected bool PreviewChanged(in PreviewKey input)
+        {
+            var optionsChanged = OptionsChanged(PlacementToolDefinition, ref previewOptions);
+            var changed        = optionsChanged || !hasPreviewKey || !input.Equals(previewKey);
+            previewKey    = input;
+            hasPreviewKey = true;
+            return changed;
+        }
+
+        public override void Reset()
+        {
+            base.Reset();
+            hasPreviewKey = false;
+            previewOptions  = null;
+        }
 
         // The placementToolDefinition's properties as the inspector draws them, without a "PlacementToolDefinition"
-        // foldout or a "script" property, the ones with icons together
+        // foldout, the ones with icons together
         void PropertiesGUI()
         {
-            var property = serializedObject.GetIterator();
-            for (var enterChildren = true; property.NextVisible(enterChildren); enterChildren = false)
-            {
-                if (Array.IndexOf(kExcludeProperties, property.name) < 0)
-                    ChiselIconRows.PropertyField(property);
-            }
+            optionFields ??= ChiselPlacementOptions.OptionsOf(typeof(DefinitionType));
+            ForEachShownProperty(serializedObject, optionFields, static property => ChiselIconRows.PropertyField(property));
         }
+
+        // the generator's settings marked [PlacementOption], found when they are first shown
+        System.Reflection.FieldInfo[] optionFields;
 
         public override void OnSceneSettingsGUI()
         {
@@ -320,6 +363,36 @@ namespace Chisel.Editors
 
         #region Settings
 
+        readonly static string[] kExcludeProperties = new[] { "m_Script" };
+        const string kOptionsName  = nameof(ChiselBoundsPlacementTool<ChiselBoxDefinition>.options);
+        const string kSettingsName = nameof(ChiselBoxDefinition.settings);
+
+        /// <summary>The tool's settings as they are shown, in order: its own properties but its script, and of its options
+        /// (ChiselBoundsPlacementTool.options, a generator) only the settings in optionFields, those marked [PlacementOption]</summary>
+        internal static void ForEachShownProperty(SerializedObject tool, System.Reflection.FieldInfo[] optionFields, Action<SerializedProperty> show)
+        {
+            var property = tool.GetIterator();
+            for (var enterChildren = true; property.NextVisible(enterChildren); enterChildren = false)
+            {
+                if (Array.IndexOf(kExcludeProperties, property.name) >= 0)
+                    continue;
+                if (property.name != kOptionsName)
+                {
+                    show(property);
+                    continue;
+                }
+                var settings = property.FindPropertyRelative(kSettingsName);
+                if (settings == null)
+                    continue;
+                foreach (var field in optionFields)
+                {
+                    var option = settings.FindPropertyRelative(field.Name);
+                    if (option != null)
+                        show(option);
+                }
+            }
+        }
+
         protected void LoadValues<T>(T definition) where T : ScriptableObject
         {
             var reflectedValues = GetReflectedValues<T>();
@@ -349,7 +422,7 @@ namespace Chisel.Editors
                         break;
                     }
                 }
-                field.fieldInfo.SetValue(definition, value);
+                field.SetValue(definition, value);
             }
         }
 
@@ -358,7 +431,7 @@ namespace Chisel.Editors
             var reflectedValues = GetReflectedValues<T>();
             foreach (var field in reflectedValues.reflectedFields)
             {
-                var value = field.fieldInfo.GetValue(definition);
+                var value = field.GetValue(definition);
                 switch (value)
                 {
                     case Int32  castValue: EditorPrefs.SetInt(field.settingsName, castValue); break;
@@ -374,6 +447,27 @@ namespace Chisel.Editors
             }
         }
 
+        /// <summary>Whether the tool's options (the values it saves) differ from those in seen, which then holds them: the
+        /// first time, with nothing seen, they do</summary>
+        protected static bool OptionsChanged<T>(T tool, ref object[] seen) where T : ScriptableObject
+        {
+            var fields  = GetReflectedValues<T>().reflectedFields;
+            var changed = seen == null || seen.Length != fields.Length;
+            if (changed)
+                seen = new object[fields.Length];
+            for (int i = 0; i < fields.Length; i++)
+            {
+                var value = fields[i].GetValue(tool);
+                if (!changed && Equals(value, seen[i]))
+                    continue;
+                changed = true;
+                seen[i] = value;
+            }
+            return changed;
+        }
+
+        // A value the tool saves: one of its own fields, or one of the settings of the generator that holds its options
+        // (ChiselBoundsPlacementTool.options) marked [PlacementOption]
         class DefinitionFieldReflection
         {
             public string name;
@@ -383,7 +477,33 @@ namespace Chisel.Editors
             public GUIContent niceName;
 
             public object defaultValue;
+            // the tool's own field, or the setting
             public System.Reflection.FieldInfo fieldInfo;
+            // for a setting: the tool's field with the generator, and the generator's settings
+            public System.Reflection.FieldInfo options;
+            public System.Reflection.FieldInfo settings;
+
+            public object GetValue(object tool)
+            {
+                if (options == null)
+                    return fieldInfo.GetValue(tool);
+                return fieldInfo.GetValue(settings.GetValue(options.GetValue(tool)));
+            }
+
+            // the settings are a struct: changed in a boxed copy, which is then put back
+            public void SetValue(object tool, object value)
+            {
+                if (options == null)
+                {
+                    fieldInfo.SetValue(tool, value);
+                    return;
+                }
+                var definition = options.GetValue(tool);
+                var values     = settings.GetValue(definition);
+                fieldInfo.SetValue(values, value);
+                settings.SetValue(definition, values);
+                options.SetValue(tool, definition);
+            }
         }
 
         internal static string SettingsNameOf<T>(string field) where T : ScriptableObject
@@ -412,8 +532,45 @@ namespace Chisel.Editors
                 var settingsTypeName    = settingsType.FullName;
                 var defaultSettings     = ScriptableObject.CreateInstance<T>();
                 defaultSettings.hideFlags = HideFlags.DontSaveInEditor;
+
+                // saved under the tool's name and its own; under a name with its version when it has a SettingVersion
+                void Add(System.Reflection.FieldInfo field, System.Reflection.FieldInfo options, System.Reflection.FieldInfo generatorSettings)
+                {
+                    var name         = field.Name;
+                    var niceName     = EditorGUIUtility.TrTextContent(ObjectNames.NicifyVariableName(name));
+                    var settingsName = $"{settingsTypeName}.{name}";
+                    var earlierNames = Array.Empty<string>();
+                    var version      = (SettingVersionAttribute)Attribute.GetCustomAttribute(field, typeof(SettingVersionAttribute));
+                    if (version != null && version.version > 0)
+                    {
+                        earlierNames = new string[version.version];
+                        earlierNames[0] = settingsName;
+                        for (int v = 1; v < version.version; v++)
+                            earlierNames[v] = $"{settingsTypeName}.{name}.v{v}";
+                        settingsName = $"{settingsTypeName}.{name}.v{version.version}";
+                    }
+                    var reflected = new DefinitionFieldReflection()
+                    {
+                        name         = name,
+                        niceName     = niceName,
+                        settingsName = settingsName,
+                        earlierNames = earlierNames,
+                        fieldInfo    = field,
+                        options      = options,
+                        settings     = generatorSettings
+                    };
+                    var defaultValue = reflected.GetValue(defaultSettings);
+                    if (defaultValue == null)
+                    {
+                        if (field.FieldType.IsValueType)
+                            defaultValue = Activator.CreateInstance(field.FieldType);
+                    }
+                    reflected.defaultValue = defaultValue;
+                    fieldList.Add(reflected);
+                }
+
                 try
-                { 
+                {
                     var fields = settingsType.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                     foreach (var field in fields)
                     {
@@ -429,35 +586,15 @@ namespace Chisel.Editors
                                 continue;
                         }
 
-                        var name         = field.Name;
-                        var niceName     = EditorGUIUtility.TrTextContent(ObjectNames.NicifyVariableName(name));
-                        var settingsName = $"{settingsTypeName}.{name}";
-                        var earlierNames = Array.Empty<string>();
-                        var version      = (SettingVersionAttribute)Attribute.GetCustomAttribute(field, typeof(SettingVersionAttribute));
-                        if (version != null && version.version > 0)
+                        // the generator holding the tool's options: only its settings that are options are saved
+                        if (typeof(IChiselNodeGenerator).IsAssignableFrom(field.FieldType))
                         {
-                            earlierNames = new string[version.version];
-                            earlierNames[0] = settingsName;
-                            for (int v = 1; v < version.version; v++)
-                                earlierNames[v] = $"{settingsTypeName}.{name}.v{v}";
-                            settingsName = $"{settingsTypeName}.{name}.v{version.version}";
+                            var generatorSettings = ChiselPlacementOptions.SettingsOf(field.FieldType);
+                            foreach (var option in ChiselPlacementOptions.OptionsOf(field.FieldType))
+                                Add(option, field, generatorSettings);
+                            continue;
                         }
-                        var defaultValue = field.GetValue(defaultSettings);
-                        if (defaultValue == null)
-                        {
-                            if (field.FieldType.IsValueType)
-                                defaultValue = Activator.CreateInstance(field.FieldType); 
-                        }
-
-                        fieldList.Add(new DefinitionFieldReflection()
-                        {
-                            name         = name,
-                            niceName     = niceName,
-                            settingsName = settingsName,
-                            earlierNames = earlierNames,
-                            defaultValue = defaultValue,
-                            fieldInfo    = field
-                        });
+                        Add(field, null, null);
                     }
                 }
                 finally

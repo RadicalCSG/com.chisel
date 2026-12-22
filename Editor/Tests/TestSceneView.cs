@@ -54,6 +54,39 @@ namespace Chisel.Editors.Tests
             return s_View;
         }
 
+        /// <summary>Runs the action in a layout and then a repaint of the Scene view, 800 by 600, looking at the origin from
+        /// 5 away, from above and to its side; the action is in Event.current. Fails when it wasn't repainted.</summary>
+        public static void Paint(Action action)
+        {
+            var focused   = EditorWindow.focusedWindow;
+            var sceneView = Open();
+            var repainted = false;
+            void OnSceneGUI(SceneView view)
+            {
+                if (view != sceneView || repainted)
+                    return;
+                repainted = Event.current.type == EventType.Repaint;
+                action();
+            }
+            SceneView.duringSceneGui += OnSceneGUI;
+            try
+            {
+                sceneView.position = new Rect(100, 100, 800, 600);
+                // a new Scene view is turned as the last one was, and the outline of something round depends on it
+                sceneView.LookAt(Vector3.zero, Quaternion.Euler(30, 45, 0), 5, false, true);
+                sceneView.SendEvent(new Event { type = EventType.Layout });
+                sceneView.SendEvent(new Event { type = EventType.Repaint });
+            }
+            finally
+            {
+                SceneView.duringSceneGui -= OnSceneGUI;
+                Close(sceneView);
+                if (focused)
+                    focused.Focus();
+            }
+            NUnit.Framework.Assert.That(repainted, NUnit.Framework.Is.True, "repainted");
+        }
+
         /// <summary>Makes it SceneView.lastActiveSceneView. Unity only does so when a view is told it got the focus, which
         /// it isn't while another application is in front, nor when it already had it.</summary>
         internal static void MakeLastActive(SceneView view)

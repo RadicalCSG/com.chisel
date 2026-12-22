@@ -31,10 +31,6 @@ namespace Chisel.Editors
                                    capsule => capsule.IsElliptical = false);
         }
 
-        internal override bool HasHandle(string setting) => setting is
-            nameof(ChiselCapsule.height) or nameof(ChiselCapsule.topHeight) or nameof(ChiselCapsule.bottomHeight) or
-            nameof(ChiselCapsule.offsetY) or nameof(ChiselCapsule.diameterX);
-
         // a flat top or bottom has no segments
         internal override bool IsUsed(ChiselCapsuleComponent capsule, string setting) => setting switch
         {

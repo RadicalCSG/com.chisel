@@ -17,10 +17,6 @@ namespace Chisel.Editors
             OnGroupedInspector(ChiselStadiumDiagram.Draw);
         }
 
-        internal override bool HasHandle(string setting) => setting is
-            nameof(ChiselStadium.width) or nameof(ChiselStadium.height) or nameof(ChiselStadium.length) or
-            nameof(ChiselStadium.frontLength) or nameof(ChiselStadium.backLength) or nameof(ChiselStadium.origin);
-
         // a flat end has no sides
         internal override bool IsUsed(ChiselStadiumComponent stadium, string setting) => setting switch
         {

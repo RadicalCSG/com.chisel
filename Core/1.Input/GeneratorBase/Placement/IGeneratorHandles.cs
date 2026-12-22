@@ -44,6 +44,28 @@ namespace Chisel.Core
         void DrawLineLoop(float3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f);
         void DrawLineLoop(Vector3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f);
         void DrawLineLoop(float3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f);
+
+        /// <summary>A line on a side of a shape that faces outward, drawn only where that side faces the camera</summary>
+        void DrawFrontFacingLine(Vector3 from, Vector3 to, Vector3 outward, LineMode lineMode, float thickness, float dashSize)
+        {
+            var camera = Camera.current;
+            if (camera != null)
+            {
+                var view = camera.orthographic ? -inverseMatrix.MultiplyVector(camera.transform.forward)
+                                               : inverseMatrix.MultiplyPoint(camera.transform.position) - from;
+                if (math.dot((float3)view, (float3)outward) <= 0)
+                    return;
+            }
+            DrawLine(from, to, lineMode, thickness, dashSize);
+        }
+
+        /// <summary>What draw draws for definition. A renderer can keep the lines it drew, for as long as the definition's
+        /// input hash and the renderer's color stay the same, and draw them again all at once; draw has to depend on nothing
+        /// else, and the same draw is the same instance every time (a lambda that captures nothing)</summary>
+        void DrawCachedOutline<T>(T definition, Action<IChiselHandleRenderer, T> draw) where T : class, IChiselNodeGenerator
+        {
+            draw(this, definition);
+        }
     }
 
     public static class IChiselHandleRendererExtensions
@@ -142,6 +164,18 @@ namespace Chisel.Core
 			var from = new Vector3(bottomCenter.x + outline.x, bottomCenter.y, bottomCenter.z + outline.z);
 			var to   = new Vector3(bottomCenter.x + outline.x, topCenter.y,    bottomCenter.z + outline.z);
 			return handles.DoDistanceMeasurement(ref height, from, to, undoMessage, offsetDirection: new Vector3(outline.x, 0, outline.z).normalized, name: "Height");
+		}
+
+		/// <summary>The height from a bottom to a top after their handles were dragged; false when it would be flat (less
+		/// than ChiselGeneratorLimits.kMinSize either way), which isn't taken: a drag that did that is refused</summary>
+		public static bool TryGetHeight(this IChiselHandles handles, float bottom, float top, bool dragged, out float height)
+		{
+			height = top - bottom;
+			if (math.abs(height) >= ChiselGeneratorLimits.kMinSize)
+				return true;
+			if (dragged)
+				handles.RefuseChange();
+			return false;
 		}
 
 		// the difference in width and depth, in meters, that something round can have from where its sides were drawn
@@ -469,19 +503,18 @@ namespace Chisel.Core
         /// camera</summary>
         public static void RenderFlatLine(this IChiselHandleRenderer renderer, float3 from, float3 to, float3 outward)
         {
-            var camera = Camera.current;
-            if (camera != null)
-            {
-                var view = camera.orthographic ? -renderer.inverseMatrix.MultiplyVector(camera.transform.forward)
-                                               : renderer.inverseMatrix.MultiplyPoint(camera.transform.position) - (Vector3)from;
-                if (math.dot(view, outward) <= 0)
-                    return;
-            }
             var color = renderer.color;
             renderer.color = ChiselHandleColors.Hidden(color);
-            renderer.DrawLine(from, to, LineMode.NoZTest, kHiddenThickness, kHiddenDashSize);
+            renderer.DrawFrontFacingLine(from, to, outward, LineMode.NoZTest, kHiddenThickness, kHiddenDashSize);
             renderer.color = color;
-            renderer.DrawLine(from, to, LineMode.ZTest, kOutlineThickness, kHiddenDashSize);
+            renderer.DrawFrontFacingLine(from, to, outward, LineMode.ZTest, kOutlineThickness, kHiddenDashSize);
+        }
+
+        /// <summary>A generator's outline (<see cref="IChiselNodeGenerator.DrawOutline"/>), from the lines the renderer cached
+        /// of it when it can</summary>
+        public static void DrawGeneratorOutline(this IChiselHandleRenderer renderer, IChiselNodeGenerator definition)
+        {
+            renderer.DrawCachedOutline(definition, static (r, d) => d.DrawOutline(r));
         }
 
         /// <summary>Lines of a generator's outline from each of count points, from startIndex, to the next</summary>

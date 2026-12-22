@@ -23,14 +23,14 @@ namespace Chisel.Core
 		public static ref readonly ChiselHemisphere DefaultSettings => ref kDefaultSettings;
 
 
-		[DistanceValue] public float3   diameterXYZ;
+		[DistanceValue, SceneHandle] public float3   diameterXYZ;
         [Tooltip("What it is made of: rings that come together at a pole, or a cube's sides rounded into it, each a surface of its own")]
-        [EnumToggleButtons] public SphereShape              shape;
-        [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
+        [EnumToggleButtons, PlacementOption] public SphereShape shape;
+        [ConditionalHide(nameof(shape), SphereShape.CubeSphere), PlacementOption]
         public int                      horizontalSegments;
-        [ConditionalHide(nameof(shape), SphereShape.CubeSphere)]
+        [ConditionalHide(nameof(shape), SphereShape.CubeSphere), PlacementOption]
         public int                      verticalSegments;
-        [ConditionalHide(nameof(shape), SphereShape.UVSphere), Tooltip("How many squares each side of the cube is wide, an even number")]
+        [ConditionalHide(nameof(shape), SphereShape.UVSphere), Tooltip("How many squares each side of the cube is wide, an even number"), PlacementOption]
         public int                      cubeSegments;
         [ConditionalHide(nameof(shape), SphereShape.CubeSphere), Tooltip("How the texture lies on its rounded top")]
         [EnumToggleButtons] public DomeLayout               textureLayout;
@@ -114,15 +114,9 @@ namespace Chisel.Core
     }
 
     [Serializable]
-#if UNITY_6000_7_OR_NEWER
-    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-#endif
     public class ChiselHemisphereDefinition : SerializedBrushGenerator<ChiselHemisphere>
     {
         public const string kNodeTypeName = "Hemisphere";
-
-        //[NamedItems("Bottom", overflow = "Side {0}")]
-        //public ChiselSurfaceDefinition  surfaceDefinition;
 
         #region OnEdit
         //
@@ -133,47 +127,37 @@ namespace Chisel.Core
         // BrushMeshFactory.GenerateHemisphereVertices
         internal static void DrawOutline(IChiselHandleRenderer renderer, int sides, int verticalSegments, Vector3[] vertices)
         {
-            var topSegments		= math.max(verticalSegments,    0);
-            var bottomCap		= false;
-            var topCap			= (topSegments    != 0);
-            var extraVertices	= ((topCap) ? 1 : 0) + ((bottomCap) ? 1 : 0);
-            var bottomVertex	= 0;
-            //var topVertex		= (bottomCap) ? 1 : 0;
-            
-            var rings			= (vertices.Length - extraVertices) / sides;
+            // its top, when it has segments, is the first vertex, the pole its last ring goes to
+            var topCap			= verticalSegments > 0;
+            var extraVertices	= topCap ? 1 : 0;
+            var rings			= new VertexRings(extraVertices, sides, (vertices.Length - extraVertices) / sides, lastPole: topCap ? 0 : -1);
             var bottomRing		= 0;
 
             var edgeColor    = renderer.color;
             var segmentColor = ChiselHandleColors.Segment(edgeColor);
 
-            for (int i = 0, j = extraVertices; i < rings; i++, j += sides)
+            for (int i = 0; i < rings.count; i++)
             {
                 renderer.color = (i == bottomRing) ? edgeColor : segmentColor;
-                renderer.RenderOutline(vertices, j, sides);
+                renderer.RenderRing(vertices, rings, i);
             }
 
             renderer.color = segmentColor;
-            for (int k = 0; k < sides; k++)
-            {
-                for (int i = 0, j = extraVertices; i < rings - 1; i++, j += sides)
-                    renderer.RenderLine(vertices[j + k], vertices[j + k + sides]);
-                if (topCap)
-                    renderer.RenderLine(vertices[bottomVertex], vertices[extraVertices + k + ((rings - 1) * sides)]);
-            }
+            renderer.RenderLinesThroughRings(vertices, rings);
             renderer.color = edgeColor;
         }
 
-
-        static Vector3[] vertices = null;
-        readonly static System.Collections.Generic.List<Vector3> cubeLines = new();
 
         public override void DrawOutline(IChiselHandleRenderer renderer)
         {
             if (settings.shape == SphereShape.CubeSphere)
             {
+                var cubeLines = new System.Collections.Generic.List<Vector3>();
                 BrushMeshFactory.GetCubeSphereLines(settings.Cube, 0, settings.CubeRadius, cubeLines);
                 CubeSphereOutline.Draw(renderer, cubeLines);
-            } else
+                return;
+            }
+            Vector3[] vertices = null;
             if (BrushMeshFactory.GenerateHemisphereVertices(ref settings, ref vertices))
                 DrawOutline(renderer, settings.horizontalSegments, settings.verticalSegments, vertices);
         }
@@ -184,7 +168,7 @@ namespace Chisel.Core
             var normal			= Vector3.up;
 
             handles.color = handles.GetStateColor(baseColor, false, false);
-            DrawOutline(handles);
+            handles.DrawGeneratorOutline(this);
             handles.color = baseColor;
             
 
@@ -219,12 +203,9 @@ namespace Chisel.Core
             if (previousModified != handles.modified)
             {
                 var diameter = settings.diameterXYZ;
-                // a drag that would make it flat isn't taken
-                if (math.abs(topPoint.y) >= ChiselGeneratorLimits.kMinSize)
-                    diameter.y = topPoint.y;
-                else
-                if (heightDragged)
-                    handles.RefuseChange();
+                // a drag that would make it flat isn't taken; its base stays where it is
+                if (handles.TryGetHeight(0, topPoint.y, heightDragged, out var height))
+                    diameter.y = height;
                 diameter.x = diameterX;
                 diameter.z = diameterZ;
                 settings.diameterXYZ = diameter;
@@ -234,15 +215,7 @@ namespace Chisel.Core
             var box        = new Bounds(new Vector3(0, settings.diameterXYZ.y * 0.5f, 0), math.abs(settings.diameterXYZ));
             var sizeBefore = box.size;
             if (handles.DoRoundMeasurements(ref box))
-            {
-                // a typed size changes that size alone
-                var size     = box.size;
-                var diameter = settings.diameterXYZ;
-                if (size.x != sizeBefore.x) diameter.x = size.x;
-                if (size.z != sizeBefore.z) diameter.z = size.z;
-                if (size.y != sizeBefore.y) diameter.y = (diameter.y < 0 ? -1 : 1) * size.y;
-                settings.diameterXYZ = diameter;
-            }
+                settings.diameterXYZ = ChiselGeneratorLimits.TypedSize(settings.diameterXYZ, sizeBefore, box.size);
         }
         #endregion
     }

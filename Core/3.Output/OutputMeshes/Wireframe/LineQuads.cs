@@ -63,6 +63,77 @@ namespace Chisel.Core
             new AddOutlinesJob { items = items, matrices = matrices, first = first, second = second }.Run();
         }
 
+        // Adds the lines of a ChiselCachedOutline's batches, transformed by matrix, as the line renderer adds them one by one:
+        // a line with an end that isn't finite is left out, a loop's dashes go on from line to line, and a line drawn where
+        // a side faces the camera only when it does. camera: the camera's position in the space of the lines, or for an
+        // orthographic one the way back along its view; with no camera, every line is drawn
+        public static unsafe void AddCached(NativeList<LineVertex> output, Matrix4x4 matrix, ChiselCachedOutline.Lines lines,
+                                            float pixelsPerPoint, bool hasCamera, bool orthographic, float3 camera)
+        {
+            if (lines.lineCount == 0)
+                return;
+            var start = output.Length;
+            output.ResizeUninitialized(start + lines.lineCount * 4);
+            float4x4 m = matrix;
+            int written;
+            fixed (float3* pointPtr = lines.points)
+            fixed (float3* normalPtr = lines.normals)
+            fixed (LineBatch* batchPtr = lines.batches)
+                written = WriteCached(&m, batchPtr, lines.batchCount, pointPtr, normalPtr, pixelsPerPoint,
+                                      hasCamera, orthographic, &camera, output.GetUnsafePtr() + start);
+            output.ResizeUninitialized(start + written);
+        }
+
+        // Writes the corners of the batches' lines and returns how many
+        [BurstCompile(FloatMode = FloatMode.Strict)]
+        internal static unsafe int WriteCached(float4x4* matrix, LineBatch* batches, int batchCount, float3* points, float3* normals,
+                                               float pixelsPerPoint, bool hasCamera, bool orthographic, float3* camera, LineVertex* output)
+        {
+            int n = 0;
+            for (int i = 0; i < batchCount; i++)
+            {
+                var batch         = batches[i];
+                var thickness     = batch.thickness * pixelsPerPoint;
+                var left          = -thickness;
+                var right         =  thickness;
+                var isLoop        = (batch.flags & LineBatch.kLoop)        != 0;
+                var isFrontFacing = (batch.flags & LineBatch.kFrontFacing) != 0 && hasCamera;
+                var dashFrom      = 0.0f;
+                for (int l = batch.start; l < batch.start + batch.count; l++)
+                {
+                    var from = points[l * 2 + 0];
+                    if (isFrontFacing)
+                    {
+                        var view = orthographic ? *camera : *camera - from;
+                        if (math.dot(view, normals[l]) <= 0)
+                            continue;
+                    }
+                    var a = MultiplyPoint(matrix, from);
+                    var b = MultiplyPoint(matrix, points[l * 2 + 1]);
+                    if (!math.all(math.isfinite(a)) || !math.all(math.isfinite(b)))
+                        continue;
+                    var dashTo  = isLoop ? dashFrom + Length(b - a) : 0;
+                    var offsetA = isLoop ? dashFrom : 0;
+                    output[n++] = new LineVertex { position = b, color = batch.color, other = a, side = new float4(left,  batch.dashSize, dashTo, 0) };
+                    output[n++] = new LineVertex { position = b, color = batch.color, other = a, side = new float4(right, batch.dashSize, dashTo, 0) };
+                    output[n++] = new LineVertex { position = a, color = batch.color, other = b, side = new float4(left,  batch.dashSize, offsetA, 0) };
+                    output[n++] = new LineVertex { position = a, color = batch.color, other = b, side = new float4(right, batch.dashSize, offsetA, 0) };
+                    dashFrom = dashTo;
+                }
+            }
+            return n;
+        }
+
+        // Vector3.magnitude, as the runtime Unity uses runs it
+        static float Length(float3 v)
+        {
+#if ENABLE_MONO
+            return (float)math.sqrt((double)v.x * v.x + (double)v.y * v.y + (double)v.z * v.z);
+#else
+            return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+#endif
+        }
+
         // The bounds of the positions of count corners from start on
         public static unsafe Bounds BoundsOf(NativeArray<LineVertex> vertices, int start, int count)
         {

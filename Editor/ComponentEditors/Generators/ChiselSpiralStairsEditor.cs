@@ -87,12 +87,6 @@ namespace Chisel.Editors
             });
         }
 
-        internal override bool HasHandle(string setting) => setting is
-            nameof(ChiselSpiralStairs.origin) or nameof(ChiselSpiralStairs.height) or
-            nameof(ChiselSpiralStairs.outerDiameter) or nameof(ChiselSpiralStairs.innerDiameter) or
-            nameof(ChiselSpiralStairs.startAngle) or nameof(ChiselSpiralStairs.rotation) or
-            nameof(ChiselSpiralStairs.winding);
-
         internal override bool IsUsed(ChiselSpiralStairsComponent component, string setting)
         {
             static bool Above(StairsSideType side) => side is StairsSideType.Up   or StairsSideType.DownAndUp;

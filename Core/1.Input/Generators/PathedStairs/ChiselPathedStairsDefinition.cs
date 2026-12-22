@@ -399,7 +399,7 @@ namespace Chisel.Core
 
             var color  = handles.color;
             var hidden = ChiselHandleColors.Hidden(color);
-            DrawOutline(handles, in path);
+            handles.DrawGeneratorOutline(this);
 
             // on every cutting plane the slope of the steps is dragged across itself to move them up or down: they keep their
             // size, so there are fewer or more of them

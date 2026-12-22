@@ -1,30 +1,16 @@
-﻿using System;
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Chisel.Core
 {
     [ChiselPlacementTool(name: ChiselCapsuleDefinition.kNodeTypeName, group: ChiselToolGroups.kBasePrimitives)]
     public sealed class ChiselCapsulePlacementTool : ChiselBoundsPlacementTool<ChiselCapsuleDefinition>
     {
-        public int topSegments		= ChiselCapsule.DefaultSettings.topSegments;
-        public int bottomSegments	= ChiselCapsule.DefaultSettings.bottomSegments;
-        public int sides			= ChiselCapsule.DefaultSettings.sides;
-
-
         // saved before drawn from its center
         [ToggleFlags(includeFlags: (int)(PlacementFlags.SameLengthXZ | PlacementFlags.GenerateFromCenterY | PlacementFlags.GenerateFromCenterXZ))]
         [SettingVersion(1)]
         public PlacementFlags placement = PlacementFlags.SameLengthXZ;
         public override PlacementFlags PlacementFlags => placement;
 
-
-        public override void OnCreate(ref ChiselCapsuleDefinition definition) 
-        {
-            ref var settings = ref definition.settings;
-            settings.sides           = sides;
-            settings.topSegments     = topSegments;
-            settings.bottomSegments  = bottomSegments;
-        }
 
         public override void OnUpdate(ref ChiselCapsuleDefinition definition, Bounds bounds)
         {
@@ -42,29 +28,20 @@ namespace Chisel.Core
             settings.diameterZ    = bounds.size[(int)Axis.Z];
         }
 
-        // the capsule that is made in the box, its rings and end loops in its base's outline, as the cylinder is; its
-        // vertices are where it stands, put in the box by the matrix
-        public override void OnPaint(IChiselHandles handles, Bounds bounds)
+        // the capsule that is made in the box, its rings and end loops in its base's outline, as the cylinder is; it
+        // stands on the middle of the box's bottom
+        public override void OnPaint(IChiselHandles handles, Bounds bounds, ChiselCapsuleDefinition definition)
         {
-            if (PaintRoundBase(handles, bounds, sides))
+            if (PaintRoundBase(handles, bounds, options.settings.sides))
                 return;
-            previewDefinition ??= new ChiselCapsuleDefinition();
-            previewDefinition.settings = ChiselCapsule.DefaultSettings;
-            OnCreate(ref previewDefinition);
-            OnUpdate(ref previewDefinition, bounds);
-            ref var settings = ref previewDefinition.settings;
-            settings.Validate();
-            if (BrushMeshFactory.GenerateCapsuleVertices(ref settings, ref previewVertices))
+            if (definition != null)
             {
                 var matrix = handles.matrix;
                 handles.matrix = matrix * Matrix4x4.Translate(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
-                ChiselCapsuleDefinition.DrawOutline(handles, settings, previewVertices, drawEnds: true);
+                handles.DrawGeneratorOutline(definition);
                 handles.matrix = matrix;
             }
             handles.DoRoundMeasurements(ref bounds);
         }
-
-        [NonSerialized] ChiselCapsuleDefinition previewDefinition;
-        [NonSerialized] Vector3[] previewVertices;
     }
 }

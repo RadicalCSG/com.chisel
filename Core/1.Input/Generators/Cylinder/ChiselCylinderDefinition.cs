@@ -39,7 +39,7 @@ namespace Chisel.Core
         };
 		public static ref readonly ChiselCylinder DefaultSettings => ref kDefaultSettings;
 
-		[EnumToggleButtons] public CylinderShapeType type;
+		[EnumToggleButtons, PlacementOption] public CylinderShapeType type;
         [UnityEngine.Serialization.FormerlySerializedAs("isEllipsoid")]
         [BoolToggleIcons("Outline", "outline_circle", "Round: as wide in every direction", "outline_ellipse", "Elliptical: a width and a depth of its own")]
         public bool     isElliptical;
@@ -47,12 +47,12 @@ namespace Chisel.Core
                          "corners_on_circle", "Off: its corners are on a circle, or an ellipse, of its size, and its flat sides stay inside that. Click to stretch it to its full width and depth",
                          "fit_to_bounds", "On: stretched to its full width and depth, whatever its number of sides. Click to keep its corners on a circle, or an ellipse", singleButton: true)]
         public bool     fitToBounds;
-        public int      sides;
+        [PlacementOption] public int sides;
 
         // a conical frustum's top: its width and, when elliptical, its depth on the same row
         [ConditionalName("Top Diameter"),
             ConditionalHide(nameof(type), CylinderShapeType.Cone, CylinderShapeType.Cylinder),
-            ConditionalPair(nameof(topDiameterZ), nameof(isElliptical)), DistanceValue]
+            ConditionalPair(nameof(topDiameterZ), nameof(isElliptical)), DistanceValue, SceneHandle]
         public float    topDiameterX;
         [HideInInspector, DistanceValue]
         public float    topDiameterZ;
@@ -60,13 +60,13 @@ namespace Chisel.Core
         // "Bottom Diameter" for a conical frustum, else "Diameter": its width and, when elliptical, its depth on the same row
         [ConditionalNamePart("{bottom}", "Bottom ", "", nameof(type), CylinderShapeType.Cone, CylinderShapeType.Cylinder),
             ConditionalName("{bottom}Diameter"),
-            ConditionalPair(nameof(bottomDiameterZ), nameof(isElliptical)), DistanceValue]
+            ConditionalPair(nameof(bottomDiameterZ), nameof(isElliptical)), DistanceValue, SceneHandle]
         public float    bottomDiameterX;
         [HideInInspector, DistanceValue]
         public float    bottomDiameterZ;
 
-        [DistanceValue] public float height;
-        [DistanceValue] public float bottomOffset;
+        [DistanceValue, SceneHandle] public float height;
+        [DistanceValue, SceneHandle] public float bottomOffset;
 
         // 1: each surface holds its own uvs, and the cylinder lays out its caps and sides on top of them when it is
         // built. 0, saved before: the surfaces hold the layout itself
@@ -441,9 +441,6 @@ namespace Chisel.Core
     {
         public const string kNodeTypeName = "Cylinder";
 
-        //[NamedItems("Top", "Bottom", overflow = "Side {0}")]
-        //public ChiselSurfaceDefinition surfaceDefinition;
-
         #region OnEdit
         //
         //
@@ -480,9 +477,6 @@ namespace Chisel.Core
             public IChiselHandle[] bottomHandles;
             public IChiselEllipsoidHandle[] topRadiusHandles;
             public IChiselEllipsoidHandle[] bottomRadiusHandles;
-
-            // its corners as it is built
-            public Vector3[] vertices;
 
             public float topY;
             public float bottomY;
@@ -633,17 +627,19 @@ namespace Chisel.Core
         internal static void DrawOutline(IChiselHandleRenderer renderer, in ChiselCylinder settings, Vector3[] vertices)
         {
             var sides = settings.sides;
-            for (int ring = 0; ring < 2; ring++)
+            var rings = new VertexRings(0, sides, 2);
+            for (int ring = 0; ring < rings.count; ring++)
             {
                 // a cone's tip has no edges
-                if (vertices[ring * sides] != vertices[ring * sides + 1])
-                    renderer.RenderOutline(vertices, ring * sides, sides);
+                if (vertices[rings.Start(ring)] != vertices[rings.Start(ring) + 1])
+                    renderer.RenderRing(vertices, rings, ring);
             }
-            var isWarped = settings.IsWarped();
+            renderer.RenderLinesThroughRings(vertices, rings);
+            if (!settings.IsWarped())
+                return;
             for (int i = 0; i < sides; i++)
             {
-                renderer.RenderLine(vertices[i], vertices[sides + i]);
-                if (isWarped && BrushMeshFactory.TryGetConicalFrustumFold(vertices, sides, i, out var from, out var to))
+                if (BrushMeshFactory.TryGetConicalFrustumFold(vertices, sides, i, out var from, out var to))
                     renderer.RenderLine(from, to);
             }
         }
@@ -670,9 +666,8 @@ namespace Chisel.Core
 
             // Its edges, subtle: its corners are a little outside the smooth ellipses that are dragged, which have its size
             var baseColor = handles.color;
-            settings.GetVertices(ref cylinderHandles.vertices);
             handles.color = ChiselHandleColors.Subtle(handles.GetStateColor(baseColor, false, false));
-            DrawOutline(handles, settings, cylinderHandles.vertices);
+            handles.DrawGeneratorOutline(this);
             handles.color = baseColor;
 
             // Render vertical lines at the horizon of the cylinder
@@ -709,14 +704,13 @@ namespace Chisel.Core
                 var topY    = Vector3.Dot(Vector3.up, cylinderHandles.topPoint);
                 var bottomY = Vector3.Dot(Vector3.up, cylinderHandles.bottomPoint);
                 // a drag that would make it flat isn't taken
-                if (math.abs(topY - bottomY) >= ChiselGeneratorLimits.kMinSize)
+                if (handles.TryGetHeight(bottomY, topY, dragged: true, out var height))
                 {
                     cylinderHandles.topY    = topY;
                     cylinderHandles.bottomY = bottomY;
-                    settings.height         = topY - bottomY;
+                    settings.height         = height;
                     settings.bottomOffset   = bottomY;
-                } else
-                    handles.RefuseChange();
+                }
             }
 
 

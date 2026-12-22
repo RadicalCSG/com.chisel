@@ -44,6 +44,14 @@ namespace Chisel.Editors
         public void DrawLineLoop(float3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1, float dashSize = 0) => handles.DrawLineLoop(points, lineMode, thickness, dashSize);
         public void DrawLineLoop(Vector3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1, float dashSize = 0) => handles.DrawLineLoop(points, startIndex, length, lineMode, thickness, dashSize);
         public void DrawLineLoop(float3[] points, int startIndex, int length, LineMode lineMode = LineMode.NoZTest, float thickness = 1, float dashSize = 0) => handles.DrawLineLoop(points, startIndex, length, lineMode, thickness, dashSize);
+        // cached by the wrapped handles, drawn as these draw
+        public void DrawCachedOutline<T>(T definition, System.Action<IChiselHandleRenderer, T> draw) where T : class, IChiselNodeGenerator
+        {
+            if (handles is ChiselEditorHandles editorHandles)
+                editorHandles.DrawCachedOutline(definition, draw, this);
+            else
+                draw(this, definition);
+        }
 
         public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, Color color, float startAngle = 0, float angles = 360) => handles.CreateCircleHandle(center, normal, diameter, color, startAngle, angles);
         public IChiselCircleHandle CreateCircleHandle(Vector3 center, Vector3 normal, float diameter, float startAngle = 0, float angles = 360) => handles.CreateCircleHandle(center, normal, diameter, startAngle, angles);

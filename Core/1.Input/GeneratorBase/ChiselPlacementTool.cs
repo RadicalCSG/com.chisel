@@ -37,11 +37,45 @@ namespace Chisel.Core
         /// it is round (a box is a cube at 1, a hemisphere round at 0.5)</summary>
         public virtual float HeightOfLongestSide => 1.0f;
         public abstract PlacementFlags PlacementFlags { get; }
+
+        /// <summary>The tool's options: of these settings only those marked [PlacementOption] are used, shown and saved.
+        /// They start as a reset generator's</summary>
+        public PlacementToolType options = ChiselPlacementOptions.Defaults<PlacementToolType>();
+
+        /// <summary>What a generator gets from the tool besides its options and the box, e.g. settings that depend on how
+        /// the tool places it</summary>
         public virtual void OnCreate(ref PlacementToolType definition) { }
         public abstract void OnUpdate(ref PlacementToolType definition, Bounds bounds);
-        /// <summary>Draws what is being placed as it is drawn while it's edited, with the sizes that are drawn. The handles
-        /// only show: nothing drawn with them can be dragged or typed in</summary>
-        public abstract void OnPaint(IChiselHandles handles, Bounds bounds);
+        /// <summary>Draws what is being placed as it is drawn while it's edited, with the sizes that are drawn: definition
+        /// is the generator as it is made of the box (Place), null before anything is drawn. The handles only show: nothing
+        /// drawn with them can be dragged or typed in</summary>
+        public abstract void OnPaint(IChiselHandles handles, Bounds bounds, PlacementToolType definition);
+
+        /// <summary>The generator as it is made of this box with these options: reset, given the options and then OnCreate,
+        /// then the box (OnUpdate). Not validated: drawn flat (IsFlat) it isn't made, and is shown as drawn</summary>
+        public void Place(ref PlacementToolType definition, Bounds bounds)
+        {
+            definition.Reset();
+            ChiselPlacementOptions.Copy(options, ref definition);
+            OnCreate(ref definition);
+            OnUpdate(ref definition, bounds);
+        }
+
+        /// <summary>The generator as it is shown while this box is drawn (OnPaint): made of it (Place), and validated unless
+        /// the box is flat (IsFlat)</summary>
+        public void PlacePreview(ref PlacementToolType definition, Bounds bounds)
+        {
+            Place(ref definition, bounds);
+            if (!IsFlat(bounds))
+                definition.Validate();
+        }
+
+        /// <summary>Thinner than MinimumSize along an axis, what is drawn can't be built</summary>
+        public bool IsFlat(Bounds bounds)
+        {
+            var size = bounds.size;
+            return Mathf.Abs(size.x) < MinimumSize || Mathf.Abs(size.y) < MinimumSize || Mathf.Abs(size.z) < MinimumSize;
+        }
 
         /// <summary>While its base is drawn, thinner than it can be built: its base's outline with segments sides, as a
         /// cylinder's (its own outline would lie flat as rings and spokes). True when it was drawn.</summary>

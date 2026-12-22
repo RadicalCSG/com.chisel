@@ -27,18 +27,18 @@ namespace Chisel.Core
         };
 		public static ref readonly ChiselStadium DefaultSettings => ref kDefaultSettings;
 
-		[DistanceValue] public float                width;        
-        [DistanceValue] public float                height;
-        [DistanceValue] public float                length;
+		[DistanceValue, SceneHandle] public float                width;        
+        [DistanceValue, SceneHandle] public float                height;
+        [DistanceValue, SceneHandle] public float                length;
 
         // its rounded ends: the front is towards +z, as its surfaces are named
-        [UnityEngine.Serialization.FormerlySerializedAs("bottomLength")] [DistanceValue] public float frontLength;
-        [UnityEngine.Serialization.FormerlySerializedAs("topLength")]    [DistanceValue] public float backLength;
-        [UnityEngine.Serialization.FormerlySerializedAs("bottomSides")]  public int   frontSides;
-        [UnityEngine.Serialization.FormerlySerializedAs("topSides")]     public int   backSides;
+        [UnityEngine.Serialization.FormerlySerializedAs("bottomLength")] [DistanceValue, SceneHandle] public float frontLength;
+        [UnityEngine.Serialization.FormerlySerializedAs("topLength")]    [DistanceValue, SceneHandle] public float backLength;
+        [UnityEngine.Serialization.FormerlySerializedAs("bottomSides"), PlacementOption]  public int   frontSides;
+        [UnityEngine.Serialization.FormerlySerializedAs("topSides"), PlacementOption]     public int   backSides;
 
         // the middle of its base, so a side can be moved without the one opposite it
-        [Tooltip("Where the middle of its base is, from the object's position"), DistanceValue]
+        [Tooltip("Where the middle of its base is, from the object's position"), DistanceValue, SceneHandle]
         public float3               origin;
 
         #region Properties
@@ -126,9 +126,6 @@ namespace Chisel.Core
     public class ChiselStadiumDefinition : SerializedBrushGenerator<ChiselStadium>
     {
         public const string kNodeTypeName = "Stadium";
-
-        //[NamedItems(overflow = "Surface {0}")]
-        //public ChiselSurfaceDefinition  surfaceDefinition;
 
         #region OnEdit
         //
@@ -246,6 +243,14 @@ namespace Chisel.Core
             DrawOutline(renderer, this, vertices);
         }
 
+        // its lines up its sides, without its ends: those are drawn with the handles when it's edited
+        void DrawSides(IChiselHandleRenderer renderer)
+        {
+            Vector3[] vertices = null;
+            if (BrushMeshFactory.GenerateStadiumVertices(this, ref vertices))
+                DrawOutline(renderer, this, vertices);
+        }
+
         public override void OnEdit(IChiselHandles handles)
         {
             var baseColor       = handles.color;
@@ -257,7 +262,7 @@ namespace Chisel.Core
             if (BrushMeshFactory.GenerateStadiumVertices(this, ref vertices))
             {
                 handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, this, vertices);
+                handles.DrawCachedOutline(this, static (renderer, stadium) => stadium.DrawSides(renderer));
                 handles.color = baseColor;
             }
 
@@ -343,14 +348,10 @@ namespace Chisel.Core
 
             // the side opposite the dragged one stays where it is; a drag that would make it flat isn't taken, and its
             // sides can't be dragged through each other
-            if (heightDragged)
+            if (heightDragged && handles.TryGetHeight(bottomPoint.y, topPoint.y, dragged: true, out var newHeight))
             {
-                if (math.abs(topPoint.y - bottomPoint.y) >= ChiselGeneratorLimits.kMinSize)
-                {
-                    settings.height   = topPoint.y - bottomPoint.y;
-                    settings.origin.y = bottomPoint.y;
-                } else
-                    handles.RefuseChange();
+                settings.height   = newHeight;
+                settings.origin.y = bottomPoint.y;
             }
             if (leftDragged || rightDragged)
                 (settings.width, settings.origin.x) = ChiselGeneratorLimits.SizeAndMiddle(rightPoint.x, leftPoint.x, ChiselStadium.kMinDiameter, highDragged: leftDragged);
@@ -369,10 +370,8 @@ namespace Chisel.Core
             var sizeBefore = box.size;
             if (handles.DoBoxMeasurements(ref box))
             {
-                var size = box.size;
-                if (size.x != sizeBefore.x) settings.width  = size.x;
-                if (size.z != sizeBefore.z) settings.length = size.z;
-                if (size.y != sizeBefore.y) settings.height = (settings.height < 0 ? -1 : 1) * size.y;
+                var typed = ChiselGeneratorLimits.TypedSize(new float3(settings.width, settings.height, settings.length), sizeBefore, box.size);
+                (settings.width, settings.height, settings.length) = (typed.x, typed.y, typed.z);
             }
         }
         #endregion

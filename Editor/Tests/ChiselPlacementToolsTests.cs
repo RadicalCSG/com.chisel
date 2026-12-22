@@ -2,6 +2,7 @@ using System.Linq;
 
 using Chisel.Components;
 using Chisel.Core;
+using Chisel.Core.Tests;
 
 using NUnit.Framework;
 
@@ -179,7 +180,15 @@ namespace Chisel.Editors.Tests
             AssertIsMadeInItsOutline<ChiselSpherePlacementTool, ChiselSphereDefinition, ChiselSphereComponent>(height, fromMiddle);
         }
 
-        static void AssertIsMadeInItsOutline<ToolDefinition, Definition, Component>(float height, bool fromMiddle)
+        // a cube sphere too, which is drawn from its own lines
+        [Test]
+        public void ACubeSphere_IsMadeInTheOutlineShown([Values(3f, -3f)] float height, [Values] bool fromMiddle)
+        {
+            AssertIsMadeInItsOutline<ChiselSpherePlacementTool, ChiselSphereDefinition, ChiselSphereComponent>(height, fromMiddle, tool => tool.options.settings.shape = SphereShape.CubeSphere);
+        }
+
+        // options: set on the create tool's options and on the tool painting, and taken back after
+        static void AssertIsMadeInItsOutline<ToolDefinition, Definition, Component>(float height, bool fromMiddle, System.Action<ToolDefinition> options = null)
             where ToolDefinition : ChiselBoundsPlacementTool<Definition>
             where Definition     : IChiselNodeGenerator, new()
             where Component      : ChiselNodeGeneratorComponent<Definition>
@@ -189,13 +198,16 @@ namespace Chisel.Editors.Tests
             var activeModel = ChiselModelManager.Instance.ActiveModel;
             var model       = Model(subtractiveWorkflow: false);
             var toolDefinition = ScriptableObject.CreateInstance<ToolDefinition>();
+            var optionsBefore  = EditorJsonUtility.ToJson(tool.PlacementToolDefinition);
+            options?.Invoke(toolDefinition);
+            options?.Invoke(tool.PlacementToolDefinition);
             Undo.IncrementCurrentGroup();
             try
             {
                 var frame  = Matrix4x4.TRS(new Vector3(5, 2, -3), Quaternion.Euler(30, 40, 0), Vector3.one);
                 var bounds = new Bounds(fromMiddle ? Vector3.zero : new Vector3(0, height * 0.5f, 0), new Vector3(8, height, 8));
                 var shown  = new Chisel.Core.Tests.FakeChiselHandles { matrix = frame };
-                toolDefinition.OnPaint(shown, bounds);
+                toolDefinition.Paint(shown, bounds);
 
                 var made   = tool.Create(frame, bounds, height, model, fromMiddle ? PlacementFlags.GenerateFromCenterY : PlacementFlags.None);
                 var edited = new Chisel.Core.Tests.FakeChiselHandles { matrix = made.transform.localToWorldMatrix };
@@ -208,6 +220,7 @@ namespace Chisel.Editors.Tests
             }
             finally
             {
+                EditorJsonUtility.FromJsonOverwrite(optionsBefore, tool.PlacementToolDefinition);
                 Object.DestroyImmediate(toolDefinition);
                 tool.StopDrawing();
                 Object.DestroyImmediate(model.gameObject);
@@ -392,6 +405,117 @@ namespace Chisel.Editors.Tests
             finally { Object.DestroyImmediate(tool); }
         }
 
+        // Drawn over and over at the same place (mouse moves that snap to the same point, repaints), the generator isn't
+        // made again; what is drawn, its frame or an option changing, it is. Made again, what is
+        // shown and what is made lose the sides marked on them
+        [Test]
+        public void AGeneratorDrawnAgainUnchanged_IsNotMadeAgain()
+        {
+            var tool        = ChiselGeneratorManager.s_GeneratorModes.OfType<ChiselBoundsPlacementToolInstance<ChiselCylinderPlacementTool, ChiselCylinderDefinition, ChiselCylinderComponent>>().FirstOrDefault();
+            Assert.That(tool, Is.Not.Null, "the cylinder's create tool");
+            var activeModel = ChiselModelManager.Instance.ActiveModel;
+            var model       = Model(subtractiveWorkflow: false);
+            var options     = tool.PlacementToolDefinition.options;
+            var sidesBefore = options.settings.sides;
+            tool.Reset();
+            Undo.IncrementCurrentGroup();
+            try
+            {
+                const int kMarked = 99;
+                options.settings.sides = 8;
+                var frame  = Matrix4x4.Translate(new Vector3(1, 0, 2));
+                var bounds = new Bounds(new Vector3(0, 1, 0), new Vector3(2, 2, 3));
+                tool.Draw(frame, bounds, 2, model, PlacementFlags.None);
+                Assert.That(tool.DrawnComponent, Is.Not.Null, "made");
+
+                void Mark()
+                {
+                    tool.DrawnDefinition.settings.sides              = kMarked;
+                    tool.DrawnComponent.definition.settings.sides    = kMarked;
+                }
+                bool MadeAgain()
+                {
+                    var shown = tool.DrawnDefinition.settings.sides != kMarked;
+                    var made  = tool.DrawnComponent.definition.settings.sides != kMarked;
+                    Assert.That(made, Is.EqualTo(shown), "what is shown and what is made, alike");
+                    return made;
+                }
+
+                Mark();
+                tool.Draw(frame, bounds, 2, model, PlacementFlags.None);
+                tool.Draw(frame, bounds, 2, model, PlacementFlags.None);
+                Assert.That(MadeAgain(), Is.False, "unchanged");
+
+                bounds.size = new Vector3(2, 3, 3);
+                tool.Draw(frame, bounds, 3, model, PlacementFlags.None);
+                Assert.That(MadeAgain(), Is.True, "drawn higher");
+
+                Mark();
+                frame = Matrix4x4.Translate(new Vector3(1, 1, 2));
+                tool.Draw(frame, bounds, 3, model, PlacementFlags.None);
+                Assert.That(MadeAgain(), Is.True, "its frame moved");
+
+                Mark();
+                options.settings.sides = 12;
+                tool.Draw(frame, bounds, 3, model, PlacementFlags.None);
+                Assert.That(MadeAgain(), Is.True, "an option changed");
+                Assert.That(tool.DrawnComponent.definition.settings.sides, Is.EqualTo(12));
+            }
+            finally
+            {
+                options.settings.sides = sidesBefore;
+                tool.StopDrawing();
+                Object.DestroyImmediate(model.gameObject);
+                if (activeModel)
+                    ChiselModelManager.Instance.ActiveModel = activeModel;
+            }
+        }
+
+        // An option changed while it's drawn changes what is shown and what is made alike: the outline shown is that of
+        // the generator made
+        [Test]
+        public void AnOptionChangedWhileDrawing_ChangesWhatIsShownAndMade()
+        {
+            var tool        = ChiselGeneratorManager.s_GeneratorModes.OfType<ChiselBoundsPlacementToolInstance<ChiselCylinderPlacementTool, ChiselCylinderDefinition, ChiselCylinderComponent>>().FirstOrDefault();
+            Assert.That(tool, Is.Not.Null, "the cylinder's create tool");
+            var activeModel = ChiselModelManager.Instance.ActiveModel;
+            var model       = Model(subtractiveWorkflow: false);
+            var options     = tool.PlacementToolDefinition.options;
+            var sidesBefore = options.settings.sides;
+            tool.Reset();
+            Undo.IncrementCurrentGroup();
+            try
+            {
+                var frame  = Matrix4x4.identity;
+                var bounds = new Bounds(new Vector3(0, 1, 0), new Vector3(2, 2, 2));
+                options.settings.sides = 8;
+                tool.Draw(frame, bounds, 2, model, PlacementFlags.None);
+                options.settings.sides = 12;
+                tool.Draw(frame, bounds, 2, model, PlacementFlags.None);
+
+                var made  = tool.DrawnComponent;
+                var shown = tool.DrawnDefinition;
+                Assert.That(made, Is.Not.Null, "made");
+                Assert.That(shown, Is.Not.Null, "shown");
+                Assert.That(made.definition.settings.sides, Is.EqualTo(12), "made");
+                Assert.That(shown.settings.sides, Is.EqualTo(12), "shown");
+
+                var madeLines  = new ChiselOutlineLines();
+                var shownLines = new ChiselOutlineLines();
+                madeLines.Add(made.definition);
+                shownLines.Add(shown);
+                Assert.That(shownLines.points, Is.EqualTo(madeLines.points));
+            }
+            finally
+            {
+                options.settings.sides = sidesBefore;
+                tool.StopDrawing();
+                Object.DestroyImmediate(model.gameObject);
+                if (activeModel)
+                    ChiselModelManager.Instance.ActiveModel = activeModel;
+            }
+        }
+
         // the way spiral stairs wind is chosen in the create tool's settings, which show what the tool serializes
         [Test]
         public void SpiralStairs_WindingIsAPlacementSetting()
@@ -400,11 +524,66 @@ namespace Chisel.Editors.Tests
             try
             {
                 using var settings = new SerializedObject(tool);
-                var winding = settings.FindProperty(nameof(ChiselSpiralStairsPlacementTool.winding));
+                var winding = settings.FindProperty($"{nameof(ChiselSpiralStairsPlacementTool.options)}.{nameof(ChiselSpiralStairsDefinition.settings)}.{nameof(ChiselSpiralStairs.winding)}");
                 Assert.That(winding, Is.Not.Null, "no winding setting");
                 Assert.That(winding.propertyType, Is.EqualTo(SerializedPropertyType.Enum));
             }
             finally { Object.DestroyImmediate(tool); }
+        }
+
+        // of the generator's settings the create tool's settings show only its options, then the tool's own
+        [Test]
+        public void ATool_ShowsItsOptionsAndItsOwnSettings()
+        {
+            var tool = Tool<ChiselCapsulePlacementTool>();
+            try
+            {
+                using var settings = new SerializedObject(tool);
+                var shown = new System.Collections.Generic.List<string>();
+                ChiselPlacementToolInstance.ForEachShownProperty(settings, ChiselPlacementOptions.OptionsOf(typeof(ChiselCapsuleDefinition)),
+                                                                 property => shown.Add(property.propertyPath));
+                Assert.That(shown, Is.EqualTo(new[] { "options.settings.sides", "options.settings.topSegments", "options.settings.bottomSegments", "placement" }));
+            }
+            finally { Object.DestroyImmediate(tool); }
+        }
+
+        // every create tool's settings draw, its options among them
+        [Test]
+        public void ItsSettingsDraw_ForEveryCreateTool()
+        {
+            foreach (var tool in ChiselGeneratorManager.s_GeneratorModes)
+                GUIEventWindow.Run(new Event { type = EventType.Layout }, tool.OnSceneSettingsGUI);
+        }
+
+        // an option is saved when its tool is left, under the tool's name and its own, and is back when it's chosen again
+        [Test]
+        public void AnOption_IsSavedAndLoaded()
+        {
+            var tool = ChiselGeneratorManager.s_GeneratorModes.OfType<ChiselBoundsPlacementToolInstance<ChiselCapsulePlacementTool, ChiselCapsuleDefinition, ChiselCapsuleComponent>>().FirstOrDefault();
+            Assert.That(tool, Is.Not.Null, "the capsule's create tool");
+            var key = typeof(ChiselCapsulePlacementTool).FullName + ".sides";
+            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselCapsulePlacementTool>("sides"),  Is.EqualTo(key));
+            Assert.That(ChiselPlacementToolInstance.SettingsNameOf<ChiselCapsulePlacementTool>("height"), Is.Null, "not an option");
+
+            var hadKey      = EditorPrefs.HasKey(key);
+            var savedSides  = EditorPrefs.GetInt(key);
+            var sidesBefore = tool.PlacementToolDefinition.options.settings.sides;
+            try
+            {
+                tool.PlacementToolDefinition.options.settings.sides = 7;
+                tool.OnDeactivate();
+                tool.PlacementToolDefinition.options.settings.sides = 3;
+                tool.OnActivate();
+                Assert.That(tool.PlacementToolDefinition.options.settings.sides, Is.EqualTo(7));
+            }
+            finally
+            {
+                tool.PlacementToolDefinition.options.settings.sides = sidesBefore;
+                if (hadKey)
+                    EditorPrefs.SetInt(key, savedSides);
+                else
+                    EditorPrefs.DeleteKey(key);
+            }
         }
     }
 }

@@ -101,7 +101,7 @@ namespace Chisel.Core.Tests
                 {
                     var bounds   = new Bounds(new Vector3(2, height * 0.5f, -1), new Vector3(2, height, 4));
                     var renderer = new FakeChiselHandles();
-                    type.GetMethod("OnPaint").Invoke(tool, new object[] { renderer, bounds });
+                    PlacementPaint.PaintAny(tool, renderer, bounds);
                     var others = renderer.StrokesNotOfAnOutline();
                     if (type == typeof(ChiselSpiralStairsPlacementTool))
                         others.RemoveAll(IsFacet);

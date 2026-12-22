@@ -37,10 +37,6 @@ namespace Chisel.Editors
             SmoothingField(kSmoothingContent,    torus => torus.Smoothing,             (torus, value) => torus.Smoothing = value,             visible: !ring && !tube);
         }
 
-        internal override bool HasHandle(string setting) => setting is
-            nameof(ChiselTorus.offsetY) or nameof(ChiselTorus.outerDiameter) or nameof(ChiselTorus.straightLengthX) or
-            nameof(ChiselTorus.tubeWidth) or nameof(ChiselTorus.tubeHeight) or nameof(ChiselTorus.start) or
-            nameof(ChiselTorus.end);
     }
 
     // What the torus's values measure: from above, with part of it left open, and beside it its tube cut through

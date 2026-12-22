@@ -1,4 +1,3 @@
-using System;
 using Unity.Mathematics;
 
 using UnityEngine;
@@ -22,15 +21,11 @@ namespace Chisel.Core
         }
 
         // the box with the stairs' sides, and an arrow on its base to their lowest step, at its front
-        public override void OnPaint(IChiselHandles handles, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds, ChiselLinearStairsDefinition definition)
         {
             handles.RenderBox(bounds);
-            if (Mathf.Abs(bounds.size[(int)Axis.Y]) >= MinimumSize)
-            {
-                previewDefinition ??= new ChiselLinearStairsDefinition();
-                OnUpdate(ref previewDefinition, bounds);
-                previewDefinition.DrawOutline(handles);
-            }
+            if (definition != null && Mathf.Abs(bounds.size[(int)Axis.Y]) >= MinimumSize)
+                handles.DrawGeneratorOutline(definition);
             var min   = bounds.min;
             var max   = bounds.max;
             var depth = max.z - min.z;
@@ -43,8 +38,6 @@ namespace Chisel.Core
             }
             handles.RenderBoxMeasurements(bounds);
         }
-
-        [NonSerialized] ChiselLinearStairsDefinition previewDefinition;
 
         // how far from the ends of the box the arrow stays, and how long its head is, as parts of the box
         const float kArrowMargin = 0.15f;

@@ -1127,6 +1127,68 @@ namespace Chisel.Editors
             ChiselOutlineRenderer.DrawLine(from, to, lineMode, thickness, dashSize);
         }
 
+        // the outlines cached for each definition, one for each draw call; let go of with the definition
+        readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, List<ChiselCachedOutline>> cachedOutlines = new();
+
+        // how often an outline was drawn to be cached, and how many of a definition's are cached as lines
+        internal int cacheMisses;
+        internal int CachedLineOutlines(object definition)
+        {
+            if (!cachedOutlines.TryGetValue(definition, out var outlines))
+                return 0;
+            var count = 0;
+            foreach (var outline in outlines)
+                if (!outline.IsUncacheable)
+                    count++;
+            return count;
+        }
+
+        // Lines are only drawn when the scene is painted: an outline cached as lines is only recorded then, and on other events
+        // it draws nothing. Drawn as it is, it is drawn on every event, as what it draws besides lines may need them
+        public void DrawCachedOutline<T>(T definition, Action<IChiselHandleRenderer, T> draw) where T : class, IChiselNodeGenerator
+        {
+            DrawCachedOutline(definition, draw, this);
+        }
+
+        // the same, drawn with renderer, which draws as these handles draw (ChiselLockedHandles)
+        internal void DrawCachedOutline<T>(T definition, Action<IChiselHandleRenderer, T> draw, IChiselHandleRenderer renderer) where T : class, IChiselNodeGenerator
+        {
+            if (definition == null)
+                return;
+            var outlines = cachedOutlines.GetOrCreateValue(definition);
+            ChiselCachedOutline outline = null;
+            foreach (var cached in outlines)
+            {
+                if (ReferenceEquals(cached.draw, draw))
+                {
+                    outline = cached;
+                    break;
+                }
+            }
+
+            var hash      = definition.GetInputHash();
+            var upToDate  = outline != null && outline.IsUpToDate(hash, renderer);
+            var isRepaint = Event.current != null && Event.current.type == EventType.Repaint;
+            if (!isRepaint)
+            {
+                if (!upToDate || outline.IsUncacheable)
+                    draw(renderer, definition);
+                return;
+            }
+
+            if (!upToDate)
+            {
+                if (outline == null)
+                    outlines.Add(outline = new ChiselCachedOutline(draw));
+                outline.Record(definition, draw, hash, renderer);
+                cacheMisses++;
+            }
+            if (outline.IsUncacheable)
+                draw(renderer, definition);
+            else
+                ChiselOutlineRenderer.DrawCached(outline);
+        }
+
         public void DrawContinuousLines(Vector3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f)
         {
             ChiselOutlineRenderer.DrawContinuousLines(points, 0, points.Length, lineMode, thickness, dashSize);

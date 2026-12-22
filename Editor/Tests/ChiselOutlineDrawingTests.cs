@@ -14,37 +14,7 @@ namespace Chisel.Editors.Tests
     {
         static readonly Bounds kBounds = new(new Vector3(1, 2, 3), new Vector3(2, 4, 6));
 
-        // Runs the action in a layout and then a repaint of a scene view
-        static void InASceneView(Action action)
-        {
-            var focused   = EditorWindow.focusedWindow;
-            var sceneView = TestSceneView.Open();
-            var repainted = false;
-            void OnSceneGUI(SceneView view)
-            {
-                if (view != sceneView || repainted)
-                    return;
-                repainted = Event.current.type == EventType.Repaint;
-                action();
-            }
-            SceneView.duringSceneGui += OnSceneGUI;
-            try
-            {
-                sceneView.position = new Rect(100, 100, 800, 600);
-                // a new Scene view is turned as the last one was, and the outline of something round depends on it
-                sceneView.LookAt(Vector3.zero, Quaternion.Euler(30, 45, 0), 5, false, true);
-                sceneView.SendEvent(new Event { type = EventType.Layout });
-                sceneView.SendEvent(new Event { type = EventType.Repaint });
-            }
-            finally
-            {
-                SceneView.duringSceneGui -= OnSceneGUI;
-                TestSceneView.Close(sceneView);
-                if (focused)
-                    focused.Focus();
-            }
-            Assert.That(repainted, Is.True, "repainted");
-        }
+        static void InASceneView(Action action) { TestSceneView.Paint(action); }
 
         static void AssertIsOutline(FakeChiselHandles drawn, int lineCount)
         {

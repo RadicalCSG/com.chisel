@@ -13,7 +13,7 @@ namespace Chisel.Core.Tests
         static FakeChiselHandles Paint(ChiselStadiumPlacementTool tool, Bounds bounds)
         {
             var renderer = new FakeChiselHandles();
-            tool.OnPaint(renderer, bounds);
+            tool.Paint(renderer, bounds);
             return renderer;
         }
 
@@ -29,9 +29,7 @@ namespace Chisel.Core.Tests
                 Assert.That(renderer.StrokesNotOfAnOutline(), Is.Empty, "drawn as the other previews are");
                 var outline = renderer.outlines;
                 var definition = new ChiselStadiumDefinition();
-                definition.settings = ChiselStadium.DefaultSettings;
-                tool.OnCreate(ref definition);
-                tool.OnUpdate(ref definition, bounds);
+                tool.Place(ref definition, bounds);
                 Assert.That(outline.Count, Is.EqualTo(definition.settings.Sides), "one line for each of its sides");
 
                 var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
