@@ -33,14 +33,43 @@ namespace Chisel.Core.Tests
 			public BigInteger U, V, W;
 		}
 
-		// num / den with den > 0
-		struct Rational
+		// num / den with den > 0, and its value in doubles, which orders most pairs without the exact products
+		internal readonly struct Rational
 		{
-			public BigInteger num, den;
-			public double Approximate => (double)num / (double)den;
+			public readonly BigInteger num, den;
+			public readonly double     approximate;
+			// whether `approximate` is num / den up to rounding: not when the value is beyond the doubles' range or so small it
+			// is subnormal
+			public readonly bool       bounded;
+
+			public Rational(BigInteger num, BigInteger den)
+			{
+				this.num = num;
+				this.den = den;
+				approximate = (double)num / (double)den;
+				bounded = double.IsFinite(approximate) && (approximate == 0 ? num.IsZero : Math.Abs(approximate) >= kSmallestNormal);
+			}
+
+			public double Approximate => approximate;
 		}
 
-		static int Compare(in Rational x, in Rational y) => (x.num * y.den - y.num * x.den).Sign;
+		// The relative error of a quotient of two converted integers is at most three units in the last place, about
+		// 7e-16: a gap of more than this between two approximations is one the exact values have too.
+		const double kRoundingBound  = 1e-14;
+		const double kSmallestNormal = 2.2250738585072014E-308;
+
+		internal static int Compare(in Rational x, in Rational y)
+		{
+			if (x.bounded && y.bounded)
+			{
+				double difference = x.approximate - y.approximate;
+				if (Math.Abs(difference) > kRoundingBound * (Math.Abs(x.approximate) + Math.Abs(y.approximate)))
+					return difference > 0 ? 1 : -1;
+			}
+			return ExactCompare(x, y);
+		}
+
+		internal static int ExactCompare(in Rational x, in Rational y) => (x.num * y.den - y.num * x.den).Sign;
 
 		static BigInteger Big(Chisel.Core.Int128 value) => ((BigInteger)(long)value.hi << 64) + value.lo;
 
@@ -331,6 +360,7 @@ namespace Chisel.Core.Tests
 			public Shape      shape;
 			public Point2     a, b;
 			public BigInteger A, B, C;          // the line: A U + B V + C W = 0
+			public Rational   aU, bU;           // the ends' u
 			public double     minU, maxU, minV, maxV;
 		}
 
@@ -464,7 +494,8 @@ namespace Chisel.Core.Tests
 				{
 					var a = shape.corners[i];
 					var b = shape.corners[(i + 1) % shape.corners.Length];
-					vertexU.Add(new Rational { num = a.U, den = a.W });
+					var aU = new Rational(a.U, a.W);
+					vertexU.Add(aU);
 					var edge = new Edge
 					{
 						shape = shape, a = a, b = b,
@@ -474,7 +505,9 @@ namespace Chisel.Core.Tests
 					};
 					if (edge.B.IsZero)
 						continue;   // runs along u = constant: never crosses a slab, and its ends are vertices already
-					double ua = (double)a.U / (double)a.W, ub = (double)b.U / (double)b.W;
+					edge.aU = aU;
+					edge.bU = new Rational(b.U, b.W);
+					double ua = edge.aU.approximate, ub = edge.bU.approximate;
 					double va = (double)a.V / (double)a.W, vb = (double)b.V / (double)b.W;
 					edge.minU = Math.Min(ua, ub); edge.maxU = Math.Max(ua, ub);
 					edge.minV = Math.Min(va, vb); edge.maxV = Math.Max(va, vb);
@@ -516,7 +549,7 @@ namespace Chisel.Core.Tests
 					var U = e1.B * e2.C - e1.C * e2.B;
 					var W = e1.A * e2.B - e1.B * e2.A;
 					if (W.Sign < 0) { U = -U; W = -W; }
-					vertexU.Add(new Rational { num = U, den = W });
+					vertexU.Add(new Rational(U, W));
 				}
 			}
 			vertexU.Sort((x, y) => Compare(x, y));
@@ -565,8 +598,9 @@ namespace Chisel.Core.Tests
 				if (Compare(lo, hi) >= 0)
 					continue;
 				Between(lo, hi, out var k, out int e);
-				var pow = BigInteger.One << e;
-				double m = (double)k / Math.Pow(2, e);
+				var pow  = BigInteger.One << e;
+				var line = new Rational(k, pow);
+				double m = line.approximate;
 
 				while (nextEdge < edges.Count && edges[nextEdge].minU - Slack(edges[nextEdge].minU) <= m)
 					reaching.Add(edges[nextEdge++]);
@@ -575,14 +609,14 @@ namespace Chisel.Core.Tests
 				crossings.Clear();
 				foreach (var edge in reaching)
 				{
-					int sa = (edge.a.U * pow - k * edge.a.W).Sign;
-					int sb = (edge.b.U * pow - k * edge.b.W).Sign;
+					int sa = Compare(edge.aU, line);
+					int sb = Compare(edge.bU, line);
 					if (sa == sb || sa == 0 || sb == 0)
 						continue;
 					var num = -(edge.A * k + edge.C * pow);
 					var den = edge.B * pow;
 					if (den.Sign < 0) { num = -num; den = -den; }
-					crossings.Add(new Crossing { v = new Rational { num = num, den = den }, shape = edge.shape });
+					crossings.Add(new Crossing { v = new Rational(num, den), shape = edge.shape });
 				}
 				crossings.Sort((x, y) => Compare(x.v, y.v));
 
