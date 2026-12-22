@@ -64,7 +64,7 @@ namespace Chisel.Editors.Tests
                 tool.FitToGenerator(ref frame, ref inBox, drawn);
 
                 var shown = new FakeChiselHandles { matrix = frame };
-                defaults.OnPaint(shown, inBox);
+                defaults.Paint(shown, inBox);
                 var made = tool.Create(frame, inBox, height, model, flags);
                 for (int i = 0; i < 2; i++)
                 {

@@ -55,44 +55,44 @@ namespace Chisel.Core
         [MarshalAs(UnmanagedType.U1)]
         public bool     fitCircle;
 
-        [Tooltip("How many sides the tube has")]
+        [Tooltip("How many sides the tube has"), PlacementOption]
         public int      verticalSegments;
-        [Tooltip("How many pieces a full ring is made of, each a brush; a part of one has pieces as long, as many as fit")]
+        [Tooltip("How many pieces a full ring is made of, each a brush; a part of one has pieces as long, as many as fit"), PlacementOption]
         public int      horizontalSegments;
 
         // the height of its middle, so its top or bottom can be moved without the other
         [Tooltip("How far above the object's position the middle of the tube is; dragging the top or bottom handle changes it")]
-        [DistanceValue] public float    offsetY;
+        [DistanceValue, SceneHandle] public float    offsetY;
 
         // its width and, when elliptical, its depth on the same row
         [ConditionalName("Outer Diameter"), ConditionalPair(nameof(outerDiameterZ), nameof(isElliptical)),
             Tooltip("How wide the whole torus is across its outside; when elliptical, X is its width and Z its depth")]
-		[DistanceValue] public float    outerDiameter;
+		[DistanceValue, SceneHandle] public float    outerDiameter;
         [HideInInspector]
 		[DistanceValue] public float    outerDiameterZ;
         // added to its width and depth: it is split at every 90 degrees a straight side is at, with the side in between
         [ConditionalName("Straight Length"), ConditionalPair(nameof(straightLengthZ)),
             Tooltip("How long its straight sides are between its round ends, 0 for none: X along x at its front and back, Z along z at its left and right")]
-        [DistanceValue] public float    straightLengthX;
+        [DistanceValue, SceneHandle] public float    straightLengthX;
         [HideInInspector]
         [DistanceValue] public float    straightLengthZ;
         // its width and, when elliptical, its width at the front and back on the same row
         [ConditionalName("Tube Width"), ConditionalPair(nameof(tubeWidthZ), nameof(isElliptical)),
             Tooltip("How wide the tube is, from the hole to the outside; when elliptical, X at its left and right and Z at its front and back")]
-        [DistanceValue] public float    tubeWidth;
+        [DistanceValue, SceneHandle] public float    tubeWidth;
         // 0 when saved before there was one
         [HideInInspector]
         [DistanceValue] public float    tubeWidthZ;
         [Tooltip("How high the tube is")]
-        [DistanceValue] public float    tubeHeight;
+        [DistanceValue, SceneHandle] public float    tubeHeight;
         [Tooltip("How far the tube's sides are turned around it, in degrees")]
         [AngleValue] public float    tubeRotation;
         // Where it starts and where it ends, as positions on its outline (RingOutline): one on a straight side stays at its
         // part of that side, one on a round part at its angle, whatever the lengths of its sides. Shown as a part of the
         // way round. Ending where it starts, it goes all the way round; ending before, it goes on round past 0
-        [Tooltip("Where the torus starts, as a part of the way round it, from its left: each straight side and each quarter of its round part an equal part"), RingPart(nameof(straightLengthX), nameof(straightLengthZ))]
+        [Tooltip("Where the torus starts, as a part of the way round it, from its left: each straight side and each quarter of its round part an equal part"), RingPart(nameof(straightLengthX), nameof(straightLengthZ)), SceneHandle]
         public float    start;
-        [Tooltip("Where the torus ends, as a part of the way round it; where it starts for a closed ring, just before it on a straight side for a ring with a gap"), RingPart(nameof(straightLengthX), nameof(straightLengthZ))]
+        [Tooltip("Where the torus ends, as a part of the way round it; where it starts for a closed ring, just before it on a straight side for a ring with a gap"), RingPart(nameof(straightLengthX), nameof(straightLengthZ)), SceneHandle]
         public float    end;
         [Tooltip("How its tube is split into surfaces, after where it starts and ends: one for all of it, one for each piece round the ring, one for each side round the tube, or one for each face")]
         [EnumToggleButtons] public TorusMaterialLayout materialLayout;
@@ -323,9 +323,6 @@ namespace Chisel.Core
     {
         public const string kNodeTypeName = "Torus";
 
-        //[NamedItems(overflow = "Surface {0}")]
-        //public ChiselSurfaceDefinition  surfaceDefinition;
-
         #region OnEdit
         //
         //
@@ -358,11 +355,7 @@ namespace Chisel.Core
                 }
             }
 
-            for (int k = 0; k < vertSegments; k++)
-            {
-                for (int i = 0, j = 0; i < ends - 1; i++, j += vertSegments)
-                    renderer.RenderLine(vertices[j + k], vertices[j + k + vertSegments]);
-            }
+            renderer.RenderLinesThroughRings(vertices, new VertexRings(0, vertSegments, ends));
             renderer.color = prevColor;
         }
 
@@ -379,7 +372,7 @@ namespace Chisel.Core
 
             var baseColor = handles.color;
             handles.color = handles.GetStateColor(baseColor, false, false);
-            DrawOutline(handles);
+            handles.DrawGeneratorOutline(this);
             handles.color = baseColor;
 
             var center      = normal * settings.offsetY;

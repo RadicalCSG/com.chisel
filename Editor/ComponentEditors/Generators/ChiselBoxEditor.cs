@@ -9,8 +9,5 @@ namespace Chisel.Editors
     {
         [MenuItem(kGameObjectMenuNodePath + ChiselBoxComponent.kNodeTypeName, false, kGameObjectMenuNodePriority)]
         static void CreateAsGameObject(MenuCommand menuCommand) { CreateAsGameObjectMenuCommand(menuCommand, ChiselBoxComponent.kNodeTypeName); }
-
-        internal override bool HasHandle(string setting) => setting is
-            nameof(ChiselBox.bounds);
     }
 }

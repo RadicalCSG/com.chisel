@@ -227,6 +227,25 @@ namespace Chisel.Editors.Tests
             Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
         }
 
+        // a setting marked [SceneHandle] where it's declared is changed in the scene view, so it isn't shown beside it
+        [Test]
+        public void ASettingWithAHandle_IsNotShown([ValueSource(nameof(Generators))] string name)
+        {
+            var generator = Array.Find(kGenerators, g => g.name == name).add(this);
+            var editor    = (ChiselNodeEditorBase)Editor.CreateEditor(generator);
+            created.Add(editor);
+            var definitionType = generator.GetType().GetField("definition").FieldType;
+            var settingsType   = definitionType.GetField(nameof(ChiselBoxDefinition.settings)).FieldType;
+
+            var shown = new List<string>();
+            foreach (var (setting, _) in SettingsOf(editor.serializedObject))
+            {
+                if (SceneHandleAttribute.IsDefined(settingsType, setting) && editor.ShowsInScene(setting))
+                    shown.Add(setting);
+            }
+            Assert.That(shown, Is.Empty, "shown, though a handle changes them");
+        }
+
         // each setting as the editors name it, and the path of its property
         static List<(string setting, string path)> SettingsOf(SerializedObject serializedObject)
         {

@@ -22,7 +22,7 @@ namespace Chisel.Core.Tests
             {
                 var bounds   = new Bounds(new Vector3(2, 1.5f, -1), new Vector3(2, 3, 4));
                 var renderer = new FakeChiselHandles();
-                type.GetMethod("OnPaint").Invoke(tool, new object[] { renderer, bounds });
+                PlacementPaint.PaintAny(tool, renderer, bounds);
 
                 Assert.That(renderer.StrokesNotOfAnOutline(), Is.Empty, "not drawn as an outline");
                 Assert.That(renderer.cylinders, Is.Empty, "its own shape, not a cylinder");

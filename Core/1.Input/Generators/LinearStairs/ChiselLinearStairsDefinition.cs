@@ -75,12 +75,12 @@ namespace Chisel.Core
         };
 		public static ref readonly ChiselLinearStairs DefaultSettings => ref kDefaultSettings;
 
-		public MinMaxAABB bounds;
+		[SceneHandle] public MinMaxAABB bounds;
 
         [Tooltip("How high each step rises above the one below it")]
         [DistanceValue] public float	stepHeight;
         [Tooltip("How deep each step is, front to back")]
-        [DistanceValue] public float	stepDepth;
+        [DistanceValue, SceneHandle] public float	stepDepth;
 
         [ConditionalName("Tread Thickness"), Tooltip("How thick the slab on top of each step is; 0 for none")]
         [DistanceValue] public float	treadHeight;
@@ -91,7 +91,7 @@ namespace Chisel.Core
         [DistanceValue] public float	nosingWidth;
 
         [ConditionalName("Base Height"), Tooltip("How high the lowest step starts: the solid part under it. Stairs taller than their steps fit in get a higher base")]
-        [DistanceValue] public float    plateauHeight;
+        [DistanceValue, SceneHandle] public float    plateauHeight;
 
         [ConditionalName("Under The Steps"), Tooltip("What is under the steps: nothing, a board at the back of each step, solid blocks, a sloped underside, or solid down to the floor")]
         [EnumToggleButtons] public StairsRiserType          riserType;
@@ -130,9 +130,6 @@ namespace Chisel.Core
             StairsTopSideType.Length => math.max(0, topSideLength),
             _                        => float.PositiveInfinity
         };
-
-        //[NamedItems("Top", "Bottom", "Left", "Right", "Front", "Back", "Tread", "Step", overflow = "Side {0}", fixedSize = 8)]
-        //public ChiselSurfaceDefinition  surfaceDefinition;
 
         #region Properties
 
@@ -403,9 +400,6 @@ namespace Chisel.Core
     {
         public const string kNodeTypeName = "Linear Stairs";
 
-        //[NamedItems("Top", "Bottom", "Left", "Right", "Front", "Back", "Tread", "Step", overflow = "Side {0}", fixedSize = 8)]
-        //public ChiselSurfaceDefinition  surfaceDefinition;
-
         #region OnEdit
         //
         //
@@ -488,7 +482,7 @@ namespace Chisel.Core
                 if (handles.DoTurnHandle(ref bounds))
                     settings.bounds = bounds;
 
-                DrawOutline(handles);
+                handles.DrawGeneratorOutline(this);
 
                 var baseLineOut = handles.GetHandleSize((pHeight0 + pHeight1) * 0.5f) * kBaseLineOffset;
                 var baseLine0   = pHeight0 + Vector3.forward * baseLineOut;

@@ -20,7 +20,9 @@ namespace Chisel.Core.Tests
                 var bounds = new Bounds(new Vector3(2, 1.5f, -1), new Vector3(2, 3, 4));
                 var endHeight = math.min(bounds.size.x, bounds.size.z) * ChiselCapsule.kDefaultHemisphereRatio;
                 var renderer = new FakeChiselHandles();
-                tool.OnPaint(renderer, bounds);
+                var definition = new ChiselCapsuleDefinition();
+                tool.PlacePreview(ref definition, bounds);
+                tool.OnPaint(renderer, bounds, definition);
 
                 var lines = renderer.outlines;
                 Assert.That(lines, Is.Not.Empty, "a preview is drawn");

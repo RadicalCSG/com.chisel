@@ -179,6 +179,18 @@ namespace Chisel.Editors
                 case ShapeExtrusionState.Modified:
                 case ShapeExtrusionState.Create:
                 {
+                    // the shape doesn't change while its height is drawn: while the rest stays the same, it was made of
+                    // it already
+                    var input = new PreviewKey
+                    {
+                        height             = height,
+                        transformation     = transformation,
+                        modelBeneathCursor = modelBeneathCursor,
+                        forceOperation     = forceOperation
+                    };
+                    if (!PreviewChanged(input) && generatedComponent)
+                        break;
+
                     // flatter than a generator can be there is no shape: it is hidden until it has a height again, and
                     // finishing then makes nothing
                     var flat = Mathf.Abs(height) < ChiselGeneratorLimits.kMinSize;
@@ -292,11 +304,9 @@ namespace Chisel.Editors
             componentPosition   = generatedComponent.transform.localPosition;
             upAxis              = generatedComponent.transform.up;
 
-            generatedComponent.definition.Reset();
             generatedComponent.surfaceArray?.Reset();
             generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
-            PlacementToolDefinition.OnCreate(ref generatedComponent.definition);
-            PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, bounds);
+            PlacementToolDefinition.Place(ref generatedComponent.definition, bounds);
             generatedComponent.OnValidate();
             ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
 
@@ -305,10 +315,72 @@ namespace Chisel.Editors
             return generatedComponent;
         }
 
+        // The generator being drawn as it is made of what is drawn (Place), validated unless it is flat; shown while it's
+        // drawn, also when it is too flat to be made. Cached from one drawing to the next, so what is cached of how it's drawn
+        // is used again
+        DefinitionType drawnDefinition;
+        bool           hasDrawnDefinition;
+
+        /// <summary>The generator being drawn as OnPaint gets it; default before anything is drawn</summary>
+        internal DefinitionType DrawnDefinition => hasDrawnDefinition ? drawnDefinition : default;
+
+        public override void Reset()
+        {
+            base.Reset();
+            hasDrawnDefinition = false;
+        }
+
+        /// <summary>The box drawn is bounds in the frame transformation, height high, over modelBeneathCursor: the generator
+        /// being drawn is made of it with the tool's options, or changed to it. While they all stay the same nothing is
+        /// done: it was made of them already. Thinner than the tool's MinimumSize along an axis it can't be made: it is hidden
+        /// until it has a size again, and finishing then makes nothing</summary>
+        internal void Draw(Matrix4x4 transformation, Bounds bounds, float height, ChiselModelComponent modelBeneathCursor, PlacementFlags flags)
+        {
+            var input = new PreviewKey
+            {
+                bounds             = bounds,
+                height             = height,
+                transformation     = transformation,
+                modelBeneathCursor = modelBeneathCursor,
+                forceOperation     = forceOperation
+            };
+            if (!PreviewChanged(input) && hasDrawnDefinition)
+                return;
+
+            var tool = PlacementToolDefinition;
+            if (drawnDefinition == null)
+                drawnDefinition = new DefinitionType();
+            tool.PlacePreview(ref drawnDefinition, bounds);
+            hasDrawnDefinition = true;
+
+            var flat = tool.IsFlat(bounds);
+
+            if (!generatedComponent)
+            {
+                if (!flat)
+                    Create(transformation, bounds, height, modelBeneathCursor, flags, PointDrawing.SurfaceBeneath);
+                return;
+            }
+
+            if (generatedComponent.gameObject.activeSelf == flat)
+                generatedComponent.gameObject.SetActive(!flat);
+            if (flat)
+                return;
+
+            ChiselComponentFactory.SetTransform(generatedComponent, transformation);
+            componentPosition = generatedComponent.transform.localPosition;
+            generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
+            tool.Place(ref generatedComponent.definition, bounds);
+            generatedComponent.OnValidate();
+            ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
+
+            Lift(flags, height);
+
+            generatedComponent.ClearHashes();
+        }
+
         public override void OnSceneGUI(SceneView sceneView, Rect dragArea)
         {
-            // thinner than this along any axis the generator can't be built
-            var minimumAxisLength = PlacementToolDefinition.MinimumSize;
             var generatoreModeFlags = PlacementToolDefinition.PlacementFlags;
 
             if ((generatoreModeFlags & (PlacementFlags.HeightEqualsHalfXZ | PlacementFlags.HeightEqualsXZ)) != 0)
@@ -317,48 +389,12 @@ namespace Chisel.Editors
             var state = RectangleExtrusionHandle.Do(dragArea, out Bounds bounds, out float height, out ChiselModelComponent modelBeneathCursor, out Matrix4x4 transformation, out Vector3 drawn, generatoreModeFlags, Axis.Y,
                                                     shift: Event.current.shift, control: EditorGUI.actionKey,
                                                     heightOfLongestSide: PlacementToolDefinition.HeightOfLongestSide,
-                                                    minimumSize: minimumAxisLength);
+                                                    minimumSize: PlacementToolDefinition.MinimumSize);
             FitToGenerator(ref transformation, ref bounds, drawn);
 
             switch (state)
             {
-                case GeneratorModeState.Update:
-                {
-                    if (!generatedComponent)
-                    {
-                        var size = bounds.size;
-                        if (Mathf.Abs(size.x) >= minimumAxisLength &&
-                            Mathf.Abs(size.y) >= minimumAxisLength &&
-                            Mathf.Abs(size.z) >= minimumAxisLength)
-                            Create(transformation, bounds, height, modelBeneathCursor, generatoreModeFlags, PointDrawing.SurfaceBeneath);
-                    } else
-                    {
-                        // flat along any axis there is no shape: it is hidden until it has a size again, and finishing
-                        // then makes nothing
-                        var size = bounds.size;
-                        var flat = Mathf.Abs(size.x) < minimumAxisLength ||
-                                   Mathf.Abs(size.y) < minimumAxisLength ||
-                                   Mathf.Abs(size.z) < minimumAxisLength;
-                        if (generatedComponent.gameObject.activeSelf == flat)
-                            generatedComponent.gameObject.SetActive(!flat);
-                        if (flat)
-                            break;
-
-                        // Update the generator GameObject
-                        ChiselComponentFactory.SetTransform(generatedComponent, transformation);
-                        componentPosition = generatedComponent.transform.localPosition;
-                        generatedComponent.Operation = forceOperation ?? DrawnOperation(height, modelBeneathCursor);
-                        PlacementToolDefinition.OnUpdate(ref generatedComponent.definition, bounds);
-                        generatedComponent.OnValidate();
-                        ChiselMatchSurface.GiveTo(generatedComponent, surfaceBeneath);
-
-                        Lift(generatoreModeFlags, height);
-
-                        generatedComponent.ClearHashes();
-                    }
-                    break;
-                }
-                
+                case GeneratorModeState.Update:     { Draw(transformation, bounds, height, modelBeneathCursor, generatoreModeFlags); break; }
                 case GeneratorModeState.Commit:     { if (generatedComponent && generatedComponent.gameObject.activeSelf) { Commit(generatedComponent, PlacementToolDefinition.CreateAsBrush); } else Cancel(); break; }
                 case GeneratorModeState.Cancel:     { Cancel(); break; }
             }
@@ -371,7 +407,7 @@ namespace Chisel.Editors
             handles.Start(null, sceneView);
             // measurements in front of the lines, as while it's edited
             Measurements.BeginLabels();
-            try { PlacementToolDefinition.OnPaint(shownHandles, bounds); }
+            try { PlacementToolDefinition.OnPaint(shownHandles, bounds, DrawnDefinition); }
             finally
             {
                 Measurements.EndLabels();
@@ -410,5 +446,16 @@ namespace Chisel.Editors
             try { generator.definition.OnEdit(lockedHandles); }
             finally { Measurements.EndLabels(); }
         }
+
+        // the settings marked [SceneHandle] where they are declared; cached, as the settings shown ask on every repaint
+        internal sealed override bool HasHandle(string setting)
+        {
+            if (!m_HasHandle.TryGetValue(setting, out var hasHandle))
+                m_HasHandle[setting] = hasHandle = SceneHandleAttribute.IsDefined(kSettingsType, setting);
+            return hasHandle;
+        }
+
+        static readonly System.Type kSettingsType = typeof(DefinitionType).GetField(nameof(ChiselBoxDefinition.settings))?.FieldType;
+        readonly System.Collections.Generic.Dictionary<string, bool> m_HasHandle = new();
     }
 }

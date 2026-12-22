@@ -190,9 +190,6 @@ namespace Chisel.Core
         [ClosedShape] public Curve2D    shape;
         public ChiselPath               path;
 
-        //[NamedItems(overflow = "Surface {0}")]
-        //public ChiselSurfaceDefinition  surfaceDefinition;
-
         public override void Reset()
         {
             shape = DefaultShape;
@@ -287,7 +284,7 @@ namespace Chisel.Core
                 }
 
                 handles.color = handles.GetStateColor(baseColor, false, false);
-                DrawOutline(handles, matrices);
+                handles.DrawGeneratorOutline(this);
             }
             finally
             {

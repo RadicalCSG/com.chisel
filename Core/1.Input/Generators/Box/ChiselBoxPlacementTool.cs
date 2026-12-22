@@ -24,7 +24,7 @@ namespace Chisel.Core
             definition.settings.bounds = bounds.ToAABB(); 
         }
          
-        public override void OnPaint(IChiselHandles handles, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds, ChiselBoxDefinition definition)
         {
             handles.RenderBox(bounds);
             handles.RenderBoxMeasurements(bounds);

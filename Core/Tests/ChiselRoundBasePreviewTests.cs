@@ -19,7 +19,7 @@ namespace Chisel.Core.Tests
             {
                 var bounds   = new Bounds(new Vector3(2, 0, -1), new Vector3(2, 0, 4));
                 var renderer = new FakeChiselHandles();
-                type.GetMethod("OnPaint").Invoke(tool, new object[] { renderer, bounds });
+                PlacementPaint.PaintAny(tool, renderer, bounds);
 
                 Assert.That(renderer.lines, Is.Empty, "nothing but its base");
                 Assert.That(renderer.cylinders.Count, Is.EqualTo(1), "its base's outline");

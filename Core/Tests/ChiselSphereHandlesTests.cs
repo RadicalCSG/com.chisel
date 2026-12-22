@@ -61,7 +61,7 @@ namespace Chisel.Core.Tests
             {
                 var bounds = new Bounds(new Vector3(2, 1.5f, -1), new Vector3(2, 3, 4));
                 var renderer = new FakeChiselHandles();
-                tool.OnPaint(renderer, bounds);
+                tool.Paint(renderer, bounds);
 
                 var lines = renderer.outlines;
                 Assert.That(lines, Is.Not.Empty, "a preview is drawn");

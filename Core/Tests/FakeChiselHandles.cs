@@ -371,11 +371,12 @@ namespace Chisel.Core.Tests
         }
         // the lines of the edges dragged along an axis, in the order they were asked for, with what their undo is called
         public readonly List<(Axis axis, Vector3 from, Vector3 to, string undoMessage)> edgeLines = new();
+        // as the scene view's: where the edge is along the axis, after the drag
         public bool DoEdgeHandle1D(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, string undoMessage = null, float thickness = 0)
         {
-            edgeLines.Add((axis, from, to, undoMessage));
-            offset = 0;
-            return false;
+            var dragged3D = DoEdgeHandle1DOffset(out Vector3 offset3D, axis, from, to, Matrix4x4.identity.GetColumn((int)axis), snappingStep, handleSize, true, undoMessage, thickness);
+            offset = offset3D[(int)axis] + ((from + to) * 0.5f)[(int)axis];
+            return dragged3D;
         }
         public bool DoEdgeHandle1DOffset(out Vector3 offset, Axis axis, Vector3 from, Vector3 to, Vector3 direction, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null, float thickness = 0)
         {
@@ -388,7 +389,13 @@ namespace Chisel.Core.Tests
             offset   = direction * Vector3.Dot(direction, dragAxis * dragAmount);
             return true;
         }
-        public bool DoEdgeHandle1DOffset(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null) { offset = 0; return false; }
+        // as the scene view's: the drag along the axis of the edge's handle
+        public bool DoEdgeHandle1DOffset(out float offset, Axis axis, Vector3 from, Vector3 to, float snappingStep = 0, float handleSize = 0, bool renderLine = true, string undoMessage = null)
+        {
+            var dragged3D = DoEdgeHandle1DOffset(out Vector3 offset3D, axis, from, to, Matrix4x4.identity.GetColumn((int)axis), snappingStep, handleSize, renderLine, undoMessage);
+            offset = offset3D[(int)axis];
+            return dragged3D;
+        }
         public bool DoMoveGizmo(Vector3 point) { return false; }
         public bool DoPathPointHandle(ref ChiselPathPoint pathPoint, string undoMessage = null)
         {

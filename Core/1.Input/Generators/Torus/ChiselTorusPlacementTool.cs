@@ -1,5 +1,3 @@
-using System;
-using Unity.Mathematics;
 using UnityEngine;
 
 namespace Chisel.Core
@@ -7,21 +5,12 @@ namespace Chisel.Core
     [ChiselPlacementTool(name: ChiselTorusDefinition.kNodeTypeName, group: ChiselToolGroups.kBasePrimitives)]
     public sealed class ChiselTorusPlacementTool : ChiselBoundsPlacementTool<ChiselTorusDefinition>
     {
-        public int horizontalSegments   = ChiselTorus.DefaultSettings.horizontalSegments;
-        public int verticalSegments     = ChiselTorus.DefaultSettings.verticalSegments;
-
         // its base drawn as it's dragged, Shift squaring it, as the box's; saved before with a square base, or drawn from its center
         [ToggleFlags(includeFlags: (int)(PlacementFlags.SameLengthXZ | PlacementFlags.GenerateFromCenterY | PlacementFlags.GenerateFromCenterXZ))]
         [SettingVersion(2)]
         public PlacementFlags placement = PlacementFlags.None;
         public override PlacementFlags PlacementFlags => placement;
         public override bool CenteredOnY => true;
-
-        public override void OnCreate(ref ChiselTorusDefinition definition)
-        {
-            definition.settings.horizontalSegments = horizontalSegments;
-            definition.settings.verticalSegments   = verticalSegments;
-        }
 
         // as wide and deep as its base, elliptical when that isn't square; the height drawn is the tube's, and its tube is
         // as wide as it is high, as far as it fits
@@ -40,26 +29,18 @@ namespace Chisel.Core
 
         // while its base is drawn, its outer ring; then the torus that is made in the box, in its base's outline, as the
         // cylinder is. Its vertices are around its middle, put in the box by the matrix
-        public override void OnPaint(IChiselHandles handles, Bounds bounds)
+        public override void OnPaint(IChiselHandles handles, Bounds bounds, ChiselTorusDefinition definition)
         {
-            if (PaintRoundBase(handles, bounds, horizontalSegments, "Outer Diameter"))
+            if (PaintRoundBase(handles, bounds, options.settings.horizontalSegments, "Outer Diameter"))
                 return;
-            previewDefinition ??= new ChiselTorusDefinition();
-            previewDefinition.settings = ChiselTorus.DefaultSettings;
-            OnCreate(ref previewDefinition);
-            OnUpdate(ref previewDefinition, bounds);
-            previewDefinition.settings.Validate();
-            if (BrushMeshFactory.GenerateTorusVertices(previewDefinition, ref previewVertices))
+            if (definition != null)
             {
                 var matrix = handles.matrix;
                 handles.matrix = matrix * Matrix4x4.Translate(bounds.center);
-                ChiselTorusDefinition.DrawOutline(handles, previewDefinition, previewVertices);
+                handles.DrawGeneratorOutline(definition);
                 handles.matrix = matrix;
             }
             handles.DoRoundMeasurements(ref bounds, diameterName: "Outer Diameter");
         }
-
-        [NonSerialized] ChiselTorusDefinition previewDefinition;
-        [NonSerialized] float3[] previewVertices;
     }
 }

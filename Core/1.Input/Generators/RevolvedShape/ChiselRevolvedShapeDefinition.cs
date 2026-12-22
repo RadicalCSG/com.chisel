@@ -21,7 +21,7 @@ namespace Chisel.Core
 		public static ref readonly ChiselRevolvedShape DefaultSettings => ref kDefaultSettings;
 
 		public int      curveSegments;
-        public int      revolveSegments;
+        [PlacementOption] public int revolveSegments;
         [AngleValue] public float    startAngle;
         [AngleValue] public float    totalAngle;
 
@@ -140,9 +140,6 @@ namespace Chisel.Core
 
         [ClosedShape] public Curve2D shape;
 
-        //[NamedItems(overflow = "Surface {0}")]
-        //public ChiselSurfaceDefinition  surfaceDefinition;
-
         public override void Reset()
         {
             shape = DefaultShape;
@@ -218,8 +215,25 @@ namespace Chisel.Core
                 DrawSegments(renderer);
         }
 
-        // Its segments as they are built; returns the box it fills when it goes all the way round
-        Bounds DrawSegments(IChiselHandleRenderer renderer)
+        // The box it fills when it goes all the way round
+        Bounds RoundBox()
+        {
+            using var shapeVertices = new NativeList<SegmentVertex>(Allocator.Temp);
+            using (var blob = ChiselCurve2DBlob.Convert(shape, Allocator.Temp))
+                blob.Value.AddPathVertices(settings.curveSegments, shapeVertices);
+            float radius = 0, low = float.PositiveInfinity, high = float.NegativeInfinity;
+            for (int i = 0; i < shapeVertices.Length; i++)
+            {
+                var point = shapeVertices[i].position;
+                radius = math.max(radius, math.abs(point.x));
+                low    = math.min(low,  point.y);
+                high   = math.max(high, point.y);
+            }
+            return shapeVertices.Length == 0 ? default : new Bounds(new Vector3(0, (low + high) * 0.5f, 0), new Vector3(radius * 2, high - low, radius * 2));
+        }
+
+        // Its segments as they are built
+        void DrawSegments(IChiselHandleRenderer renderer)
         {
             var baseColor		= renderer.color;
             var normal			= Vector3.up;
@@ -293,16 +307,6 @@ namespace Chisel.Core
                 }
             }
             renderer.color = baseColor;
-
-            float radius = 0, low = float.PositiveInfinity, high = float.NegativeInfinity;
-            for (int i = 0; i < shapeVertices.Length; i++)
-            {
-                var point = shapeVertices[i].position;
-                radius = math.max(radius, math.abs(point.x));
-                low    = math.min(low,  point.y);
-                high   = math.max(high, point.y);
-            }
-            return shapeVertices.Length == 0 ? default : new Bounds(new Vector3(0, (low + high) * 0.5f, 0), new Vector3(radius * 2, high - low, radius * 2));
         }
 
         // a copy, scaled sideways from the axis it turns around and up from a height
@@ -322,7 +326,8 @@ namespace Chisel.Core
         public override void OnEdit(IChiselHandles handles)
         {
             var normal = Vector3.up;
-            var box    = DrawSegments(handles);
+            handles.DrawGeneratorOutline(this);
+            var box    = RoundBox();
 
             {
                 // edited where it starts, where its brushes begin

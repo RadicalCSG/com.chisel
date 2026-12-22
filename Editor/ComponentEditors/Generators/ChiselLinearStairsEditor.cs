@@ -48,9 +48,6 @@ namespace Chisel.Editors
             });
         }
 
-        internal override bool HasHandle(string setting) => setting is
-            nameof(ChiselLinearStairs.bounds) or nameof(ChiselLinearStairs.stepDepth) or nameof(ChiselLinearStairs.plateauHeight);
-
         internal override bool IsUsed(ChiselLinearStairsComponent stairs, string setting) =>
             IsUsed(in stairs.definition.settings, setting, stairs.definition.settings.leftSide, stairs.definition.settings.rightSide);
 

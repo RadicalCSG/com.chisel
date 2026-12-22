@@ -58,7 +58,7 @@ namespace Chisel.Core.Tests
             {
                 var bounds   = new Bounds(new Vector3(2, height * 0.5f, -1), new Vector3(2, height, 4));
                 var renderer = new FakeChiselHandles();
-                tool.OnPaint(renderer, bounds);
+                tool.Paint(renderer, bounds);
 
                 var (tip, ends) = Tip(OnTheBase(renderer.ShapeOutlines(bounds), bounds));
                 Assert.That(ends.Count, Is.GreaterThanOrEqualTo(1), "its tail");
@@ -94,11 +94,11 @@ namespace Chisel.Core.Tests
             var tool = ScriptableObject.CreateInstance<ChiselSpiralStairsPlacementTool>();
             try
             {
-                tool.winding = winding;
+                tool.options.settings.winding = winding;
                 var bounds   = new Bounds(new Vector3(2, height * 0.5f, -1), new Vector3(4, height, 4));
                 var center   = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
                 var renderer = new FakeChiselHandles();
-                tool.OnPaint(renderer, bounds);
+                tool.Paint(renderer, bounds);
 
                 var onTheBase = OnTheBase(renderer.outlines, bounds);
                 var start = onTheBase.Find(line => Vector3.Distance(line.from, center) < kEpsilon || Vector3.Distance(line.to, center) < kEpsilon);
@@ -112,9 +112,7 @@ namespace Chisel.Core.Tests
                 // the stairs made in a box as high as their steps go round: the lowest step, and the one above it
                 var built = new Bounds(new Vector3(0, 1, 0), new Vector3(4, 2, 4));
                 var definition = new ChiselSpiralStairsDefinition();
-                definition.Reset();
-                tool.OnCreate(ref definition);
-                tool.OnUpdate(ref definition, built);
+                tool.Place(ref definition, built);
                 var brushes = GeneratedBrushes.Of(definition.settings);
                 var steps   = new List<(float top, float2 middle)>();
                 foreach (var brush in brushes)

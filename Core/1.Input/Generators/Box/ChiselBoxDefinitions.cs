@@ -16,7 +16,7 @@ namespace Chisel.Core
 		public static ref readonly ChiselBox DefaultSettings => ref kDefaultSettings;
 
 
-		public MinMaxAABB bounds;
+		[SceneHandle] public MinMaxAABB bounds;
 
 
         #region Properties
@@ -112,9 +112,6 @@ namespace Chisel.Core
     public class ChiselBoxDefinition : SerializedBrushGenerator<ChiselBox>
     {
         public const string kNodeTypeName = "Box";
-
-        //[NamedItems("Top", "Bottom", "Right", "Left", "Back", "Front", fixedSize = 6)]
-        //public ChiselSurfaceDefinition  surfaceDefinition;
 
         #region OnEdit
         public override void DrawOutline(IChiselHandleRenderer renderer) { renderer.RenderBox(settings.bounds); }

@@ -72,6 +72,8 @@ namespace Chisel.Core
         public void RenderShape(Curve2D shape, float height) { }
 
         public void DrawLine(Vector3 from, Vector3 to, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { Add(from, to, lineMode, dashSize); }
+        // inside a flat part: seen from where the side faces, not an edge
+        public void DrawFrontFacingLine(Vector3 from, Vector3 to, Vector3 outward, LineMode lineMode, float thickness, float dashSize) { }
 
         public void DrawContinuousLines(Vector3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { DrawContinuousLines(points, 0, points.Length, lineMode, thickness, dashSize); }
         public void DrawContinuousLines(float3[] points, LineMode lineMode = LineMode.NoZTest, float thickness = 1.0f, float dashSize = 0.0f) { DrawContinuousLines(points, 0, points.Length, lineMode, thickness, dashSize); }
