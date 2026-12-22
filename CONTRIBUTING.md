@@ -63,8 +63,10 @@ Chisel's icons are in `Editor Resources/Icons`. Linux finds a file only by its e
 one pattern, all in lowercase:
 
 * `<name>.png`: the icon. `<name>` is lowercase words joined by underscores, such as `bounds_snap` or `csg_additive`.
-* `d_<name>.png`: its look in the dark skin, if it has one.
-* `<name> on.png` and `d_<name> on.png`: its active look, if it has one.
+* `d_<name>.png`: its look in the dark skin. Every icon has one, except a generator's: it is a picture of the
+  generator in color, and its one file is shown in both skins.
+* `<name> on.png` and `d_<name> on.png`: its active look, shown while it is on. Every icon has one, except a
+  generator's.
 * `@2x` before `.png` (`<name>@2x.png`, `d_<name> on@2x.png`): the same at double resolution, if it has one.
 
 Each of `d_`, ` on` and `@2x` needs the file without it: `d_box.png` needs `box.png`, `box on@2x.png` needs

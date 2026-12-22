@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Chisel.Core;
 using UnityEditor;
 using UnityEngine;
@@ -84,21 +85,108 @@ namespace Chisel.Editors
                 property.enumValueIndex = clicked;
         }
 
-        // as the placement toggles and the operation choices are: icons (inactive, active), right aligned. Returns the one
-        // clicked, else the one that was chosen (-1: none). With a name, what they set, that is in their tooltips
+        // as the placement toggles and the operation choices are: icons (inactive, active), right aligned. Where the row
+        // has room for every choice's name next to its icon, the buttons show them and share the row equally. Returns the
+        // one clicked, else the one that was chosen (-1: none). With a name, what they set, that is in their tooltips
         internal static int IconButtons(Rect position, int chosen, GUIContent[][] icons, string name = null)
         {
             var clicked = chosen;
             using var iconSize = new EditorGUIUtility.IconSizeScope(ToggleFlagsPropertyDrawer.Styles.kIconSize);
+            var showNames = TryPlaceNamedButtons(position, icons);
             for (int i = 0; i < icons.Length; i++)
             {
-                var style  = i == 0 ? IconStyles.left : i == icons.Length - 1 ? IconStyles.right : IconStyles.mid;
-                var button = IconButton(position, i, icons.Length);
-                var icon   = Named(i == chosen ? icons[i][1] : icons[i][0], button, name);
-                if (GUI.Toggle(button, i == chosen, icon, style) && i != chosen)
+                var content = i == chosen ? icons[i][1] : icons[i][0];
+                var style   = showNames ? NamedStyle(i, icons.Length) : i == 0 ? IconStyles.left : i == icons.Length - 1 ? IconStyles.right : IconStyles.mid;
+                var button  = showNames ? s_NamedButtons[i] : IconButton(position, i, icons.Length);
+                if (GUI.Toggle(button, i == chosen, Named(showNames ? WithName(content) : content, button, name), style) && i != chosen)
                     clicked = i;
             }
             return clicked;
+        }
+
+        /// <summary>A choice's name: what its tooltip starts with, up to its colon; null when it has none</summary>
+        internal static string ChoiceName(string tooltip)
+        {
+            var end = tooltip == null ? -1 : tooltip.IndexOf(':');
+            return end > 0 ? tooltip.Substring(0, end) : null;
+        }
+
+        // the least width of a button that shows its name, so the buttons of short names aren't cramped
+        internal const float kMinNamedWidth = 104;
+
+        /// <summary>Where count buttons go that each show their name next to their icon: they share the row, all the
+        /// same width. False when one has no name (widths: none for it), or when a share of the row is less than the
+        /// widest needs or than minWidth</summary>
+        internal static bool TryPlaceNamedButtons(Rect row, float[] widths, int count, float minWidth, Rect[] buttons)
+        {
+            var needed = minWidth;
+            for (int i = 0; i < count; i++)
+            {
+                if (widths[i] <= 0)
+                    return false;
+                needed = Mathf.Max(needed, widths[i]);
+            }
+            var width = row.width / count;
+            if (width < needed)
+                return false;
+            for (int i = 0; i < count; i++)
+                buttons[i] = new Rect(row.x + i * width, row.y, width, row.height);
+            return true;
+        }
+
+        static float[] s_NamedWidths  = new float[4];
+        static Rect[]  s_NamedButtons = new Rect[4];
+        // an icon's content with its choice's name as its text, made once for each
+        static readonly Dictionary<GUIContent, GUIContent> s_WithNames = new();
+
+        static GUIContent WithName(GUIContent icon)
+        {
+            if (!s_WithNames.TryGetValue(icon, out var withName))
+                s_WithNames[icon] = withName = new GUIContent(ChoiceName(icon.tooltip), icon.image, icon.tooltip);
+            return withName;
+        }
+
+        // Unity's own buttons that are joined in a row, in every state their background and text color, with the icon
+        // and the name at the left
+        static GUIStyle NamedStyle(int index, int count)
+        {
+            return count == 1 ? NamedStyles.single : index == 0 ? NamedStyles.left : index == count - 1 ? NamedStyles.right : NamedStyles.mid;
+        }
+
+        static class NamedStyles
+        {
+            const int kSidePadding = 6;
+            public static readonly GUIStyle single = LeftAligned(EditorStyles.miniButton);
+            public static readonly GUIStyle left   = LeftAligned(EditorStyles.miniButtonLeft);
+            public static readonly GUIStyle mid    = LeftAligned(EditorStyles.miniButtonMid);
+            public static readonly GUIStyle right  = LeftAligned(EditorStyles.miniButtonRight);
+
+            static GUIStyle LeftAligned(GUIStyle buttonStyle)
+            {
+                return new GUIStyle(buttonStyle)
+                {
+                    padding       = new RectOffset(kSidePadding, kSidePadding, buttonStyle.padding.top, buttonStyle.padding.bottom),
+                    imagePosition = ImagePosition.ImageLeft,
+                    alignment     = TextAnchor.MiddleLeft
+                };
+            }
+        }
+
+        // measures the buttons with their names, and places them in s_NamedButtons when the row has room for them
+        static bool TryPlaceNamedButtons(Rect row, GUIContent[][] icons)
+        {
+            var count = icons.Length;
+            if (s_NamedWidths.Length < count)
+            {
+                s_NamedWidths  = new float[count];
+                s_NamedButtons = new Rect[count];
+            }
+            for (int i = 0; i < count; i++)
+            {
+                var withName = WithName(icons[i][0]);
+                s_NamedWidths[i] = string.IsNullOrEmpty(withName.text) ? 0 : NamedStyle(i, count).CalcSize(withName).x;
+            }
+            return TryPlaceNamedButtons(row, s_NamedWidths, count, kMinNamedWidth, s_NamedButtons);
         }
 
         // one button of the same look that is pressed while on, its icons inactive and active. Returns whether it is on
@@ -129,7 +217,7 @@ namespace Chisel.Editors
             public static readonly GUIStyle right = ToggleFlagsPropertyDrawer.Styles.OneLine(new GUIStyle("AppCommandMid"));
         }
 
-        static readonly System.Collections.Generic.Dictionary<System.Type, GUIContent[][]> s_Icons = new();
+        static readonly Dictionary<System.Type, GUIContent[][]> s_Icons = new();
 
         /// <summary>Each value's icons (inactive, active), in the order of names; null unless every value has an
         /// EnumToggleIconAttribute</summary>

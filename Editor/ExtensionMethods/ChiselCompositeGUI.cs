@@ -82,6 +82,21 @@ namespace Chisel.Editors
             }
         }
 
+        /// <summary>Where a button goes at the start of the space it has: as wide as it is with its name when that fits,
+        /// else its icon alone, as wide as an operation choice; false when not even that fits</summary>
+        internal static bool TryFitButton(Rect space, float widthWithName, out Rect button, out bool withName)
+        {
+            button   = space;
+            withName = widthWithName <= space.width;
+            if (withName)
+            {
+                button.width = widthWithName;
+                return true;
+            }
+            button.width = kOperationToggleWidth;
+            return kOperationToggleWidth <= space.width;
+        }
+
         const int kLeftStylePadding = 0;
         public static int GetOperationChoicesInternalWidth(bool showAuto = true)
         {
