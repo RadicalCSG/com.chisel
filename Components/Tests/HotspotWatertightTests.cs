@@ -19,11 +19,11 @@ namespace Chisel.Components.Tests
         ChiselHotspotLayout layout;
         Material material;
 
-        [SetUp]
-        public void SetUp()
+        // The layout and its material are made once: no test changes them, and making and deleting an asset takes most of
+        // a test's time
+        [OneTimeSetUp]
+        public void OneTimeSetUp()
         {
-            LoadedModels.AssertNone();
-
             // one bordered tile, so every surface is cut along its border and its repeats
             layout = ScriptableObject.CreateInstance<ChiselHotspotLayout>();
             layout.size = new Vector2Int(2048, 2048);
@@ -40,6 +40,20 @@ namespace Chisel.Components.Tests
             material.AddMetadataOfType<ChiselSurfaceMetadata>().hotspotLayout = layout;
         }
 
+        [OneTimeTearDown]
+        public void OneTimeTearDown()
+        {
+            AssetDatabase.DeleteAsset(kFolder);
+            if (layout)
+                Object.DestroyImmediate(layout);
+        }
+
+        [SetUp]
+        public void SetUp()
+        {
+            LoadedModels.AssertNone();
+        }
+
         [TearDown]
         public void TearDown()
         {
@@ -50,9 +64,6 @@ namespace Chisel.Components.Tests
             }
             roots.Clear();
             Update();
-            AssetDatabase.DeleteAsset(kFolder);
-            if (layout)
-                Object.DestroyImmediate(layout);
         }
 
         static void Update()

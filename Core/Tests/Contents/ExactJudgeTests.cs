@@ -329,5 +329,85 @@ namespace Chisel.Core.Tests
 				Assert.That(mismatches, Is.Empty, Describe(mismatches));
 			}
 		}
+
+		// The bound the judge's fraction compare relies on: an integer converted to a double is off by less than one unit
+		// in its last place, at every size the judge meets
+		[Test]
+		public void IntegersConvertedToDoubles_AreOffByLessThanAUnitInTheLastPlace()
+		{
+			var random = new System.Random(12345);
+			for (int i = 0; i < 1000; i++)
+			{
+				var value = RandomInteger(random, 1 + i * 9 % 900);
+				var converted = (double)value;
+				Assert.That(double.IsFinite(converted), Is.True, $"{value}");
+				var error = System.Numerics.BigInteger.Abs(new System.Numerics.BigInteger(converted) - value);
+				int bits = BitLength(value);
+				var unit = System.Numerics.BigInteger.One << Math.Max(0, bits - 53);
+				Assert.That(error <= unit, Is.True, $"{value} converts to {converted:R}, off by {error}");
+			}
+		}
+
+		// Ordering fractions through their doubles first gives the exact order every time: values the doubles cannot tell
+		// apart, equal ones written differently, signs, and ones beyond the doubles' range
+		[Test]
+		public void ComparingFractions_MatchesTheExactOrder()
+		{
+			var random = new System.Random(4242);
+			var values = new List<ExactJudge.Rational>();
+			foreach (int bits in new[] { 1, 20, 52, 53, 54, 80, 200, 1030, 1100 })
+			{
+				for (int i = 0; i < 2; i++)
+				{
+					var num = RandomInteger(random, bits);
+					var den = System.Numerics.BigInteger.Abs(RandomInteger(random, 1 + random.Next(bits + 60)));
+					if (den.IsZero)
+						den = System.Numerics.BigInteger.One;
+					values.Add(new ExactJudge.Rational(num, den));
+					values.Add(new ExactJudge.Rational(num + 1, den));                     // a step of 1 / den away
+					values.Add(new ExactJudge.Rational(num * 3, den * 3));                 // the same value
+					values.Add(new ExactJudge.Rational(-num, den));
+					values.Add(new ExactJudge.Rational(num, den << 1100));                 // a subnormal quotient
+				}
+			}
+			values.Add(new ExactJudge.Rational(System.Numerics.BigInteger.Zero, System.Numerics.BigInteger.One));
+			values.Add(new ExactJudge.Rational(System.Numerics.BigInteger.Zero, System.Numerics.BigInteger.One << 1100));
+
+			int decidedByDoubles = 0;
+			foreach (var x in values)
+			{
+				foreach (var y in values)
+				{
+					var exact = ExactJudge.ExactCompare(x, y);
+					Assert.That(ExactJudge.Compare(x, y), Is.EqualTo(exact), $"{x.num}/{x.den} against {y.num}/{y.den}");
+					if (exact != 0 && x.bounded && y.bounded)
+						decidedByDoubles++;
+				}
+			}
+			Assert.That(decidedByDoubles, Is.GreaterThan(0), "no pair was ordered through the doubles");
+		}
+
+		static int BitLength(System.Numerics.BigInteger value)
+		{
+			var bytes = System.Numerics.BigInteger.Abs(value).ToByteArray();
+			int top = bytes.Length - 1;
+			while (top > 0 && bytes[top] == 0)
+				top--;
+			int bits = top * 8;
+			for (int rest = bytes[top]; rest != 0; rest >>= 1)
+				bits++;
+			return bits;
+		}
+
+		static System.Numerics.BigInteger RandomInteger(System.Random random, int bits)
+		{
+			var bytes = new byte[(bits + 7) / 8 + 1];
+			random.NextBytes(bytes);
+			bytes[bytes.Length - 1] = 0;
+			int extra = bytes.Length * 8 - 8 - bits;
+			bytes[bytes.Length - 2] &= (byte)(0xFF >> extra);
+			var value = new System.Numerics.BigInteger(bytes);
+			return random.Next(2) == 0 ? value : -value;
+		}
 	}
 }
