@@ -122,10 +122,10 @@ namespace Chisel.Editors
                     continue;
                 // the ones with the same icons as this one; or, when it has icons of its own, all others that have
                 alike.Clear();
-                var labelled = HasAlike(choices, i);
+                var labelled = HasSameLook(choices, i);
                 for (int j = i; j < choices.Count; j++)
                 {
-                    if (labelled ? choices[j].look == choices[i].look : !HasAlike(choices, j))
+                    if (labelled ? choices[j].look == choices[i].look : !HasSameLook(choices, j))
                     {
                         alike.Add(j);
                         taken[j] = true;
@@ -153,7 +153,7 @@ namespace Chisel.Editors
             return rows;
         }
 
-        static bool HasAlike(List<Choice> choices, int index)
+        static bool HasSameLook(List<Choice> choices, int index)
         {
             for (int i = 0; i < choices.Count; i++)
             {

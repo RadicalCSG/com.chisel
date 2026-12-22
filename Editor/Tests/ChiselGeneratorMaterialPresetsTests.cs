@@ -78,7 +78,7 @@ namespace Chisel.Editors.Tests
 
         // Applied, a preset gives every selected generator the materials of its parts, as one undo step
         [Test]
-        public void APreset_DressesEveryGenerator_InOneUndoStep()
+        public void APreset_IsAppliedToEveryGenerator_InOneUndoStep()
         {
             var source = Generator<ChiselLinearStairsComponent>("Source");
             var wood   = NewMaterial("Wood");
@@ -218,45 +218,45 @@ namespace Chisel.Editors.Tests
             Assert.That(preset.parts[tread].material, Is.Not.SameAs(wood), "the original keeps its own");
         }
 
-        // A generator is dressed with a preset when every one of its parts has the preset's material; of the presets that
-        // dress the selected generators, one made for their kind is found first
+        // A preset is applied to a generator when every one of its parts has the preset's material; of the presets
+        // applied to the selected generators, one made for their kind is found first
         [Test]
-        public void ThePresetAGeneratorIsDressedWith_IsFound()
+        public void ThePresetAppliedToAGenerator_IsFound()
         {
             var stairs = Generator<ChiselLinearStairsComponent>("Stairs");
             var wood   = NewMaterial("Wood");
             var stone  = NewMaterial("Stone");
             stairs.SurfaceDefinition.surfaces[(int)StairsSurface.TreadTop].RenderMaterial = wood;
-            var dressing = PresetOf(stairs);
+            var applied = PresetOf(stairs);
             var spiral   = Generator<ChiselSpiralStairsComponent>("Spiral");
             var otherKind = PresetOf(spiral);
             for (int i = 0; i < otherKind.parts.Count; i++)
             {
                 var part = otherKind.parts[i];
-                part.material = dressing.MaterialFor(part.name) ?? part.material;
+                part.material = applied.MaterialFor(part.name) ?? part.material;
                 otherKind.parts[i] = part;
             }
             var other = PresetOf(stairs);
             ChiselGeneratorMaterialPresets.SetMaterial(other, other.parts.FindIndex(part => part.name == "Tread Top"), stone);
 
-            Assert.That(ChiselGeneratorMaterialPresets.Dresses(dressing, stairs), Is.True);
-            Assert.That(ChiselGeneratorMaterialPresets.Dresses(other, stairs), Is.False, "one material differs");
-            Assert.That(ChiselGeneratorMaterialPresets.PresetDressing(new[] { otherKind, other, dressing }, new[] { stairs }), Is.SameAs(dressing), "its own kind first");
+            Assert.That(ChiselGeneratorMaterialPresets.IsApplied(applied, stairs), Is.True);
+            Assert.That(ChiselGeneratorMaterialPresets.IsApplied(other, stairs), Is.False, "one material differs");
+            Assert.That(ChiselGeneratorMaterialPresets.AppliedPreset(new[] { otherKind, other, applied }, new[] { stairs }), Is.SameAs(applied), "its own kind first");
 
             var second = Generator<ChiselLinearStairsComponent>("Second");
-            Assert.That(ChiselGeneratorMaterialPresets.PresetDressing(new[] { dressing, other }, new[] { stairs, second }), Is.Null, "not every generator has it");
+            Assert.That(ChiselGeneratorMaterialPresets.AppliedPreset(new[] { applied, other }, new[] { stairs, second }), Is.Null, "not every generator has it");
 
-            // a part it leaves as it is isn't the generator's material: not exactly what it's dressed with
+            // a part it leaves as it is isn't the generator's material: not exactly the preset applied
             var partial = PresetOf(stairs);
             ChiselGeneratorMaterialPresets.SetMaterial(partial, 0, null);
-            Assert.That(ChiselGeneratorMaterialPresets.Dresses(partial, stairs), Is.False);
+            Assert.That(ChiselGeneratorMaterialPresets.IsApplied(partial, stairs), Is.False);
         }
 
-        // In the browser's presets mode, selecting generators selects the preset they're dressed with, or none when they
-        // aren't dressed with one, so a click on a preset then puts it on them; after none was selected too. Listing
+        // In the browser's presets mode, selecting generators selects the preset applied to them, or none when none
+        // is applied to them, so a click on a preset then puts it on them; after none was selected too. Listing
         // materials, the selection is left alone
         [Test]
-        public void SelectingAGenerator_SelectsThePresetItsDressedWith()
+        public void SelectingAGenerator_SelectsThePresetAppliedToIt()
         {
             const string kFolder = "Assets/ChiselTestPresets";
             Assume.That(AssetDatabase.IsValidFolder(kFolder), Is.False);
@@ -268,7 +268,7 @@ namespace Chisel.Editors.Tests
             var woodPreset = ChiselGeneratorMaterialPresets.CreateIn(stairs, kFolder);
             stairs.SurfaceDefinition.surfaces[(int)StairsSurface.TreadTop].RenderMaterial = stone;
             var stonePreset = ChiselGeneratorMaterialPresets.CreateIn(stairs, kFolder);
-            // a material of its own, so no preset in the project dresses it
+            // a material of its own, so no preset in the project is applied to it
             var plain = Generator<ChiselLinearStairsComponent>("Plain");
             plain.SurfaceDefinition.surfaces[(int)StairsSurface.RiserFront].RenderMaterial = NewMaterial("Its Own");
 
@@ -286,7 +286,7 @@ namespace Chisel.Editors.Tests
                 window.SelectPresetOf(new[] { stairs });
                 Assert.That(window.SelectedGuid, Is.EqualTo(ChiselSurfaceBrowserPrefs.ItemOf(stonePreset)));
                 window.SelectPresetOf(new[] { plain });
-                Assert.That(window.SelectedGuid, Is.Null, "dressed with none");
+                Assert.That(window.SelectedGuid, Is.Null, "none applied");
                 window.SelectPresetOf(new[] { stairs });
                 Assert.That(window.SelectedGuid, Is.EqualTo(ChiselSurfaceBrowserPrefs.ItemOf(stonePreset)), "after none was selected");
 
@@ -382,7 +382,7 @@ namespace Chisel.Editors.Tests
 
             foreach (var surface in surfaces)
                 surface.RenderMaterial = wood;
-            Assert.That(ChiselGeneratorMaterialPresets.Dresses(preset, generator), Is.False, "dressed with it");
+            Assert.That(ChiselGeneratorMaterialPresets.IsApplied(preset, generator), Is.False, "applied to it");
         }
 
         // A generator without presets is never saved as one, nor copied into one

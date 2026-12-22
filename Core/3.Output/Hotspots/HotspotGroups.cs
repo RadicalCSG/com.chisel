@@ -160,7 +160,7 @@ namespace Chisel.Core
     }
 
     // A candidate as the last update grouped it
-    internal struct KeptCandidate
+    internal struct PreviousCandidate
     {
         public uint4 hash;
         public SurfaceKey lead;
@@ -173,7 +173,7 @@ namespace Chisel.Core
     // again only what its edits can have changed (IncrementalHotspotGroups.md)
     internal struct HotspotGroupMemory
     {
-        public NativeParallelHashMap<SurfaceKey, KeptCandidate> candidates;
+        public NativeParallelHashMap<SurfaceKey, PreviousCandidate> candidates;
         // each corner of a candidate -> the candidates that have it
         public NativeParallelMultiHashMap<float3, SurfaceKey> cornerIndex;
         // the lead of each group of two or more -> its members (the lead among them)
@@ -191,7 +191,7 @@ namespace Chisel.Core
         {
             return new HotspotGroupMemory
             {
-                candidates  = new NativeParallelHashMap<SurfaceKey, KeptCandidate>(64, allocator),
+                candidates  = new NativeParallelHashMap<SurfaceKey, PreviousCandidate>(64, allocator),
                 cornerIndex = new NativeParallelMultiHashMap<float3, SurfaceKey>(256, allocator),
                 members     = new NativeParallelMultiHashMap<SurfaceKey, SurfaceKey>(64, allocator),
                 order       = new NativeList<CompactNodeID>(64, allocator),
@@ -542,11 +542,11 @@ namespace Chisel.Core
 
         // Prepare, grouping again only the candidates the edits since the last update can have changed the groups of
         // (IncrementalHotspotGroups.md): its result is Prepare's. memory: what the last update found, kept with the tree.
-        // keptBrushes: the brushes whose kinds and hashes are the last update's (HotspotStageMemory.keptKinds; none when not given).
+        // unchangedBrushes: the brushes whose kinds and hashes are the last update's (HotspotStageMemory.unchangedKinds; none when not given).
         // kinds: each brush's kinds and hashes as the hotspot stage keeps them (HotspotStageMemory.Kinds; worked out here when
         // not given)
         public static void PrepareIncremental(NativeList<BrushData> brushes, NativeArray<HotspotTileData> tiles, NativeArray<HotspotLayoutData> layouts,
-                                              NativeArray<HotspotLink> links, ref FindState state, ref HotspotGroupMemory memory, NativeArray<bool> keptBrushes = default,
+                                              NativeArray<HotspotLink> links, ref FindState state, ref HotspotGroupMemory memory, NativeArray<bool> unchangedBrushes = default,
                                               StageKinds kinds = default)
         {
             state.Clear();
@@ -593,8 +593,8 @@ namespace Chisel.Core
             var full = !memory.valid.Value || !memory.inputs.Value.Equals(inputs) || indexOf.Count != count || !SameOrder(brushes, memory.order);
             if (!full)
             {
-                GoneCandidates(brushes, keptBrushes, indexOf, ref memory, gone);
-                full = !Regroup(brushes, candidates.AsArray(), firstSliver, links, keys, hashes, indexOf, keptBrushes, gone, dirty, newCorners, root, unfold, ref memory);
+                GoneCandidates(brushes, unchangedBrushes, indexOf, ref memory, gone);
+                full = !Regroup(brushes, candidates.AsArray(), firstSliver, links, keys, hashes, indexOf, unchangedBrushes, gone, dirty, newCorners, root, unfold, ref memory);
             }
             if (full)
             {
@@ -656,12 +656,12 @@ namespace Chisel.Core
 
         // The kept candidates that are not candidates any more: a kept brush has the candidates it had, so only the other
         // brushes' surfaces, and those of the brushes that are gone, are looked at
-        static void GoneCandidates(NativeList<BrushData> brushes, NativeArray<bool> keptBrushes, in CandidateIndex indexOf, ref HotspotGroupMemory memory,
+        static void GoneCandidates(NativeList<BrushData> brushes, NativeArray<bool> unchangedBrushes, in CandidateIndex indexOf, ref HotspotGroupMemory memory,
                                    NativeList<SurfaceKey> gone)
         {
             for (int b = 0; b < brushes.Length; b++)
             {
-                if (keptBrushes.IsCreated && b < keptBrushes.Length && keptBrushes[b])
+                if (unchangedBrushes.IsCreated && b < unchangedBrushes.Length && unchangedBrushes[b])
                     continue;
                 GoneOf(brushes[b].brushIndexOrder.compactNodeID, indexOf, ref memory, gone);
             }
@@ -688,7 +688,7 @@ namespace Chisel.Core
         // again; the others as they were kept. False when that is not to be done (most of the model is dirty, or what is
         // kept does not hold together): everything is grouped again then.
         static bool Regroup(NativeList<BrushData> brushes, NativeArray<int2> candidates, int firstSliver, NativeArray<HotspotLink> links,
-                            NativeArray<SurfaceKey> keys, NativeArray<uint4> hashes, in CandidateIndex indexOf, NativeArray<bool> keptBrushes, NativeList<SurfaceKey> gone,
+                            NativeArray<SurfaceKey> keys, NativeArray<uint4> hashes, in CandidateIndex indexOf, NativeArray<bool> unchangedBrushes, NativeList<SurfaceKey> gone,
                             NativeArray<bool> dirty, NativeArray<UnsafeList<float3>> newCorners, NativeArray<int> root, NativeArray<float4x4> unfold, ref HotspotGroupMemory memory)
         {
             var count  = candidates.Length;
@@ -735,7 +735,7 @@ namespace Chisel.Core
                 // what changed: new, different (a kept brush's candidates are what they were); gone (GoneCandidates)
                 for (int c = 0; c < count; c++)
                 {
-                    if (keptBrushes.IsCreated && keptBrushes[candidates[c].x])
+                    if (unchangedBrushes.IsCreated && unchangedBrushes[candidates[c].x])
                         continue;
                     if (!kept.TryGetValue(keys[c], out var was) || !was.hash.Equals(hashes[c]))
                         changed.Add(c);
@@ -895,7 +895,7 @@ namespace Chisel.Core
                 {
                     var corners = newCorners[c].IsCreated ? newCorners[c] : CornersOf(brushes, candidates[c], Allocator.Persistent);
                     newCorners[c] = default;
-                    memory.candidates.TryAdd(keys[c], new KeptCandidate { hash = hashes[c], lead = keys[root[c]], unfold = unfold[c], corners = corners });
+                    memory.candidates.TryAdd(keys[c], new PreviousCandidate { hash = hashes[c], lead = keys[root[c]], unfold = unfold[c], corners = corners });
                     for (int k = 0; k < corners.Length; k++)
                         memory.cornerIndex.Add(corners[k], keys[c]);
                 }
@@ -1199,7 +1199,7 @@ namespace Chisel.Core
                             continue;
                         reached[to] = true;
                         queue.Add(to);
-                        unfold[to] = math.mul(unfold[from], Hinge(brushes, candidates[from], candidates[to]));
+                        unfold[to] = math.mul(unfold[from], Unfold(brushes, candidates[from], candidates[to]));
                     }
                 }
             }
@@ -1531,7 +1531,7 @@ namespace Chisel.Core
 
         // The rigid map that turns surface to about the edge it shares with surface from into from's plane (identity when they
         // are coplanar, or share no edge)
-        static float4x4 Hinge(NativeList<BrushData> brushes, int2 from, int2 to)
+        static float4x4 Unfold(NativeList<BrushData> brushes, int2 from, int2 to)
         {
             var nFrom = math.normalizesafe(SourceOf(brushes, from).normal);
             var nTo   = math.normalizesafe(SourceOf(brushes, to).normal);

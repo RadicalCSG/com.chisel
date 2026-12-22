@@ -320,7 +320,7 @@ namespace Chisel.Core
             slotOfBrush.Resize(count, NativeArrayOptions.UninitializedMemory);
             measured.Resize(count, NativeArrayOptions.ClearMemory);
             measure.Clear();
-            var stamp = ++memory.stamp.Value;
+            var version = ++memory.version.Value;
             var full  = !memory.valid.Value;
             memory.forget.Clear();
             if (full)
@@ -340,12 +340,12 @@ namespace Chisel.Core
                     memory.slots.Resize(s + 1, NativeArrayOptions.ClearMemory);
                 // a slot another brush had: that one is gone, and this one is measured, which takes the pairs of the slot out
                 var slot   = memory.slots[s];
-                var isNew  = !slot.alive || slot.id != id;
+                var isNew  = !slot.inUse || slot.id != id;
                 if (isNew)
                 {
-                    if (slot.alive)
+                    if (slot.inUse)
                         lost.Add(slot.id);
-                    slot = new MeshCleanupPlanMemory.Slot { id = id, alive = true };
+                    slot = new MeshCleanupPlanMemory.Slot { id = id, inUse = true };
                 }
                 if (!data.brushRenderBuffer.IsCreated && slot.hasBuffer)
                     lost.Add(id);
@@ -354,7 +354,7 @@ namespace Chisel.Core
                 var changed = isNew || unknown || serial != slot.serial;
                 slot.serial = serial;
                 slot.brush  = b;
-                slot.stamp  = stamp;
+                slot.version = version;
                 slot.hasBuffer = data.brushRenderBuffer.IsCreated;
                 memory.slots[s] = slot;
                 slotOfBrush[b]  = s;
@@ -382,12 +382,12 @@ namespace Chisel.Core
                 for (int s = 0; s < memory.slots.Length; s++)
                 {
                     var slot = memory.slots[s];
-                    if (!slot.alive || slot.stamp == stamp)
+                    if (!slot.inUse || slot.version == version)
                         continue;
                     AffectTouching(ref memory, s);
                     RemoveTouching(ref memory, s);
                     memory.forget.Add(slot.id);
-                    slot.alive = false;
+                    slot.inUse = false;
                     memory.slots[s] = slot;
                 }
             }
@@ -888,14 +888,14 @@ namespace Chisel.Core
                 return;
             }
             using var gone = new NativeList<CompactNodeID>(Allocator.Temp);
-            var stamp = memory.IsCreated ? memory.stamp.Value : 0;
+            var version = memory.IsCreated ? memory.version.Value : 0;
             foreach (var pair in cache)
             {
                 bool keep;
                 if (memory.IsCreated)
                 {
                     var s = BrushSlots.Of(pair.Key);
-                    keep = s < memory.slots.Length && memory.slots[s].alive && memory.slots[s].id == pair.Key && memory.slots[s].stamp == stamp &&
+                    keep = s < memory.slots.Length && memory.slots[s].inUse && memory.slots[s].id == pair.Key && memory.slots[s].version == version &&
                            memory.slots[s].hasBuffer;
                 } else
                     keep = pair.Value.used;

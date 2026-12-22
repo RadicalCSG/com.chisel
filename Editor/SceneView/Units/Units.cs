@@ -209,7 +209,7 @@ namespace Chisel.Editors
         const double kMeterToMillimeter	= 1000.0;
         const double kMeterToInches		= 39.37007874;
         const double kMeterToFeet		= 3.28084;
-        const double kEmperialRounding	= 10000000;
+        const double kImperialRounding	= 10000000;
 
         public static double		UnityToDistanceUnit	(DistanceUnit unit, float value)
         {
@@ -223,8 +223,8 @@ namespace Chisel.Editors
                 case DistanceUnit.Meters:       return result;
                 case DistanceUnit.Centimeters:	result *= kMeterToCentimeter; break;
                 case DistanceUnit.Millimeters:	result *= kMeterToMillimeter; break;
-                case DistanceUnit.Inches:		result *= kMeterToInches; result = Math.Round(result * kEmperialRounding) / kEmperialRounding; break;
-                case DistanceUnit.Feet:			result *= kMeterToFeet;   result = Math.Round(result * kEmperialRounding) / kEmperialRounding; break;
+                case DistanceUnit.Inches:		result *= kMeterToInches; result = Math.Round(result * kImperialRounding) / kImperialRounding; break;
+                case DistanceUnit.Feet:			result *= kMeterToFeet;   result = Math.Round(result * kImperialRounding) / kImperialRounding; break;
                 default:
                 {
                     Debug.LogWarning("Tried to convert value to unknown distance unit");
@@ -282,8 +282,8 @@ namespace Chisel.Editors
                 case DistanceUnit.Meters:		break;
                 case DistanceUnit.Centimeters:	result /= kMeterToCentimeter; break;
                 case DistanceUnit.Millimeters:	result /= kMeterToMillimeter; break;
-                case DistanceUnit.Inches:		result /= kMeterToInches; result = Math.Round(result * kEmperialRounding) / kEmperialRounding; break;
-                case DistanceUnit.Feet:			result /= kMeterToFeet;   result = Math.Round(result * kEmperialRounding) / kEmperialRounding; break;
+                case DistanceUnit.Inches:		result /= kMeterToInches; result = Math.Round(result * kImperialRounding) / kImperialRounding; break;
+                case DistanceUnit.Feet:			result /= kMeterToFeet;   result = Math.Round(result * kImperialRounding) / kImperialRounding; break;
                 default:
                 {
                     Debug.LogWarning("Tried to convert value from unknown distance unit");

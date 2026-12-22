@@ -24,8 +24,8 @@ namespace Chisel.Editors
         public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselMovePivotTool); }
 
         #region Keyboard Shortcut
-        const string kEditModeShotcutName = kToolName + " Mode";
-        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShotcutName, ChiselKeyboardDefaults.SwitchToPivotEditMode, displayName = kEditModeShotcutName)]
+        const string kEditModeShortcutName = kToolName + " Mode";
+        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShortcutName, ChiselKeyboardDefaults.SwitchToPivotEditMode, displayName = kEditModeShortcutName)]
         public static void ActivateTool() { ToolManager.SetActiveTool<ChiselMovePivotTool>(); }
         #endregion
 

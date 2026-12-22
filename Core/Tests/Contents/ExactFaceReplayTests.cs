@@ -42,7 +42,7 @@ namespace Chisel.Core.Tests
 			public ContentsTreeHarness replayed;
 			public ContentsTreeHarness built;
 			public int replayedFaces;
-			public int keptHidden;
+			public int reusedHidden;
 
 			// One after the other: an update builds every tree that changed, and a harness only sees its own tree's meshes
 			public Pair(Func<ContentsScene> scene = null)
@@ -86,11 +86,11 @@ namespace Chisel.Core.Tests
 					if (replay)
 					{
 						replayedFaces += stats[(int)ExactCSGStat.FacesReplayed];
-						keptHidden    += stats[(int)ExactCSGStat.HiddenKept];
+						reusedHidden  += stats[(int)ExactCSGStat.HiddenReused];
 					} else
 					{
 						Assert.That(stats[(int)ExactCSGStat.FacesReplayed], Is.Zero, $"{what}: replayed while switched off");
-						Assert.That(stats[(int)ExactCSGStat.HiddenKept], Is.Zero, $"{what}: hidden faces kept while switched off");
+						Assert.That(stats[(int)ExactCSGStat.HiddenReused], Is.Zero, $"{what}: hidden faces kept while switched off");
 					}
 				}
 				finally
@@ -235,9 +235,9 @@ namespace Chisel.Core.Tests
 		public void AHiddenFace_IsNotLookedAtAgainWhileNeitherBrushChanges()
 		{
 			using var pair = new Pair(StackedScene);
-			pair.keptHidden = 0;
+			pair.reusedHidden = 0;
 			pair.Edit(h => Shift(h, "beside", new float3(0, 0.25f, 0)), "the box beside moved up");
-			Assert.That(pair.keptHidden, Is.GreaterThan(0), "the hidden faces were looked at again");
+			Assert.That(pair.reusedHidden, Is.GreaterThan(0), "the hidden faces were looked at again");
 		}
 
 		// Either box moved half off the other no longer hides the other's face, nor its own

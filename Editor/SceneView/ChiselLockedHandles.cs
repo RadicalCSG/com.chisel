@@ -77,7 +77,7 @@ namespace Chisel.Editors
         public Ray mouseRay => handles.mouseRay;
         public float GetHandleSize(Vector3 position) => handles.GetHandleSize(position);
         public bool isEditingMeasurement => false;
-        public bool IsSufaceBackFaced(Vector3 point, Vector3 normal) => handles.IsSufaceBackFaced(point, normal);
+        public bool IsSurfaceBackFaced(Vector3 point, Vector3 normal) => handles.IsSurfaceBackFaced(point, normal);
 
         // the line or circle a handle is dragged by; a point to drag isn't part of the outline
         void Draw(IChiselHandle handle)

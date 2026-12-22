@@ -363,12 +363,12 @@ namespace Chisel.Editors.Tests
             var decal = new GameObject("Decal").AddComponent<ChiselDecalComponent>();
             created.Add(decal.gameObject);
 
-            ChiselDecalEditor.PutInModelOf(decal, brush, recordUndo: false);
+            ChiselDecalEditor.ParentToModelOf(decal, brush, recordUndo: false);
             Assert.That(decal.transform.parent, Is.SameAs(brush.transform));
 
             var other = new GameObject("Other").AddComponent<ChiselBrushComponent>();
             other.transform.SetParent(model.transform, false);
-            ChiselDecalEditor.PutInModelOf(decal, other, recordUndo: false);
+            ChiselDecalEditor.ParentToModelOf(decal, other, recordUndo: false);
             Assert.That(decal.transform.parent, Is.SameAs(brush.transform), "already in a model: left where it is");
         }
 

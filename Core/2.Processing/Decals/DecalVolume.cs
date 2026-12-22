@@ -17,7 +17,7 @@ namespace Chisel.Core
         Fades        = 1 << 5,
         SurfaceUVs   = 1 << 6,
         HotspotBorder = 1 << 7,
-        KeepsCut     = 1 << 8
+        IsTransparentCut = 1 << 8
     }
 
     // The six planes around a decal's volume, in tree space. Their normals point inwards and are unit length, so
@@ -143,10 +143,10 @@ namespace Chisel.Core
         }
 
         // A transparent decal drawn on the part of a surface it cuts out, with that part's triangles (DecalRegion)
-        public readonly bool KeepsCut
+        public readonly bool IsTransparentCut
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get { return (flags & DecalVolumeFlags.KeepsCut) != 0; }
+            get { return (flags & DecalVolumeFlags.IsTransparentCut) != 0; }
         }
 
         // an opaque decal the hotspot mapping of its surface draws a border round
@@ -307,7 +307,7 @@ namespace Chisel.Core
             var flags = DecalVolumeFlags.None;
             if (perspective)          flags |= DecalVolumeFlags.Perspective;
             if (settings.transparent) flags |= DecalVolumeFlags.Transparent;
-            if (settings.KeepsCut)    flags |= DecalVolumeFlags.KeepsCut;
+            if (settings.IsTransparentCut) flags |= DecalVolumeFlags.IsTransparentCut;
             if (settings.Fades)       flags |= DecalVolumeFlags.Fades;
             if (settings.surfaceUVs)  flags |= DecalVolumeFlags.SurfaceUVs;
             if (settings.hotspotBorder) flags |= DecalVolumeFlags.HotspotBorder;
@@ -455,7 +455,7 @@ namespace Chisel.Core
             var flags = DecalVolumeFlags.Omni;
             if (cube)                 flags |= DecalVolumeFlags.OmniCube;
             if (settings.transparent) flags |= DecalVolumeFlags.Transparent;
-            if (settings.KeepsCut)    flags |= DecalVolumeFlags.KeepsCut;
+            if (settings.IsTransparentCut) flags |= DecalVolumeFlags.IsTransparentCut;
             if (settings.Fades)       flags |= DecalVolumeFlags.Fades;
             if (settings.surfaceUVs)  flags |= DecalVolumeFlags.SurfaceUVs;
             var uvScale = settings.uvScale;

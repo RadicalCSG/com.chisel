@@ -9,7 +9,7 @@ namespace Chisel.Core.Tests
 	// taken again only for the brushes that changed: what is kept must be what taking it again gives
 	[TestFixture]
 	[Category("Contents")]
-	public class KeptBrushInputTests
+	public class ReusedBrushInputTests
 	{
 		const int kWater = 3;
 
@@ -40,11 +40,11 @@ namespace Chisel.Core.Tests
 		{
 			// an edit that changes nothing (a brush moved to where it is) runs no update
 			harness.Update();
-			AssertKeptInputIsCurrent(harness, what);
+			AssertReusedInputIsCurrent(harness, what);
 		}
 
 		// Every brush's kept mesh is the one its mesh id is registered with now, and its kept bounds are its exact brush's
-		static void AssertKeptInputIsCurrent(ContentsTreeHarness harness, string what)
+		static void AssertReusedInputIsCurrent(ContentsTreeHarness harness, string what)
 		{
 			var data     = ChiselTreeLookup.Value[harness.Tree];
 			var registry = ChiselMeshLookup.Value.brushMeshBlobCache;

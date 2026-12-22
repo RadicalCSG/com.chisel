@@ -14,7 +14,7 @@ namespace Chisel.Editors
     {
         /// <summary>Its thumbnail's texture: its last preview while a new one is rendered, Unity's icon for it when it has
         /// none yet</summary>
-        internal static Texture PreviewOf(Material material, bool flat, ChiselKeptPreviews previews)
+        internal static Texture PreviewOf(Material material, bool flat, ChiselPreviewCache previews)
         {
             if (material == null)
                 return null;
@@ -97,7 +97,7 @@ namespace Chisel.Editors
         /// <summary>Draws a material's thumbnail in rect, its last one while a new one is made; to be called for the
         /// layout event too, where its preview is asked for. False while its preview is still loading, and the view should
         /// be painted again</summary>
-        internal static bool Draw(Rect rect, Material material, Texture checker, ChiselKeptPreviews previews)
+        internal static bool Draw(Rect rect, Material material, Texture checker, ChiselPreviewCache previews)
         {
             var type = Event.current.type;
             if (material == null || (type != EventType.Layout && type != EventType.Repaint))

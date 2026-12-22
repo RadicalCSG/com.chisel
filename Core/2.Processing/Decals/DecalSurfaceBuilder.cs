@@ -284,14 +284,14 @@ namespace Chisel.Core
                         !volume->Accepts(faceNormal, centroid))
                         continue;
                     if (!volume->IsPolygon)
-                        CutKept(volume, j, regionsOf, first, end, &source);
+                        CutTransparent(volume, j, regionsOf, first, end, &source);
                     else
                     {
                         var part = *volume;
                         for (int k = 0; k < volume->partCount; k++)
                         {
                             part.planes = parts[volume->partStart + k];
-                            CutKept(&part, j, regionsOf, first, end, &source);
+                            CutTransparent(&part, j, regionsOf, first, end, &source);
                         }
                     }
                     cut = true;
@@ -322,7 +322,7 @@ namespace Chisel.Core
                         output = (DecalSurfaceOutput*)decals.Ptr + j,
                         source = &source,
                         volume = volume,
-                        offset = volume->KeepsCut ? ChiselDecalSettings.kDefaultSurfaceOffset : volume->surfaceOffset,
+                        offset = volume->IsTransparentCut ? ChiselDecalSettings.kDefaultSurfaceOffset : volume->surfaceOffset,
                         joins  = joinStart.Length == 0 ? default
                                : new UnsafeList<DecalEdgeJoin>(joins.Ptr + joinStart[j], joinStart[j + 1] - joinStart[j])
                     };
@@ -393,7 +393,7 @@ namespace Chisel.Core
 
         // Cuts the pieces by a decal that keeps what it cuts: what is inside goes to the region of that decal over what is
         // there (one of first to end). A piece an opaque decal above this one draws hides it.
-        void CutKept(DecalVolume* volume, int j, NativeSlice<DecalRegion> regionsOf, int first, int end, DecalTriangleSource* source)
+        void CutTransparent(DecalVolume* volume, int j, NativeSlice<DecalRegion> regionsOf, int first, int end, DecalTriangleSource* source)
         {
             nextPieces.Clear();
             for (int p = 0; p < pieces.Length; p++)

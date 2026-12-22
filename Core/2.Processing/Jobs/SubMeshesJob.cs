@@ -192,7 +192,7 @@ namespace Chisel.Core
 
         [NativeDisableParallelForRestriction] [NoAlias] public NativeArray<int2>     edgeCounts;
         [NativeDisableParallelForRestriction] [NoAlias] public NativeArray<float3x2> shortPairs;
-        [NativeDisableParallelForRestriction] [NoAlias] public NativeArray<float3>   keptCorners;
+        [NativeDisableParallelForRestriction] [NoAlias] public NativeArray<float3>   pinnedCorners;
 
         public void Execute(int b)
         {
@@ -202,13 +202,13 @@ namespace Chisel.Core
                 return;
             }
             OutputModelWeld.ShortEdgesOf(b, brushRenderData, work, workIndex, scope,
-                                         (float3x2*)shortPairs.GetUnsafePtr() + edgeOffsets[b].x, (float3*)keptCorners.GetUnsafePtr() + edgeOffsets[b].y);
+                                         (float3x2*)shortPairs.GetUnsafePtr() + edgeOffsets[b].x, (float3*)pinnedCorners.GetUnsafePtr() + edgeOffsets[b].y);
         }
     }
 
     // The collapse's steps that see the whole model: 0 where each brush's short edges go, 1 the clusters, 2 where each
     // brush's decisions go, 3 the decisions carried out, and what the weld did kept (OutputModelWeld.RecordIncremental),
-    // 4 the brushes RemakeWeldedBrushesJob made again taken in
+    // 4 the brushes RebuildWeldedBrushesJob made again taken in
     [BurstCompile(CompileSynchronously = true)]
     struct CollapseStepJob : IJob
     {
@@ -229,24 +229,24 @@ namespace Chisel.Core
                     OutputModelWeld.ApplyCollapse(brushRenderData, ref weld);
                     OutputModelWeld.RecordIncremental(brushRenderData, ref weldMemory, ref weld, collapseMoves);
                     break;
-                case 4: OutputModelWeld.FinishRemake(ref weldMemory, ref weld); break;
+                case 4: OutputModelWeld.FinishRebuild(ref weldMemory, ref weld); break;
             }
         }
     }
 
-    // The brushes the incremental weld makes again, each on its own (OutputModelWeld.RemakeBrush)
+    // The brushes the incremental weld makes again, each on its own (OutputModelWeld.RebuildBrush)
     [BurstCompile(CompileSynchronously = true)]
-    struct RemakeWeldedBrushesJob : IJobParallelForDefer
+    struct RebuildWeldedBrushesJob : IJobParallelForDefer
     {
         [NoAlias, ReadOnly] public NativeArray<BrushData> brushRenderData;
         [NoAlias, ReadOnly] public WeldMemory             weldMemory;
-        [NoAlias, ReadOnly] public NativeArray<int>       remake;
+        [NoAlias, ReadOnly] public NativeArray<int>       rebuild;
         [NativeDisableParallelForRestriction]
-        [NoAlias] public NativeArray<OutputModelWeld.Remade> remade;
+        [NoAlias] public NativeArray<OutputModelWeld.Rebuilt> rebuilt;
 
         public void Execute(int r)
         {
-            OutputModelWeld.RemakeBrush(r, brushRenderData, in weldMemory, remake, remade);
+            OutputModelWeld.RebuildBrush(r, brushRenderData, in weldMemory, rebuild, rebuilt);
         }
     }
 
@@ -277,14 +277,14 @@ namespace Chisel.Core
         }
     }
 
-    // Marks the sections whose mesh is made from the same as last time (keptSections), remembers what each was made from,
+    // Marks the sections whose mesh is made from the same as last time (reusedSections), remembers what each was made from,
     // and gives each render mesh the hash of what its lightmap layout is made from (sectionLightmapHashes); kept: how
     // many are kept. Render, shadow-only, collider and shown debug visualization meshes are kept. Section by section, in
-    // parallel, what each is made from (sectionHashes, FindKeptSectionHashesJob), then FindKeptSectionsJob. A section whose
+    // parallel, what each is made from (sectionHashes, FindReusedSectionHashesJob), then FindReusedSectionsJob. A section whose
     // descriptions all start at final groups of the MeshSectionMemory that did not change since an earlier update has
     // the hashes it had then (memory.sectionHashes, by its quick hash), and its surfaces are not read again
     [BurstCompile(CompileSynchronously = true)]
-    unsafe struct FindKeptSectionHashesJob : IJobParallelFor
+    unsafe struct FindReusedSectionHashesJob : IJobParallelFor
     {
         [NoAlias, ReadOnly] public NativeList<SubMeshSection>                sections;
         [NoAlias, ReadOnly] public NativeList<SubMeshDescriptions>           descriptions;
@@ -444,7 +444,7 @@ namespace Chisel.Core
     }
 
     [BurstCompile(CompileSynchronously = true)]
-    struct FindKeptSectionsJob : IJob
+    struct FindReusedSectionsJob : IJob
     {
         [NoAlias, ReadOnly] public NativeList<SubMeshSection>                sections;
         [NoAlias, ReadOnly] public NativeList<SubMeshDescriptions>           descriptions;
@@ -452,7 +452,7 @@ namespace Chisel.Core
         [NoAlias, ReadOnly] public NativeArray<bool>   hashed;
 
         [NoAlias] public NativeParallelHashMap<RenderMeshKey, uint4> hashes;
-        [NoAlias] public NativeArray<bool>   keptSections;
+        [NoAlias] public NativeArray<bool>   reusedSections;
         [NoAlias] public NativeReference<int> kept;
 
         public void Execute()
@@ -471,7 +471,7 @@ namespace Chisel.Core
                     continue;
                 if (hashes.TryGetValue(key, out var last) && last.Equals(hash))
                 {
-                    keptSections[i] = true;
+                    reusedSections[i] = true;
                     count++;
                 }
                 hashes[key] = hash;
@@ -491,7 +491,7 @@ namespace Chisel.Core
         }
     }
 
-    // The hashes of this update's sections remembered by their quick hashes (FindKeptSectionHashesJob), the others
+    // The hashes of this update's sections remembered by their quick hashes (FindReusedSectionHashesJob), the others
     // forgotten; remembered hashes the verify found wrong are logged as an error
     [BurstCompile(CompileSynchronously = true)]
     struct RememberSectionHashesJob : IJob
@@ -578,7 +578,7 @@ namespace Chisel.Core
             hotspotStageMemory.CountKinds();
             HotspotGroups.Borders(brushRenderData, hotspotLinks, ref hotspotCut.bordersOf);
             HotspotGroups.PrepareIncremental(brushRenderData, hotspotTiles, hotspotLayouts, hotspotLinks, ref hotspotFind, ref hotspotGroupMemory,
-                                             hotspotStageMemory.keptKinds.AsArray(), hotspotStageMemory.Kinds);
+                                             hotspotStageMemory.unchangedKinds.AsArray(), hotspotStageMemory.Kinds);
             hotspotFind.inputs.Value = HotspotGroups.InputsKey(hotspotTiles, hotspotLayouts, hotspotTileSides);
         }
     }
@@ -704,7 +704,7 @@ namespace Chisel.Core
         [NativeDisableParallelForRestriction] [NoAlias] public NativeArray<byte>  brushCuts;
         // each brush's content hash, kept while its buffer stays (HotspotStageMemory)
         [NoAlias, ReadOnly] public NativeArray<int>  slotOfBrush;
-        [NoAlias, ReadOnly] public NativeArray<bool> keptContent;
+        [NoAlias, ReadOnly] public NativeArray<bool> unchangedContent;
         [NativeDisableParallelForRestriction] [NoAlias] public NativeArray<HotspotStageBrush> stageBrushes;
         // how many surfaces of the model have sections (HotspotStageMemory): with none and no groups no brush is cut
         [NoAlias, ReadOnly] public NativeReference<int> sectionedSurfaces;
@@ -721,7 +721,7 @@ namespace Chisel.Core
             var kept    = stageBrushes[slot];
             var content = kept.content;
             brushCuts[b] = OutputHotspotSections.BrushCutKey(b, brushRenderData, groupOf.Value, unfoldOf.Value, bordersOf, groupKeys, globalKey.Value, cached,
-                                                             keptContent[b], kept.sections, ref content, out var key, out var made);
+                                                             unchangedContent[b], kept.sections, ref content, out var key, out var made);
             brushKeys[b] = key;
             if (made)
             {
@@ -1055,45 +1055,45 @@ namespace Chisel.Core
         }
     }
 
-    // The decals that keep what they cut, drawn with the triangles of what is below them (OutputKeptCuts)
+    // The decals that keep what they cut, drawn with the triangles of what is below them (OutputTransparentCuts)
     [BurstCompile(CompileSynchronously = true)]
-    struct PrepareKeptCutsJob : IJob
+    struct PrepareTransparentCutsJob : IJob
     {
         [NoAlias] public NativeList<BrushData> brushRenderData;
-        [NoAlias] public NativeParallelHashMap<ulong, KeptCutEntry> keptCutCache;
-        [NoAlias] public NativeList<KeptCutWork> work;
+        [NoAlias] public NativeParallelHashMap<ulong, TransparentCutEntry> transparentCutCache;
+        [NoAlias] public NativeList<TransparentCutWork> work;
 
         public void Execute()
         {
-            OutputKeptCuts.Prepare(brushRenderData, keptCutCache, work);
+            OutputTransparentCuts.Prepare(brushRenderData, transparentCutCache, work);
         }
     }
 
     [BurstCompile(CompileSynchronously = true)]
-    struct DrawKeptCutsJob : IJobParallelForDefer
+    struct DrawTransparentCutsJob : IJobParallelForDefer
     {
         [NoAlias, ReadOnly] public NativeArray<MeshQuery> meshQueries;
         [NoAlias, ReadOnly] public NativeArray<BrushData> brushRenderData;
-        [NoAlias] public NativeArray<KeptCutWork> work;
+        [NoAlias] public NativeArray<TransparentCutWork> work;
 
         public void Execute(int index)
         {
             var item = work[index];
-            item.result = OutputKeptCuts.Drawn(brushRenderData[item.brush].brushRenderBuffer, meshQueries);
+            item.result = OutputTransparentCuts.Drawn(brushRenderData[item.brush].brushRenderBuffer, meshQueries);
             work[index] = item;
         }
     }
 
     [BurstCompile(CompileSynchronously = true)]
-    struct FinishKeptCutsJob : IJob
+    struct FinishTransparentCutsJob : IJob
     {
         [NoAlias] public NativeList<BrushData> brushRenderData;
-        [NoAlias] public NativeParallelHashMap<ulong, KeptCutEntry> keptCutCache;
-        [NoAlias] public NativeList<KeptCutWork> work;
+        [NoAlias] public NativeParallelHashMap<ulong, TransparentCutEntry> transparentCutCache;
+        [NoAlias] public NativeList<TransparentCutWork> work;
 
         public void Execute()
         {
-            OutputKeptCuts.Finish(brushRenderData, keptCutCache, work);
+            OutputTransparentCuts.Finish(brushRenderData, transparentCutCache, work);
         }
     }
 

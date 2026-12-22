@@ -144,9 +144,9 @@ namespace Chisel.Editors
                 AssetDatabase.SaveAssetIfDirty(preset);
         }
 
-        /// <summary>Whether a generator is dressed with exactly a preset's materials: every one of its parts has the
+        /// <summary>Whether a preset is applied to a generator exactly: every one of its parts has the
         /// material the preset sets for it</summary>
-        public static bool Dresses(ChiselGeneratorMaterialPreset preset, ChiselGeneratorComponent generator)
+        public static bool IsApplied(ChiselGeneratorMaterialPreset preset, ChiselGeneratorComponent generator)
         {
             var surfaces = generator != null && generator.HasMaterialPresets ? generator.SurfaceDefinition?.surfaces : null;
             if (preset == null || surfaces == null)
@@ -164,8 +164,8 @@ namespace Chisel.Editors
             return any;
         }
 
-        /// <summary>The preset all the generators are dressed with, one made for their kind first; null when none is</summary>
-        public static ChiselGeneratorMaterialPreset PresetDressing(IEnumerable<ChiselGeneratorMaterialPreset> presets, IReadOnlyList<ChiselGeneratorComponent> generators)
+        /// <summary>The preset applied to all the generators, one made for their kind first; null when none is</summary>
+        public static ChiselGeneratorMaterialPreset AppliedPreset(IEnumerable<ChiselGeneratorMaterialPreset> presets, IReadOnlyList<ChiselGeneratorComponent> generators)
         {
             if (presets == null || generators == null || generators.Count == 0)
                 return null;
@@ -175,7 +175,7 @@ namespace Chisel.Editors
                 var all = true;
                 foreach (var generator in generators)
                 {
-                    if (!Dresses(preset, generator))
+                    if (!IsApplied(preset, generator))
                     {
                         all = false;
                         break;

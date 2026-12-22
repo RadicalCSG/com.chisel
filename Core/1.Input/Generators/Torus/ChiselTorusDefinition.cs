@@ -565,7 +565,7 @@ namespace Chisel.Core
         {
             public readonly IChiselEllipsoidHandle[] outer = new IChiselEllipsoidHandle[4], inner = new IChiselEllipsoidHandle[4];
             public readonly IChiselEllipsoidHandle[] outerHalves = new IChiselEllipsoidHandle[8], innerHalves = new IChiselEllipsoidHandle[8];
-            KeptWidth keptX, keptZ;
+            PreservedWidth preservedX, preservedZ;
 
             // while an angle knob is dragged: whether the knobs show the other end each, and whether it went all the way
             // round when the drag started
@@ -592,8 +592,8 @@ namespace Chisel.Core
                 }
             }
 
-            public void ResizeX(ref ChiselTorus settings, float diameter) { keptX.Resize(ref settings.outerDiameter,  ref settings.tubeWidth,  diameter); }
-            public void ResizeZ(ref ChiselTorus settings, float diameter) { keptZ.Resize(ref settings.outerDiameterZ, ref settings.tubeWidthZ, diameter); }
+            public void ResizeX(ref ChiselTorus settings, float diameter) { preservedX.Resize(ref settings.outerDiameter, ref settings.tubeWidth, diameter); }
+            public void ResizeZ(ref ChiselTorus settings, float diameter) { preservedZ.Resize(ref settings.outerDiameterZ, ref settings.tubeWidthZ, diameter); }
         }
 
         // the side seen from above, x and z, of the quarter a curved piece is in, from +z towards +x (in the handles' degrees)
@@ -602,7 +602,7 @@ namespace Chisel.Core
         // Resizes the outside around a tube that stays as wide, or as wide as fits without a hole. One made narrower for that
         // gets its width back when there is room again, unless something else changed it or the outside: it is then neither as
         // it was resized last, nor as it was before that, which is where each step of a drag starts from
-        struct KeptWidth
+        struct PreservedWidth
         {
             float outer, tube, wanted;
             float outerBefore, tubeBefore;

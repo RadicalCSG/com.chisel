@@ -158,7 +158,7 @@ namespace Chisel.Editors.Tests
             var surfaceMaterial = new Material(Shader.Find("Standard"));
             try
             {
-                Assert.That(ChiselPolygonDecalEditor.TakesMaterial(surfaceMaterial), Is.True, "a surface's material");
+                Assert.That(ChiselPolygonDecalEditor.AcceptsMaterial(surfaceMaterial), Is.True, "a surface's material");
             }
             finally
             {

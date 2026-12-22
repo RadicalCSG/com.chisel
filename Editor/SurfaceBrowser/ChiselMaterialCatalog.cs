@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Chisel.Editors
 {
-    // Every material of the project for Chisel's material picker: listed once by path without loading them, then learned
+    // Every material of the project for Chisel's material picker: listed once by path without loading them, then indexed
     // a batch at a time (whether each is a decal), and kept up as assets are imported, moved, deleted or changed
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -26,21 +26,21 @@ namespace Chisel.Editors
             }
         }
 
-        /// <summary>Whether materials are waiting to be learned</summary>
-        internal static bool Learning => Model.Learning;
+        /// <summary>Whether materials are waiting to be indexed</summary>
+        internal static bool IsIndexing => Model.IsIndexing;
 
-        /// <summary>Learns materials until the time (in seconds) is up</summary>
-        internal static void LearnSome(double seconds)
+        /// <summary>Indexes materials until the time (in seconds) is up</summary>
+        internal static void IndexSome(double seconds)
         {
-            if (Model.Learning)
-                Model.LearnSome(seconds);
+            if (Model.IsIndexing)
+                Model.IndexSome(seconds);
         }
 
-        /// <summary>Learns every material that's waiting, all at once</summary>
-        internal static void LearnAll()
+        /// <summary>Indexes every material that's waiting, all at once</summary>
+        internal static void IndexAll()
         {
-            while (Model.Learning)
-                Model.LearnSome(double.MaxValue);
+            while (Model.IsIndexing)
+                Model.IndexSome(double.MaxValue);
         }
 
         /// <summary>Lists every material again, as when first asked</summary>
@@ -55,7 +55,7 @@ namespace Chisel.Editors
         {
             if (s_Model != null)
             {
-                // hidden folders are changed in the project settings: every material is learned again
+                // hidden folders are changed in the project settings: every material is indexed again
                 var key = HiddenFoldersKey();
                 if (key != s_HiddenFoldersKey)
                 {
@@ -80,7 +80,7 @@ namespace Chisel.Editors
 
         internal static string HiddenFoldersKey() { return string.Join("\n", ChiselProjectSettings.HiddenFolders); }
 
-        /// <summary>The visible materials learned, whose name matches the search, sorted by name: the decal materials, or
+        /// <summary>The visible materials indexed, whose name matches the search, sorted by name: the decal materials, or
         /// all the others</summary>
         internal static List<ChiselSurfaceBrowserModel.Item> Applicable(string search, bool decals)
         {
@@ -91,7 +91,7 @@ namespace Chisel.Editors
             return found;
         }
 
-        /// <summary>Whether a material learned is one a field for decals, or for surfaces, takes</summary>
+        /// <summary>Whether a material indexed is one a field for decals, or for surfaces, takes</summary>
         internal static bool IsApplicable(ChiselSurfaceBrowserModel.Item item, bool decals)
         {
             return item != null && item.known && !item.hidden && !item.preset && item.decal == decals;
@@ -127,7 +127,7 @@ namespace Chisel.Editors
             return items;
         }
 
-        /// <summary>Takes assets imported, deleted or moved into a model: only those are learned again, and all of them
+        /// <summary>Takes assets imported, deleted or moved into a model: only those are indexed again, and all of them
         /// when a shader changed, which can change what any material is. Whether anything changed</summary>
         internal static bool ApplyAssetChanges(ChiselSurfaceBrowserModel model, string[] imported, string[] deleted, string[] moved, bool presets)
         {
@@ -167,7 +167,7 @@ namespace Chisel.Editors
             return changed || all;
         }
 
-        /// <summary>Marks the items of assets changed in the editor (their settings, their metadata) to be learned again;
+        /// <summary>Marks the items of assets changed in the editor (their settings, their metadata) to be indexed again;
         /// whether any was</summary>
         internal static bool ApplyObjectChanges(ChiselSurfaceBrowserModel model, ref ObjectChangeEventStream stream)
         {

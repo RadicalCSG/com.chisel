@@ -146,7 +146,7 @@ namespace Chisel.Editors
 
         const float kPreviewGap = 4;
         Texture2D checker;
-        ChiselKeptPreviews keptPreviews;
+        ChiselPreviewCache previewCache;
 
         // What the decal draws with: a preview, and in lines beside it Chisel's material field (listing only decal
         // materials), the image when the material has a hotspot layout, and a trim decal's Mirror
@@ -201,13 +201,13 @@ namespace Chisel.Editors
                     EditorGUI.DrawRect(preview, ChiselEditorColors.ThumbnailBackground);
                 if (layout == null)
                 {
-                    if (!ChiselMaterialThumbnail.Draw(preview, material, Checker, keptPreviews))
+                    if (!ChiselMaterialThumbnail.Draw(preview, material, Checker, previewCache))
                         Repaint();
                 } else if (painting)
                     ChiselMaterialThumbnail.DrawDecalImage(preview, material, image, Checker);
             }
             if (Event.current.type == EventType.Repaint)
-                keptPreviews.EndPaint();
+                previewCache.EndPaint();
             if (pick)
                 PopupWindow.Show(imageField, new DecalImagePicker(System.Array.ConvertAll(targets, target => target as ChiselDecalComponent), material, layout));
         }
@@ -282,7 +282,7 @@ namespace Chisel.Editors
                 }
             }
 
-            if (System.Array.Exists(targets, target => target is ChiselDecalComponent { TakesUVScale: true }))
+            if (System.Array.Exists(targets, target => target is ChiselDecalComponent { UsesUVScale: true }))
             {
                 ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), kUVScaleContent, ChiselVectorFields.kUV);
                 ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), kUVOffsetContent, ChiselVectorFields.kUV);
@@ -485,7 +485,7 @@ namespace Chisel.Editors
         void OnEnable()
         {
             EditorApplication.modifierKeysChanged += RepaintSceneViews;
-            keptPreviews = new ChiselKeptPreviews();
+            previewCache = new ChiselPreviewCache();
         }
 
         void OnDisable()
@@ -493,7 +493,7 @@ namespace Chisel.Editors
             if (checker != null)
                 DestroyImmediate(checker);
             EditorApplication.modifierKeysChanged -= RepaintSceneViews;
-            keptPreviews?.Dispose();
+            previewCache?.Dispose();
             ChiselDecalResizeHandle.End();
             ChiselDecalMoveGizmo.RestoreUnityHandle();
             // selecting something else stops picking, so it doesn't go on when the decal is selected again
@@ -544,7 +544,7 @@ namespace Chisel.Editors
                 return false;
             SetEdge(decal, candidate);
             surfaceGrid = ChiselDecalSlide.PutOnEdge(decal, candidate, candidate.at, snapGrid);
-            PutInModelOf(decal, candidate.a.brush, recordUndo);
+            ParentToModelOf(decal, candidate.a.brush, recordUndo);
             if (recordUndo)
                 EditorUtility.SetDirty(decal);
             return true;
@@ -574,7 +574,7 @@ namespace Chisel.Editors
         static ChiselModelComponent ModelOf(ChiselNodeComponent node) => node.GetComponentInParent<ChiselModelComponent>(true);
 
         /// <summary>A decal outside any model is put under the brush it lies on, so it draws on that brush's model</summary>
-        internal static void PutInModelOf(ChiselDecalComponent decal, ChiselNodeComponent brush, bool recordUndo)
+        internal static void ParentToModelOf(ChiselDecalComponent decal, ChiselNodeComponent brush, bool recordUndo)
         {
             if (brush == null || decal.GetComponentInParent<ChiselModelComponent>() != null)
                 return;

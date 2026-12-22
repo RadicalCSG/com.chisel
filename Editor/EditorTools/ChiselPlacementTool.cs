@@ -36,8 +36,8 @@ namespace Chisel.Editors
         public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselPlacementTool); }
         
         #region Keyboard Shortcut
-        const string kEditModeShotcutName = kToolName + " Mode";
-        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShotcutName, ChiselKeyboardDefaults.SwitchToCreateEditMode, displayName = kEditModeShotcutName)]
+        const string kEditModeShortcutName = kToolName + " Mode";
+        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShortcutName, ChiselKeyboardDefaults.SwitchToCreateEditMode, displayName = kEditModeShortcutName)]
         public static void ActivateTool() { ToolManager.SetActiveTool<ChiselPlacementTool>(); }
 
         public static void DeactivateTool(bool selectNode = false)

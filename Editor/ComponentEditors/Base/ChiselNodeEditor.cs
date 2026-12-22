@@ -116,8 +116,8 @@ namespace Chisel.Editors
 
             if (component is ChiselGeneratorComponent generator)
             {
-                ChiselActiveMaterial.GiveTo(generator);
-                ChiselDefaultUVScale.GiveTo(generator);
+                ChiselActiveMaterial.ApplyTo(generator);
+                ChiselDefaultUVScale.ApplyTo(generator);
             }
 
             var gameObject = component.gameObject;

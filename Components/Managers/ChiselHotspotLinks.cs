@@ -185,13 +185,13 @@ namespace Chisel.Components
         // Connected, apart, or as they would be by themselves; the border along their edge as it was given
         public static bool SetConnection(SurfaceReference a, SurfaceReference b, ChiselHotspotLinkState state) { return Set(a, b, state, BorderOf(a, b)); }
         // Back to what touching coplanar surfaces do by themselves (the border along their edge too)
-        public static bool Forget(SurfaceReference a, SurfaceReference b)     { return Set(a, b, ChiselHotspotLinkState.Automatic, ChiselHotspotBorderState.Automatic); }
+        public static bool ResetToAutomatic(SurfaceReference a, SurfaceReference b) { return Set(a, b, ChiselHotspotLinkState.Automatic, ChiselHotspotBorderState.Automatic); }
 
         // A border along the edge two surfaces share (Shown), none (Hidden), or as they would have by themselves
         public static bool SetBorder(SurfaceReference a, SurfaceReference b, ChiselHotspotBorderState border) { return Set(a, b, StateOf(a, b), border); }
 
         // Every link of a surface removed (it takes another hotspot material); true when it had any
-        public static bool ForgetAllOf(SurfaceReference surface)
+        public static bool ResetAllOf(SurfaceReference surface)
         {
             if (surface == null || !surface.node || !Locate(surface, out var brush))
                 return false;

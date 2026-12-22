@@ -3,7 +3,7 @@ using Unity.Mathematics;
 
 namespace Chisel.Core
 {
-    // A part of a surface that one or more decals cut out and kept (DecalVolume.KeepsCut): what is drawn there, and the
+    // A part of a surface that one or more decals cut out and kept (DecalVolume.IsTransparentCut): what is drawn there, and the
     // decals over it. Where decals overlap each combination of them is a part of its own, so every decal is drawn with the
     // same triangles as what is below it. A region is one decal over another region (parent), or over the surface.
     internal struct DecalRegion
@@ -44,7 +44,7 @@ namespace Chisel.Core
             for (int c = 0; c < candidates.Length; c++)
             {
                 var volume = volumes[candidates[c]];
-                if (!volume.KeepsCut || targeted[c] == 0)
+                if (!volume.IsTransparentCut || targeted[c] == 0)
                     continue;
                 var before = regions.Length;
                 var fits   = TryAdd(ref regions, first, new DecalRegion { parent = -1, owner = -1, candidate = c, min = volume.boundsMin, max = volume.boundsMax }, volume);

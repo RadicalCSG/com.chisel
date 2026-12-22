@@ -88,7 +88,7 @@ namespace Chisel.Core
         [NoAlias, ReadOnly] public NativeList<SubMeshSection> subMeshSections;
         [NoAlias, ReadOnly] public NativeList<Mesh.MeshData>  meshDatas;
         // the sections whose render mesh is the same as last time (no mesh is filled for them)
-        [NoAlias, ReadOnly] public NativeArray<bool> keptSections;
+        [NoAlias, ReadOnly] public NativeArray<bool> reusedSections;
         [NoAlias, ReadOnly] public NativeArray<uint> sectionLightmapHashes;
         // the debug visualizations to make (bit i: kGeneratedDebugRendererFlags[i])
         public int debugVisualizations;
@@ -100,9 +100,9 @@ namespace Chisel.Core
         [NoAlias] public NativeList<ChiselMeshUpdate> meshUpdatesRenderable;
         [NoAlias] public NativeList<ChiselMeshUpdate> meshUpdatesColliders;
         [NoAlias] public NativeList<ChiselMeshUpdate> meshUpdatesDebugVisualization;
-        [NoAlias] public NativeList<ChiselMeshUpdate> meshUpdatesKept;
-        [NoAlias] public NativeList<ChiselMeshUpdate> meshUpdatesKeptColliders;
-        [NoAlias] public NativeList<ChiselMeshUpdate> meshUpdatesKeptDebugVisualization;
+        [NoAlias] public NativeList<ChiselMeshUpdate> meshUpdatesReused;
+        [NoAlias] public NativeList<ChiselMeshUpdate> meshUpdatesReusedColliders;
+        [NoAlias] public NativeList<ChiselMeshUpdate> meshUpdatesReusedDebugVisualization;
 
 
         // A debug visualization's query that debugVisualizations leaves out
@@ -157,9 +157,9 @@ namespace Chisel.Core
                             continue;
 
                         var debugChunk = meshDescriptions[subMeshSection.startIndex].chunk;
-                        if (keptSections.IsCreated && i < keptSections.Length && keptSections[i])
+                        if (reusedSections.IsCreated && i < reusedSections.Length && reusedSections[i])
                         {
-                            meshUpdatesKeptDebugVisualization.Add(new ChiselMeshUpdate
+                            meshUpdatesReusedDebugVisualization.Add(new ChiselMeshUpdate
                             {
                                 contentsIndex  = i,
                                 meshIndex      = -1,
@@ -188,9 +188,9 @@ namespace Chisel.Core
                     if (subMeshSection.meshQuery.LayerParameterIndex == SurfaceParameterIndex.RenderMaterial)
                     {
                         var renderIndex = subMeshSection.meshQuery.LayerQuery.RendererIndex();
-                        if (keptSections.IsCreated && i < keptSections.Length && keptSections[i])
+                        if (reusedSections.IsCreated && i < reusedSections.Length && reusedSections[i])
                         {
-                            meshUpdatesKept.Add(new ChiselMeshUpdate
+                            meshUpdatesReused.Add(new ChiselMeshUpdate
                             {
                                 contentsIndex    = i,
                                 meshIndex        = -1,
@@ -240,9 +240,9 @@ namespace Chisel.Core
                     var surfaceParameter = meshDescriptions[subMeshSection.startIndex].surfaceParameter;
                     var chunk            = meshDescriptions[subMeshSection.startIndex].chunk;
                     var colliderLayer    = meshDescriptions[subMeshSection.startIndex].colliderLayer;
-                    if (keptSections.IsCreated && i < keptSections.Length && keptSections[i])
+                    if (reusedSections.IsCreated && i < reusedSections.Length && reusedSections[i])
                     {
-                        meshUpdatesKeptColliders.Add(new ChiselMeshUpdate
+                        meshUpdatesReusedColliders.Add(new ChiselMeshUpdate
                         {
                             contentsIndex  = i,
                             colliderIndex  = -1,

@@ -24,7 +24,7 @@ namespace Chisel.Core
     /// locked in version control, or in a read-only package. That file is the asset itself (for an imported asset, its
     /// meta file), the prefab open in Prefab Mode, or the scene. A file that isn't checked out yet but can be is checked
     /// out by the first edit; when that fails the edit is refused, and the file counts as locked until
-    /// <see cref="ForgetFailedCheckouts"/>.
+    /// <see cref="ClearFailedCheckouts"/>.
     /// </summary>
 #if UNITY_6000_7_OR_NEWER
     // failed checkouts stay failed until forgotten, whether or not play mode is entered
@@ -316,7 +316,7 @@ namespace Chisel.Core
             return true;
         }
 
-        // Checks out notCheckedOut; a file that fails counts as locked until ForgetFailedCheckouts
+        // Checks out notCheckedOut; a file that fails counts as locked until ClearFailedCheckouts
         static bool CheckOut(List<string> notCheckedOut)
         {
             if (notCheckedOut == null)
@@ -368,7 +368,7 @@ namespace Chisel.Core
 #endif
 
         /// <summary>Lets files whose checkout failed be tried again</summary>
-        public static void ForgetFailedCheckouts()
+        public static void ClearFailedCheckouts()
         {
             s_FailedCheckouts.Clear();
             s_LocksVersion++;

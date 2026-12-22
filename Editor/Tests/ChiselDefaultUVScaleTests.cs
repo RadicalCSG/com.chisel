@@ -44,7 +44,7 @@ namespace Chisel.Editors.Tests
             created.Add(box.gameObject);
             box.OnValidate();
 
-            ChiselDefaultUVScale.GiveTo(box);
+            ChiselDefaultUVScale.ApplyTo(box);
             foreach (var surface in box.SurfaceDefinition.surfaces)
             {
                 var scale = ScaleOf(surface);
@@ -62,8 +62,8 @@ namespace Chisel.Editors.Tests
             created.Add(box.gameObject);
             box.OnValidate();
 
-            ChiselDefaultUVScale.GiveTo(box);
-            ChiselDefaultUVScale.GiveTo(box);
+            ChiselDefaultUVScale.ApplyTo(box);
+            ChiselDefaultUVScale.ApplyTo(box);
             var scale = ScaleOf(box.SurfaceDefinition.surfaces[0]);
             Assert.That(scale.x, Is.EqualTo(2).Within(1e-4f));
         }
@@ -77,7 +77,7 @@ namespace Chisel.Editors.Tests
             box.OnValidate();
             var before = box.SurfaceDefinition.surfaces[0].surfaceDetails.UV0;
 
-            ChiselDefaultUVScale.GiveTo(box);
+            ChiselDefaultUVScale.ApplyTo(box);
             Assert.That(box.SurfaceDefinition.surfaces[0].surfaceDetails.UV0, Is.EqualTo(before));
         }
     }

@@ -17,11 +17,11 @@ namespace Chisel.Core
 		[ReadOnly] public NativeList<ChiselMeshUpdate>  meshUpdatesColliders;
 		[ReadOnly] public NativeList<ChiselMeshUpdate>  meshUpdatesDebugVisualizations;
 		// The render meshes that are the same as last time: their renderers keep what they have
-		[ReadOnly] public NativeList<ChiselMeshUpdate>  meshUpdatesKept;
+		[ReadOnly] public NativeList<ChiselMeshUpdate>  meshUpdatesReused;
 		// The same for the colliders: they keep their mesh and their bake
-		[ReadOnly] public NativeList<ChiselMeshUpdate>  meshUpdatesKeptColliders;
+		[ReadOnly] public NativeList<ChiselMeshUpdate>  meshUpdatesReusedColliders;
 		// and for the debug visualizations
-		[ReadOnly] public NativeList<ChiselMeshUpdate>  meshUpdatesKeptDebugVisualizations;
+		[ReadOnly] public NativeList<ChiselMeshUpdate>  meshUpdatesReusedDebugVisualizations;
 		// The tree's contents volume as the meshes were made (ContentsVolume), built while the CSG ran
 		[ReadOnly] public NativeList<ContentsVolumeNode> contentsVolumeNodes;
 		[ReadOnly] public NativeList<float4>             contentsVolumePlanes;

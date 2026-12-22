@@ -91,7 +91,7 @@ namespace Chisel.Components
             s_Changed.Clear();
 
             foreach (var generator in s_Work)
-                Give(generator);
+                Apply(generator);
             s_GivenNow.UnionWith(s_Work);
             s_Work.Clear();
         }
@@ -122,7 +122,7 @@ namespace Chisel.Components
         }
 
         // The generator's paint given to its model's tree, and taken from the tree it was in before
-        static void Give(ChiselGeneratorComponent generator)
+        static void Apply(ChiselGeneratorComponent generator)
         {
             s_Given.TryGetValue(generator, out var before);
             var given = s_Given.ContainsKey(generator);
@@ -206,7 +206,7 @@ namespace Chisel.Components
             var surfaces = generator.SurfaceDefinition?.surfaces;
             if (surfaces == null || paint.surfaceIndex < 0 || paint.surfaceIndex >= surfaces.Length)
                 return false;
-            return ChiselPaintProfiles.TakesPaint(surfaces[paint.surfaceIndex].RenderMaterial, paint.attribute);
+            return ChiselPaintProfiles.SupportsPaint(surfaces[paint.surfaceIndex].RenderMaterial, paint.attribute);
         }
 
         static void SetBrushesDirty(CSGTreeNode node)

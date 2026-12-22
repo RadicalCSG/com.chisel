@@ -32,8 +32,8 @@ namespace Chisel.Editors
 
 
         #region Keyboard Shortcut
-        const string kEditModeShotcutName = kToolName + " Mode";
-        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShotcutName, ChiselKeyboardDefaults.SwitchToShapeEditMode, displayName = kEditModeShotcutName)]
+        const string kEditModeShortcutName = kToolName + " Mode";
+        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShortcutName, ChiselKeyboardDefaults.SwitchToShapeEditMode, displayName = kEditModeShortcutName)]
         public static void ActivateTool() { ToolManager.SetActiveTool<ChiselEditGeneratorTool>(); }
         #endregion
 

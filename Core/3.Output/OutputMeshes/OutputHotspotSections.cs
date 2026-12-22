@@ -244,10 +244,10 @@ namespace Chisel.Core
         // Whether a brush is cut (0 not, 1 keyed, 2 every time) and its key: what the cut reads, the brush as the weld left
         // it, its groups, the borders given by hand, the layouts. Each brush is independent of the others.
         // sections: how many of the buffer's surfaces have sections (CountSections), or SectionsUnknown
-        // content: the brush's ContentHash, given (contentKept) or made here (made)
+        // content: the brush's ContentHash, given (contentUnchanged) or made here (made)
         public static byte BrushCutKey(int b, NativeArray<BrushData> brushes, UnsafeHashMap<int2, int> groupOf, UnsafeHashMap<int2, float4x4> unfoldOf,
                                        in UnsafeParallelMultiHashMap<int2, HotspotBorderCorner> bordersOf, NativeArray<uint4> groupKeys, uint4 globalKey,
-                                       bool cached, bool contentKept, int sections, ref uint4 content, out uint4 key, out bool made)
+                                       bool cached, bool contentUnchanged, int sections, ref uint4 content, out uint4 key, out bool made)
         {
             key = default;
             made = false;
@@ -258,7 +258,7 @@ namespace Chisel.Core
                 return 0;
             if (!cached)
                 return 2;
-            if (!contentKept)
+            if (!contentUnchanged)
             {
                 if (!ContentHash(brushes[b].brushRenderBuffer, out content))
                     return 2;

@@ -150,7 +150,7 @@ namespace Chisel.Components
         }
 
         // What was worked out from the materials and the paint profiles, to be worked out again
-        static void ForgetCaches()
+        static void ClearCaches()
         {
             ChiselTextureScale.Refresh(null);
             ChiselMaterialLightmaps.Refresh(null);
@@ -184,8 +184,8 @@ namespace Chisel.Components
 
                 startTime = fullStartTime;
                 Profiler.BeginSample("CSGManager.Clear");
-                ForgetCaches();
-                ChiselModelManager.Instance.ForgetSavedOutputs();
+                ClearCaches();
+                ChiselModelManager.Instance.ClearSavedOutputs();
                 Chisel.Core.CompactHierarchyManager.Clear();
                 ChiselNodeHierarchyManager.FindAndReregisterAllNodes();
                 ChiselNodeHierarchyManager.UpdateAllTransformations();
@@ -800,7 +800,7 @@ namespace Chisel.Components
             }
         }
 
-        static void ForgetDestroyedNode(ChiselNodeComponent component)
+        static void RemoveDestroyedNode(ChiselNodeComponent component)
         {
             registeredNodes.Remove(component);
             if (nodeToEntityIDLookup.Remove(component, out var entityID))
@@ -1177,7 +1177,7 @@ ForceRerun:
                             // UnregisterInternal, and ChiselModelManager is told about it all the same
                             if (unregisterNodes.Add(node))
                                 UnregisterInternal(node);
-                            ForgetDestroyedNode(node);
+                            RemoveDestroyedNode(node);
                             continue;
                         }
 

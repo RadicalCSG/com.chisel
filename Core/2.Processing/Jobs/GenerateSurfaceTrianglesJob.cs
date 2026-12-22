@@ -91,7 +91,7 @@ namespace Chisel.Core
 						   NativeList<int> surfaceIndexList, ref UniqueVertexMapper uniqueVertexMapper,
 						   BlobBuilder builder, BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers,
 						   ref DecalSurfaceBuilder decalBuilder, NativeList<int> decalCandidates, NativeList<byte> decalTargeted,
-						   NativeArray<int> decalCandidateStart, KeptCuts keptCuts, SlotLayout slots)
+						   NativeArray<int> decalCandidateStart, TransparentCuts keptCuts, SlotLayout slots)
 		{
 			var baseSurfaceCount = slots.baseSurfaceCount;
 			// the side the surface is drawn on: turned round from finalFaceNormal when all its parts are (a subtractive
@@ -266,9 +266,9 @@ namespace Chisel.Core
 					var decalOutput = decalBuilder.decals[k];
 					var volumeIndex = decalCandidates[candidateStart + k];
 					var volume      = decalVolumes[volumeIndex];
-					// one drawn on regions of the surface has no triangles of its own yet (OutputKeptCuts)
-					var keptCut = HasKeptCut(k, regionsOf, decalBuilder);
-					if (decalOutput.IsEmpty && !keptCut)
+					// one drawn on regions of the surface has no triangles of its own yet (OutputTransparentCuts)
+					var transparentCut = HasTransparentCut(k, regionsOf, decalBuilder);
+					if (decalOutput.IsEmpty && !transparentCut)
 						continue;
 					surfaceCorners.ApplyNormals(decalOutput.renderVertices);
 					var pieceTexturing = TextureDecal(volume, decalOutput, texturing);
@@ -281,10 +281,10 @@ namespace Chisel.Core
 					}
 					var slot = baseSurfaceCount + candidateStart + k;
 					ConstructDecal(ref surfaceBuffers[slot], builder, decalOutput, volume, volumeIndex, slot, surf, flags, parms, outputFlags, pieceTexturing, ref baseSurfaces[surf]);
-					if (keptCut)
+					if (transparentCut)
 					{
 						keptCuts.decalOf[candidateStart + k] = keptCuts.decals.Length;
-						keptCuts.decals.Add(new KeptCutDecal
+						keptCuts.decals.Add(new TransparentCutDecal
 						{
 							slot       = slot,
 							surfaceUVs = volume.UsesSurfaceUVs ? 1 : 0,
@@ -360,7 +360,7 @@ namespace Chisel.Core
 								   TextureDecal(volume, output, texturing), ref baseSurfaces[surf]);
 				}
 				keptCuts.regionOf[regionStart + r] = keptCuts.regionSlots.Length;
-				keptCuts.regionSlots.Add(new KeptCutRegion
+				keptCuts.regionSlots.Add(new TransparentCutRegion
 				{
 					slot   = slot,
 					below  = region.owner < 0 ? surf : baseSurfaceCount + candidateStart + region.owner,
@@ -375,14 +375,14 @@ namespace Chisel.Core
 
 		// What the decals that keep their cut made of a brush's surfaces (DecalRegion): the regions each surface may have, and
 		// those it has
-		struct KeptCuts
+		struct TransparentCuts
 		{
 			public NativeList<DecalRegion>   regions;
 			public NativeArray<int>          regionStart;   // per surface, its first region; their count at the end
 			public NativeArray<int>          regionOf;      // per region, its place in regionSlots
 			public NativeArray<int>          decalOf;       // per candidate, its place in decals
-			public NativeList<KeptCutDecal>  decals;
-			public NativeList<KeptCutRegion> regionSlots;
+			public NativeList<TransparentCutDecal> decals;
+			public NativeList<TransparentCutRegion> regionSlots;
 		}
 
 		// Whether anything was cut out for a region, or for one with more decals over it
@@ -400,7 +400,7 @@ namespace Chisel.Core
 		}
 
 		// Whether a decal is drawn on a region
-		static bool HasKeptCut(int candidate, NativeSlice<DecalRegion> regionsOf, in DecalSurfaceBuilder builder)
+		static bool HasTransparentCut(int candidate, NativeSlice<DecalRegion> regionsOf, in DecalSurfaceBuilder builder)
 		{
 			for (int r = 0; r < regionsOf.Length; r++)
 			{
@@ -880,7 +880,7 @@ namespace Chisel.Core
 
 		// After every surface: the empty decal slots, the mesh queries, and the brush's render buffer in the cache.
 		void FinishBrush(IndexOrder brushIndexOrder, int brushNodeOrder, BlobBuilder builder, ref ChiselBrushRenderBuffer root,
-						 BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers, NativeArray<int> decalCandidateStart, KeptCuts keptCuts, SlotLayout layout)
+						 BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers, NativeArray<int> decalCandidateStart, TransparentCuts keptCuts, SlotLayout layout)
 		{
 			var baseSurfaceCount = layout.baseSurfaceCount;
 			// Decal slots nothing was drawn in still say which surface they belong to
@@ -949,8 +949,8 @@ namespace Chisel.Core
 			}
 
 
-			builder.Construct(ref root.keptCutDecals,  keptCuts.decals);
-			builder.Construct(ref root.keptCutRegions, keptCuts.regionSlots);
+			builder.Construct(ref root.transparentCutDecals, keptCuts.decals);
+			builder.Construct(ref root.transparentCutRegions, keptCuts.regionSlots);
 			root.surfaceOffset = 0;
 			root.surfaceCount = surfaceBuffers.Length;
 
@@ -1077,12 +1077,12 @@ namespace Chisel.Core
 				if (decalCandidates.Length > 0)
 					decalBuilder = DecalSurfaceBuilder.Create(Allocator.Temp);
 
-				KeptCuts keptCuts;
+				TransparentCuts keptCuts;
 				using var _regions     = keptCuts.regions     = new NativeList<DecalRegion>(Allocator.Temp);
 				using var _regionStart = keptCuts.regionStart = new NativeArray<int>(baseSurfaceCount + 1, Allocator.Temp);
 				using var _decalOf     = keptCuts.decalOf     = new NativeArray<int>(decalCandidates.Length, Allocator.Temp);
-				using var _decals      = keptCuts.decals      = new NativeList<KeptCutDecal>(Allocator.Temp);
-				using var _regionSlots = keptCuts.regionSlots = new NativeList<KeptCutRegion>(Allocator.Temp);
+				using var _decals      = keptCuts.decals      = new NativeList<TransparentCutDecal>(Allocator.Temp);
+				using var _regionSlots = keptCuts.regionSlots = new NativeList<TransparentCutRegion>(Allocator.Temp);
 				for (int s = 0; s < baseSurfaceCount && decalCandidates.Length > 0; s++)
 				{
 					var first = decalCandidateStart[s];

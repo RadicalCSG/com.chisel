@@ -9,7 +9,7 @@ namespace Chisel.Core
         struct CompactTopDownBuilderNode
         {
             public CompactNodeID  compactNodeID;
-            public int            compactHierarchyindex;
+            public int            compactHierarchyIndex;
         }
 
 
@@ -115,7 +115,7 @@ namespace Chisel.Core
 					return BlobAssetReference<CompactTree>.Null;
 
 				// Top-down                    
-				nodeQueue.Add(new CompactTopDownBuilderNode { compactNodeID = treeCompactNodeID, compactHierarchyindex = 0 });
+				nodeQueue.Add(new CompactTopDownBuilderNode { compactNodeID = treeCompactNodeID, compactHierarchyIndex = 0 });
 				hierarchyNodes.Add(new CompactHierarchyNode
 				{
 					Type = CSGNodeType.Tree,
@@ -131,10 +131,10 @@ namespace Chisel.Core
 					var nodeCount = compactHierarchy.ChildCount(parentCompactNodeID);
 					if (nodeCount == 0)
 					{
-						var item = hierarchyNodes[parentItem.compactHierarchyindex];
+						var item = hierarchyNodes[parentItem.compactHierarchyIndex];
 						item.childOffset = -1;
 						item.childCount = 0;
-						hierarchyNodes[parentItem.compactHierarchyindex] = item;
+						hierarchyNodes[parentItem.compactHierarchyIndex] = item;
 						continue;
 					}
 
@@ -165,7 +165,7 @@ namespace Chisel.Core
 							nodeQueue.Add(new CompactTopDownBuilderNode
 							{
 								compactNodeID = childCompactNodeID,
-								compactHierarchyindex = hierarchyNodes.Length
+								compactHierarchyIndex = hierarchyNodes.Length
 							});
 						hierarchyNodes.Add(new CompactHierarchyNode
 						{
@@ -176,10 +176,10 @@ namespace Chisel.Core
 					}
 
 					{
-						var item = hierarchyNodes[parentItem.compactHierarchyindex];
+						var item = hierarchyNodes[parentItem.compactHierarchyIndex];
 						item.childOffset = firstChildIndex;
 						item.childCount = hierarchyNodes.Length - firstChildIndex;
-						hierarchyNodes[parentItem.compactHierarchyindex] = item;
+						hierarchyNodes[parentItem.compactHierarchyIndex] = item;
 					}
 				}
 

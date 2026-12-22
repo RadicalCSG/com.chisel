@@ -364,7 +364,7 @@ namespace Chisel.Components
 
             var toModel   = model.transform.worldToLocalMatrix;
             var reference = (float3)toModel.MultiplyPoint3x4(worldReference);
-            var kept      = new KeptLine { keep = keep, point = toModel.MultiplyPoint3x4(worldKeepPoint), direction = math.normalizesafe((float3)toModel.MultiplyVector(worldKeepDirection)) };
+            var guide     = new GuideLine { keep = keep, point = toModel.MultiplyPoint3x4(worldKeepPoint), direction = math.normalizesafe((float3)toModel.MultiplyVector(worldKeepDirection)) };
             float3 point, direction;
             var owner = edgeOfB ? faceB : faceA;
             if (edgeIndex >= 0 && edgeIndex < owner.outline.Count)
@@ -375,7 +375,7 @@ namespace Chisel.Components
                 if (math.lengthsq(direction) < kEpsilon * kEpsilon)
                     return false;
                 direction = math.normalize(direction);
-            } else if (!LineOf(faceA, faceB, reference, kept, out point, out direction, out _))
+            } else if (!LineOf(faceA, faceB, reference, guide, out point, out direction, out _))
                 return false;
 
             // where both surfaces reach it; when only one of them has an edge on the line (a wall standing on a floor),
@@ -1191,7 +1191,7 @@ namespace Chisel.Components
         }
 
         // A line to keep to: the one the trim lay on
-        struct KeptLine
+        struct GuideLine
         {
             public bool   keep;
             public float3 point, direction;
@@ -1205,16 +1205,16 @@ namespace Chisel.Components
         // The line two faces meet on, nearest to the reference point: an edge they share (up to kMargin apart), or for two
         // faces in one plane (brushes side by side, or overlapping) an edge of the one that runs through the other; failing
         // that, where their planes cross
-        static bool LineOf(in Face a, in Face b, float3 reference, KeptLine kept, out float3 point, out float3 direction, out bool coplanar)
+        static bool LineOf(in Face a, in Face b, float3 reference, GuideLine guide, out float3 point, out float3 direction, out bool coplanar)
         {
             coplanar = math.dot(a.normal, b.normal) > kNearlyParallel;
             var inPlane = coplanar && math.abs(a.distance - b.distance) <= kMargin;
             point = default;
             direction = default;
             var best = float.PositiveInfinity;
-            var onKept = false;
-            NearestSharedEdge(a, b, inPlane, reference, kept, ref onKept, ref best, ref point, ref direction);
-            NearestSharedEdge(b, a, inPlane, reference, kept, ref onKept, ref best, ref point, ref direction);
+            var onGuide = false;
+            NearestSharedEdge(a, b, inPlane, reference, guide, ref onGuide, ref best, ref point, ref direction);
+            NearestSharedEdge(b, a, inPlane, reference, guide, ref onGuide, ref best, ref point, ref direction);
             if (best < float.PositiveInfinity)
                 return true;
             direction = math.cross(a.normal, b.normal);
@@ -1232,7 +1232,7 @@ namespace Chisel.Components
 
         // The edge of the face, nearest to the reference point, that the other face shares, or that runs through the other
         // face when the two lie in one plane (not along its border)
-        static void NearestSharedEdge(in Face face, in Face other, bool inPlane, float3 reference, KeptLine kept, ref bool onKept, ref float best,
+        static void NearestSharedEdge(in Face face, in Face other, bool inPlane, float3 reference, GuideLine guide, ref bool onGuide, ref float best,
                                       ref float3 point, ref float3 direction)
         {
             var outline = face.outline;
@@ -1256,12 +1256,12 @@ namespace Chisel.Components
                 var distance = math.distance(reference, from + along * t);
                 // the line the trim lay on wins as long as it is still there: dragging the decal off it doesn't move the
                 // trim to another seam, only picking does
-                var isKept = kept.Holds(from, from + along * length);
-                if (onKept && !isKept)
+                var isGuide = guide.Holds(from, from + along * length);
+                if (onGuide && !isGuide)
                     continue;
-                if (distance >= best && !(isKept && !onKept))
+                if (distance >= best && !(isGuide && !onGuide))
                     continue;
-                onKept |= isKept;
+                onGuide |= isGuide;
                 best = distance;
                 point = from;
                 direction = along;

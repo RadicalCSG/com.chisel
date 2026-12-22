@@ -44,7 +44,7 @@ namespace Chisel.Editors
             {
                 EditorGUILayout.HelpBox(new GUIContent(LockedText(reason), LockIcon));
                 if (GUILayout.Button("Check Again"))
-                    ChiselEditability.ForgetFailedCheckouts();
+                    ChiselEditability.ClearFailedCheckouts();
             }
             return true;
         }

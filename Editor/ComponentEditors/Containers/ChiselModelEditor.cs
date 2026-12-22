@@ -85,7 +85,7 @@ namespace Chisel.Editors
         readonly static GUIContent kUVOverlapContents                      = new("This model has overlapping UVs. This is caused by Unity's own code.");
         readonly static GUIContent kClampedSizeContents                    = new("Object's size in lightmap has reached the max atlas size.", "If you need higher resolution for this object, try dividing large brushes into smaller pieces or set higher max atlas size via the LightmapEditorSettings class.");
         readonly static GUIContent kIsTriggerContents                      = new("Is Trigger", "Is this model a trigger? Triggers are only supported on convex models.");
-        readonly static GUIContent kConvextContents                        = new("Convex", "Create a convex collider for this model?");
+        readonly static GUIContent kConvexContents                         = new("Convex", "Create a convex collider for this model?");
         readonly static GUIContent kVertexChannelMaskContents              = new("Vertex Channel Mask", "Select which vertex channels will be used in the generated meshes");
         //readonly static GUIContent kSkinWidthContents                    = new("Skin Width", "How far out to inflate the mesh when building collision mesh.");
         readonly static GUIContent kCookingOptionsContents                 = new("Cooking Options", "Options affecting the result of the mesh processing by the physics engine.");
@@ -1102,7 +1102,7 @@ namespace Chisel.Editors
                         if (showColliderSettings)
                         {
                             EditorGUI.indentLevel++;
-                            EditorGUILayout.PropertyField(convexProp, kConvextContents);
+                            EditorGUILayout.PropertyField(convexProp, kConvexContents);
                             using (new EditorGUI.DisabledScope(!convexProp.boolValue))
                             {
                                 EditorGUILayout.PropertyField(isTriggerProp, kIsTriggerContents);

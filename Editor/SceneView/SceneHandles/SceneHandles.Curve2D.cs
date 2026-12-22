@@ -243,7 +243,7 @@ namespace Chisel.Editors
                 }
             }
 
-            public static Curve2D ToggleContraint(Curve2D curve, int index)
+            public static Curve2D ToggleConstraint(Curve2D curve, int index)
             {
                 int length = curve.controlPoints.Length;
                 if (curve.closed)
@@ -433,8 +433,8 @@ namespace Chisel.Editors
                             SceneHandles.DrawDottedLine(point, tangent1, 4.0f);
 
                             SceneHandles.Color = SceneHandles.StateColor(color, false, showTangentFocus, false);
-                            if (prevConstraint == ControlPointConstraint.Broken) SceneHandles.RenderBordererdTriangle(tangent1, tangentSize1);
-                            else SceneHandles.RenderBordererdDiamond(tangent1, tangentSize1);
+                            if (prevConstraint == ControlPointConstraint.Broken) SceneHandles.RenderBorderedTriangle(tangent1, tangentSize1);
+                            else SceneHandles.RenderBorderedDiamond(tangent1, tangentSize1);
                         }
                     }
 
@@ -449,8 +449,8 @@ namespace Chisel.Editors
                             SceneHandles.DrawDottedLine(point, tangent2, 4.0f);
                             
                             SceneHandles.Color = SceneHandles.StateColor(color, false, showTangentFocus, false);
-                            if (nextConstraint == ControlPointConstraint.Broken) SceneHandles.RenderBordererdTriangle(tangent2, tangentSize2);
-                            else SceneHandles.RenderBordererdDiamond(tangent2, tangentSize2);
+                            if (nextConstraint == ControlPointConstraint.Broken) SceneHandles.RenderBorderedTriangle(tangent2, tangentSize2);
+                            else SceneHandles.RenderBorderedDiamond(tangent2, tangentSize2);
                         }
                     }
                 }
@@ -477,7 +477,7 @@ namespace Chisel.Editors
                     {
                         case ControlPointConstraint.Straight:	SceneHandles.RenderBorderedDot(point, size); break;
                         case ControlPointConstraint.Broken:		SceneHandles.RenderBorderedCircle(point, size); break;
-                        case ControlPointConstraint.Mirrored:	SceneHandles.RenderBordererdDiamond(point, size); break;
+                        case ControlPointConstraint.Mirrored:	SceneHandles.RenderBorderedDiamond(point, size); break;
                         case ControlPointConstraint.Rounded:	SceneHandles.RenderBorderedSquare(point, size); break;
                     }
                 }
@@ -1147,7 +1147,7 @@ namespace Chisel.Editors
 
                                 if (selectedCount <= 1 && pointSelected && evt.modifiers == EventModifiers.None)
                                 {
-                                    curve = Curve2DHandleUtility.ToggleContraint(curve, state.s_HoverOverPoint);
+                                    curve = Curve2DHandleUtility.ToggleConstraint(curve, state.s_HoverOverPoint);
                                     GUI.changed = true;
                                 }
                             }

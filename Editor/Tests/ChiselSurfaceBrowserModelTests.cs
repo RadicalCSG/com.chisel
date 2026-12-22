@@ -25,7 +25,7 @@ namespace Chisel.Editors.Tests
                 Item("Assets/Models/Characters/Guard.mat", "Character"),
                 Item("Packages/com.chisel/Package Resources/Materials/Wall.mat"),
             });
-            model.LearnAll();
+            model.IndexAll();
             return model;
         }
 
@@ -98,7 +98,7 @@ namespace Chisel.Editors.Tests
             var model = Model("Assets/Models");
             model.traits.Add(new ChiselSurfaceBrowserModel.Trait { name = "Metal", has = item => System.Array.Exists(item.labels, l => l.ToLower() == "metal") });
             model.traits.Add(new ChiselSurfaceBrowserModel.Trait { name = "Trim",  has = item => item.name.StartsWith("Trim") });
-            model.LearnAll();
+            model.IndexAll();
 
             model.SetFilter("Metal", ChiselSurfaceBrowserModel.TraitFilter.With);
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Metal_Floor", "Trim_Industrial" }));
@@ -122,7 +122,7 @@ namespace Chisel.Editors.Tests
             var metal = new ChiselSurfaceBrowserModel.Trait { name = "Metal", has = item => System.Array.Exists(item.labels, l => l.ToLower() == "metal") };
             model.traits.Add(metal);
             model.traits.Add(ChiselSurfaceBrowserModel.PlainTrait(new[] { metal }));
-            model.LearnAll();
+            model.IndexAll();
             model.SetFilter("Plain", ChiselSurfaceBrowserModel.TraitFilter.Without);
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Metal_Floor", "Trim_Industrial" }));
             Assert.That(model.CountWith(model.traits[1]), Is.EqualTo(2), "Concrete_Panels and Wall");
@@ -135,7 +135,7 @@ namespace Chisel.Editors.Tests
             var model = Model("Assets/Models");
             model.isDecal = item => item.name == "Trim_Industrial";
             model.isSetUp = item => item.name != "Wall" && item.name != "Trim_Industrial";
-            model.LearnAll();
+            model.IndexAll();
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.NotSetUp)), Is.EqualTo(new[] { "Wall" }));
             Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.NotSetUp), Is.EqualTo(1));
 
@@ -282,7 +282,7 @@ namespace Chisel.Editors.Tests
             model.traits.Add(ChiselSurfaceBrowserModel.PlainTrait(new[] { metal }));
             model.SetFilter("Plain", ChiselSurfaceBrowserModel.TraitFilter.Without);
             model.isFavorite = item => item.name == "Wooden Stairs" || item.name == "Metal_Floor" || item.name == "Trim_Industrial";
-            model.LearnAll();
+            model.IndexAll();
 
             // materials: no presets or decals anywhere
             Assert.That(model.mode, Is.EqualTo(ChiselSurfaceBrowserModel.Mode.Materials), "the first mode");
@@ -340,7 +340,7 @@ namespace Chisel.Editors.Tests
             model.traits.Add(metal);
             model.traits.Add(trim);
             model.traits.Add(ChiselSurfaceBrowserModel.PlainTrait(new[] { metal }));
-            model.LearnAll();
+            model.IndexAll();
 
             // materials: Concrete_Panels and Wall, neither metal
             Assert.That(model.CountWith(metal), Is.Zero);
@@ -360,10 +360,10 @@ namespace Chisel.Editors.Tests
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Metal_Floor", "Trim_Industrial" }), "the materials' filters don't filter decals");
         }
 
-        // A material not learned yet can't be known to be a decal: it waits among the materials until it is, and isn't
+        // A material not indexed yet can't be known to be a decal: it waits among the materials until it is, and isn't
         // among the decals before
         [Test]
-        public void ADecalNotLearnedYet_IsNotListedAmongTheDecals()
+        public void ADecalNotIndexedYet_IsNotListedAmongTheDecals()
         {
             var model = new ChiselSurfaceBrowserModel { isHidden = _ => false, isDecal = item => item.name == "Crack" };
             model.SetItems(new[] { Item("Assets/Decals/Crack.mat"), Item("Assets/Walls/Brick.mat") });
@@ -371,7 +371,7 @@ namespace Chisel.Editors.Tests
             model.mode = ChiselSurfaceBrowserModel.Mode.Decals;
             Assert.That(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All), Is.Empty);
 
-            model.LearnAll();
+            model.IndexAll();
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Crack" }));
             model.mode = ChiselSurfaceBrowserModel.Mode.Materials;
             Assert.That(Names(model.Filter("", ChiselSurfaceBrowserModel.QuickAccess.All)), Is.EqualTo(new[] { "Brick" }));
@@ -407,13 +407,13 @@ namespace Chisel.Editors.Tests
             };
         }
 
-        // The sidebar's counts are read on every repaint: once the materials are learned, counting asks nothing of them
+        // The sidebar's counts are read on every repaint: once the materials are indexed, counting asks nothing of them
         [Test]
         public void Counting_AsksNothingOfTheMaterials()
         {
             var asked = new int[1];
             var model = ManyMaterials(700, asked);
-            model.LearnAll();
+            model.IndexAll();
             asked[0] = 0;
             var counts = Counts(model);
             Assert.That(asked[0], Is.Zero, "asked about materials to count them");
@@ -422,41 +422,41 @@ namespace Chisel.Editors.Tests
             Assert.That(counts, Is.EqualTo(new[] { 540, 90, 234 - 24 - 34 + 4, 175 - 35 - 25 + 5, 540 - (175 - 35 - 25 + 5) }));
         }
 
-        // Learning takes a batch at a time; with all batches done the counts are those of learning everything at once
+        // Indexing takes a batch at a time; with all batches done the counts are those of indexing everything at once
         [Test]
-        public void LearningInBatches_EndsWithTheCountsOfLearningAtOnce()
+        public void IndexingInBatches_EndsWithTheCountsOfIndexingAtOnce()
         {
             var asked = new int[1];
             var model = ManyMaterials(3000, asked);
-            Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.All), Is.Zero, "nothing learned yet");
+            Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.All), Is.Zero, "nothing indexed yet");
             var batches = 0;
-            while (model.Learning)
+            while (model.IsIndexing)
             {
-                var learned = model.LearnSome(0.0001);
-                Assert.That(learned, Is.GreaterThan(0));
+                var indexed = model.IndexSome(0.0001);
+                Assert.That(indexed, Is.GreaterThan(0));
                 batches++;
             }
-            Assert.That(batches, Is.GreaterThan(1), "learned in more than one batch");
+            Assert.That(batches, Is.GreaterThan(1), "indexed in more than one batch");
             var batched = Counts(model);
-            model.LearnAll();
+            model.IndexAll();
             Assert.That(batched, Is.EqualTo(Counts(model)));
         }
 
-        // A material that changed is learned again on its own, and the counts follow
+        // A material that changed is indexed again on its own, and the counts follow
         [Test]
-        public void AChangedMaterial_IsLearnedAgainOnItsOwn()
+        public void AChangedMaterial_IsIndexedAgainOnItsOwn()
         {
             var asked = new int[1];
             var model = ManyMaterials(700, asked);
-            model.LearnAll();
+            model.IndexAll();
             var metal = model.CountWith(model.traits[0]);
             var plain = model.CountWith(model.traits[1]);
-            var learnedAgain = new List<string>();
-            model.traits[0].has = item => { learnedAgain.Add(item.guid); return item.guid == "1" || int.Parse(item.guid) % 4 == 0; };
+            var indexedAgain = new List<string>();
+            model.traits[0].has = item => { indexedAgain.Add(item.guid); return item.guid == "1" || int.Parse(item.guid) % 4 == 0; };
             model.MarkStale("1");
-            while (model.Learning)
-                model.LearnSome(1);
-            Assert.That(learnedAgain, Is.EqualTo(new[] { "1" }));
+            while (model.IsIndexing)
+                model.IndexSome(1);
+            Assert.That(indexedAgain, Is.EqualTo(new[] { "1" }));
             Assert.That(model.CountWith(model.traits[0]), Is.EqualTo(metal + 1));
             Assert.That(model.CountWith(model.traits[1]), Is.EqualTo(plain - 1), "Plain follows");
         }
@@ -467,14 +467,14 @@ namespace Chisel.Editors.Tests
         {
             var asked = new int[1];
             var model = ManyMaterials(700, asked);
-            model.LearnAll();
+            model.IndexAll();
             var all = model.Count(ChiselSurfaceBrowserModel.QuickAccess.All);
             // a material, not a decal (not a multiple of 7)
             model.AddOrUpdate(new ChiselSurfaceBrowserModel.Item { guid = "1003", path = "Assets/Shown/1003.mat", name = "m1003" });
             model.Remove("1");
             model.AddOrUpdate(new ChiselSurfaceBrowserModel.Item { guid = "2", path = "Assets/Hidden/2.mat", name = "m2" });
-            while (model.Learning)
-                model.LearnSome(1);
+            while (model.IsIndexing)
+                model.IndexSome(1);
             Assert.That(model.Count(ChiselSurfaceBrowserModel.QuickAccess.All), Is.EqualTo(all + 1 - 1 - 1));
             Assert.That(model.Items.Count, Is.EqualTo(700));
             Assert.That(Names(model.Filter("m2", ChiselSurfaceBrowserModel.QuickAccess.All)), Has.None.EqualTo("m2"), "moved into a hidden folder");

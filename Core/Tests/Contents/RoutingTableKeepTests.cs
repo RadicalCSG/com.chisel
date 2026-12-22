@@ -65,7 +65,7 @@ namespace Chisel.Core.Tests
 		{
 			public ContentsTreeHarness kept;
 			public ContentsTreeHarness built;
-			public int keptTables;
+			public int reusedTables;
 
 			// One after the other: an update builds every tree that changed, and a harness only sees its own tree's meshes
 			public Pair(Func<ContentsScene> scene = null)
@@ -99,21 +99,21 @@ namespace Chisel.Core.Tests
 			public void Update(ContentsTreeHarness harness, bool keep, string what)
 			{
 				var keepTables = CompactHierarchyManager.KeepRoutingTables;
-				var verify     = CompactHierarchyManager.VerifyKeptRoutingTables;
+				var verify     = CompactHierarchyManager.VerifyReusedRoutingTables;
 				try
 				{
 					CompactHierarchyManager.KeepRoutingTables       = keep;
-					CompactHierarchyManager.VerifyKeptRoutingTables = keep;
+					CompactHierarchyManager.VerifyReusedRoutingTables = keep;
 					harness.Update();
 					if (keep)
-						keptTables += Stat(ExactCSGStat.RoutingTablesKept);
+						reusedTables += Stat(ExactCSGStat.RoutingTablesReused);
 					else
-						Assert.That(Stat(ExactCSGStat.RoutingTablesKept), Is.Zero, $"{what}: kept while switched off");
+						Assert.That(Stat(ExactCSGStat.RoutingTablesReused), Is.Zero, $"{what}: kept while switched off");
 				}
 				finally
 				{
 					CompactHierarchyManager.KeepRoutingTables       = keepTables;
-					CompactHierarchyManager.VerifyKeptRoutingTables = verify;
+					CompactHierarchyManager.VerifyReusedRoutingTables = verify;
 				}
 			}
 
@@ -174,9 +174,9 @@ namespace Chisel.Core.Tests
 		public void MovingAPost_KeepsTheTablesOfTheBrushesAroundIt()
 		{
 			using var pair = new Pair();
-			pair.keptTables = 0;
+			pair.reusedTables = 0;
 			pair.Edit(h => Shift(h, "post 1 0", new float3(0, 0.25f, 0)), "post 1 0 up");
-			Assert.That(pair.keptTables, Is.GreaterThan(0), "no table of the posts and floor around it was kept");
+			Assert.That(pair.reusedTables, Is.GreaterThan(0), "no table of the posts and floor around it was kept");
 		}
 
 		[Test]
@@ -187,7 +187,7 @@ namespace Chisel.Core.Tests
 				pair.Edit(h => Shift(h, "post 1 0", new float3(0.25f, 0, 0)), $"step {step} east");
 			for (int step = 0; step < 8; step++)
 				pair.Edit(h => Shift(h, "post 1 0", new float3(-0.25f, 0, 0)), $"step {step} back");
-			Assert.That(pair.keptTables, Is.GreaterThan(0));
+			Assert.That(pair.reusedTables, Is.GreaterThan(0));
 		}
 
 		// The intersecting brush of a composite decides what is left of the brushes before it, touching them or not
@@ -240,10 +240,10 @@ namespace Chisel.Core.Tests
 		public void ABoxMovedWhollyInsideAnotherAndOut_GivesWhatBuildingGives()
 		{
 			using var pair = new Pair(Row);
-			pair.keptTables = 0;
+			pair.reusedTables = 0;
 			pair.Edit(h => Shift(h, "small", new float3(-1, 0, 0)), "small moved inside big");
 			pair.Edit(h => Shift(h, "small", new float3(1, 0, 0)), "small moved out again");
-			Assert.That(pair.keptTables, Is.GreaterThan(0), "no table was kept");
+			Assert.That(pair.reusedTables, Is.GreaterThan(0), "no table was kept");
 		}
 
 		[TestCase("hole", CSGOperationType.Additive)]
@@ -322,7 +322,7 @@ namespace Chisel.Core.Tests
 					}
 				}
 			}
-			Assert.That(pair.keptTables, Is.GreaterThan(0));
+			Assert.That(pair.reusedTables, Is.GreaterThan(0));
 		}
 
 		// Trees whose brushes kept their tables and built new ones: every table goes with the tree
@@ -342,7 +342,7 @@ namespace Chisel.Core.Tests
 					{
 						Shift(harness, step % 2 == 0 ? "post 1 0" : "away", new float3(0, step % 2 == 0 ? 0.25f : -3, 0));
 						harness.Update();
-						kept += Stat(ExactCSGStat.RoutingTablesKept);
+						kept += Stat(ExactCSGStat.RoutingTablesReused);
 					}
 					Assert.That(kept, Is.GreaterThan(0), "no table was kept");
 				}

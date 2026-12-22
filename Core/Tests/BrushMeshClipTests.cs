@@ -35,7 +35,7 @@ namespace Chisel.Core.Tests
             return -1;
         }
 
-        static void AssertKept(BrushMesh before, BrushMesh after, float3 normal)
+        static void AssertFaceRemains(BrushMesh before, BrushMesh after, float3 normal)
         {
             var was = FaceFacing(before, normal);
             var now = FaceFacing(after, normal);
@@ -69,7 +69,7 @@ namespace Chisel.Core.Tests
             {
                 if (side.x > 0)
                     continue;
-                AssertKept(before, after, side);
+                AssertFaceRemains(before, after, side);
             }
             var cut = FaceFacing(after, new float3(1, 0, 0));
             Assert.That(cut, Is.Not.EqualTo(-1), "the cut");
@@ -87,7 +87,7 @@ namespace Chisel.Core.Tests
             Assert.That(after.ValidateShape(out var error), Is.True, error);
             Assert.That(after.polygons.Length, Is.EqualTo(7));
             foreach (var side in kSides)
-                AssertKept(before, after, side);
+                AssertFaceRemains(before, after, side);
             var cut = FaceFacing(after, new float3(1, 1, 1));
             Assert.That(after.polygons[cut].descriptionIndex, Is.EqualTo(kCutSurface));
         }

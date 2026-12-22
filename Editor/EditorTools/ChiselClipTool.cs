@@ -30,8 +30,8 @@ namespace Chisel.Editors
         public override SnapSettings ToolUsedSnappingModes { get { return SnapSettings.AllGeometry; } }
 
         #region Keyboard Shortcuts
-        const string kEditModeShotcutName = kToolName + " Mode";
-        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShotcutName, ChiselKeyboardDefaults.SwitchToClipEditMode, displayName = kEditModeShotcutName)]
+        const string kEditModeShortcutName = kToolName + " Mode";
+        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShortcutName, ChiselKeyboardDefaults.SwitchToClipEditMode, displayName = kEditModeShortcutName)]
         public static void ActivateTool() { ToolManager.SetActiveTool<ChiselClipTool>(); }
 
         internal const string kNextModeId = "Chisel/Clip/Next Mode";

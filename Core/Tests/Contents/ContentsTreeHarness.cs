@@ -596,9 +596,9 @@ namespace Chisel.Core.Tests
 					deliveredColliders[(meshUpdate.objectIndex, meshUpdate.chunk)] = (ColliderArea - areaBefore, ColliderVertexCount - verticesBefore,
 																  ColliderPositionCount - positionsBefore, ColliderDegenerateTriangleCount - degenerateBefore);
 				}
-				if (meshUpdates.meshUpdatesKeptColliders.IsCreated)
+				if (meshUpdates.meshUpdatesReusedColliders.IsCreated)
 				{
-					foreach (var kept in meshUpdates.meshUpdatesKeptColliders)
+					foreach (var kept in meshUpdates.meshUpdatesReusedColliders)
 					{
 						if (!colliderStats.TryGetValue((kept.objectIndex, kept.chunk), out var stats))
 						{
@@ -685,9 +685,9 @@ namespace Chisel.Core.Tests
 						});
 					}
 				}
-				if (meshUpdates.meshUpdatesKept.IsCreated)
+				if (meshUpdates.meshUpdatesReused.IsCreated)
 				{
-					foreach (var kept in meshUpdates.meshUpdatesKept)
+					foreach (var kept in meshUpdates.meshUpdatesReused)
 					{
 						var key = (kept.objectIndex, kept.surfaceParameter, kept.chunk);
 						if (meshTriangles.TryGetValue(key, out var keptTriangles))

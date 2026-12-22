@@ -16,13 +16,13 @@ namespace Chisel.Core
         Faces,
         InputBrushes,           // brushes whose exact input (ExactBrush) was built in this update: only the ones that changed
         FacesReplayed,          // faces written from the last update (ExactFaceCache), not built
-        HiddenKept,             // hidden faces not looked at again: neither they nor the brush hiding them changed (ExactFaceCache.hiddenWith)
+        HiddenReused,           // hidden faces not looked at again: neither they nor the brush hiding them changed (ExactFaceCache.hiddenWith)
         MeshesLookedUp,         // brushes whose mesh was looked up in this update (FillBrushMeshBlobLookupJob): only the ones that changed
         BoundsTaken,            // brushes whose exact bounds were taken in this update (ExactBoundsJob): only the ones built again
         SweepEntriesSorted,     // brushes placed in the bounds sweep in this update (BuildBrushBoundsSweepJob): only the ones built again
         RenderBuffersRead,      // brushes whose render buffer was read in this update (FindBrushRenderBuffersJob): only the ones built again
-        RoutingTablesKept,      // brushes built again that kept their routing table (CreateRoutingTableJob)
-        CompactTreesKept,       // updates that kept the last update's compact tree (BuildCompactTreeJob)
+        RoutingTablesReused,    // brushes built again that kept their routing table (CreateRoutingTableJob)
+        CompactTreesReused,     // updates that kept the last update's compact tree (BuildCompactTreeJob)
         IndirectBrushes,        // brushes that didn't change but touch one that did, whose touching pairs were searched again
         InvalidPlane,           // a brush with a plane that cannot be made exact (ExactInputJob): it takes no part
         OpenBrush,              // a brush whose exact planes do not close it within the world: it takes no part
@@ -34,8 +34,8 @@ namespace Chisel.Core
         NoBridge,
         NoEar,
         ReplayMismatch,         // a replayed face that building it gave differently (only looked for with VerifyReplayedFaces)
-        RoutingTableMismatch,   // a kept routing table that building it gave differently (only looked for with VerifyKeptRoutingTables)
-        CompactTreeMismatch,    // a kept compact tree that building it gave differently (only looked for with VerifyKeptCompactTree)
+        RoutingTableMismatch,   // a kept routing table that building it gave differently (only looked for with VerifyReusedRoutingTables)
+        CompactTreeMismatch,    // a kept compact tree that building it gave differently (only looked for with VerifyReusedCompactTree)
         Count
     }
 
@@ -126,7 +126,7 @@ namespace Chisel.Core
             var generation = exactBrushCache[otherOrder].Value.generation;
             if (sameBrush && surfaceIndex < previous.hiddenWith.Length && previous.hiddenWith[surfaceIndex] == generation)
             {
-                Count(ExactCSGStat.HiddenKept);
+                Count(ExactCSGStat.HiddenReused);
                 if (verifyReplayedFaces && !IsWithin(nodeOrder, surfaceIndex, otherOrder))
                     Count(ExactCSGStat.ReplayMismatch);
                 return generation;

@@ -33,15 +33,15 @@ namespace Chisel.Core
         // where the corners that move go, and what it does to each brush's surfaces
         public NativeList<int2>     edgeCounts, edgeOffsets;
         public NativeList<float3x2> shortPairs;
-        public NativeList<float3>   keptCorners;
+        public NativeList<float3>   pinnedCorners;
         public NativeParallelHashMap<float3, float3> movedTo;
         public NativeList<int>      decisionCounts, decisionOffsets;
         public NativeList<OutputModelWeld.CollapseDecision> decisions;
         // the triangles this update welds (OutputModelWeld.PrepareIncremental); all of them unless it says otherwise
         public WeldScope scope;
-        // the brushes the incremental weld makes again, and what it made of each (OutputModelWeld.RemakeBrush)
-        public NativeList<int> remake;
-        public NativeList<OutputModelWeld.Remade> remade;
+        // the brushes the incremental weld makes again, and what it made of each (OutputModelWeld.RebuildBrush)
+        public NativeList<int> rebuild;
+        public NativeList<OutputModelWeld.Rebuilt> rebuilt;
 
         public static WeldState Create(Allocator allocator)
         {
@@ -53,14 +53,14 @@ namespace Chisel.Core
                 edgeCounts      = new NativeList<int2>(16, allocator),
                 edgeOffsets     = new NativeList<int2>(16, allocator),
                 shortPairs      = new NativeList<float3x2>(16, allocator),
-                keptCorners     = new NativeList<float3>(16, allocator),
+                pinnedCorners   = new NativeList<float3>(16, allocator),
                 movedTo         = new NativeParallelHashMap<float3, float3>(16, allocator),
                 decisionCounts  = new NativeList<int>(16, allocator),
                 decisionOffsets = new NativeList<int>(16, allocator),
                 decisions       = new NativeList<OutputModelWeld.CollapseDecision>(16, allocator),
                 scope           = WeldScope.Create(allocator),
-                remake          = new NativeList<int>(16, allocator),
-                remade          = new NativeList<OutputModelWeld.Remade>(16, allocator)
+                rebuild         = new NativeList<int>(16, allocator),
+                rebuilt         = new NativeList<OutputModelWeld.Rebuilt>(16, allocator)
             };
         }
 
@@ -70,16 +70,16 @@ namespace Chisel.Core
             work.Clear();
             workIndex.Clear();
             copies.Clear();
-            edgeCounts.Clear(); edgeOffsets.Clear(); shortPairs.Clear(); keptCorners.Clear(); movedTo.Clear();
+            edgeCounts.Clear(); edgeOffsets.Clear(); shortPairs.Clear(); pinnedCorners.Clear(); movedTo.Clear();
             decisionCounts.Clear(); decisionOffsets.Clear(); decisions.Clear();
-            FreeRemade(remade);
-            remake.Clear(); remade.Clear();
+            FreeRebuilt(rebuilt);
+            rebuild.Clear(); rebuilt.Clear();
         }
 
-        internal static void FreeRemade(NativeList<OutputModelWeld.Remade> remade)
+        internal static void FreeRebuilt(NativeList<OutputModelWeld.Rebuilt> rebuilt)
         {
-            for (int r = 0; r < remade.Length; r++)
-                remade[r].Free();
+            for (int r = 0; r < rebuilt.Length; r++)
+                rebuilt[r].Free();
         }
 
         internal static void FreeWork(NativeList<OutputModelWeld.Working> work)
@@ -107,18 +107,18 @@ namespace Chisel.Core
             if (edgeCounts.IsCreated)      edgeCounts.Dispose();
             if (edgeOffsets.IsCreated)     edgeOffsets.Dispose();
             if (shortPairs.IsCreated)      shortPairs.Dispose();
-            if (keptCorners.IsCreated)     keptCorners.Dispose();
+            if (pinnedCorners.IsCreated)   pinnedCorners.Dispose();
             if (movedTo.IsCreated)         movedTo.Dispose();
             if (decisionCounts.IsCreated)  decisionCounts.Dispose();
             if (decisionOffsets.IsCreated) decisionOffsets.Dispose();
             if (decisions.IsCreated)       decisions.Dispose();
             scope.Dispose();
-            if (remade.IsCreated)
+            if (rebuilt.IsCreated)
             {
-                FreeRemade(remade);
-                remade.Dispose();
+                FreeRebuilt(rebuilt);
+                rebuilt.Dispose();
             }
-            if (remake.IsCreated)          remake.Dispose();
+            if (rebuild.IsCreated)         rebuild.Dispose();
         }
     }
 
@@ -161,7 +161,7 @@ namespace Chisel.Core
 
         // What the incremental weld made of a brush: its surfaces the weld changed, its final entries, and whether those
         // are what it had
-        internal struct Remade
+        internal struct Rebuilt
         {
             public UnsafeList<Working>   work;
             public UnsafeList<WeldEntry> final;
@@ -250,7 +250,7 @@ namespace Chisel.Core
             OffsetShortEdges(ref state);
             for (int b = 0; b < brushes.Length; b++)
                 ShortEdgesOf(b, brushes.AsArray(), state.work, state.workIndex, state.scope,
-                             (float3x2*)state.shortPairs.GetUnsafePtr() + state.edgeOffsets[b].x, (float3*)state.keptCorners.GetUnsafePtr() + state.edgeOffsets[b].y);
+                             (float3x2*)state.shortPairs.GetUnsafePtr() + state.edgeOffsets[b].x, (float3*)state.pinnedCorners.GetUnsafePtr() + state.edgeOffsets[b].y);
             var collapsed = ClusterShortEdges(brushes.AsArray(), ref state, moves);
             var decisionCounts = state.decisionCounts.AsArray();
             for (int b = 0; b < brushes.Length; b++)
@@ -652,10 +652,10 @@ namespace Chisel.Core
         // left with two corners at one position is dropped (CollapseDrops). Brush by brush where it can be: ShortEdgesOf, ClusterShortEdges, DecideCollapse,
         // ApplyCollapse; each brush's part written where the counts put it, so the result is the same in any order.
 
-        // A brush's short edges (pairs) and the corners that stay (kept: a needle's, and those of what the steps before
+        // A brush's short edges (pairs) and the corners that stay (pinned: a needle's, and those of what the steps before
         // changed); counts them when pairs is null
         public static unsafe int2 ShortEdgesOf(int b, NativeArray<BrushData> brushes, NativeList<Working> work, NativeParallelHashMap<long, int> workIndex,
-                                               WeldScope scope, float3x2* pairs, float3* kept)
+                                               WeldScope scope, float3x2* pairs, float3* pinned)
         {
             var count = int2.zero;
             // an incremental update collapses by point group (OutputModelWeld.RecordIncremental)
@@ -678,7 +678,7 @@ namespace Chisel.Core
                     var q2 = view.Position(c2) + 0.0f;
                     if (IsNeedle(q0, q1, q2) || view.Changed(t))
                     {
-                        if (kept != null) { kept[count.y] = q0; kept[count.y + 1] = q1; kept[count.y + 2] = q2; }
+                        if (pinned != null) { pinned[count.y] = q0; pinned[count.y + 1] = q1; pinned[count.y + 2] = q2; }
                         count.y += 3;
                         continue;
                     }
@@ -698,7 +698,7 @@ namespace Chisel.Core
             }
         }
 
-        // Where each brush's short edges and kept corners start, and room for them
+        // Where each brush's short edges and pinned corners start, and room for them
         public static void OffsetShortEdges(ref WeldState state)
         {
             var counts = state.edgeCounts;
@@ -710,7 +710,7 @@ namespace Chisel.Core
                 total += counts[b];
             }
             state.shortPairs.ResizeUninitialized(total.x);
-            state.keptCorners.ResizeUninitialized(total.y);
+            state.pinnedCorners.ResizeUninitialized(total.y);
         }
 
         // Where the corners that move go (movedTo); the number of them. moves: (from, to) of each
@@ -722,7 +722,7 @@ namespace Chisel.Core
             var ids    = new UnsafeHashMap<float3, int>(64, Allocator.Temp);
             var points = new NativeList<float3>(64, Allocator.Temp);
             var edges  = new NativeList<ShortEdge>(64, Allocator.Temp);
-            var keptPoints = new UnsafeHashSet<float3>(math.max(16, state.keptCorners.Length), Allocator.Temp);
+            var pinnedPoints = new UnsafeHashSet<float3>(math.max(16, state.pinnedCorners.Length), Allocator.Temp);
             int IdOf(float3 p)
             {
                 if (!ids.TryGetValue(p, out var id)) { id = points.Length; ids.Add(p, id); points.Add(p); }
@@ -730,15 +730,15 @@ namespace Chisel.Core
             }
             try
             {
-                var kept = state.keptCorners;
-                for (int i = 0; i < kept.Length; i++)
-                    keptPoints.Add(kept[i]);
+                var pinned = state.pinnedCorners;
+                for (int i = 0; i < pinned.Length; i++)
+                    pinnedPoints.Add(pinned[i]);
                 // a needle's corners stay, and those of what the steps before changed: those are theirs
                 var pairs = state.shortPairs;
                 for (int e = 0; e < pairs.Length; e++)
                 {
                     var x = pairs[e].c0; var y = pairs[e].c1;
-                    if (keptPoints.Contains(x) || keptPoints.Contains(y))
+                    if (pinnedPoints.Contains(x) || pinnedPoints.Contains(y))
                         continue;
                     int a = IdOf(x), c = IdOf(y);
                     edges.Add(new ShortEdge { a = math.min(a, c), b = math.max(a, c), length = math.distance(x, y) });
@@ -783,7 +783,7 @@ namespace Chisel.Core
             }
             finally
             {
-                edges.Dispose(); points.Dispose(); ids.Dispose(); keptPoints.Dispose();
+                edges.Dispose(); points.Dispose(); ids.Dispose(); pinnedPoints.Dispose();
             }
         }
 

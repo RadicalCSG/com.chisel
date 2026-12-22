@@ -259,7 +259,7 @@ namespace Chisel.Editors
                 return;
             }
 
-            ChiselMatchSurface.GiveTo(generatorComponent, surfaceBeneath);
+            ChiselMatchSurface.ApplyTo(generatorComponent, surfaceBeneath);
             if (createAsBrush)
             {
                 ConvertToBrushesButton.ConvertToBrushes(generatorComponent);

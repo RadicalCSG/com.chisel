@@ -420,23 +420,23 @@ namespace Chisel.Core
 		public BlobArray<ChiselQuerySurface>    surfaces;
     }
 
-    // A decal drawn with the triangles of the parts of a surface it cut out and kept (KeptCutRegion): its slot, which
-    // OutputKeptCuts fills
-    internal struct KeptCutDecal
+    // A decal drawn with the triangles of the parts of a surface it cut out and kept (TransparentCutRegion): its slot, which
+    // OutputTransparentCuts fills
+    internal struct TransparentCutDecal
     {
         public int        slot;
         public int        surfaceUVs;   // 1: the surface's texture coordinates instead of its image's
         public DecalImage image;
     }
 
-    // A part of a surface that decals cut out and kept (DecalRegion), in a slot of its own until OutputKeptCuts joins it
+    // A part of a surface that decals cut out and kept (DecalRegion), in a slot of its own until OutputTransparentCuts joins it
     // with the rest of what it was cut from
-    internal struct KeptCutRegion
+    internal struct TransparentCutRegion
     {
         public int slot;
         public int below;       // the slot of what it was cut from: the surface's, or an opaque decal's
-        public int decal;       // the topmost decal over it, in keptCutDecals
-        public int parent;      // the region with the decals below that one, in keptCutRegions; -1 for none
+        public int decal;       // the topmost decal over it, in transparentCutDecals
+        public int parent;      // the region with the decals below that one, in transparentCutRegions; -1 for none
     }
 
     internal struct ChiselBrushRenderBuffer
@@ -457,8 +457,8 @@ namespace Chisel.Core
         // where the CSG builds it, kept by its copies; false when that is not known
         public bool touchesNoEarlierBrush;
         // the decals that keep what they cut, and the parts of the surfaces they cut out; empty for most brushes
-        public BlobArray<KeptCutDecal>  keptCutDecals;
-        public BlobArray<KeptCutRegion> keptCutRegions;
+        public BlobArray<TransparentCutDecal> transparentCutDecals;
+        public BlobArray<TransparentCutRegion> transparentCutRegions;
 
         // What a buffer is of, as opposed to its surfaces
         public void CopyBrush(BlobBuilder builder, ref ChiselBrushRenderBuffer from)
@@ -466,8 +466,8 @@ namespace Chisel.Core
             entityID              = from.entityID;
             noSmoothingGroups     = from.noSmoothingGroups;
             touchesNoEarlierBrush = from.touchesNoEarlierBrush;
-            builder.Construct(ref keptCutDecals,  ref from.keptCutDecals);
-            builder.Construct(ref keptCutRegions, ref from.keptCutRegions);
+            builder.Construct(ref transparentCutDecals, ref from.transparentCutDecals);
+            builder.Construct(ref transparentCutRegions, ref from.transparentCutRegions);
         }
 
         // The bytes of what a buffer holds, without its serial: a blob's arrays point at their elements relative to

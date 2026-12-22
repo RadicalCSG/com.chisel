@@ -107,7 +107,7 @@ namespace Chisel.Core.Tests
             Assert.That(ChiselEditability.IsLocked(material), Is.True, "after the checkout failed");
             Assert.That(ChiselEditability.LockReason(material), Does.Contain("Locked.mat"));
 
-            ChiselEditability.ForgetFailedCheckouts();
+            ChiselEditability.ClearFailedCheckouts();
             Assert.That(ChiselEditability.IsLocked(material), Is.False, "tried again");
         }
 

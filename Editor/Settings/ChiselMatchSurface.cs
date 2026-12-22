@@ -11,19 +11,19 @@ namespace Chisel.Editors
     {
         /// <summary>What every surface of a new generator starts with: with Match Surface on and drawn on a Chisel surface
         /// (beneath), that surface's material and UV scale; else the active material and the default UV scale</summary>
-        public static void GiveTo(ChiselGeneratorComponent generator, ChiselSurface beneath)
+        public static void ApplyTo(ChiselGeneratorComponent generator, ChiselSurface beneath)
         {
             if (!generator)
                 return;
             if (!ChiselEditorSettings.MatchSurface || beneath == null)
             {
-                ChiselActiveMaterial.GiveTo(generator);
-                ChiselDefaultUVScale.GiveTo(generator);
+                ChiselActiveMaterial.ApplyTo(generator);
+                ChiselDefaultUVScale.ApplyTo(generator);
                 return;
             }
-            ChiselActiveMaterial.GiveTo(generator, beneath.RenderMaterial);
+            ChiselActiveMaterial.ApplyTo(generator, beneath.RenderMaterial);
             beneath.surfaceDetails.UV0.Decompose(out _, out _, out var scale);
-            ChiselDefaultUVScale.GiveTo(generator, scale);
+            ChiselDefaultUVScale.ApplyTo(generator, scale);
         }
 
         /// <summary>What a polygon decal drawn on a surface with this material gets: with Match Surface on, that material,

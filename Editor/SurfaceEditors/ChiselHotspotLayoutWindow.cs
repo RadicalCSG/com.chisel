@@ -272,7 +272,7 @@ namespace Chisel.Editors
                 {
                     GUILayout.Label(new GUIContent(ChiselLockGUI.LockIcon, ChiselLockGUI.LockedText(lockReason)), EditorStyles.toolbarButton);
                     if (GUILayout.Button(new GUIContent("Check Again", "A lock may be gone, a checkout that failed may work now"), EditorStyles.toolbarButton))
-                        ChiselEditability.ForgetFailedCheckouts();
+                        ChiselEditability.ClearFailedCheckouts();
                 }
                 GUILayout.Space(6);
                 using (new EditorGUI.DisabledScope(layout == null))

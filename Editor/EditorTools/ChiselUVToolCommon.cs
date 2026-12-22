@@ -596,7 +596,7 @@ namespace Chisel.Editors
                         UVMatrixPropertyDrawer.OnGUI(position, UV0Prop, SurfaceDetailsPropertyDrawer.kUV0Contents, ChiselTextureLock.IsDrawnTurned(surfaces[0].SurfaceReference));
                 }
 
-                if (paintSpacingProp != null && SurfaceDetailsPropertyDrawer.TakesPaint(surfaces[0].Surface.RenderMaterial))
+                if (paintSpacingProp != null && SurfaceDetailsPropertyDrawer.SupportsPaint(surfaces[0].Surface.RenderMaterial))
                 {
                     position = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
                     SurfaceDetailsPropertyDrawer.PaintSpacingField(position, paintSpacingProp, SurfaceDetailsPropertyDrawer.kPaintSpacingContents);

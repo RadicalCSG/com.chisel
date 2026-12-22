@@ -207,7 +207,7 @@ namespace Chisel.Core.Tests
                 for (int f = 0; f < query.fines.Length && !lost; f++)
                 {
                     ref var fine = ref query.fines.ElementAt(f);
-                    if (!fine.alive || fine.surfaces.Length < 2)
+                    if (!fine.inUse || fine.surfaces.Length < 2)
                         continue;
                     fine.surfaces.RemoveAt(fine.surfaces.Length - 1);
                     fine.entries.RemoveAt(fine.entries.Length - 1);

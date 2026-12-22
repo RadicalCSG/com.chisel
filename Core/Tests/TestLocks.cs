@@ -43,7 +43,7 @@ namespace Chisel.Core.Tests
             Changed();
         }
 
-        static void Changed() => ChiselEditability.ForgetFailedCheckouts();
+        static void Changed() => ChiselEditability.ClearFailedCheckouts();
 
         static bool IsOpenForEdit(string assetPath, out string message)
         {

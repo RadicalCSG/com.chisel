@@ -177,10 +177,10 @@ namespace Chisel.Editors.Tests
         }
 
         // the lines a generator without a shape is drawn with, as a box around them in the world
-        static Bounds DrawnShapeless(ChiselGeneratorComponent generator)
+        static Bounds DrawnInvalid(ChiselGeneratorComponent generator)
         {
             var lines = new List<Vector3>();
-            Assert.That(ChiselOutlineRenderer.Instance.TryGetShapelessLines(generator, lines), Is.True, generator.name + " isn't drawn");
+            Assert.That(ChiselOutlineRenderer.Instance.TryGetInvalidLines(generator, lines), Is.True, generator.name + " isn't drawn");
             Assert.That(lines, Is.Not.Empty, generator.name);
             var bounds = new Bounds(lines[0], Vector3.zero);
             foreach (var point in lines)
@@ -193,25 +193,25 @@ namespace Chisel.Editors.Tests
         {
             var shape = Generator<ChiselExtrudedShapeComponent>("Shape", model.transform, Vector3.zero);
             Refresh();
-            Assert.That(ChiselOutlineRenderer.Instance.TryGetShapelessLines(shape, null), Is.False, "it has a shape");
+            Assert.That(ChiselOutlineRenderer.Instance.TryGetInvalidLines(shape, null), Is.False, "it has a shape");
 
             // selected or not, and whatever shape it had before
             Selection.objects = new Object[] { shape.gameObject };
             Refresh();
             MakeFlat(shape, length: 2);
             Refresh();
-            Assert.That(DrawnShapeless(shape).size.x, Is.EqualTo(2).Within(0.001f));
+            Assert.That(DrawnInvalid(shape).size.x, Is.EqualTo(2).Within(0.001f));
 
             Selection.objects = new Object[0];
             Refresh();
             MakeFlat(shape, length: 5);
             RefreshWhatChanged();
-            Assert.That(DrawnShapeless(shape).size.x, Is.EqualTo(5).Within(0.001f), "as it was before its settings changed");
+            Assert.That(DrawnInvalid(shape).size.x, Is.EqualTo(5).Within(0.001f), "as it was before its settings changed");
 
             shape.definition.Reset();
             shape.OnValidate();
             Refresh();
-            Assert.That(ChiselOutlineRenderer.Instance.TryGetShapelessLines(shape, null), Is.False, "it has a shape again");
+            Assert.That(ChiselOutlineRenderer.Instance.TryGetInvalidLines(shape, null), Is.False, "it has a shape again");
         }
 
         [Test]
@@ -225,7 +225,7 @@ namespace Chisel.Editors.Tests
             MakeFlat(shape, length: 3);
             shape.PivotOffset = new Vector3(1, 0, 0);
             Refresh();
-            var bounds = DrawnShapeless(shape);
+            var bounds = DrawnInvalid(shape);
             Assert.That(bounds.min.x, Is.EqualTo(102).Within(0.001f));
             Assert.That(bounds.max.x, Is.EqualTo(108).Within(0.001f));
             Assert.That(bounds.center.y, Is.EqualTo(10).Within(5.0f));
@@ -239,8 +239,8 @@ namespace Chisel.Editors.Tests
             MakeFlat(first,  length: 2);
             MakeFlat(second, length: 4);
             Refresh();
-            Assert.That(DrawnShapeless(first).size.x,  Is.EqualTo(2).Within(0.001f));
-            Assert.That(DrawnShapeless(second).size.x, Is.EqualTo(4).Within(0.001f));
+            Assert.That(DrawnInvalid(first).size.x,    Is.EqualTo(2).Within(0.001f));
+            Assert.That(DrawnInvalid(second).size.x, Is.EqualTo(4).Within(0.001f));
         }
 
         // it can still be found then
@@ -251,7 +251,7 @@ namespace Chisel.Editors.Tests
             shape.definition.shape = new Curve2D(new CurveControlPoint2D[0]);
             shape.OnValidate();
             Refresh();
-            var bounds = DrawnShapeless(shape);
+            var bounds = DrawnInvalid(shape);
             Assert.That(bounds.min, Is.EqualTo(Vector3.zero));
             Assert.That(bounds.max, Is.EqualTo(Vector3.one));
         }

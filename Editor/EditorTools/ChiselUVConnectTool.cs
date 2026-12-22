@@ -176,7 +176,7 @@ namespace Chisel.Editors
             if (target.RenderMaterial != material)
             {
                 if (ChiselUVToolCommon.IsHotspotMapped(target))
-                    ChiselHotspotLinks.ForgetAllOf(target);
+                    ChiselHotspotLinks.ResetAllOf(target);
                 target.RenderMaterial = material;
             }
             ChiselHotspotLinks.Connect(source, target);

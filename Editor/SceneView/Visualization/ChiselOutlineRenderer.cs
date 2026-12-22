@@ -178,10 +178,10 @@ namespace Chisel.Editors
         // the brushes of generators with a problem (ChiselGeneratorComponent.Problem), drawn always, in its color
         readonly Dictionary<CSGTreeBrush, ChiselShapeProblem> brushProblems	    = new();
         // generators whose settings make no shape: drawn as their settings describe it, or as a box when they describe nothing
-        readonly List<ChiselGeneratorComponent>              shapelessGenerators    = new();
+        readonly List<ChiselGeneratorComponent>              invalidGenerators      = new();
         // the lines of all of them, each in its own space, and where those of each end
-        readonly ChiselOutlineLines                          shapelessLines         = new();
-        readonly List<int>                                   shapelessLinesEnd      = new();
+        readonly ChiselOutlineLines                          invalidLines           = new();
+        readonly List<int>                                   invalidLinesEnd        = new();
 
         // kept from one update to the next, so they're not made again every time
         readonly Dictionary<CSGTreeBrush, BrushOutline>      carvingOutlines	    = new();
@@ -385,7 +385,7 @@ namespace Chisel.Editors
             carvingOutlines.Clear();
             shapeOutlines.Clear();
             brushProblems.Clear();
-            ForgetShapeless();
+            RemoveInvalid();
 
             s_UpdateBrushSelection = true;
             s_UpdateBrushWireframe = false;
@@ -484,7 +484,7 @@ namespace Chisel.Editors
                 }
             }
             brushProblems.Clear();
-            ForgetShapeless();
+            RemoveInvalid();
             foreach (var sceneHierarchy in ChiselNodeHierarchyManager.sceneHierarchies.Values)
             {
                 foreach (var item in sceneHierarchy.RootItems)
@@ -616,7 +616,7 @@ namespace Chisel.Editors
             {
                 var problem = generator.Problem;
                 if (problem == ChiselShapeProblem.NoShape)
-                    AddShapeless(generator);
+                    AddInvalid(generator);
                 else if (problem != ChiselShapeProblem.None)
                     AddProblemOutlines(generator, problem);
             }
@@ -643,44 +643,44 @@ namespace Chisel.Editors
             generatorBrushes.Clear();
         }
 
-        static readonly Bounds kShapelessBox = new(Vector3.one * 0.5f, Vector3.one);
+        static readonly Bounds kInvalidBox = new(Vector3.one * 0.5f, Vector3.one);
 
-        void AddShapeless(ChiselGeneratorComponent generator)
+        void AddInvalid(ChiselGeneratorComponent generator)
         {
-            var start = shapelessLines.points.Count;
-            generator.AddOutline(shapelessLines);
-            if (shapelessLines.points.Count == start)
+            var start = invalidLines.points.Count;
+            generator.AddOutline(invalidLines);
+            if (invalidLines.points.Count == start)
             {
-                shapelessLines.matrix = Matrix4x4.identity;
-                shapelessLines.RenderBox(kShapelessBox);
+                invalidLines.matrix = Matrix4x4.identity;
+                invalidLines.RenderBox(kInvalidBox);
             }
-            shapelessGenerators.Add(generator);
-            shapelessLinesEnd.Add(shapelessLines.points.Count);
+            invalidGenerators.Add(generator);
+            invalidLinesEnd.Add(invalidLines.points.Count);
         }
 
-        void ForgetShapeless()
+        void RemoveInvalid()
         {
-            shapelessGenerators.Clear();
-            shapelessLines.points.Clear();
-            shapelessLinesEnd.Clear();
+            invalidGenerators.Clear();
+            invalidLines.points.Clear();
+            invalidLinesEnd.Clear();
         }
 
-        // Where the lines of a generator that made no shape are in shapelessLines, and what puts them in the world
-        void GetShapelessLines(int index, out int start, out int end, out Matrix4x4 toWorld)
+        // Where the lines of a generator that made no shape are in invalidLines, and what puts them in the world
+        void GetInvalidLines(int index, out int start, out int end, out Matrix4x4 toWorld)
         {
-            start   = index == 0 ? 0 : shapelessLinesEnd[index - 1];
-            end     = shapelessLinesEnd[index];
-            toWorld = shapelessGenerators[index].GlobalTransformation;
+            start   = index == 0 ? 0 : invalidLinesEnd[index - 1];
+            end     = invalidLinesEnd[index];
+            toWorld = invalidGenerators[index].GlobalTransformation;
         }
 
-        void DrawShapeless(Color color)
+        void DrawInvalid(Color color)
         {
-            var points = shapelessLines.points;
-            for (int g = 0; g < shapelessGenerators.Count; g++)
+            var points = invalidLines.points;
+            for (int g = 0; g < invalidGenerators.Count; g++)
             {
-                if (!shapelessGenerators[g])
+                if (!invalidGenerators[g])
                     continue;
-                GetShapelessLines(g, out var start, out var end, out var toWorld);
+                GetInvalidLines(g, out var start, out var end, out var toWorld);
                 for (int i = start; i < end; i += 2)
                     brushOutlineRenderer.DrawLine(toWorld, points[i], points[i + 1], color);
             }
@@ -935,14 +935,14 @@ namespace Chisel.Editors
 
         // whether a generator is drawn as one that made no shape, and the lines it is drawn with in the world, added to lines
         // when given
-        internal bool TryGetShapelessLines(ChiselGeneratorComponent generator, List<Vector3> lines)
+        internal bool TryGetInvalidLines(ChiselGeneratorComponent generator, List<Vector3> lines)
         {
-            var index = shapelessGenerators.IndexOf(generator);
+            var index = invalidGenerators.IndexOf(generator);
             if (index < 0)
                 return false;
-            GetShapelessLines(index, out var start, out var end, out var toWorld);
+            GetInvalidLines(index, out var start, out var end, out var toWorld);
             for (int i = start; lines != null && i < end; i++)
-                lines.Add(toWorld.MultiplyPoint3x4(shapelessLines.points[i]));
+                lines.Add(toWorld.MultiplyPoint3x4(invalidLines.points[i]));
             return true;
         }
 
@@ -1088,7 +1088,7 @@ namespace Chisel.Editors
                             brushOutlineRenderer.DrawSimpleOutlines(transformation, shape.wireframe, shape.selected && !shapeProblem ? ColorManager.UnselectedOutlineColor : color);
                     }
                 }
-                DrawShapeless(ColorManager.ProblemOutlineColor);
+                DrawInvalid(ColorManager.ProblemOutlineColor);
                 brushOutlineRenderer.End();
             }
         }

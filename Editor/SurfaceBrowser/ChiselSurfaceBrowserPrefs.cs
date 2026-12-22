@@ -140,7 +140,7 @@ namespace Chisel.Editors
         #region Items of deleted assets
         // An item's asset is looked up when the item is read: an item whose asset is gone is forgotten then. Not while the
         // asset database is still importing, when assets that are there may not be known yet
-        static bool CanForget => !EditorApplication.isUpdating;
+        static bool CanRemoveDeleted => !EditorApplication.isUpdating;
 
         internal static bool Exists(string item)
         {
@@ -150,19 +150,19 @@ namespace Chisel.Editors
         }
 
         // removes the items whose asset is gone; whether any was
-        static bool ForgetDeleted(List<string> items)
+        static bool RemoveDeleted(List<string> items)
         {
-            if (!CanForget)
+            if (!CanRemoveDeleted)
                 return false;
             var removed = items.RemoveAll(item => !Exists(item));
             return removed > 0;
         }
 
-        static void ForgetDeleted()
+        static void RemoveDeleted()
         {
             var stored = Current;
-            var changed = ForgetDeleted(stored.recent);
-            if (ForgetDeleted(stored.favorites))
+            var changed = RemoveDeleted(stored.recent);
+            if (RemoveDeleted(stored.favorites))
             {
                 s_FavoriteSet.Clear();
                 s_FavoriteSet.UnionWith(stored.favorites);
@@ -177,7 +177,7 @@ namespace Chisel.Editors
         {
             get
             {
-                ForgetDeleted();
+                RemoveDeleted();
                 return Current.favorites;
             }
         }
@@ -189,9 +189,9 @@ namespace Chisel.Editors
             _ = Current;    // read, with the set of favorites
             if (!s_FavoriteSet.Contains(item))
                 return false;
-            if (!CanForget || Exists(item))
+            if (!CanRemoveDeleted || Exists(item))
                 return true;
-            ForgetDeleted();
+            RemoveDeleted();
             return false;
         }
 
@@ -212,7 +212,7 @@ namespace Chisel.Editors
         {
             get
             {
-                ForgetDeleted();
+                RemoveDeleted();
                 return Current.recent;
             }
         }
@@ -241,7 +241,7 @@ namespace Chisel.Editors
                 if (string.IsNullOrEmpty(guid))
                     return null;
                 var material = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
-                if (material == null && CanForget && !Exists(guid))
+                if (material == null && CanRemoveDeleted && !Exists(guid))
                 {
                     Current.activeMaterial = string.Empty;
                     Write();

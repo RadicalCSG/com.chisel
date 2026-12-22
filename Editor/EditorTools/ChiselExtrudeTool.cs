@@ -29,8 +29,8 @@ namespace Chisel.Editors
 
         public static bool IsActive() { return ToolManager.activeToolType == typeof(ChiselExtrudeTool); }
 
-        const string kEditModeShotcutName = kToolName + " Mode";
-        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShotcutName, ChiselKeyboardDefaults.SwitchToExtrudeEditMode, displayName = kEditModeShotcutName)]
+        const string kEditModeShortcutName = kToolName + " Mode";
+        [Shortcut(ChiselKeyboardDefaults.ShortCutEditModeBase + kEditModeShortcutName, ChiselKeyboardDefaults.SwitchToExtrudeEditMode, displayName = kEditModeShortcutName)]
         public static void ActivateTool() { ToolManager.SetActiveTool<ChiselExtrudeTool>(); }
 
         #region Faces
@@ -162,7 +162,7 @@ namespace Chisel.Editors
                     var extruded = ChiselFaceExtrusion.Extrude(face.node, face.brush, face.polygon, face.normal, height, ForceOperation);
                     if (extruded == null)
                         continue;
-                    ChiselMatchSurface.GiveTo(extruded, face.Surface);
+                    ChiselMatchSurface.ApplyTo(extruded, face.Surface);
                     s_Extruded.Add(extruded);
                 }
                 return;

@@ -63,14 +63,14 @@ namespace Chisel.Components
         // what ChiselGeneratedObjects.UpdateContainers last applied to the container
         [System.NonSerialized] public bool containerApplied;
         // the last update kept its mesh as it was (ChiselGeneratedObjects.FindRenderables)
-        [System.NonSerialized] public bool meshKept;
+        [System.NonSerialized] public bool meshReused;
         [System.NonSerialized] public bool containerInBakedLight;
         // the next update gives it a new mesh, so its renderer is registered again (ChiselGeneratedObjects.ForgetWhatWasApplied)
         [System.NonSerialized] internal bool replaceMesh;
-        // the frame its mesh was made in; kTaken when that isn't known, as the GPU Resident Drawer may have it
-        [System.NonSerialized] int meshFrame = kTaken;
-        const int kTaken = -1;
-        internal void TakenByDrawer() { meshFrame = kTaken; }
+        // the frame its mesh was made in; kUnknownFrame when that isn't known, as the GPU Resident Drawer may have it
+        [System.NonSerialized] int meshFrame = kUnknownFrame;
+        const int kUnknownFrame = -1;
+        internal void MarkUsedByDrawer() { meshFrame = kUnknownFrame; }
 #if UNITY_EDITOR
         [System.NonSerialized] public Mesh partialMesh;
         [System.NonSerialized] public int  selectionMeshHashcode = ~0;
@@ -114,7 +114,7 @@ namespace Chisel.Components
         [HideInInspector] public int     bakedRealtimeLightmapIndex = -1;
         [HideInInspector] public Vector4 bakedRealtimeLightmapScaleOffset;
 
-        public void ForgetBakedLightmap()
+        public void ClearBakedLightmap()
         {
             bakedLightmapHashValue     = 0;
             bakedLightmapIndex         = -1;
@@ -214,7 +214,7 @@ namespace Chisel.Components
             ChiselObjectUtility.SafeDestroy(partialMesh);   partialMesh = null;
             ChiselObjectUtility.SafeDestroy(selectionMesh); selectionMesh = null;
 #endif
-            Retire(sharedMesh, meshFrame);
+            DestroyWhenUnused(sharedMesh, meshFrame);
             ChiselObjectUtility.SafeDestroy(container, ignoreHierarchyEvents: true);
             container       = null;
             sharedMesh      = null;
@@ -822,17 +822,17 @@ namespace Chisel.Components
         static readonly List<(Mesh mesh, int frame)> s_Replaced = new();
         static bool s_WaitingForFrames;
         // the last frame UpdateDrawer ran in: the drawer can have a mesh made in that frame
-        internal static int s_DrawerTookInFrame = -1;
+        internal static int s_LastDrawerFrame = -1;
 
         // A mesh its renderer no longer uses: destroyed once the drawer can no longer draw it; at once without a render
         // pipeline, which has no GPU Resident Drawer, or when the drawer never took it. Outside play mode that is when it was
         // made in this same frame: updates run between player loops there.
-        static void Retire(Mesh mesh, int madeInFrame)
+        static void DestroyWhenUnused(Mesh mesh, int madeInFrame)
         {
             if (!mesh || ChiselObjectUtility.IsAsset(mesh))
                 return;
             if (GraphicsSettings.currentRenderPipeline == null ||
-                (!Application.isPlaying && madeInFrame == Time.frameCount && s_DrawerTookInFrame != Time.frameCount))
+                (!Application.isPlaying && madeInFrame == Time.frameCount && s_LastDrawerFrame != Time.frameCount))
             {
                 ChiselObjectUtility.SafeDestroy(mesh);
                 return;
@@ -900,7 +900,7 @@ namespace Chisel.Components
             try
             {
                 update();
-                s_DrawerTookInFrame = Time.frameCount;
+                s_LastDrawerFrame = Time.frameCount;
                 DestroyAllReplacedMeshes();
             }
             finally { Profiler.EndSample(); }
@@ -959,7 +959,7 @@ namespace Chisel.Components
                     instance.replaceMesh = false;
                     var replacement = new Mesh { name = sharedMesh.name, hideFlags = sharedMesh.hideFlags };
                     foundMeshes[foundIndex] = replacement;
-                    Retire(sharedMesh, instance.meshFrame);
+                    DestroyWhenUnused(sharedMesh, instance.meshFrame);
                     instance.meshFrame = Time.frameCount;
                     instance.sharedMesh = sharedMesh = replacement;
                 }

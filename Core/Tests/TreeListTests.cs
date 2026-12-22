@@ -40,7 +40,7 @@ namespace Chisel.Core.Tests
         }
 
         // What asking each hierarchy for its tree gives
-        static List<CSGTree> EveryHierarchysTree()
+        static List<CSGTree> EveryHierarchyTree()
         {
             var result = new List<CSGTree>();
             var hierarchies = CompactHierarchyManager.HierarchyList;
@@ -77,7 +77,7 @@ namespace Chisel.Core.Tests
             CompactHierarchyManager.GetAllTrees(all);
 
             var given = new List<CSGTree>(all.AsArray());
-            Assert.That(given, Is.EqualTo(EveryHierarchysTree()));
+            Assert.That(given, Is.EqualTo(EveryHierarchyTree()));
             Assert.That(given, Has.Member(first).And.Member(last));
             Assert.That(given.Exists(tree => tree.NodeID == gone), Is.False, "the destroyed tree");
         }
@@ -91,13 +91,13 @@ namespace Chisel.Core.Tests
             SetNeedsUpdate(c, true);
             all.Add(a); all.Add(b); all.Add(c);
 
-            CompactHierarchyManager.GetTreesNeedingUpdate(all, remakeAll: false, needing);
+            CompactHierarchyManager.GetTreesNeedingUpdate(all, rebuildAll: false, needing);
 
             Assert.That(new List<CSGTree>(needing.AsArray()), Is.EqualTo(new[] { a, c }));
         }
 
         [Test]
-        public void RemakingAll_GivesEveryTree_ButNotADestroyedOne()
+        public void RebuildingAll_GivesEveryTree_ButNotADestroyedOne()
         {
             var a = Tree(); var destroyed = Tree(); var c = Tree();
             SetNeedsUpdate(a, false);
@@ -105,7 +105,7 @@ namespace Chisel.Core.Tests
             all.Add(a); all.Add(destroyed); all.Add(c);
             Assert.That(destroyed.Destroy(), Is.True);
 
-            CompactHierarchyManager.GetTreesNeedingUpdate(all, remakeAll: true, needing);
+            CompactHierarchyManager.GetTreesNeedingUpdate(all, rebuildAll: true, needing);
 
             Assert.That(new List<CSGTree>(needing.AsArray()), Is.EqualTo(new[] { a, c }));
         }
@@ -119,7 +119,7 @@ namespace Chisel.Core.Tests
             all.Add(kept); all.Add(destroyed);
             Assert.That(destroyed.Destroy(), Is.True);
 
-            CompactHierarchyManager.GetTreesNeedingUpdate(all, remakeAll: false, needing);
+            CompactHierarchyManager.GetTreesNeedingUpdate(all, rebuildAll: false, needing);
 
             Assert.That(new List<CSGTree>(needing.AsArray()), Is.EqualTo(new[] { kept }));
         }

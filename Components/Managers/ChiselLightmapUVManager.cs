@@ -57,7 +57,7 @@ namespace Chisel.Components
         }
 
         /// <summary>The lightmaps were baked again or cleared: the ones kept for undone edits are no longer theirs</summary>
-        public static void ForgetBakedLightmaps()
+        public static void ClearBakedLightmaps()
         {
             if (ChiselModelManager.Instance == null)
                 return;
@@ -67,7 +67,7 @@ namespace Chisel.Components
                 if (renderables == null)
                     continue;
                 foreach (var renderable in renderables)
-                    renderable?.ForgetBakedLightmap();
+                    renderable?.ClearBakedLightmap();
             }
         }
 

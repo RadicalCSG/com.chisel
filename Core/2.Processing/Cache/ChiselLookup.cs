@@ -26,7 +26,7 @@ namespace Chisel.Core
             // the tree's structure the routing tables were built from (TrackTreeStructureJob)
             public NativeReference<TreeStructureMemory>                         treeStructure;
             // the last update's compact tree, and what it was built from (BuildCompactTreeJob)
-            public NativeReference<KeptCompactTree>                             keptCompactTree;
+            public NativeReference<ReusedCompactTree>                           reusedCompactTree;
             public NativeList<NodeTransformations>                              transformationCache;
 
             public NativeList<BlobAssetReference<BrushTreeSpaceVerticesBlob>>   treeSpaceVerticesCache;
@@ -64,8 +64,8 @@ namespace Chisel.Core
             public NativeList<DecalVolume>                                      decalVolumes;
             // the bounds of decalVolumes, in the same order: what every rebuilt brush is compared with
             public NativeList<MinMaxAABB>                                       decalVolumeBounds;
-            // how many of decalVolumes keep what they cut (DecalVolume.KeepsCut)
-            public int                                                          keptCutDecals;
+            // how many of decalVolumes keep what they cut (DecalVolume.IsTransparentCut)
+            public int                                                          transparentCutDecals;
             public NativeList<ChiselDecalTarget>                                decalVolumeTargets;
             // the polygon decals' outlines (ChiselDecalInstance.outlineStart), and their convex parts (DecalVolume.partStart)
             public NativeList<float2>                                           decalOutlines;
@@ -104,10 +104,10 @@ namespace Chisel.Core
 
             // What the cleanup made of each brush's buffer, kept while the buffer stays the same (OutputMeshCleanup)
             public NativeParallelHashMap<CompactNodeID, MeshCleanupEntry>       meshCleanupCache;
-            // What each brush's buffer became with its kept cuts drawn, by that buffer's serial (OutputKeptCuts)
-            public NativeParallelHashMap<ulong, KeptCutEntry>                   keptCutCache;
+            // What each brush's buffer became with its transparent cuts drawn, by that buffer's serial (OutputTransparentCuts)
+            public NativeParallelHashMap<ulong, TransparentCutEntry>            transparentCutCache;
             // the last update had decals that keep their cut
-            public bool                                                         drewKeptCuts;
+            public bool                                                         drewTransparentCuts;
             // what the weld did at the last update (OutputModelWeld.PrepareIncremental)
             public WeldMemory                                                   weldMemory;
             // what the hotspot stage found for each brush (HotspotStageMemory.Prepare)
@@ -134,7 +134,7 @@ namespace Chisel.Core
 				treeSpaceVerticesCache      = new NativeList<BlobAssetReference<BrushTreeSpaceVerticesBlob>>(1000, Allocator.Persistent); // Confirmed to get disposed
 				routingTableCache           = new NativeList<BlobAssetReference<RoutingTable>>(1000, Allocator.Persistent); // Confirmed to get disposed
 				treeStructure               = new NativeReference<TreeStructureMemory>(TreeStructureMemory.Create(Allocator.Persistent), Allocator.Persistent);
-				keptCompactTree             = new NativeReference<KeptCompactTree>(Allocator.Persistent);
+				reusedCompactTree           = new NativeReference<ReusedCompactTree>(Allocator.Persistent);
 				brushesTouchedByBrushCache  = new NativeList<BlobAssetReference<BrushesTouchedByBrush>>(1000, Allocator.Persistent); // Confirmed to get disposed
 				brushRenderBufferCache      = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(1000, Allocator.Persistent); // Confirmed to get disposed
 				brushRenderEntries          = new NativeList<BrushRenderEntry>(1000, Allocator.Persistent);
@@ -166,7 +166,7 @@ namespace Chisel.Core
 				collapseMoves               = new NativeList<float3x2>(4, Allocator.Persistent);
 				hotspotCutCache             = new NativeParallelHashMap<CompactNodeID, HotspotCutEntry>(16, Allocator.Persistent);
 				meshCleanupCache            = new NativeParallelHashMap<CompactNodeID, MeshCleanupEntry>(16, Allocator.Persistent);
-				keptCutCache                = new NativeParallelHashMap<ulong, KeptCutEntry>(16, Allocator.Persistent);
+				transparentCutCache         = new NativeParallelHashMap<ulong, TransparentCutEntry>(16, Allocator.Persistent);
 				weldMemory                  = WeldMemory.Create(Allocator.Persistent);
 				hotspotStageMemory          = HotspotStageMemory.Create(Allocator.Persistent);
 				hotspotGroupMemory          = HotspotGroupMemory.Create(Allocator.Persistent);
@@ -276,12 +276,12 @@ namespace Chisel.Core
                     treeStructure.Dispose();
                 }
                 treeStructure = default;
-                if (keptCompactTree.IsCreated)
+                if (reusedCompactTree.IsCreated)
                 {
-                    keptCompactTree.Value.Dispose();
-                    keptCompactTree.Dispose();
+                    reusedCompactTree.Value.Dispose();
+                    reusedCompactTree.Dispose();
                 }
-                keptCompactTree = default;
+                reusedCompactTree = default;
                 if (brushesTouchedByBrushCache.IsCreated)
 				{
                     // Confirmed to be called
@@ -409,14 +409,14 @@ namespace Chisel.Core
                     meshCleanupCache.Dispose();
                 }
                 meshCleanupCache = default;
-                if (keptCutCache.IsCreated)
+                if (transparentCutCache.IsCreated)
                 {
-                    foreach (var entry in keptCutCache)
+                    foreach (var entry in transparentCutCache)
                         entry.Value.result.Dispose();
-                    keptCutCache.Dispose();
+                    transparentCutCache.Dispose();
                 }
-                keptCutCache = default;
-                drewKeptCuts = false;
+                transparentCutCache = default;
+                drewTransparentCuts = false;
                 weldMemory.Dispose();
                 weldMemory = default;
                 hotspotStageMemory.Dispose();

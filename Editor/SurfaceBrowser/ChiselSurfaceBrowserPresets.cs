@@ -81,8 +81,8 @@ namespace Chisel.Editors
         }
 
         /// <summary>
-        /// In the presets' mode, the preset these generators are dressed with is selected, or none when they aren't
-        /// dressed with one, so a click on any preset puts it on them
+        /// In the presets' mode, the preset applied to these generators is selected, or none when none is
+        /// applied to them, so a click on any preset puts it on them
         /// </summary>
         internal void SelectPresetOf(IReadOnlyList<ChiselGeneratorComponent> generators)
         {
@@ -100,8 +100,8 @@ namespace Chisel.Editors
                 presets.Add(preset);
                 guids.Add(other.guid);
             }
-            var dressing = ChiselGeneratorMaterialPresets.PresetDressing(presets, generators);
-            var guid = dressing != null ? guids[presets.IndexOf(dressing)] : null;
+            var applied = ChiselGeneratorMaterialPresets.AppliedPreset(presets, generators);
+            var guid = applied != null ? guids[presets.IndexOf(applied)] : null;
             if (guid != selectedGuid)
                 Select(guid);
         }

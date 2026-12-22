@@ -20,7 +20,7 @@ namespace Chisel.Core.Tests
         // what the hotspot stage keeps of each brush across Updates
         HotspotStageMemory stage;
         readonly List<BlobAssetReference<ChiselBrushRenderBuffer>> buffers = new();
-        // each brush as the last Update had it: one the same again is kept (HotspotStageMemory.keptKinds)
+        // each brush as the last Update had it: one the same again is kept (HotspotStageMemory.unchangedKinds)
         readonly Dictionary<int, Brush> last = new();
 
         // A brush of the test model: its id stays while it is edited
@@ -140,7 +140,7 @@ namespace Chisel.Core.Tests
             try
             {
                 HotspotGroups.Prepare(brushes, tiles.AsArray(), layouts, linkArray, ref full);
-                HotspotGroups.PrepareIncremental(brushes, tiles.AsArray(), layouts, linkArray, ref incremental, ref memory, stage.keptKinds.AsArray(), stage.Kinds);
+                HotspotGroups.PrepareIncremental(brushes, tiles.AsArray(), layouts, linkArray, ref incremental, ref memory, stage.unchangedKinds.AsArray(), stage.Kinds);
                 Assert.That(HotspotGroups.SameAs(incremental, full, out var difference), Is.True, $"{step}: {difference}");
                 return (memory.lastFull.Value, memory.lastDirty.Value, full.leads.Length);
             }
@@ -257,13 +257,13 @@ namespace Chisel.Core.Tests
                 Stage(stage, brushes, same);
                 stage.brushes.ElementAt(stage.slotOfBrush[0]).hasContent = true;
                 Stage(stage, brushes, same);
-                Assert.That((stage.keptKinds[0], stage.keptContent[0]), Is.EqualTo((true, true)), "the same brush keeps what was found");
+                Assert.That((stage.unchangedKinds[0], stage.unchangedContent[0]), Is.EqualTo((true, true)), "the same brush keeps what was found");
                 Assert.That(stage.candidates.Value, Is.EqualTo(1));
 
                 brushes[0] = new BrushData { brushRenderBuffer = buffer, brushSurfaceCount = 1, brushIndexOrder = new IndexOrder { compactNodeID = IdOf(2) } };
                 stage.Prepare(brushes, layouts, same);
                 Assert.That(stage.slotOfBrush[0], Is.EqualTo(BrushSlots.Of(IdOf(1))), "the same slot");
-                Assert.That((stage.keptKinds[0], stage.keptContent[0]), Is.EqualTo((false, false)), "another brush there");
+                Assert.That((stage.unchangedKinds[0], stage.unchangedContent[0]), Is.EqualTo((false, false)), "another brush there");
                 Assert.That(stage.candidates.Value, Is.Zero, "the one before is not counted");
             }
             finally
@@ -382,7 +382,7 @@ namespace Chisel.Core.Tests
         // Planted: a buffer with sections whose kept count says it has none, in a model without groups. The hotspot cut
         // takes the kept count and does not go through the buffer; without a kept count it does
         [Test]
-        public void ABrushWithoutKeptSections_IsNotGoneThroughForTheCut()
+        public void ABrushWithoutReusedSections_IsNotGoneThroughForTheCut()
         {
             var cut = Square(0, 0);
             cut.sections = true;
@@ -443,7 +443,7 @@ namespace Chisel.Core.Tests
                         brushKeys         = state.brushKeys.AsArray(),
                         brushCuts         = state.brushCuts.AsArray(),
                         slotOfBrush       = stage.slotOfBrush.AsArray(),
-                        keptContent       = stage.keptContent.AsArray(),
+                        unchangedContent  = stage.unchangedContent.AsArray(),
                         stageBrushes      = stage.brushes.AsArray(),
                         sectionedSurfaces = stage.sectionedSurfaces
                     }.Execute(0);
@@ -550,7 +550,7 @@ namespace Chisel.Core.Tests
                     kept.candidates = modelCounted ? 0 : 1;
                 }
                 stage.candidates.Value = modelCounted ? 2 : 0;
-                HotspotGroups.PrepareIncremental(brushes, tiles.AsArray(), layouts, links, ref state, ref memory, stage.keptKinds.AsArray(), stage.Kinds);
+                HotspotGroups.PrepareIncremental(brushes, tiles.AsArray(), layouts, links, ref state, ref memory, stage.unchangedKinds.AsArray(), stage.Kinds);
                 Assert.That(state.leads.Length, Is.Zero);
                 Assert.That(memory.valid.Value, Is.False, "nothing found");
             }

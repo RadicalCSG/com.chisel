@@ -175,7 +175,7 @@ namespace Chisel.Core
         UnsafeHashMap<ulong, int>   routeSetOf;
         ExactList<RouteSet>         routeSets;
         ExactList<int>              routeSetBrushes, routeKey;
-        bool                        routeSetsKept;
+        bool                        usesRouteSets;
         // the vertices by their float position, for a face with many edges (VertexOf): equal points round to equal floats
         UnsafeParallelMultiHashMap<MixedKey<int3>, int> vertexAt;
         bool                        verticesIndexed;
@@ -972,8 +972,8 @@ namespace Chisel.Core
         // The face's routing, for RouteSegment: its categories are kept per set of brushes when it has many lookups
         internal void StartRouteSets(ref ExactRouting routing)
         {
-            routeSetsKept = routing.levels[0].y - routing.levels[0].x > kRouteSetsAbove;
-            if (routeSetsKept)
+            usesRouteSets = routing.levels[0].y - routing.levels[0].x > kRouteSetsAbove;
+            if (usesRouteSets)
             {
                 routeSetOf.Clear(); routeSets.Clear(); routeSetBrushes.Clear();
             }
@@ -984,7 +984,7 @@ namespace Chisel.Core
         // looked up by that set and routed only the first time; the routing errors that counted are counted again each time.
         internal int RouteSegment(ref ExactList<byte> inside, ref ExactRouting routing)
         {
-            if (!routeSetsKept)
+            if (!usesRouteSets)
                 return Route(ref inside, ref routing);
             routeKey.Clear();
             for (int k = 0; k < lineRegions.Length; k++)

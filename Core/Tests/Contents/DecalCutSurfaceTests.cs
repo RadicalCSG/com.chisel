@@ -65,7 +65,7 @@ namespace Chisel.Core.Tests
             Assert.That(harness.Delivered, Is.True, "no meshes were delivered: " + harness.LastUpdateReport);
         }
 
-        static bool IsKept(ulong material) => material == kFirst || material == kSecond;
+        static bool IsTransparentCutMaterial(ulong material) => material == kFirst || material == kSecond;
 
         static double Area(ContentsTreeHarness harness, System.Func<ulong, bool> drawnWith)
         {
@@ -78,7 +78,7 @@ namespace Chisel.Core.Tests
             return area;
         }
 
-        static double SurfaceArea(ContentsTreeHarness harness) => Area(harness, material => !IsKept(material) && material != kOpaque);
+        static double SurfaceArea(ContentsTreeHarness harness) => Area(harness, material => !IsTransparentCutMaterial(material) && material != kOpaque);
         static double AreaOf(ContentsTreeHarness harness, ulong material) => Area(harness, drawn => drawn == material);
 
         // Every triangle of the decals is a triangle below them, its corners the same floats in the same order
@@ -87,13 +87,13 @@ namespace Chisel.Core.Tests
             var below = new HashSet<(float3, float3, float3)>();
             foreach (var triangle in harness.Triangles)
             {
-                if (!IsKept(triangle.material))
+                if (!IsTransparentCutMaterial(triangle.material))
                     below.Add((triangle.a, triangle.b, triangle.c));
             }
             var count = 0;
             foreach (var triangle in harness.Triangles)
             {
-                if (!IsKept(triangle.material))
+                if (!IsTransparentCutMaterial(triangle.material))
                     continue;
                 count++;
                 Assert.That(below.Contains((triangle.a, triangle.b, triangle.c)), Is.True, $"nothing below {triangle.a} {triangle.b} {triangle.c}");
@@ -107,7 +107,7 @@ namespace Chisel.Core.Tests
             var sides = new Dictionary<(float3, float3), int>();
             foreach (var triangle in harness.Triangles)
             {
-                if (IsKept(triangle.material))
+                if (IsTransparentCutMaterial(triangle.material))
                     continue;
                 foreach (var (from, to) in new[] { (triangle.a, triangle.b), (triangle.b, triangle.c), (triangle.c, triangle.a) })
                 {
@@ -174,7 +174,7 @@ namespace Chisel.Core.Tests
             AssertOnTheSurfacesTriangles(harness);
             AssertNoCracks(harness);
             Assert.That(AreaOf(harness, kOpaque), Is.EqualTo(1).Within(kTolerance), "the opaque decal");
-            Assert.That(AreaOf(harness, kFirst),  Is.EqualTo(opaqueFirst ? 1 : 0.5).Within(kTolerance), "the kept cut");
+            Assert.That(AreaOf(harness, kFirst),  Is.EqualTo(opaqueFirst ? 1 : 0.5).Within(kTolerance), "the transparent cut");
             Assert.That(SurfaceArea(harness), Is.EqualTo(47).Within(kTolerance));
         }
 
@@ -272,7 +272,7 @@ namespace Chisel.Core.Tests
             float3x2? first = null;
             foreach (var triangle in triangles)
             {
-                if (IsKept(triangle.material) || triangle.Normal.y < 0.99f)
+                if (IsTransparentCutMaterial(triangle.material) || triangle.Normal.y < 0.99f)
                     continue;
                 if (math.length(math.cross(triangle.b - triangle.a, triangle.c - triangle.a)) < 0.05f)
                     continue;
@@ -301,13 +301,13 @@ namespace Chisel.Core.Tests
             var near  = Decal(kFirst, new float3(0.1f, 0, 0.2f), Down(27), new float3(1, 1, 0.5f));
             var far   = Decal(kSecond, new float3(12, 0, 0), Down(0), new float3(1, 1, 0.5f));
             using var harness = Build(scene, near, far);
-            var first = KeptCutSerials(harness);
+            var first = TransparentCutSerials(harness);
             Assert.That(first.Count, Is.EqualTo(2), "one for each brush");
 
             near.decalToTree = float4x4.TRS(new float3(0.3f, 0, 0.2f), Down(27), new float3(1));
             SetDecals(harness, near, far);
             Update(harness);
-            var second = KeptCutSerials(harness);
+            var second = TransparentCutSerials(harness);
             Assert.That(second.Count, Is.EqualTo(2));
             second.IntersectWith(first);
             Assert.That(second.Count, Is.EqualTo(1), "the far brush's is still the same");
@@ -315,13 +315,13 @@ namespace Chisel.Core.Tests
 
             SetDecals(harness);
             Update(harness);
-            Assert.That(KeptCutSerials(harness), Is.Empty);
+            Assert.That(TransparentCutSerials(harness), Is.Empty);
         }
 
-        static HashSet<ulong> KeptCutSerials(ContentsTreeHarness harness)
+        static HashSet<ulong> TransparentCutSerials(ContentsTreeHarness harness)
         {
             var serials = new HashSet<ulong>();
-            foreach (var entry in ChiselTreeLookup.Value[harness.Tree].keptCutCache)
+            foreach (var entry in ChiselTreeLookup.Value[harness.Tree].transparentCutCache)
                 serials.Add(entry.Value.result.Value.serial);
             return serials;
         }
