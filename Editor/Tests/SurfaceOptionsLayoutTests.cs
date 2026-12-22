@@ -62,7 +62,7 @@ namespace Chisel.Editors.Tests
             Assert.That(titles, Has.None.EqualTo("Chisel Hotspot Diagnostics"));
         }
 
-        // A view mode left on doesn't colour the scene where its overlay (with the controls to turn it off) isn't shown
+        // A view mode left on doesn't color the scene where its overlay (with the controls to turn it off) isn't shown
         [Test]
         public void HotspotDiagnostics_AreOnlyDrawnWhereTheirOverlayIs()
         {

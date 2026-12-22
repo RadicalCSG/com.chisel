@@ -94,7 +94,7 @@ namespace Chisel.Editors
             var button  = new Rect(position.xMax - kButtonWidth, position.y, kButtonWidth, position.height);
             var shown   = new Rect(position.x, position.y, position.width - kButtonWidth - kButtonGap, position.height);
             var type    = current.type;
-            // greyed out, its material can still be looked at; enabled, the event is only ignored where the field is out of
+            // grayed out, its material can still be looked at; enabled, the event is only ignored where the field is out of
             // sight
             if (!GUI.enabled && current.rawType == EventType.MouseDown && shown.Contains(current.mousePosition))
             {

@@ -88,15 +88,15 @@ namespace Chisel.Core.Tests
 				var v0    = max[axisV] - (along * rise) - delta;
 
 				// Strictly inside the wedge along w, so the box's edges cross the inside of the slope
-				var neighbourMin = float3.zero;
-				var neighbourMax = float3.zero;
-				neighbourMin[axisU] = u0;
-				neighbourMax[axisU] = u0 + random.NextInt(1, 3);
-				neighbourMin[axisV] = v0;
-				neighbourMax[axisV] = v0 + random.NextInt(1, 3);
-				neighbourMin[axisW] = min[axisW] + (random.NextFloat(0.1f, 0.4f) * size[axisW]);
-				neighbourMax[axisW] = min[axisW] + (random.NextFloat(0.6f, 0.9f) * size[axisW]);
-				scene.Add(ContentsSceneNode.Brush(ContentsScene.BoxPlanes(neighbourMin, neighbourMax), name: "n" + pair));
+				var neighborMin = float3.zero;
+				var neighborMax = float3.zero;
+				neighborMin[axisU] = u0;
+				neighborMax[axisU] = u0 + random.NextInt(1, 3);
+				neighborMin[axisV] = v0;
+				neighborMax[axisV] = v0 + random.NextInt(1, 3);
+				neighborMin[axisW] = min[axisW] + (random.NextFloat(0.1f, 0.4f) * size[axisW]);
+				neighborMax[axisW] = min[axisW] + (random.NextFloat(0.6f, 0.9f) * size[axisW]);
+				scene.Add(ContentsSceneNode.Brush(ContentsScene.BoxPlanes(neighborMin, neighborMax), name: "n" + pair));
 			}
 			if (rotated)
 				Turn(ref random, scene);
@@ -123,15 +123,15 @@ namespace Chisel.Core.Tests
 												  name: "w" + pair));
 
 				// On the cut face, with its edge on the grid line the slope just misses
-				var neighbourMin = float3.zero;
-				var neighbourMax = float3.zero;
-				neighbourMin[axisU] = max[axisU] - alongU;
-				neighbourMax[axisU] = neighbourMin[axisU] + random.NextInt(1, 3);
-				neighbourMin[axisV] = max[axisV];
-				neighbourMax[axisV] = neighbourMin[axisV] + random.NextInt(1, 3);
-				neighbourMin[axisW] = min[axisW] + random.NextInt(0, (int)(max[axisW] - min[axisW]));
-				neighbourMax[axisW] = neighbourMin[axisW] + random.NextInt(1, 3);
-				scene.Add(ContentsSceneNode.Brush(ContentsScene.BoxPlanes(neighbourMin, neighbourMax), name: "n" + pair));
+				var neighborMin = float3.zero;
+				var neighborMax = float3.zero;
+				neighborMin[axisU] = max[axisU] - alongU;
+				neighborMax[axisU] = neighborMin[axisU] + random.NextInt(1, 3);
+				neighborMin[axisV] = max[axisV];
+				neighborMax[axisV] = neighborMin[axisV] + random.NextInt(1, 3);
+				neighborMin[axisW] = min[axisW] + random.NextInt(0, (int)(max[axisW] - min[axisW]));
+				neighborMax[axisW] = neighborMin[axisW] + random.NextInt(1, 3);
+				scene.Add(ContentsSceneNode.Brush(ContentsScene.BoxPlanes(neighborMin, neighborMax), name: "n" + pair));
 			}
 			if (rotated)
 				Turn(ref random, scene);

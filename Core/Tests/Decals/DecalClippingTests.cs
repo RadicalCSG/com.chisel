@@ -132,7 +132,7 @@ namespace Chisel.Core.Tests
             Assert.That(total, Is.EqualTo(Area(triangle)).Within(kAreaTolerance + 1e-9 * Area(triangle)), "the pieces don't cover the triangle");
         }
 
-        // A side of the volume half a millimetre from a corner: the cut puts no point that close to it, the mesh cleanup
+        // A side of the volume half a millimeter from a corner: the cut puts no point that close to it, the mesh cleanup
         // would take the two for one on one side of the edge and not the other
         [Test]
         public void ASideJustPastACorner_PutsNoPointNextToIt()
@@ -153,7 +153,7 @@ namespace Chisel.Core.Tests
         // Where a cut fails the piece is kept whole, but with the points a cut puts on its edges: the piece across each
         // edge, cut, meets it there instead of at a T-junction
         [Test]
-        public void APieceKeptWhereACutFailed_HasTheCutsEdgePoints()
+        public void APieceLeftUncutWhereACutFailed_HasTheCutsEdgePoints()
         {
             var volume   = UnitBox(transparent: false);
             var triangle = Triangle(new double3(-1.2, 0.1, -1), new double3(1.3, 0.1, -0.9), new double3(0.2, 0.1, 1.4));
@@ -161,17 +161,17 @@ namespace Chisel.Core.Tests
             var cut  = Split(volume, triangle);
             var sink = new ListSink { pieces = new List<(DecalPiece, bool)>() };
             Assert.That(DecalClipping.KeepWithEdgePoints(volume, triangle, ref sink), Is.True);
-            var kept = sink.pieces;
+            var pieces = sink.pieces;
 
-            var keptPoints = new HashSet<double3>();
+            var piecePoints = new HashSet<double3>();
             var area = 0.0;
-            foreach (var (piece, inside) in kept)
+            foreach (var (piece, inside) in pieces)
             {
                 Assert.That(inside, Is.False, "kept as it is, not taken by the decal");
                 Assert.That(piece.owner, Is.EqualTo(3), "kept by whoever had it");
                 Assert.That(math.dot(Normal(piece), Normal(triangle)), Is.GreaterThan(0), "a piece is turned over");
                 area += Area(piece);
-                keptPoints.Add(piece.v0.position); keptPoints.Add(piece.v1.position); keptPoints.Add(piece.v2.position);
+                piecePoints.Add(piece.v0.position); piecePoints.Add(piece.v1.position); piecePoints.Add(piece.v2.position);
             }
             Assert.That(area, Is.EqualTo(Area(triangle)).Within(kAreaTolerance), "the kept pieces don't cover the triangle");
 
@@ -184,7 +184,7 @@ namespace Chisel.Core.Tests
                     if (math.cmin(vertex.barycentric) > 1e-9)
                         continue;
                     onEdges++;
-                    Assert.That(keptPoints.Contains(vertex.position), Is.True, $"the cut's edge point {vertex.position} is missing");
+                    Assert.That(piecePoints.Contains(vertex.position), Is.True, $"the cut's edge point {vertex.position} is missing");
                 }
             }
             Assert.That(onEdges, Is.GreaterThan(3), "the volume should cross the triangle's edges");
@@ -257,7 +257,7 @@ namespace Chisel.Core.Tests
         // A quarter turn counter-clockwise: the image's lower left corner is at the decal's lower right, its lower right
         // at the decal's upper right
         [Test]
-        public void AnImageTurnedLeft_IsTurnedCounterClockwise()
+        public void AnImageTurnedLeft_IsTurnedCounterclockwise()
         {
             var instance = Decal(new float3(1), float4x4.identity);
             instance.settings.imageTurns = 1;
@@ -288,7 +288,7 @@ namespace Chisel.Core.Tests
             Assert.That(math.distance(Volume(instance).ProjectUV(new double3(0.5, 1, 0)), new float2(1, 1)), Is.LessThan(1e-5f), "skewed along y, the top and bottom lean");
         }
 
-        // An omni-directional decal 0.3 above a floor, reaching half a metre: the floor's plane is reached from above, not
+        // An omni-directional decal 0.3 above a floor, reaching half a meter: the floor's plane is reached from above, not
         // from below, and not with the decal 0.6 above it - unless its reach is a cube turned so its corner points down
         [Test]
         public void AnOmniDecal_ReachesThePlanesPassingWithinItsReach()
@@ -668,7 +668,7 @@ namespace Chisel.Core.Tests
         // Two triangles sharing an edge, cut by the same decal, must put the same points on that edge: otherwise the
         // pieces on either side leave a crack (a T-junction) along it.
         [Test]
-        public void NeighbouringTriangles_GetTheSamePointsOnTheirSharedEdge()
+        public void NeighboringTriangles_GetTheSamePointsOnTheirSharedEdge()
         {
             var random = new Random(99);
             var compared = 0;

@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Chisel.Editors.Tests
 {
     // The clip tool shows its cut on the brushes themselves, so what is kept is seen before it is committed. Changing the
-    // plane or the mode cuts the brushes again from how they were; committing keeps the cut as one undo step, cancelling
+    // plane or the mode cuts the brushes again from how they were; committing keeps the cut as one undo step, canceling
     // puts the brushes back as they were.
     [TestFixture]
     public sealed class ChiselClipPreviewTests
@@ -149,7 +149,7 @@ namespace Chisel.Editors.Tests
 
         [TestCase(ChiselClipMode.KeepBehind)]
         [TestCase(ChiselClipMode.Split)]
-        public void Cancelled_TheBrushesAreAsTheyWere(ChiselClipMode mode)
+        public void Canceled_TheBrushesAreAsTheyWere(ChiselClipMode mode)
         {
             var cut  = Box(new Vector3(5, 0, 0));
             var gone = Box(new Vector3(10, 0, 0));
@@ -229,7 +229,7 @@ namespace Chisel.Editors.Tests
 
         // what the brushes were, to pick points on and to draw what is cut off, while they are shown cut
         [Test]
-        public void TheBrushesAsTheyWere_AreKept()
+        public void TheBrushesAsTheyWere_AreRemembered()
         {
             var brush = Box(new Vector3(5, 0, 0));
             preview.Begin(new[] { brush });

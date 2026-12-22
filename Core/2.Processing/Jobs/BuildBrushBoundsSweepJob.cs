@@ -159,7 +159,7 @@ namespace Chisel.Core
 
             var changed = new NativeBitArray(math.max(1, count), Allocator.Temp);
             var moved   = new NativeList<BrushBoundsSweepEntry>(math.max(1, rebuildTreeBrushIndexOrders.Length), Allocator.Temp);
-            var kept    = new NativeArray<BrushBoundsSweepEntry>(sweepEntries.AsArray(), Allocator.Temp);
+            var previousEntries    = new NativeArray<BrushBoundsSweepEntry>(sweepEntries.AsArray(), Allocator.Temp);
             try
             {
                 for (int r = 0; r < rebuildTreeBrushIndexOrders.Length; r++)
@@ -177,17 +177,17 @@ namespace Chisel.Core
 
                 // both sorted the same way: merged, with the prefixMax of the entries as they are now
                 sweepEntries.Clear();
-                if (sweepEntries.Capacity < kept.Length + moved.Length)
-                    sweepEntries.Capacity = kept.Length + moved.Length;
+                if (sweepEntries.Capacity < previousEntries.Length + moved.Length)
+                    sweepEntries.Capacity = previousEntries.Length + moved.Length;
                 int k = 0, m = 0;
                 var runningMax = float.NegativeInfinity;
                 while (true)
                 {
-                    while (k < kept.Length && changed.IsSet(kept[k].nodeOrder))
+                    while (k < previousEntries.Length && changed.IsSet(previousEntries[k].nodeOrder))
                         k++;
                     BrushBoundsSweepEntry next;
-                    if (k < kept.Length && (m >= moved.Length || order.Compare(kept[k], moved[m]) < 0))
-                        next = kept[k++];
+                    if (k < previousEntries.Length && (m >= moved.Length || order.Compare(previousEntries[k], moved[m]) < 0))
+                        next = previousEntries[k++];
                     else if (m < moved.Length)
                         next = moved[m++];
                     else
@@ -201,7 +201,7 @@ namespace Chisel.Core
             {
                 changed.Dispose();
                 moved.Dispose();
-                kept.Dispose();
+                previousEntries.Dispose();
             }
         }
     }

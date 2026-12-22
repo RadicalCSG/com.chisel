@@ -1665,11 +1665,11 @@ namespace Chisel.Core
                 }
                 if (!any)
                     return;
-                var kept = first;
+                var writeIndex = first;
                 for (int t = 0; t < n; t++)
                     if (!gone[t])
-                        tetrahedra[kept++] = tetrahedra[first + t];
-                tetrahedra.Length = kept;
+                        tetrahedra[writeIndex++] = tetrahedra[first + t];
+                tetrahedra.Length = writeIndex;
             }
 
             void AddCone(int apex, int3 triangle, Surface surface, Surface inside)
@@ -1758,20 +1758,20 @@ namespace Chisel.Core
                     return;
                 NativeArray<bool> assigned;
                 using var _assigned = assigned = new NativeArray<bool>(n, Allocator.Temp);
-                NativeHashMap<int3, int2> neighbours;
-                using var _neighbours = neighbours = new NativeHashMap<int3, int2>(n * 4, Allocator.Temp);
+                NativeHashMap<int3, int2> neighbors;
+                using var _neighbors = neighbors = new NativeHashMap<int3, int2>(n * 4, Allocator.Temp);
                 for (int t = 0; t < n; t++)
                 {
                     var c = tetrahedra[first + t].corners;
                     for (int f = 0; f < 4; f++)
                     {
                         var key = Key(Face(c, f));
-                        if (neighbours.TryGetValue(key, out var of))
+                        if (neighbors.TryGetValue(key, out var of))
                         {
                             if (of.y < 0)
-                                neighbours[key] = new int2(of.x, t);
+                                neighbors[key] = new int2(of.x, t);
                         } else
-                            neighbours.Add(key, new int2(t, -1));
+                            neighbors.Add(key, new int2(t, -1));
                     }
                 }
                 using var faces = new NativeList<int3>(32, Allocator.Temp);
@@ -1802,7 +1802,7 @@ namespace Chisel.Core
                     {
                         faces.Add(Face(c, f));
                         own.Add(c[f]);
-                        Enqueue(neighbours, Face(c, f), t, queue);
+                        Enqueue(neighbors, Face(c, f), t, queue);
                     }
                     for (int q = 0; q < queue.Length; q++)
                     {
@@ -1823,7 +1823,7 @@ namespace Chisel.Core
                             else
                             {
                                 faces.Add(face);
-                                Enqueue(neighbours, face, o, queue);
+                                Enqueue(neighbors, face, o, queue);
                             }
                             if (own.IndexOf(oc[f]) < 0)
                                 own.Add(oc[f]);
@@ -1833,9 +1833,9 @@ namespace Chisel.Core
                 }
             }
 
-            static void Enqueue(NativeHashMap<int3, int2> neighbours, int3 face, int of, NativeList<int> queue)
+            static void Enqueue(NativeHashMap<int3, int2> neighbors, int3 face, int of, NativeList<int> queue)
             {
-                if (!neighbours.TryGetValue(Key(face), out var both))
+                if (!neighbors.TryGetValue(Key(face), out var both))
                     return;
                 var other = both.x == of ? both.y : both.x;
                 if (other >= 0)

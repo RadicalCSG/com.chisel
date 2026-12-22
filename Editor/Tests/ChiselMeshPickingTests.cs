@@ -42,7 +42,7 @@ namespace Chisel.Editors.Tests
             Assert.That(Vector3.Distance(normal, turn * Vector3.up), Is.LessThan(1e-4f), $"normal {normal}");
         }
 
-        // seen from below, the plane faces the other way, towards where it was seen from
+        // seen from below, the plane faces the other way, toward where it was seen from
         [Test]
         public void AMeshHitFromBehind_FacesTheRay()
         {

@@ -191,9 +191,9 @@ namespace Chisel.Components.Tests
             Same("the sides it ends at changed", new[] { true, true, true, true, true, false });
         }
 
-        // Neighbouring columns share the plane of the wall between them, exactly, the one pointing the other way
+        // Neighboring columns share the plane of the wall between them, exactly, the one pointing the other way
         [Test]
-        public void NeighbouringColumns_ShareTheirWallsPlaneExactly()
+        public void NeighboringColumns_ShareTheirWallsPlaneExactly()
         {
             var grid = ChiselSurfacePaint.Create(0, Core.ChiselPaintAttribute.Color, Core.ChiselPaintComponents.X, Vector4.zero,
                                                  new Vector3(0, 1, 0), Vector3.right * 0.4f, Vector3.forward * 0.4f, new Vector2Int(6, 6));
@@ -216,7 +216,7 @@ namespace Chisel.Components.Tests
             {
                 for (int b = a + 1; b < prisms.Count; b++)
                 {
-                    // columns side by side over neighbouring triangles: the wall between them is one plane, exactly
+                    // columns side by side over neighboring triangles: the wall between them is one plane, exactly
                     if (SharedCorners(prisms[a], prisms[b]) < 2)
                         continue;
                     for (int wa = 0; wa < 3; wa++)
@@ -235,7 +235,7 @@ namespace Chisel.Components.Tests
         }
 
         // The grid has points past the box's side (x = 2) that were never painted: the top goes on to the side as it is
-        // painted, not bending down towards them
+        // painted, not bending down toward them
         [Test]
         public void PointsPastTheEdge_TakeTheHeightAtTheEdge()
         {

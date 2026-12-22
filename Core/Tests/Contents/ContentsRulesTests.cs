@@ -40,7 +40,7 @@ namespace Chisel.Core.Tests
                         return (bCarvesA && !intersectingB) ? CategoryIndex.Outside : computed;
                     return (!aCarvesB && b == kSolid) ? computed : CategoryIndex.Outside;
                 case CategoryIndex.Aligned:
-                    // a tie between two types is not decided by the pair alone (ExpectedGivesWay)
+                    // a tie between two types is not decided by the pair alone (ExpectedLosesTieTo)
                     if (carvingB)
                         return bCarvesA ? CategoryIndex.Inside : computed;
                     return CategoryIndex.Outside;
@@ -49,9 +49,9 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // Does a's face give way to b's coplanar face of another type, facing the same way, where b's is drawn? When b's
+        // Does a's face lose the tie to b's coplanar face of another type, facing the same way, where b's is drawn? When b's
         // type wins the tie, unless a carves b.
-        static bool ExpectedGivesWay(int a, bool carvingA, int b, bool carvingB, bool bIsLater)
+        static bool ExpectedLosesTieTo(int a, bool carvingA, int b, bool carvingB, bool bIsLater)
         {
             if (a == b || carvingB)
                 return false;
@@ -61,14 +61,14 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void GivesWay_FollowsTheTieOrder_ForEveryPairOfTypes([Values] bool carvingA, [Values] bool carvingB, [Values] bool bIsLater)
+        public void LosesTieTo_FollowsTheTieOrder_ForEveryPairOfTypes([Values] bool carvingA, [Values] bool carvingB, [Values] bool bIsLater)
         {
             for (int a = 0; a < kTypes; a++)
             {
                 for (int b = 0; b < kTypes; b++)
                 {
-                    var expected = ExpectedGivesWay(a, carvingA, b, carvingB, bIsLater);
-                    var actual   = ContentsRules.GivesWay((byte)a, carvingA, (byte)b, carvingB, bIsLater);
+                    var expected = ExpectedLosesTieTo(a, carvingA, b, carvingB, bIsLater);
+                    var actual   = ContentsRules.LosesTieTo((byte)a, carvingA, (byte)b, carvingB, bIsLater);
                     if (actual != expected)
                         Assert.Fail($"type {a}{(carvingA ? " (carving)" : "")} against type {b}{(carvingB ? " (carving)" : "")}{(bIsLater ? " after it" : " before it")}: {actual}, expected {expected}");
                 }
@@ -117,9 +117,9 @@ namespace Chisel.Core.Tests
                 {
                     if (a == b)
                         continue;
-                    var keptA = !ContentsRules.GivesWay((byte)a, false, (byte)b, carvingB: false, bIsLater: true);
-                    var keptB = !ContentsRules.GivesWay((byte)b, false, (byte)a, carvingB: false, bIsLater: false);
-                    Assert.That(keptA != keptB, Is.True, $"types {a} and {b}");
+                    var aWins = !ContentsRules.LosesTieTo((byte)a, false, (byte)b, carvingB: false, bIsLater: true);
+                    var bWins = !ContentsRules.LosesTieTo((byte)b, false, (byte)a, carvingB: false, bIsLater: false);
+                    Assert.That(aWins != bWins, Is.True, $"types {a} and {b}");
                 }
             }
         }
@@ -137,7 +137,7 @@ namespace Chisel.Core.Tests
                         continue;
                     Assert.That(ContentsRules.Rewrite(category, ContentsRules.kSolid, false, (byte)b, carvingB: false, intersectingB: false, bIsLater),
                                 Is.EqualTo(CategoryIndex.Outside), $"{category} against type {b}{(bIsLater ? " after it" : " before it")}");
-                    Assert.That(ContentsRules.GivesWay(ContentsRules.kSolid, false, (byte)b, carvingB: false, bIsLater), Is.False,
+                    Assert.That(ContentsRules.LosesTieTo(ContentsRules.kSolid, false, (byte)b, carvingB: false, bIsLater), Is.False,
                                 $"tie with type {b}{(bIsLater ? " after it" : " before it")}");
                 }
             }

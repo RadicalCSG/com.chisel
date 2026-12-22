@@ -24,7 +24,7 @@ namespace Chisel.Core.Tests
         [TestCase(0f,     0.01f)]
         [TestCase(0.005f, 0.01f)]
         [TestCase(0.2f,   0.2f)]
-        public void AStepsHeight_IsAtLeastACentimetre(float stepHeight, float expected)
+        public void AStepsHeight_IsAtLeastACentimeter(float stepHeight, float expected)
         {
             var settings = ChiselSpiralStairs.DefaultSettings;
             settings.stepHeight = stepHeight;

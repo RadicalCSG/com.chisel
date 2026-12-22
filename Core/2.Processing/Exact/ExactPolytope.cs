@@ -100,7 +100,7 @@ namespace Chisel.Core
             var alive = new bool[planeCount];
             for (int p = 0; p < planeCount; p++)
             {
-                var plane = ExactPlane.AsGiven(planes[p * 4 + 0], planes[p * 4 + 1], planes[p * 4 + 2], planes[p * 4 + 3]);
+                var plane = ExactPlane.WithoutNormalizing(planes[p * 4 + 0], planes[p * 4 + 1], planes[p * 4 + 2], planes[p * 4 + 3]);
                 if (!plane.IsValid && p < inputCount)
                     return Result.InvalidPlane;
                 builder.planes.Add(plane);
@@ -160,7 +160,7 @@ namespace Chisel.Core
         }
 
         // The exact faces rounded to float. A half-edge is the edge from the corner before it in its face to its own
-        // corner; its twin is the exact edge the other way, in the neighbouring face.
+        // corner; its twin is the exact edge the other way, in the neighboring face.
         static Result Round(List<Face> faces, Corners corners,
                             List<float> vertices, List<int> edgeVertex, List<int> edgeTwin,
                             List<int> faceFirstEdge, List<int> faceEdgeCount, List<int> facePlane)
@@ -204,7 +204,7 @@ namespace Chisel.Core
             }
 
             // An edge between corners that round to one vertex has no length: it goes from its face, and its twin, which
-            // joins the same two corners, goes from the neighbouring face. Nothing is left without a twin.
+            // joins the same two corners, goes from the neighboring face. Nothing is left without a twin.
             foreach (var list in faceEdges)
             {
                 for (int i = list.Count - 1; i >= 0 && list.Count > 0; i--)

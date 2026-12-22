@@ -60,9 +60,9 @@ namespace Chisel.Core
                 var middle = double3.zero;
                 for (int v = 0; v < vertices.Length; v++) { brush.min = math.min(brush.min, vertices[v]); brush.max = math.max(brush.max, vertices[v]); middle += vertices[v]; }
                 middle /= vertices.Length;
-                var kept     = new List<int[]>(polygons.Length);
+                var usedPolygons     = new List<int[]>(polygons.Length);
                 var planes   = new List<double4>(polygons.Length);
-                var keptOf   = new List<int>(polygons.Length);
+                var usedSurfaces   = new List<int>(polygons.Length);
                 for (int p = 0; p < polygons.Length; p++)
                 {
                     // Newell's normal, so a turned or scaled brush keeps exact planes
@@ -91,13 +91,13 @@ namespace Chisel.Core
                         normal = -normal;
                         System.Array.Reverse(polygon);
                     }
-                    kept.Add(polygon);
-                    keptOf.Add(surfaces != null ? surfaces[p] : -1);
+                    usedPolygons.Add(polygon);
+                    usedSurfaces.Add(surfaces != null ? surfaces[p] : -1);
                     planes.Add(new double4(normal, -math.dot(normal, center)));
                 }
-                brush.polygons = kept.ToArray();
+                brush.polygons = usedPolygons.ToArray();
                 brush.planes   = planes.ToArray();
-                brush.surfaces = keptOf.ToArray();
+                brush.surfaces = usedSurfaces.ToArray();
                 brushes.Add(brush);
                 return brushes.Count - 1;
             }
@@ -720,12 +720,12 @@ namespace Chisel.Core
             }
 
             var covered = new List<(double from, double to)>();
-            var kept    = new List<(double from, double to)>();
+            var uncovered    = new List<(double from, double to)>();
             foreach (var pair in onLine)
             {
                 var edges = pair.Value;
                 var (direction, origin) = lineOf[pair.Key];
-                kept.Clear();
+                uncovered.Clear();
                 for (int e = 0; e < edges.Count; e++)
                 {
                     var edge = edges[e];
@@ -754,20 +754,20 @@ namespace Chisel.Core
                     foreach (var (from, to) in covered)
                     {
                         if (from - start > kOnPlane)
-                            kept.Add((start, from));
+                            uncovered.Add((start, from));
                         start = math.max(start, to);
                     }
                     if (edge.to - start > kOnPlane)
-                        kept.Add((start, edge.to));
+                        uncovered.Add((start, edge.to));
                 }
 
                 // the parts kept on this line that touch drawn as one line
-                kept.Sort((x, y) => x.from.CompareTo(y.from));
-                for (int k = 0; k < kept.Count; )
+                uncovered.Sort((x, y) => x.from.CompareTo(y.from));
+                for (int k = 0; k < uncovered.Count; )
                 {
-                    var (from, to) = kept[k++];
-                    while (k < kept.Count && kept[k].from - to <= kOnPlane)
-                        to = math.max(to, kept[k++].to);
+                    var (from, to) = uncovered[k++];
+                    while (k < uncovered.Count && uncovered[k].from - to <= kOnPlane)
+                        to = math.max(to, uncovered[k++].to);
                     lines.Add(Index(origin + direction * from));
                     lines.Add(Index(origin + direction * to));
                 }

@@ -6,7 +6,7 @@ namespace Chisel.Editors
     // The hotspot diagnostic view's controls (ChiselHotspotDiagnosticsView), in the Chisel Diagnostics overlay
     static class ChiselHotspotDiagnosticsGUI
     {
-        readonly static GUIContent kMode  = new("Hotspots", "What the colours show: the texture's density against its tile's, how much more one way than the other, or both");
+        readonly static GUIContent kMode  = new("Hotspots", "What the colors show: the texture's density against its tile's, how much more one way than the other, or both");
         readonly static GUIContent kEdges = new("Edges", "The edges of the triangles that are drawn");
         readonly static GUIContent kSeams = new("Seams", "Where the uvs jump between triangles");
         readonly static GUIContent kGroups = new("Groups", "The outline of each group of surfaces mapped as one (connected by themselves or by hand)");

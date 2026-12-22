@@ -378,17 +378,17 @@ namespace Chisel.Core
             for (int d = 0; d < dirtyFines.Length; d++)
             {
                 ref var fine = ref q.fines.ElementAt(dirtyFines[d]);
-                var kept = 0;
+                var writeIndex = 0;
                 for (int e = 0; e < fine.entries.Length; e++)
                 {
                     if (touchedSlot[fine.entries[e].slot])
                         continue;
-                    fine.entries[kept]  = fine.entries[e];
-                    fine.surfaces[kept] = fine.surfaces[e];
-                    kept++;
+                    fine.entries[writeIndex]  = fine.entries[e];
+                    fine.surfaces[writeIndex] = fine.surfaces[e];
+                    writeIndex++;
                 }
-                fine.entries.Resize(kept);
-                fine.surfaces.Resize(kept);
+                fine.entries.Resize(writeIndex);
+                fine.surfaces.Resize(writeIndex);
             }
 
             // in: the changed brushes' surfaces, in brush order

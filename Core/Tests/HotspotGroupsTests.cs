@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Chisel.Core.Tests
 {
-    // Coplanar neighbouring surfaces of different brushes mapped as one (HotspotGroups, OutputHotspotSections.CutModel)
+    // Coplanar neighboring surfaces of different brushes mapped as one (HotspotGroups, OutputHotspotSections.CutModel)
     [TestFixture]
     public class HotspotGroupsTests
     {
@@ -176,13 +176,13 @@ namespace Chisel.Core.Tests
             var own = new BlobAssetReference<ChiselBrushRenderBuffer>[brushes.Length];
             for (int b = 0; b < brushes.Length; b++)
                 own[b] = brushes[b].brushRenderBuffer;
-            using var kept = new NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>>(own, Allocator.Temp);
-            OutputHotspotSections.CutModel(brushes, patched, tiles.AsArray(), layouts, default, default, kept);
+            using var ownBuffers = new NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>>(own, Allocator.Temp);
+            OutputHotspotSections.CutModel(brushes, patched, tiles.AsArray(), layouts, default, default, ownBuffers);
             foreach (var buffer in patched) buffers.Add(buffer);
-            var a = kept[0].Value.surfaces[0].hotspot.group;
+            var a = ownBuffers[0].Value.surfaces[0].hotspot.group;
             Assert.That(a, Is.GreaterThan(0), "the touching squares are a group");
-            Assert.That(kept[1].Value.surfaces[0].hotspot.group, Is.EqualTo(a), "the same one");
-            Assert.That(kept[2].Value.surfaces[0].hotspot.group, Is.Zero, "the one apart is by itself");
+            Assert.That(ownBuffers[1].Value.surfaces[0].hotspot.group, Is.EqualTo(a), "the same one");
+            Assert.That(ownBuffers[2].Value.surfaces[0].hotspot.group, Is.Zero, "the one apart is by itself");
         }
 
         // The group ids go only into the buffers of brushes with a grouped surface and of those whose buffers held ids before
@@ -194,14 +194,14 @@ namespace Chisel.Core.Tests
             var right = Square(0, new float3(1, 0, 0));
             var apart = Square(5, new float3(1, 0, 0));
             using var brushes = Brushes(left, right, apart);
-            using var kept    = new NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>>(new[] { left, right, apart }, Allocator.Temp);
+            using var ownBuffers    = new NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>>(new[] { left, right, apart }, Allocator.Temp);
             using var grouped = new NativeParallelHashSet<BlobAssetReference<ChiselBrushRenderBuffer>>(4, Allocator.Temp);
             var state = HotspotCutState.Create(Allocator.Temp);
             try
             {
                 HotspotGroups.Find(brushes, tiles.AsArray(), layouts, default, default, ref state.GroupOf, ref state.UnfoldOf, state.groups, state.lines,
                                    state.halfPlanes, state.cells);
-                OutputHotspotSections.StartCutKeys(brushes, layouts, default, kept, default, false, ref state, grouped);
+                OutputHotspotSections.StartCutKeys(brushes, layouts, default, ownBuffers, default, false, ref state, grouped);
                 var id = left.Value.surfaces[0].hotspot.group;
                 Assert.That(id, Is.GreaterThan(0), "the touching squares are a group");
                 Assert.That(right.Value.surfaces[0].hotspot.group, Is.EqualTo(id));
@@ -213,7 +213,7 @@ namespace Chisel.Core.Tests
                 // the group gone: the buffers that held its id are told
                 state.GroupOf.Clear();
                 state.groups.Clear();
-                OutputHotspotSections.StartCutKeys(brushes, layouts, default, kept, default, false, ref state, grouped);
+                OutputHotspotSections.StartCutKeys(brushes, layouts, default, ownBuffers, default, false, ref state, grouped);
                 Assert.That(left.Value.surfaces[0].hotspot.group, Is.Zero);
                 Assert.That(right.Value.surfaces[0].hotspot.group, Is.Zero);
                 Assert.That(apart.Value.surfaces[0].hotspot.group, Is.EqualTo(99), "not gone through");

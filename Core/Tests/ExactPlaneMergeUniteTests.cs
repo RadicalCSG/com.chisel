@@ -128,23 +128,23 @@ namespace Chisel.Core.Tests
 			Assert.That(groups, Is.EqualTo(expected));
 		}
 
-		// Floors a millimetre apart that all span the same 100 m in x, as a model's many parallel faces do: none of them are
+		// Floors a millimeter apart that all span the same 100 m in x, as a model's many parallel faces do: none of them are
 		// one plane, and finding that must not compare every face with every other one
 		[Test]
 		public void ParallelFacesOverOneRangeOfX_AreComparedInFewPairs()
 		{
 			const int count = 2000;
-			const double metre = 16384;     // grid steps (ExactPlane.kPointScale)
+			const double meter = 16384;     // grid steps (ExactPlane.kPointScale)
 			var faces = new ExactPlaneMerge.Face[count];
 			for (int f = 0; f < count; f++)
 			{
 				long height = 16L * f;
-				faces[f] = Face(f, 0, 1 << 20, 0, -height, new double3(0, height, 0), new double3(100 * metre, height, metre));
+				faces[f] = Face(f, 0, 1 << 20, 0, -height, new double3(0, height, 0), new double3(100 * meter, height, meter));
 			}
 			using var list = Sorted(faces);
 			var groups = UniteGroups(list, out var compared);
 			for (int i = 0; i < groups.Length; i++)
-				Assert.That(groups[i], Is.EqualTo(i), "faces a millimetre apart are not one plane");
+				Assert.That(groups[i], Is.EqualTo(i), "faces a millimeter apart are not one plane");
 			Assert.That(compared, Is.LessThan(10L * count));
 		}
 	}

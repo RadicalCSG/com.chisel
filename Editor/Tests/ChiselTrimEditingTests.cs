@@ -114,7 +114,7 @@ namespace Chisel.Editors.Tests
             var trim = Trim(TopFront(0), ChiselTrimFill.Repeat);
             Undo.IncrementCurrentGroup();
 
-            ChiselDecalEditor.StartPickingEdge(trim, removeIfCancelled: false);
+            ChiselDecalEditor.StartPickingEdge(trim, removeIfCanceled: false);
             Assert.That(ChiselDecalEditor.IsPickingEdgeOf(trim), Is.True);
             ChiselDecalEditor.ClickEdge(trim, TopRight(0.25f), shift: false);
 
@@ -131,7 +131,7 @@ namespace Chisel.Editors.Tests
         public void ShiftClickedEdges_AreAdded_UntilShiftIsReleased()
         {
             var trim = Trim(TopFront(0), ChiselTrimFill.Repeat);
-            ChiselDecalEditor.StartPickingEdge(trim, removeIfCancelled: false);
+            ChiselDecalEditor.StartPickingEdge(trim, removeIfCanceled: false);
 
             ChiselDecalEditor.PickingWithShift(false);
             Assert.That(ChiselDecalEditor.IsPickingEdgeOf(trim), Is.True, "nothing was clicked yet");
@@ -151,7 +151,7 @@ namespace Chisel.Editors.Tests
         public void ANewTrim_ShiftClicked_LiesOnTheEdge_AndTakesMore()
         {
             var trim = EmptyTrim(null);
-            ChiselDecalEditor.StartPickingEdge(trim, removeIfCancelled: true);
+            ChiselDecalEditor.StartPickingEdge(trim, removeIfCanceled: true);
 
             ChiselDecalEditor.ClickEdge(trim, TopFront(0), shift: true);
             Assert.That(trim.Targets.Count, Is.EqualTo(2));
@@ -165,7 +165,7 @@ namespace Chisel.Editors.Tests
         public void AClickBesideAnyEdge_LeavesTheTrim_AndGoesOnPicking()
         {
             var trim = Trim(TopFront(0), ChiselTrimFill.Repeat);
-            ChiselDecalEditor.StartPickingEdge(trim, removeIfCancelled: false);
+            ChiselDecalEditor.StartPickingEdge(trim, removeIfCanceled: false);
             ChiselDecalEditor.ClickEdge(trim, default, shift: false);
             AssertOnTopFront(trim, "its edge");
             Assert.That(ChiselDecalEditor.IsPickingEdgeOf(trim), Is.True);
@@ -177,7 +177,7 @@ namespace Chisel.Editors.Tests
             var trim   = Trim(TopFront(0), ChiselTrimFill.Repeat);
             var editor = Editor.CreateEditor(trim);
             created.Add(editor);
-            ChiselDecalEditor.StartPickingEdge(trim, removeIfCancelled: false);
+            ChiselDecalEditor.StartPickingEdge(trim, removeIfCanceled: false);
             Selection.activeGameObject = box.gameObject;
             Object.DestroyImmediate(editor);
             Assert.That(ChiselDecalEditor.IsPickingEdgeOf(trim), Is.False);
@@ -264,7 +264,7 @@ namespace Chisel.Editors.Tests
             ChiselDecalSlide.ToEdge(TopRight(0));
             Assert.That(trim.transform.parent, Is.EqualTo(box.transform));
             ChiselDecalSlide.Cancel();
-            AssertOnTopFront(trim, "cancelled, it is back on its edge");
+            AssertOnTopFront(trim, "canceled, it is back on its edge");
         }
 
         // Until what was put off until after the event so far has run, however many frames that takes
@@ -280,7 +280,7 @@ namespace Chisel.Editors.Tests
 
         // Escape is pressed inside the scene view's event, where nothing may be undone yet
         [UnityTest]
-        public IEnumerator CancelledInAnEvent_ItGoesBackAfterIt_AndLeavesANewSlideAlone()
+        public IEnumerator CanceledInAnEvent_ItGoesBackAfterIt_AndLeavesANewSlideAlone()
         {
             var trim = Trim(TopFront(0), ChiselTrimFill.Repeat);
             ChiselDecalSlide.Begin(trim, box);

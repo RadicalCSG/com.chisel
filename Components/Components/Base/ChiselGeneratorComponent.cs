@@ -370,7 +370,7 @@ namespace Chisel.Components
         }
 
         /// <summary>
-        /// Grows the grids of the displaced surfaces over where their neighbours, raised, move the edges they share out
+        /// Grows the grids of the displaced surfaces over where their neighbors, raised, move the edges they share out
         /// to: a surface's columns reach that far. The new points take the nearest edge's heights. True when any grew.
         /// </summary>
         public bool ExtendDisplacementGrids()
@@ -392,9 +392,9 @@ namespace Chisel.Components
             return changed;
         }
 
-        // The grid grown over where the neighbouring surfaces, raised, move the edges it shares with them out to; false
+        // The grid grown over where the neighboring surfaces, raised, move the edges it shares with them out to; false
         // when it covers that already. The columns are made from that: where a surface's columns reach past a
-        // neighbour's grid, they would end at the neighbour's face that is never drawn, and leave a hole.
+        // neighbor's grid, they would end at the neighbor's face that is never drawn, and leave a hole.
         bool Covering(ChiselSurfacePaint heights, System.Collections.Generic.List<Unity.Mathematics.float4> planes,
                       System.Collections.Generic.List<int> surfaces, out ChiselSurfacePaint grown)
         {
@@ -639,7 +639,7 @@ namespace Chisel.Components
                     if (plane < 0)
                         continue;
                     var normal = outlinePlanes[plane].xyz;
-                    // grown over what the neighbours reach, whether or not the grid stored was
+                    // grown over what the neighbors reach, whether or not the grid stored was
                     var covering = Covering(heights, outlinePlanes, outlineSurfaces, out var grown) ? grown : heights;
                     var surfaceHeights = ChiselDisplacement.Prepared(InBrushSpace(covering), new Vector3(normal.x, normal.y, normal.z), outlinePlanes);
                     prepared[heights.surfaceIndex] = (surfaceHeights, Unity.Mathematics.math.normalize(normal));
@@ -883,7 +883,7 @@ namespace Chisel.Components
                     if (!old.TryAdd(key, brush))
                         brush.Destroy();
                 }
-                var kept = new System.Collections.Generic.List<(uint, CSGTreeBrush)>();
+                var reused = new System.Collections.Generic.List<(uint, CSGTreeBrush)>();
                 foreach (var (column, surface) in wanted)
                 {
                     var key = Unity.Mathematics.math.hash(new Unity.Mathematics.uint3(column.key, madeWith, (uint)surface));
@@ -891,7 +891,7 @@ namespace Chisel.Components
                     {
                         if (existing.Contents != generator.contents)
                             existing.Contents = generator.contents;
-                        kept.Add((key, existing));
+                        reused.Add((key, existing));
                         continue;
                     }
                     if (!made.TryGetValue(key, out var mesh))
@@ -911,11 +911,11 @@ namespace Chisel.Components
                     }
                     if (mesh == null)
                         continue;
-                    Add(set, key, mesh, kept);
+                    Add(set, key, mesh, reused);
                 }
                 foreach (var gone in old.Values)
                     gone.Destroy();
-                set.brushes = kept;
+                set.brushes = reused;
             }
 
             // The set's one brush, made from these planes (the outline's, by its surfaces): only made again when they
@@ -967,7 +967,7 @@ namespace Chisel.Components
 
 
         // The surface of a face of a column (numbered by its plane: its walls, then its top and its bottom). Its walls take
-        // the copy of the displaced surface that is drawn but isn't smoothed with it (from wallsFrom on): two neighbours'
+        // the copy of the displaced surface that is drawn but isn't smoothed with it (from wallsFrom on): two neighbors'
         // tops are planes of their own, which the exact CSG makes meet a hair apart, with a sliver of the wall between
         // them that closes the surface, and the sliver has to be drawn. Its other face that is never seen, inside the
         // generator's own brush or past the surface, takes the copy that is never output (from 2 * wallsFrom on), which

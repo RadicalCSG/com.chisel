@@ -421,7 +421,7 @@ namespace Chisel.Editors.Tests
             Send(Mouse(EventType.MouseDown, new Vector2(10, 10)));
             Send(Mouse(EventType.MouseDrag, new Vector2(50, 50)));
 
-            Assert.That(Send(new Event { type = EventType.KeyDown, keyCode = KeyCode.Escape }), Is.EqualTo(ChiselUVSelectTool.Step.Cancelled));
+            Assert.That(Send(new Event { type = EventType.KeyDown, keyCode = KeyCode.Escape }), Is.EqualTo(ChiselUVSelectTool.Step.Canceled));
             var release = new Event { type = EventType.KeyUp, keyCode = KeyCode.Escape };
             Send(release);
 

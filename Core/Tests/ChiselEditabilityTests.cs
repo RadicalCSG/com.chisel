@@ -216,7 +216,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void KeptUpToDateData_OfALockedAsset_IsThrownAway_AndOfAnotherIsAppliedWithoutACheckout()
+        public void PendingChanges_OfALockedAsset_AreThrownAway_AndOfAnotherAreAppliedWithoutACheckout()
         {
             TestLocks.NotCheckedOut(kMaterial);
             var serializedObject = new SerializedObject(material);

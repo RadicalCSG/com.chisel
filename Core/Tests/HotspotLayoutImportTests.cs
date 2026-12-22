@@ -121,7 +121,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void AColourMask_IsRead_OneTilePerColour()
+        public void AColorMask_IsRead_OneTilePerColor()
         {
             // 8 x 4, the bottom row first: red on the left half, green at the top right, black (no tile) at the bottom right
             var red = new Color32(255, 0, 0, 255); var green = new Color32(0, 255, 0, 255); var black = new Color32(0, 0, 0, 255);

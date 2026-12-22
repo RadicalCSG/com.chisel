@@ -43,10 +43,10 @@ namespace Chisel.Core
         [NoAlias, ReadOnly] public NativeList<BlobAssetReference<BrushesTouchedByBrush>>    brushesTouchedByBrushes;
         [NoAlias, ReadOnly] public NativeReference<BlobAssetReference<CompactTree>>         compactTreeRef;
         [NoAlias, ReadOnly] public NativeReference<TreeStructureMemory>                     treeStructure;
-        [NoAlias, ReadOnly] public bool                                                     keepTables;
+        [NoAlias, ReadOnly] public bool                                                     reuseTables;
         [NoAlias, ReadOnly] public bool                                                     verifyReusedTables;
 
-        // Read / Write: a brush's table is kept when it was built from what it would be built from now, else replaced
+        // Read / Write: a brush's table is reused when it was built from what it would be built from now, else replaced
         [NativeDisableParallelForRestriction]
         [NoAlias] public NativeList<BlobAssetReference<RoutingTable>>                       routingTableLookup;
         [NativeDisableParallelForRestriction]
@@ -80,7 +80,7 @@ namespace Chisel.Core
             var brushesTouchedByBrush = brushesTouchedByBrushes[processedNodeOrder];
             var built = brushesTouchedByBrush == BlobAssetReference<BrushesTouchedByBrush>.Null
                       ? BlobAssetReference<RoutingTable>.Null
-                      : (keepTables && previous.IsCreated && BuiltFromTheSame(ref previous.Value, ref brushesTouchedByBrush.Value))
+                      : (reuseTables && previous.IsCreated && BuiltFromTheSame(ref previous.Value, ref brushesTouchedByBrush.Value))
                       ? previous
                       : Build(processedNodeID, ref brushesTouchedByBrush.Value);
 

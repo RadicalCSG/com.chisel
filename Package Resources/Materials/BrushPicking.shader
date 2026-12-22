@@ -68,7 +68,7 @@ Shader "Hidden/Chisel/Brush-Picking"
                     // MUST round, not truncate. The id arrives as byte/255 in a float channel, and that
                     // round-trip is not exact: 1/255*255 evaluates to 0.99999997, which int() truncates
                     // to 0. Every byte that lands just below its integer decodes one too low, so the
-                    // pick resolves to a NEIGHBOURING selection id - a different brush, which is why
+                    // pick resolves to a NEIGHBORING selection id - a different brush, which is why
                     // clicking selected the wrong object (and only sometimes, since ids whose
                     // round-trip lands exactly still decoded correctly).
                     int a = int(saturate(selectionId.x) * 255.0 + 0.5);

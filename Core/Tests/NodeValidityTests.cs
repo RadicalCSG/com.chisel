@@ -96,16 +96,16 @@ namespace Chisel.Core.Tests
         {
             var gone       = Tree();
             var goneBrush  = BrushIn(gone);
-            var kept       = Tree();
-            var keptBrush  = BrushIn(kept);
+            var remaining       = Tree();
+            var remainingBrush  = BrushIn(remaining);
             var goneTreeID = gone.NodeID;
             try
             {
                 Assert.That(gone.Destroy(), Is.True);
 
                 Assert.That(CompactHierarchyManager.IsValidNodeID(goneTreeID), Is.False, "destroyed tree");
-                Assert.That(CompactHierarchyManager.IsValidNodeID(kept.NodeID), Is.True, "other tree");
-                Assert.That(CompactHierarchyManager.IsValidNodeID(keptBrush.NodeID), Is.True, "brush of the other tree");
+                Assert.That(CompactHierarchyManager.IsValidNodeID(remaining.NodeID), Is.True, "other tree");
+                Assert.That(CompactHierarchyManager.IsValidNodeID(remainingBrush.NodeID), Is.True, "brush of the other tree");
             }
             finally
             {

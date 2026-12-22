@@ -65,19 +65,19 @@ namespace Chisel.Core.Tests
 		// the touching lists the update kept are the ones building the scene as it is now gives; the harness is disposed
 		static void AssertTouchingListsAsBuiltAfresh(ContentsTreeHarness harness, string what)
 		{
-			var kept  = TouchingLists(harness);
+			var incremental  = TouchingLists(harness);
 			var scene = harness.Scene;
 			harness.Dispose();
 			using var fresh = ContentsTreeHarness.Build(scene, captureExact: false);
 			fresh.Update();
 			var built = TouchingLists(fresh);
-			Assert.That(kept.Length, Is.EqualTo(built.Length), $"{what}: brushes");
+			Assert.That(incremental.Length, Is.EqualTo(built.Length), $"{what}: brushes");
 			for (int k = 0; k < built.Length; k++)
-				Assert.That(kept[k], Is.EqualTo(built[k]), $"{what}: brush {k} kept touching [{kept[k]}], building afresh gives [{built[k]}]");
+				Assert.That(incremental[k], Is.EqualTo(built[k]), $"{what}: brush {k} touching [{incremental[k]}] incrementally, building afresh gives [{built[k]}]");
 		}
 
 		[Test]
-		public void TwoTouchingBoxesMoved_OnlyTheirUnchangedNeighboursAreSearchedAgain()
+		public void TwoTouchingBoxesMoved_OnlyTheirUnchangedNeighborsAreSearchedAgain()
 		{
 			using var harness = ContentsTreeHarness.Build(Row(), captureExact: false);
 			harness.Update();

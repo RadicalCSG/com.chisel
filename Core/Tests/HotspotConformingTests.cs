@@ -95,7 +95,7 @@ namespace Chisel.Core.Tests
         };
 
         [Test]
-        public void TwoSquaresWithTheEdgeTheyShareKeptByHand_AreTwoLoops()
+        public void TwoSquaresWithARuleOnTheEdgeTheyShare_AreTwoLoops()
         {
             var squares = new List<float2>(Rectangle(2, 2));
             foreach (var p in Rectangle(2, 2)) squares.Add(p + new float2(2, 0));
@@ -377,7 +377,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void ASliverOfTheCut_TakesItsNeighboursSection()
+        public void ASliverOfTheCut_TakesItsNeighborsSection()
         {
             // two border bands and 0.2 mm between them: the interior there is a sliver, far less than a texel high
             using var wall = new Surface(32, Rectangle(4, 0.25f + 0.0002f));
@@ -598,7 +598,7 @@ namespace Chisel.Core.Tests
             Assert.That(loops[0].y + loops[1].y, Is.EqualTo(8));
         }
 
-        // A 4 x 2 wall whose bottom right corner the CSG left cut off by a tenth of a millimetre (as where a capsule's side
+        // A 4 x 2 wall whose bottom right corner the CSG left cut off by a tenth of a millimeter (as where a capsule's side
         // meets its cap)
         static float2[] WallWithATinyChamfer() => Fan(new float2(0, 0), new float2(4 - 1e-4f, 0), new float2(4, 1e-4f), new float2(4, 2), new float2(0, 2));
 

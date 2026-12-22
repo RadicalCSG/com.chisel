@@ -77,7 +77,7 @@ namespace Chisel.Core
 
         #region Validation
         /// <summary>The smallest a box can be along an axis, either way: thinner than the other generators (a sheet of a
-        /// few millimetres is a box)</summary>
+        /// few millimeters is a box)</summary>
         public const float kMinSize = 0.0001f;
 
         // A negative size stays as it was given (the sides being dragged stay the ones dragged), a size of 0 becomes

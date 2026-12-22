@@ -121,7 +121,7 @@ namespace Chisel.Core.Tests
 
         // changed, an option is what is made
         [Test]
-        public void AnOption_IsGivenToWhatIsMade([ValueSource(nameof(Tools))] Type tool)
+        public void AnOption_IsAppliedToWhatIsMade([ValueSource(nameof(Tools))] Type tool)
         {
             foreach (var option in ChiselPlacementOptions.OptionsOf(DefinitionOf(tool)))
             {

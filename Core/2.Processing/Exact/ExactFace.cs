@@ -29,7 +29,7 @@ namespace Chisel.Core
         public int  planeCount;
         public int  nodeOrder;          // which brush, for the caller's bookkeeping
         public CompactNodeID nodeID;
-        public bool givesWay;           // the face's brush gives way to this brush's coplanar faces (ContentsRules.GivesWay)
+        public bool losesTie;           // the face's brush loses the tie to this brush's coplanar faces (ContentsRules.LosesTieTo)
         public byte insideCategory;
         public byte alignedCategory;
         public byte reverseAlignedCategory;
@@ -275,7 +275,7 @@ namespace Chisel.Core
         static ExactPlane WorldPlane(int axis, int sign)
         {
             long s = sign * ExactPlane.kMaxNormal;
-            // kMaxW over metres is kMaxW kPointScale over grid steps
+            // kMaxW over meters is kMaxW kPointScale over grid steps
             return new ExactPlane(axis == 0 ? s : 0, axis == 1 ? s : 0, axis == 2 ? s : 0, Int128.Mul(-ExactPlane.kMaxW, 1L << ExactPlane.kPointShift));
         }
 
@@ -313,8 +313,8 @@ namespace Chisel.Core
                 int sj = signs[j], sn = signs[(j + 1) % n], snn = signs[(j + 2) % n];
                 if (!(sj < 0 || sn < 0))
                     continue;
-                bool nextKept = sn < 0 || snn < 0;
-                if (sn > 0 || (sn == 0 && !nextKept))
+                bool nextInside = sn < 0 || snn < 0;
+                if (sn > 0 || (sn == 0 && !nextInside))
                 {
                     exit = j;
                     break;

@@ -29,7 +29,7 @@ namespace Chisel.Core.Tests
             };
         }
 
-        // Boxes on a grid, some touching their neighbours, some apart, some overlapping, and some brushes without output
+        // Boxes on a grid, some touching their neighbors, some apart, some overlapping, and some brushes without output
         static NativeList<BrushData> Brushes(int count, uint seed, List<BlobAssetReference<ChiselBrushRenderBuffer>> made)
         {
             var random  = new Random(seed);
@@ -58,7 +58,7 @@ namespace Chisel.Core.Tests
             return buffer;
         }
 
-        // Every work, key, neighbour and outline brush of the plan as expected
+        // Every work, key, neighbor and outline brush of the plan as expected
         static void AssertSamePlan(Planned expected, Planned actual, string what)
         {
             Assert.That(actual.work.Length, Is.EqualTo(expected.work.Length), $"{what}: work");
@@ -68,21 +68,21 @@ namespace Chisel.Core.Tests
             {
                 var a = expected.work[w];
                 var b = actual.work[w];
-                Assert.That((b.brush, b.key, b.neighbourStart, b.neighbourCount), Is.EqualTo((a.brush, a.key, a.neighbourStart, a.neighbourCount)), $"{what}: work {w}");
-                for (int n = 0; n < a.neighbourCount; n++)
-                    Assert.That(actual.outlineBrushes[actual.neighbours[b.neighbourStart + n]], Is.EqualTo(expected.outlineBrushes[expected.neighbours[a.neighbourStart + n]]), $"{what}: work {w}");
+                Assert.That((b.brush, b.key, b.neighborStart, b.neighborCount), Is.EqualTo((a.brush, a.key, a.neighborStart, a.neighborCount)), $"{what}: work {w}");
+                for (int n = 0; n < a.neighborCount; n++)
+                    Assert.That(actual.outlineBrushes[actual.neighbors[b.neighborStart + n]], Is.EqualTo(expected.outlineBrushes[expected.neighbors[a.neighborStart + n]]), $"{what}: work {w}");
             }
         }
 
         static void PlanInJobs(NativeList<BrushData> brushes, Planned planned)
         {
-            MeshCleanupPlanJobs.Schedule(true, brushes, planned.cache, planned.memory, planned.work, planned.neighbours, planned.outlineBrushes, planned.outlines, false, default).Complete();
+            MeshCleanupPlanJobs.Schedule(true, brushes, planned.cache, planned.memory, planned.work, planned.neighbors, planned.outlineBrushes, planned.outlines, false, default).Complete();
         }
 
         sealed class Planned : System.IDisposable
         {
             public NativeList<MeshCleanupWork> work = new(Allocator.Persistent);
-            public NativeList<int> neighbours = new(Allocator.Persistent);
+            public NativeList<int> neighbors = new(Allocator.Persistent);
             public NativeList<int> outlineBrushes = new(Allocator.Persistent);
             public NativeList<OutputMeshCleanup.BrushOutlines> outlines = new(Allocator.Persistent);
             // empty: every brush is planned
@@ -93,7 +93,7 @@ namespace Chisel.Core.Tests
             {
                 foreach (var entry in cache)
                     entry.Value.Dispose();
-                work.Dispose(); neighbours.Dispose(); outlineBrushes.Dispose(); cache.Dispose(); memory.Dispose();
+                work.Dispose(); neighbors.Dispose(); outlineBrushes.Dispose(); cache.Dispose(); memory.Dispose();
                 FreeOutlines();
                 outlines.Dispose();
             }
@@ -110,7 +110,7 @@ namespace Chisel.Core.Tests
         static void CleanUp(NativeList<BrushData> brushes, Planned planned)
         {
             using var patched = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(Allocator.TempJob);
-            var handle = MeshCleanupPlanJobs.Schedule(true, brushes, planned.cache, planned.memory, planned.work, planned.neighbours, planned.outlineBrushes, planned.outlines, false, default);
+            var handle = MeshCleanupPlanJobs.Schedule(true, brushes, planned.cache, planned.memory, planned.work, planned.neighbors, planned.outlineBrushes, planned.outlines, false, default);
             handle = new MeshCleanupOutlinesJob
             {
                 brushRenderData = brushes.AsDeferredJobArray(),
@@ -120,7 +120,7 @@ namespace Chisel.Core.Tests
             handle = new CleanMeshesJob
             {
                 brushRenderData  = brushes.AsDeferredJobArray(),
-                neighbours       = planned.neighbours.AsDeferredJobArray(),
+                neighbors       = planned.neighbors.AsDeferredJobArray(),
                 outlines         = planned.outlines.AsDeferredJobArray(),
                 meshCleanupCache = planned.cache,
                 work             = planned.work.AsDeferredJobArray()
@@ -134,7 +134,7 @@ namespace Chisel.Core.Tests
                 outlines             = planned.outlines,
                 memory               = planned.memory
             }.Schedule(handle).Complete();
-            Assert.That(patched.Length, Is.Zero, "every result kept by the cache");
+            Assert.That(patched.Length, Is.Zero, "every result stored by the cache");
         }
 
         static void Free(NativeList<BrushData> brushes, List<BlobAssetReference<ChiselBrushRenderBuffer>> made)
@@ -153,7 +153,7 @@ namespace Chisel.Core.Tests
             using var parallel = new Planned();
             try
             {
-                OutputMeshCleanup.Plan(brushes, serial.cache, serial.work, serial.neighbours, serial.outlineBrushes);
+                OutputMeshCleanup.Plan(brushes, serial.cache, serial.work, serial.neighbors, serial.outlineBrushes);
                 PlanInJobs(brushes, parallel);
 
                 Assert.That(parallel.memory.lastFull.Value, Is.True, "the first plan measures every brush");
@@ -166,16 +166,16 @@ namespace Chisel.Core.Tests
                 {
                     var a = serial.work[w];
                     var b = parallel.work[w];
-                    Assert.That((b.brush, b.key, b.neighbourStart, b.neighbourCount), Is.EqualTo((a.brush, a.key, a.neighbourStart, a.neighbourCount)), $"work {w}");
+                    Assert.That((b.brush, b.key, b.neighborStart, b.neighborCount), Is.EqualTo((a.brush, a.key, a.neighborStart, a.neighborCount)), $"work {w}");
                     var last = -1;
-                    for (int n = 0; n < a.neighbourCount; n++)
+                    for (int n = 0; n < a.neighborCount; n++)
                     {
-                        var neighbour = serial.outlineBrushes[serial.neighbours[a.neighbourStart + n]];
-                        Assert.That(parallel.outlineBrushes[parallel.neighbours[b.neighbourStart + n]], Is.EqualTo(neighbour));
-                        Assert.That(neighbour, Is.GreaterThan(last), "a brush's neighbours are in brush order");
-                        last = neighbour;
+                        var neighbor = serial.outlineBrushes[serial.neighbors[a.neighborStart + n]];
+                        Assert.That(parallel.outlineBrushes[parallel.neighbors[b.neighborStart + n]], Is.EqualTo(neighbor));
+                        Assert.That(neighbor, Is.GreaterThan(last), "a brush's neighbors are in brush order");
+                        last = neighbor;
                     }
-                    touchingSome += a.neighbourCount > 0 ? 1 : 0;
+                    touchingSome += a.neighborCount > 0 ? 1 : 0;
                 }
                 Assert.That(touchingSome, Is.GreaterThan(200), "most boxes touch another");
             }
@@ -190,10 +190,10 @@ namespace Chisel.Core.Tests
         {
             public NativeList<BrushData> brushes;
             public NativeList<MeshCleanupWork> work;
-            public NativeList<int> neighbours, outlineBrushes;
+            public NativeList<int> neighbors, outlineBrushes;
             public NativeParallelHashMap<CompactNodeID, MeshCleanupEntry> cache;
 
-            public void Execute() => OutputMeshCleanup.Plan(brushes, cache, work, neighbours, outlineBrushes);
+            public void Execute() => OutputMeshCleanup.Plan(brushes, cache, work, neighbors, outlineBrushes);
         }
 
         // Each brush is hashed, bounded and compared with the brushes near it on its own
@@ -219,7 +219,7 @@ namespace Chisel.Core.Tests
                     }
                     return best;
                 }
-                var oneAfterTheOther = Best(() => new PlanOneAfterTheOtherJob { brushes = brushes, work = serial.work, neighbours = serial.neighbours, outlineBrushes = serial.outlineBrushes, cache = serial.cache }.Run());
+                var oneAfterTheOther = Best(() => new PlanOneAfterTheOtherJob { brushes = brushes, work = serial.work, neighbors = serial.neighbors, outlineBrushes = serial.outlineBrushes, cache = serial.cache }.Run());
                 // every brush planned again each time, as with no memory
                 var inJobs = Best(() => { parallel.memory.Clear(); PlanInJobs(brushes, parallel); });
                 Assert.That(inJobs * 2, Is.LessThan(oneAfterTheOther), $"planned in jobs in {inJobs:F3} ms, one brush after the other in {oneAfterTheOther:F3} ms");
@@ -320,20 +320,20 @@ namespace Chisel.Core.Tests
             var made    = new List<BlobAssetReference<ChiselBrushRenderBuffer>>();
             var brushes = Brushes(300, seed, made);
             var nextID  = 1000;
-            using var kept = new Planned();
+            using var plan = new Planned();
             try
             {
-                PlanInJobs(brushes, kept);
+                PlanInJobs(brushes, plan);
                 for (int step = 0; step < 30; step++)
                 {
                     var edits = step % 10 == 9 ? 200 : random.NextInt(1, 4);
                     var what  = $"step {step}";
                     what += Edit(brushes, ref random, made, ref nextID, edits);
-                    PlanInJobs(brushes, kept);
+                    PlanInJobs(brushes, plan);
                     using var fresh = new Planned();
-                    OutputMeshCleanup.Plan(brushes, fresh.cache, fresh.work, fresh.neighbours, fresh.outlineBrushes);
+                    OutputMeshCleanup.Plan(brushes, fresh.cache, fresh.work, fresh.neighbors, fresh.outlineBrushes);
                     fresh.outlines.Resize(fresh.outlineBrushes.Length, NativeArrayOptions.ClearMemory);
-                    AssertSamePlan(fresh, kept, edits > 100 ? $"step {step}, {edits} edits" : what);
+                    AssertSamePlan(fresh, plan, edits > 100 ? $"step {step}, {edits} edits" : what);
                 }
             }
             finally
@@ -351,13 +351,13 @@ namespace Chisel.Core.Tests
             var made    = new List<BlobAssetReference<ChiselBrushRenderBuffer>>();
             var brushes = Brushes(300, seed, made);
             var nextID  = 1000;
-            using var kept = new Planned();
+            using var plan = new Planned();
             try
             {
                 using (var first = new NativeList<BrushData>(brushes.Length, Allocator.TempJob))
                 {
                     first.AddRange(brushes.AsArray());
-                    CleanUp(first, kept);
+                    CleanUp(first, plan);
                 }
                 var plannedSome = 0;
                 for (int step = 0; step < 30; step++)
@@ -368,7 +368,7 @@ namespace Chisel.Core.Tests
                     using var fromNothing = new NativeList<BrushData>(brushes.Length, Allocator.TempJob);
                     withMemory.AddRange(brushes.AsArray());
                     fromNothing.AddRange(brushes.AsArray());
-                    CleanUp(withMemory, kept);
+                    CleanUp(withMemory, plan);
                     using (var fresh = new Planned())
                     {
                         CleanUp(fromNothing, fresh);
@@ -376,7 +376,7 @@ namespace Chisel.Core.Tests
                             Assert.That(OutputModelWeld.SameBuffer(withMemory[b].brushRenderBuffer, fromNothing[b].brushRenderBuffer), Is.True,
                                         $"{(edits > 100 ? $"step {step}, {edits} edits" : what)}: brush {b}");
                     }
-                    if (edits < 100 && kept.work.Length < brushes.Length / 4)
+                    if (edits < 100 && plan.work.Length < brushes.Length / 4)
                         plannedSome++;
                 }
                 Assert.That(plannedSome, Is.GreaterThan(20), "after a few edits only some brushes are planned again");
@@ -390,11 +390,11 @@ namespace Chisel.Core.Tests
         // A brush whose result depends on a brush touching it (a corner of that one on its outline) is cleaned up again when
         // that one moves away, and when it comes back, though it didn't change itself
         [Test]
-        public void ABrushWhoseNeighbourMoves_IsCleanedUpAgain()
+        public void ABrushWhoseNeighborMoves_IsCleanedUpAgain()
         {
             var made     = new List<BlobAssetReference<ChiselBrushRenderBuffer>>();
             var brushes  = new NativeList<BrushData>(Allocator.Persistent);
-            using var kept = new Planned();
+            using var plan = new Planned();
             try
             {
                 // a square, and a triangle with a corner on the middle of its bottom edge (OutputMeshCleanupTests)
@@ -421,7 +421,7 @@ namespace Chisel.Core.Tests
                     using var fromNothing = new NativeList<BrushData>(brushes.Length, Allocator.TempJob);
                     withMemory.AddRange(brushes.AsArray());
                     fromNothing.AddRange(brushes.AsArray());
-                    CleanUp(withMemory, kept);
+                    CleanUp(withMemory, plan);
                     using var fresh = new Planned();
                     CleanUp(fromNothing, fresh);
                     Assert.That(OutputModelWeld.SameBuffer(withMemory[0].brushRenderBuffer, fromNothing[0].brushRenderBuffer), Is.True, what);
@@ -442,11 +442,11 @@ namespace Chisel.Core.Tests
         // A brush planned again because a brush touching it changed, where nothing of that one near it changed, is given
         // what it was made into last time instead of being cleaned up again
         [Test]
-        public unsafe void ABrushWhoseNeighbourChangedAwayFromIt_KeepsWhatItWasMadeInto()
+        public unsafe void ABrushWhoseNeighborChangedAwayFromIt_KeepsWhatItWasMadeInto()
         {
             var made     = new List<BlobAssetReference<ChiselBrushRenderBuffer>>();
             var brushes  = new NativeList<BrushData>(Allocator.Persistent);
-            using var kept = new Planned();
+            using var plan = new Planned();
             try
             {
                 // a square, and a brush of two triangles: one with a corner on the middle of the square's bottom edge, and
@@ -466,10 +466,10 @@ namespace Chisel.Core.Tests
                 using (var first = new NativeList<BrushData>(brushes.Length, Allocator.TempJob))
                 {
                     first.AddRange(brushes.AsArray());
-                    CleanUp(first, kept);
+                    CleanUp(first, plan);
                     Assert.That(first[0].brushRenderBuffer.IsCreated && first[0].brushRenderBuffer.GetUnsafePtr() != square.GetUnsafePtr(), Is.True, "the square is split where the corner is");
                 }
-                Assert.That(kept.cache.TryGetValue(IndexOf(0).compactNodeID, out var before), Is.True);
+                Assert.That(plan.cache.TryGetValue(IndexOf(0).compactNodeID, out var before), Is.True);
                 // the cache's buffer is let go of when it is given another
                 var madeInto = before.result.GetUnsafePtr();
 
@@ -480,10 +480,10 @@ namespace Chisel.Core.Tests
                 using var fromNothing = new NativeList<BrushData>(brushes.Length, Allocator.TempJob);
                 withMemory.AddRange(brushes.AsArray());
                 fromNothing.AddRange(brushes.AsArray());
-                CleanUp(withMemory, kept);
+                CleanUp(withMemory, plan);
                 var planned = false;
-                for (int w = 0; w < kept.work.Length; w++)
-                    planned |= kept.work[w].brush == 0;
+                for (int w = 0; w < plan.work.Length; w++)
+                    planned |= plan.work[w].brush == 0;
                 Assert.That(planned, Is.True, "the square is planned again: a brush touching it changed");
                 Assert.That(withMemory[0].brushRenderBuffer.IsCreated && withMemory[0].brushRenderBuffer.GetUnsafePtr() == madeInto, Is.True, "given what it was made into");
                 using var fresh = new Planned();
@@ -504,7 +504,7 @@ namespace Chisel.Core.Tests
         {
             var made     = new List<BlobAssetReference<ChiselBrushRenderBuffer>>();
             var brushes  = new NativeList<BrushData>(Allocator.Persistent);
-            using var kept = new Planned();
+            using var plan = new Planned();
             try
             {
                 BlobAssetReference<ChiselBrushRenderBuffer> Made(params float3[][] surfaces)
@@ -513,10 +513,10 @@ namespace Chisel.Core.Tests
                     made.Add(buffer);
                     return buffer;
                 }
-                // a square cut into four around its centre (which the cleanup takes out), and below it a triangle whose
+                // a square cut into four around its center (which the cleanup takes out), and below it a triangle whose
                 // far edge another brush puts a corner on
-                float3 a = new(0, 0, 0), b = new(2, 0, 0), c = new(2, 2, 0), d = new(0, 2, 0), centre = new(1, 1, 0);
-                var fan  = new[] { a, b, centre,  b, c, centre,  c, d, centre,  d, a, centre };
+                float3 a = new(0, 0, 0), b = new(2, 0, 0), c = new(2, 2, 0), d = new(0, 2, 0), center = new(1, 1, 0);
+                var fan  = new[] { a, b, center,  b, c, center,  c, d, center,  d, a, center };
                 var side = new[] { a, new float3(0, 0, -2), new float3(2, 0, -2) };
                 brushes.Add(new BrushData { brushRenderBuffer = Made(fan, side), brushIndexOrder = IndexOf(0) });
                 float3[] Corner(float x) => new[] { new float3(x, 0, -2), new float3(x, -1, -2), new float3(x + 0.25f, -1, -2) };
@@ -534,15 +534,15 @@ namespace Chisel.Core.Tests
                     using var fromNothing = new NativeList<BrushData>(brushes.Length, Allocator.TempJob);
                     withMemory.AddRange(brushes.AsArray());
                     fromNothing.AddRange(brushes.AsArray());
-                    CleanUp(withMemory, kept);
+                    CleanUp(withMemory, plan);
                     var planned = false;
-                    for (int w = 0; w < kept.work.Length; w++)
-                        planned |= kept.work[w].brush == 0 && !kept.work[w].kept;
+                    for (int w = 0; w < plan.work.Length; w++)
+                        planned |= plan.work[w].brush == 0 && !plan.work[w].cached;
                     Assert.That(planned, Is.True, $"step {step}: the brush is cleaned up again");
                     using var fresh = new Planned();
                     CleanUp(fromNothing, fresh);
                     Assert.That(withMemory[0].brushRenderBuffer.IsCreated && withMemory[0].brushRenderBuffer.Value.surfaces[0].indexCount == 6, Is.True,
-                                $"step {step}: the centre is taken out");
+                                $"step {step}: the center is taken out");
                     Assert.That(OutputModelWeld.SameBuffer(withMemory[0].brushRenderBuffer, fromNothing[0].brushRenderBuffer), Is.True, $"step {step}");
                 }
             }
@@ -559,14 +559,14 @@ namespace Chisel.Core.Tests
         {
             var made    = new List<BlobAssetReference<ChiselBrushRenderBuffer>>();
             var brushes = Brushes(60, 7, made);
-            using var kept = new Planned();
+            using var plan = new Planned();
             try
             {
                 void Step()
                 {
                     using var copy = new NativeList<BrushData>(brushes.Length, Allocator.TempJob);
                     copy.AddRange(brushes.AsArray());
-                    CleanUp(copy, kept);
+                    CleanUp(copy, plan);
                 }
                 Step();
                 Step();
@@ -582,9 +582,9 @@ namespace Chisel.Core.Tests
                 var removedID  = brushes[removed].brushIndexOrder.compactNodeID;
                 var replacedID = brushes[replaced].brushIndexOrder.compactNodeID;
                 var noBufferID = brushes[noBuffer].brushIndexOrder.compactNodeID;
-                Assert.That(kept.cache.ContainsKey(removedID) && kept.cache.ContainsKey(replacedID) && kept.cache.ContainsKey(noBufferID), Is.True, "each was cleaned up");
+                Assert.That(plan.cache.ContainsKey(removedID) && plan.cache.ContainsKey(replacedID) && plan.cache.ContainsKey(noBufferID), Is.True, "each was cleaned up");
                 var planted = new CompactNodeID(default, new SlotIndex { index = 5000, generation = 1 });
-                kept.cache.Add(planted, new MeshCleanupEntry { key = 1 });
+                plan.cache.Add(planted, new MeshCleanupEntry { key = 1 });
 
                 var data = brushes[noBuffer];
                 data.brushRenderBuffer = default;
@@ -598,11 +598,11 @@ namespace Chisel.Core.Tests
                 brushes.RemoveAt(removed);
                 Step();
 
-                Assert.That(kept.memory.lastFull.Value, Is.False, "a few brushes changed");
-                Assert.That(kept.cache.ContainsKey(removedID), Is.False, "the removed brush is forgotten");
-                Assert.That(kept.cache.ContainsKey(replacedID), Is.False, "the brush replaced in its slot is forgotten");
-                Assert.That(kept.cache.ContainsKey(noBufferID), Is.False, "the brush without a buffer is forgotten");
-                Assert.That(kept.cache.ContainsKey(planted), Is.True, "the cache is not gone through");
+                Assert.That(plan.memory.lastFull.Value, Is.False, "a few brushes changed");
+                Assert.That(plan.cache.ContainsKey(removedID), Is.False, "the removed brush is forgotten");
+                Assert.That(plan.cache.ContainsKey(replacedID), Is.False, "the brush replaced in its slot is forgotten");
+                Assert.That(plan.cache.ContainsKey(noBufferID), Is.False, "the brush without a buffer is forgotten");
+                Assert.That(plan.cache.ContainsKey(planted), Is.True, "the cache is not gone through");
             }
             finally
             {
@@ -636,18 +636,18 @@ namespace Chisel.Core.Tests
 
         // The memory measures again only the brush whose buffer changed, of 400
         [Test]
-        public void ABrushGivenANewBuffer_IsTheOnlyOneMeasuredAgain()
+        public void ABrushWithANewBuffer_IsTheOnlyOneMeasuredAgain()
         {
             var made    = new List<BlobAssetReference<ChiselBrushRenderBuffer>>();
             var brushes = Brushes(400, 5, made);
-            using var kept = new Planned();
+            using var plan = new Planned();
             try
             {
-                PlanInJobs(brushes, kept);
-                Assert.That(kept.memory.lastFull.Value, Is.True, "the first plan measures every brush");
-                PlanInJobs(brushes, kept);
-                Assert.That(kept.memory.lastFull.Value, Is.False, "nothing changed");
-                Assert.That(kept.memory.lastMeasured.Value, Is.EqualTo(0), "nothing changed");
+                PlanInJobs(brushes, plan);
+                Assert.That(plan.memory.lastFull.Value, Is.True, "the first plan measures every brush");
+                PlanInJobs(brushes, plan);
+                Assert.That(plan.memory.lastFull.Value, Is.False, "nothing changed");
+                Assert.That(plan.memory.lastMeasured.Value, Is.EqualTo(0), "nothing changed");
 
                 var b = 0;
                 while (!brushes[b].brushRenderBuffer.IsCreated)
@@ -655,9 +655,9 @@ namespace Chisel.Core.Tests
                 var data = brushes[b];
                 data.brushRenderBuffer = Box(new float3(0.25f, 0, 0), new float3(1.25f, 1, 1), made);
                 brushes[b] = data;
-                PlanInJobs(brushes, kept);
-                Assert.That(kept.memory.lastFull.Value, Is.False, "one brush changed");
-                Assert.That(kept.memory.lastMeasured.Value, Is.EqualTo(1), "one brush changed");
+                PlanInJobs(brushes, plan);
+                Assert.That(plan.memory.lastFull.Value, Is.False, "one brush changed");
+                Assert.That(plan.memory.lastMeasured.Value, Is.EqualTo(1), "one brush changed");
             }
             finally
             {

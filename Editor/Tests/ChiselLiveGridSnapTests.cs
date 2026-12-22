@@ -87,7 +87,7 @@ namespace Chisel.Editors.Tests
 
         // A handle that was given its own step keeps snapping at it, hotkeys or not
         [Test]
-        public void AStepGivenToTheHandle_DoesNotFollowTheGridSize()
+        public void AStepSetOnTheHandle_DoesNotFollowTheGridSize()
         {
             var snapping = new Snapping1D();
             snapping.Initialize(Vector2.zero, Vector3.zero, Vector3.right, 3);

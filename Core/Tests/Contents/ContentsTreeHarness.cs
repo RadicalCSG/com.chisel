@@ -14,7 +14,7 @@ namespace Chisel.Core.Tests
 			public float3 a, b, c;
 			public CompactNodeID brushID;
 			// The normal the pipeline gave the surface. Unlike Normal it is exact on a sliver a fraction
-			// of a millimetre wide, where the cross product of the edges is mostly rounding.
+			// of a millimeter wide, where the cross product of the edges is mostly rounding.
 			public float3 surfaceNormal;
 			// The material the triangle is drawn with (its sub-mesh's surface parameter), and its texture
 			// coordinates. Decals draw with their own material (Documentation~/Design/Decals.md).
@@ -598,14 +598,14 @@ namespace Chisel.Core.Tests
 				}
 				if (meshUpdates.meshUpdatesReusedColliders.IsCreated)
 				{
-					foreach (var kept in meshUpdates.meshUpdatesReusedColliders)
+					foreach (var reused in meshUpdates.meshUpdatesReusedColliders)
 					{
-						if (!colliderStats.TryGetValue((kept.objectIndex, kept.chunk), out var stats))
+						if (!colliderStats.TryGetValue((reused.objectIndex, reused.chunk), out var stats))
 						{
-							LookupMismatches = (LookupMismatches == null ? "" : LookupMismatches + "; ") + $"a kept collider (material {kept.objectIndex}) that was never delivered";
+							LookupMismatches = (LookupMismatches == null ? "" : LookupMismatches + "; ") + $"a reused collider (material {reused.objectIndex}) that was never delivered";
 							continue;
 						}
-						deliveredColliders[(kept.objectIndex, kept.chunk)] = stats;
+						deliveredColliders[(reused.objectIndex, reused.chunk)] = stats;
 						ColliderArea += stats.area; ColliderVertexCount += stats.vertices; ColliderPositionCount += stats.positions; ColliderDegenerateTriangleCount += stats.degenerate;
 					}
 				}
@@ -687,14 +687,14 @@ namespace Chisel.Core.Tests
 				}
 				if (meshUpdates.meshUpdatesReused.IsCreated)
 				{
-					foreach (var kept in meshUpdates.meshUpdatesReused)
+					foreach (var reused in meshUpdates.meshUpdatesReused)
 					{
-						var key = (kept.objectIndex, kept.surfaceParameter, kept.chunk);
-						if (meshTriangles.TryGetValue(key, out var keptTriangles))
-							delivered[key] = keptTriangles;
+						var key = (reused.objectIndex, reused.surfaceParameter, reused.chunk);
+						if (meshTriangles.TryGetValue(key, out var reusedTriangles))
+							delivered[key] = reusedTriangles;
 						else
 							LookupMismatches = (LookupMismatches == null ? "" : LookupMismatches + "; ") +
-											   $"a kept mesh (query {kept.objectIndex}, material {kept.surfaceParameter}) that was never delivered";
+											   $"a reused mesh (query {reused.objectIndex}, material {reused.surfaceParameter}) that was never delivered";
 					}
 				}
 				foreach (var list in delivered.Values)
@@ -778,12 +778,12 @@ namespace Chisel.Core.Tests
 		// to depend on Chisel.Components.
 		public static bool AnyChiselModelInScene()
 		{
-			var behaviours = UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include);
-			foreach (var behaviour in behaviours)
+			var behaviors = UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include);
+			foreach (var behavior in behaviors)
 			{
-				if (behaviour == null)
+				if (behavior == null)
 					continue;
-				for (var type = behaviour.GetType(); type != null; type = type.BaseType)
+				for (var type = behavior.GetType(); type != null; type = type.BaseType)
 				{
 					if (type.Name == "ChiselModelComponent")
 						return true;

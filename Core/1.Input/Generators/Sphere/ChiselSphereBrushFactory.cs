@@ -42,7 +42,7 @@ namespace Chisel.Core
 			var straightenings = builder.Allocate(ref root.straightenings, polygons.Length);
 			var map = new SphereMap
 			{
-				centre  = (localVertices[0] + localVertices[1]) * 0.5f,
+				center  = (localVertices[0] + localVertices[1]) * 0.5f,
 				radius  = 0.5f * math.abs(diameterXYZ),
 				fit     = fitTexture
 			};

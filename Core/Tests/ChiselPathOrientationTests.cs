@@ -73,7 +73,7 @@ namespace Chisel.Core.Tests
             AssertSameDirection(Along(matrices[matrices.Count - 1]), new float3(2, 0, 1), "the end");
         }
 
-        // the end points are the neighbours before the first point and after the last
+        // the end points are the neighbors before the first point and after the last
         [Test]
         public void AnOpenPathsEndPoints_TurnItsEnds()
         {

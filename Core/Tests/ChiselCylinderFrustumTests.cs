@@ -36,7 +36,7 @@ namespace Chisel.Core.Tests
             return true;
         }
 
-        // Points of a face: its middle, and towards each corner and the middle of each edge from it
+        // Points of a face: its middle, and toward each corner and the middle of each edge from it
         static IEnumerable<float3> Samples(Face face)
         {
             var center = float3.zero;

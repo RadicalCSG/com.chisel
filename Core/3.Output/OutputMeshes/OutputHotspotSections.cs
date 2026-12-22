@@ -37,8 +37,8 @@ namespace Chisel.Core
         public NativeList<HotspotSectionHalfPlane> halfPlanes;
         public NativeList<HotspotSectionCell> cells;
         public NativeList<HotspotCutWork> work;
-        // each brush's own buffer, before the weld's copies (PlanCut's kept)
-        public NativeList<BlobAssetReference<ChiselBrushRenderBuffer>> kept;
+        // each brush's own buffer, before the weld's copies (PlanCut's ownBuffers)
+        public NativeList<BlobAssetReference<ChiselBrushRenderBuffer>> ownBuffers;
         // what the cut reads, worked out before the cache is asked (StartCutKeys, BrushCutKey): each group's key, what
         // every brush reads, and each brush's key; brushCuts: 0 not cut, 1 cut and keyed, 2 cut every time
         public NativeList<uint4> groupKeys;
@@ -58,7 +58,7 @@ namespace Chisel.Core
                 halfPlanes = new NativeList<HotspotSectionHalfPlane>(64, allocator),
                 cells      = new NativeList<HotspotSectionCell>(32, allocator),
                 work       = new NativeList<HotspotCutWork>(16, allocator),
-                kept       = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(16, allocator),
+                ownBuffers       = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(16, allocator),
                 groupKeys  = new NativeList<uint4>(16, allocator),
                 globalKey  = new NativeReference<uint4>(allocator),
                 brushKeys  = new NativeList<uint4>(16, allocator),
@@ -75,7 +75,7 @@ namespace Chisel.Core
             GroupOf.Clear();
             UnfoldOf.Clear();
             bordersOf.Clear();
-            groups.Clear(); lines.Clear(); halfPlanes.Clear(); cells.Clear(); work.Clear(); kept.Clear();
+            groups.Clear(); lines.Clear(); halfPlanes.Clear(); cells.Clear(); work.Clear(); ownBuffers.Clear();
             groupKeys.Clear(); brushKeys.Clear(); brushCuts.Clear();
             globalKey.Value = default;
         }
@@ -90,7 +90,7 @@ namespace Chisel.Core
             if (halfPlanes.IsCreated) halfPlanes.Dispose();
             if (cells.IsCreated)      cells.Dispose();
             if (work.IsCreated)       work.Dispose();
-            if (kept.IsCreated)       kept.Dispose();
+            if (ownBuffers.IsCreated)       ownBuffers.Dispose();
             if (groupKeys.IsCreated)  groupKeys.Dispose();
             if (globalKey.IsCreated)  globalKey.Dispose();
             if (brushKeys.IsCreated)  brushKeys.Dispose();
@@ -100,17 +100,17 @@ namespace Chisel.Core
 
     internal static class OutputHotspotSections
     {
-        // kept: each brush's own buffer, as the tree keeps it (before the weld patched any); it is told the group each of its
+        // ownBuffers: each brush's own buffer, as the tree stores it (before the weld patched any); it is told the group each of its
         // surfaces was mapped with, which the editor reads (the patched copies are gone after the meshes are made)
         public static void CutModel(NativeList<BrushData> brushes, NativeList<BlobAssetReference<ChiselBrushRenderBuffer>> patched,
                                     NativeArray<HotspotTileData> tiles, NativeArray<HotspotLayoutData> layouts, NativeArray<HotspotLink> links,
-                                    NativeArray<float4> tileSides = default, NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>> kept = default,
+                                    NativeArray<float4> tileSides = default, NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>> ownBuffers = default,
                                     NativeArray<ulong> variants = default, NativeParallelHashMap<CompactNodeID, HotspotCutEntry> cache = default)
         {
             var state = HotspotCutState.Create(Allocator.Temp);
             try
             {
-                PlanCut(brushes, tiles, layouts, links, tileSides, kept, variants, cache, ref state);
+                PlanCut(brushes, tiles, layouts, links, tileSides, ownBuffers, variants, cache, ref state);
                 var work = state.work.AsArray();
                 for (int i = 0; i < work.Length; i++)
                     work[i] = CutPlanned(work[i], brushes.AsArray(), state.GroupOf, state.UnfoldOf, state.bordersOf, state.groups, state.lines,
@@ -124,24 +124,24 @@ namespace Chisel.Core
         }
 
         // The model's groups (HotspotGroups), and the brushes to cut (work): a brush whose inputs are what they were when
-        // the cache kept its cut is given that cut here
+        // the cache stored its cut is given that cut here
         public static void PlanCut(NativeList<BrushData> brushes, NativeArray<HotspotTileData> tiles, NativeArray<HotspotLayoutData> layouts,
-                                   NativeArray<HotspotLink> links, NativeArray<float4> tileSides, NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>> kept,
+                                   NativeArray<HotspotLink> links, NativeArray<float4> tileSides, NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>> ownBuffers,
                                    NativeArray<ulong> variants, NativeParallelHashMap<CompactNodeID, HotspotCutEntry> cache, ref HotspotCutState state)
         {
             state.work.Clear();
             HotspotGroups.Borders(brushes, links, ref state.bordersOf);
             HotspotGroups.Find(brushes, tiles, layouts, links, state.bordersOf, ref state.GroupOf, ref state.UnfoldOf, state.groups, state.lines,
                                state.halfPlanes, state.cells, tileSides);
-            PlanCutAfterGroups(brushes, layouts, tileSides, kept, variants, cache, ref state);
+            PlanCutAfterGroups(brushes, layouts, tileSides, ownBuffers, variants, cache, ref state);
         }
 
         // The rest of PlanCut, once the model's groups are in state (HotspotGroups.Find, or Prepare, Match and Assemble)
         public static void PlanCutAfterGroups(NativeList<BrushData> brushes, NativeArray<HotspotLayoutData> layouts, NativeArray<float4> tileSides,
-                                              NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>> kept, NativeArray<ulong> variants,
+                                              NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>> ownBuffers, NativeArray<ulong> variants,
                                               NativeParallelHashMap<CompactNodeID, HotspotCutEntry> cache, ref HotspotCutState state)
         {
-            StartCutKeys(brushes, layouts, tileSides, kept, variants, cache.IsCreated, ref state);
+            StartCutKeys(brushes, layouts, tileSides, ownBuffers, variants, cache.IsCreated, ref state);
             var keys = state.brushKeys.AsArray();
             var cuts = state.brushCuts.AsArray();
             for (int b = 0; b < brushes.Length; b++)
@@ -155,36 +155,36 @@ namespace Chisel.Core
         }
 
         // The groups' ids and keys, told to each brush's own buffer, and room for each brush's key (BrushCutKey).
-        // grouped (kept with the tree; every buffer when not given): the buffers holding group ids, which are the only ones
+        // grouped (stored with the tree; every buffer when not given): the buffers holding group ids, which are the only ones
         // besides those of the brushes with a grouped surface that can need telling, since a buffer is made without ids;
         // left with the buffers holding ids now
         public static void StartCutKeys(NativeList<BrushData> brushes, NativeArray<HotspotLayoutData> layouts, NativeArray<float4> tileSides,
-                                        NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>> kept, NativeArray<ulong> variants, bool cached,
+                                        NativeArray<BlobAssetReference<ChiselBrushRenderBuffer>> ownBuffers, NativeArray<ulong> variants, bool cached,
                                         ref HotspotCutState state, NativeParallelHashSet<BlobAssetReference<ChiselBrushRenderBuffer>> grouped = default)
         {
             state.work.Clear();
             var groupOf = state.GroupOf;
             var groups  = state.groups;
             StableGroupIds(brushes, groupOf, groups);
-            var keptCount = kept.IsCreated ? math.min(kept.Length, brushes.Length) : 0;
+            var ownBufferCount = ownBuffers.IsCreated ? math.min(ownBuffers.Length, brushes.Length) : 0;
             if (!grouped.IsCreated)
             {
-                for (int b = 0; b < keptCount; b++)
-                    TellGroups(kept[b], b, groupOf, groups);
+                for (int b = 0; b < ownBufferCount; b++)
+                    TellGroups(ownBuffers[b], b, groupOf, groups);
             } else
             {
                 // in brush order, so the serials they are given are too
                 var told = new NativeList<int>(math.max(1, groupOf.Count), Allocator.Temp);
                 foreach (var pair in groupOf)
                 {
-                    if (pair.Key.x >= 0 && pair.Key.x < keptCount)
+                    if (pair.Key.x >= 0 && pair.Key.x < ownBufferCount)
                         told.Add(pair.Key.x);
                 }
                 if (!grouped.IsEmpty)
                 {
-                    for (int b = 0; b < keptCount; b++)
+                    for (int b = 0; b < ownBufferCount; b++)
                     {
-                        if (kept[b].IsCreated && grouped.Contains(kept[b]))
+                        if (ownBuffers[b].IsCreated && grouped.Contains(ownBuffers[b]))
                             told.Add(b);
                     }
                 }
@@ -195,8 +195,8 @@ namespace Chisel.Core
                     var b = told[i];
                     if (i > 0 && told[i - 1] == b)
                         continue;
-                    if (TellGroups(kept[b], b, groupOf, groups))
-                        grouped.Add(kept[b]);
+                    if (TellGroups(ownBuffers[b], b, groupOf, groups))
+                        grouped.Add(ownBuffers[b]);
                 }
                 told.Dispose();
             }
@@ -214,11 +214,11 @@ namespace Chisel.Core
 
         // Each surface of a brush's own buffer told the group it was mapped with (0 and 0: by itself); whether it holds
         // any group id now
-        static bool TellGroups(BlobAssetReference<ChiselBrushRenderBuffer> keptBuffer, int b, UnsafeHashMap<int2, int> groupOf, NativeList<HotspotGroups.Group> groups)
+        static bool TellGroups(BlobAssetReference<ChiselBrushRenderBuffer> ownBuffer, int b, UnsafeHashMap<int2, int> groupOf, NativeList<HotspotGroups.Group> groups)
         {
-            if (!keptBuffer.IsCreated)
+            if (!ownBuffer.IsCreated)
                 return false;
-            ref var buffer   = ref keptBuffer.Value;
+            ref var buffer   = ref ownBuffer.Value;
             ref var surfaces = ref buffer.surfaces;
             var changed = false;
             var holds   = false;
@@ -297,7 +297,7 @@ namespace Chisel.Core
             return true;
         }
 
-        // The brushes to cut (work): a brush whose key is what it was when the cache kept its cut is given that cut here
+        // The brushes to cut (work): a brush whose key is what it was when the cache stored its cut is given that cut here
         public static void FinishCutKeys(NativeList<BrushData> brushes, NativeParallelHashMap<CompactNodeID, HotspotCutEntry> cache, ref HotspotCutState state)
         {
             var cached = cache.IsCreated;
@@ -366,7 +366,7 @@ namespace Chisel.Core
             return work;
         }
 
-        // The cuts handed to the brushes: kept by the cache, or by patched to be freed after the meshes are made; then the
+        // The cuts handed to the brushes: stored by the cache, or by patched to be freed after the meshes are made; then the
         // cache forgets the brushes this update did not cut
         public static void FinishCut(NativeList<BrushData> brushes, NativeList<BlobAssetReference<ChiselBrushRenderBuffer>> patched,
                                      NativeList<HotspotCutWork> work, NativeParallelHashMap<CompactNodeID, HotspotCutEntry> cache)

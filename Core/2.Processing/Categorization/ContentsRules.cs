@@ -39,7 +39,7 @@ namespace Chisel.Core
                     return contentsB == kSolid ? category : CategoryIndex.Outside;
 
                 // Coplanar and facing the same way: the pair alone does not decide which face survives, as the
-                // winner's face may not be drawn there (GivesWay); each face is built as if the other were not there.
+                // winner's face may not be drawn there (LosesTieTo); each face is built as if the other were not there.
                 case CategoryIndex.Aligned:
                     return CategoryIndex.Outside;
 
@@ -48,11 +48,11 @@ namespace Chisel.Core
             }
         }
 
-        // Whether A's face gives way to a coplanar face of B, facing the same way, where B's face is drawn: when B's type
+        // Whether A's face loses the tie to a coplanar face of B, facing the same way, where B's face is drawn: when B's type
         // wins the tie, whichever brush comes later, so another type never removes a face of Solid. A carving brush
         // leaves it to the brush it carves, and a carve's face is decided by Rewrite.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool GivesWay(byte contentsA, bool carvingA, byte contentsB, bool carvingB, bool bIsLater)
+        public static bool LosesTieTo(byte contentsA, bool carvingA, byte contentsB, bool carvingB, bool bIsLater)
         {
             if (contentsA == contentsB || carvingB)
                 return false;

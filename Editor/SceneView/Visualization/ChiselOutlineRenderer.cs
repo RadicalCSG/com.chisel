@@ -424,10 +424,10 @@ namespace Chisel.Editors
                         nodes = gameObject.GetComponentsInChildren<ChiselNodeComponent>();
                     } else
                     {
-                        var behaviour = obj as Behaviour;
-                        if (!Equals(null, behaviour))
+                        var behavior = obj as Behaviour;
+                        if (!Equals(null, behavior))
                         {
-                            nodes = behaviour.GetComponents<ChiselNodeComponent>();
+                            nodes = behavior.GetComponents<ChiselNodeComponent>();
                         }
                     }
 

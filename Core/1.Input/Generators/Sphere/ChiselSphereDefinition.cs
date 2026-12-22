@@ -41,7 +41,7 @@ namespace Chisel.Core
 
         internal readonly CubeSphere Cube => new(cubeSegments, dome: false);
         internal readonly float3 CubeRadius => math.abs(diameterXYZ) * 0.5f;
-        internal readonly float3 CubeCentre => new(0, offsetY + (generateFromCenter ? 0 : diameterXYZ.y * 0.5f), 0);
+        internal readonly float3 CubeCenter => new(0, offsetY + (generateFromCenter ? 0 : diameterXYZ.y * 0.5f), 0);
 
         #region Generate
         public readonly BlobAssetReference<BrushMeshBlob> GenerateMesh(BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, 
@@ -49,7 +49,7 @@ namespace Chisel.Core
 		{
             if (shape == SphereShape.CubeSphere)
             {
-                BrushMeshFactory.GenerateCubeSphere(Cube, CubeCentre, CubeRadius, fitTexture,
+                BrushMeshFactory.GenerateCubeSphere(Cube, CubeCenter, CubeRadius, fitTexture,
                                                     ref surfaceDefinitionBlob.Value, out var cubeMesh, allocator);// Indirect
                 return cubeMesh;
             }
@@ -149,7 +149,7 @@ namespace Chisel.Core
             if (settings.shape == SphereShape.CubeSphere)
             {
                 var cubeLines = new System.Collections.Generic.List<Vector3>();
-                BrushMeshFactory.GetCubeSphereLines(settings.Cube, settings.CubeCentre, settings.CubeRadius, cubeLines);
+                BrushMeshFactory.GetCubeSphereLines(settings.Cube, settings.CubeCenter, settings.CubeRadius, cubeLines);
                 CubeSphereOutline.Draw(renderer, cubeLines);
                 return;
             }

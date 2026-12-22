@@ -176,7 +176,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void AModelThatKeptItsMeshes_HasNoWarningsOnItsGenerators()
+        public void AModelWithUpToDateSavedMeshes_HasNoWarningsOnItsGenerators()
         {
             Save();
             Reopen();
@@ -204,7 +204,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void AModelThatKeptItsMeshes_CanBePicked()
+        public void AModelWithUpToDateSavedMeshes_CanBePicked()
         {
             Save();
             Reopen();
@@ -223,7 +223,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void PickingASurfaceOnAModelThatKeptItsMeshes_BuildsThatModel()
+        public void PickingASurfaceOnAModelWithUpToDateSavedMeshes_BuildsThatModel()
         {
             Save();
             MarkSavedMeshes();
@@ -249,7 +249,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void TheBrushesOfAModelThatKeptItsMeshes_HaveOutlines()
+        public void TheBrushesOfAModelWithUpToDateSavedMeshes_HaveOutlines()
         {
             Save();
             Reopen();
@@ -266,7 +266,7 @@ namespace Chisel.Components.Tests
 
         // An incremental update needs what building the whole model leaves behind, so the first one builds all of it
         [Test]
-        public void AModelThatKeptItsMeshes_IsBuiltWhenItChanges()
+        public void AModelWithUpToDateSavedMeshes_IsBuiltWhenItChanges()
         {
             Save();
             MarkSavedMeshes();
@@ -281,7 +281,7 @@ namespace Chisel.Components.Tests
 
         // What a move in the editor does (ChiselUnityEventsManager)
         [Test]
-        public void AModelThatKeptItsMeshes_IsBuiltWhenABrushIsMoved()
+        public void AModelWithUpToDateSavedMeshes_IsBuiltWhenABrushIsMoved()
         {
             Save();
             MarkSavedMeshes();
@@ -298,7 +298,7 @@ namespace Chisel.Components.Tests
 
         // Moving the model moves its meshes along: there is nothing to build
         [Test]
-        public void AModelThatKeptItsMeshes_KeepsThemWhenItIsMovedItself()
+        public void AModelWithUpToDateSavedMeshes_KeepsThemWhenItIsMovedItself()
         {
             Save();
             MarkSavedMeshes();
@@ -311,7 +311,7 @@ namespace Chisel.Components.Tests
 
         // The CSG of a model without its nodes has nothing in it: running it would remove the model's geometry
         [Test]
-        public void AModelThatKeptItsMeshes_IsBuiltWholeWhenItsTreeIsMarkedChanged()
+        public void AModelWithUpToDateSavedMeshes_IsBuiltWholeWhenItsTreeIsMarkedChanged()
         {
             Save();
             MarkSavedMeshes();
@@ -327,7 +327,7 @@ namespace Chisel.Components.Tests
 
         // What the Surface Browser and the material watcher call after they changed a generator
         [Test]
-        public void AModelThatKeptItsMeshes_IsBuiltWhenAGeneratorIsMarkedChanged()
+        public void AModelWithUpToDateSavedMeshes_IsBuiltWhenAGeneratorIsMarkedChanged()
         {
             Save();
             MarkSavedMeshes();
@@ -339,7 +339,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void AModelThatKeptItsMeshes_IsBuiltWhenADecalIsAdded()
+        public void AModelWithUpToDateSavedMeshes_IsBuiltWhenADecalIsAdded()
         {
             Save();
             MarkSavedMeshes();
@@ -352,11 +352,11 @@ namespace Chisel.Components.Tests
             Assert.That(IsMarked(models[1]), Is.True, "the other model was built too");
         }
 
-        public enum DecalChange { Moved, Resized, GivenAnotherMaterial, Disabled }
+        public enum DecalChange { Moved, Resized, MaterialChanged, Disabled }
 
         // All of the model is built, as a rebuild would, not only where the decal was or is
         [Test]
-        public void AModelThatKeptItsMeshes_IsBuiltWhenItsDecalChanges([Values] DecalChange change)
+        public void AModelWithUpToDateSavedMeshes_IsBuiltWhenItsDecalChanges([Values] DecalChange change)
         {
             var decalObject = new GameObject("Decal");
             var material    = new Material(Shader.Find("Hidden/InternalErrorShader"));
@@ -381,7 +381,7 @@ namespace Chisel.Components.Tests
                 {
                     case DecalChange.Moved:                decalObject.transform.localPosition += new Vector3(0.125f, 0, 0); break;
                     case DecalChange.Resized:              decal.Size = new Vector3(0.25f, 0.25f, 0.5f); break;
-                    case DecalChange.GivenAnotherMaterial: decal.Material = other; break;
+                    case DecalChange.MaterialChanged: decal.Material = other; break;
                     case DecalChange.Disabled:             decalObject.SetActive(false); break;
                 }
                 Update();
@@ -425,7 +425,7 @@ namespace Chisel.Components.Tests
 
         // A debug view's meshes aren't saved, so showing one builds every model
         [Test]
-        public void ModelsThatKeptTheirMeshes_AreWhole_WhenADebugViewIsShown([Values] bool shownBeforeOpening)
+        public void ModelsWithUpToDateSavedMeshes_AreWhole_WhenADebugViewIsShown([Values] bool shownBeforeOpening)
         {
             var before = CompactHierarchyManager.DebugVisualizations;
             try
@@ -455,7 +455,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void AModelThatKeptItsMeshes_IsEmptyWithoutItsOnlyBrush([Values] bool deleted)
+        public void AModelWithUpToDateSavedMeshes_IsEmptyWithoutItsOnlyBrush([Values] bool deleted)
         {
             Save();
             Reopen();
@@ -474,7 +474,7 @@ namespace Chisel.Components.Tests
 
         // An undo doesn't say what it changed, so only the models that no longer match their meshes are built
         [Test]
-        public void AModelThatKeptItsMeshes_IsBuiltAfterAnUndo_OnlyWhenTheUndoChangedIt()
+        public void AModelWithUpToDateSavedMeshes_IsBuiltAfterAnUndo_OnlyWhenTheUndoChangedIt()
         {
             Save();
             MarkSavedMeshes();
@@ -493,7 +493,7 @@ namespace Chisel.Components.Tests
         // A brush added to a model that kept its meshes (duplicated, pasted, created) is drawn: the meshes it kept don't
         // have it
         [Test]
-        public void AModelThatKeptItsMeshes_IsBuiltWhenABrushIsAdded()
+        public void AModelWithUpToDateSavedMeshes_IsBuiltWhenABrushIsAdded()
         {
             Save();
             MarkSavedMeshes();
@@ -510,7 +510,7 @@ namespace Chisel.Components.Tests
 
         // A brush deleted from a model that kept its meshes isn't drawn any longer
         [Test]
-        public void AModelThatKeptItsMeshes_IsBuiltWhenABrushIsDeleted()
+        public void AModelWithUpToDateSavedMeshes_IsBuiltWhenABrushIsDeleted()
         {
             var second = new GameObject("Second");
             second.transform.SetParent(roots[0].transform, false);
@@ -529,7 +529,7 @@ namespace Chisel.Components.Tests
 
         // A brush moved from one model that kept its meshes to another: neither draws what it kept any longer
         [Test]
-        public void ModelsThatKeptTheirMeshes_AreBuiltWhenABrushMovesBetweenThem()
+        public void ModelsWithUpToDateSavedMeshes_AreBuiltWhenABrushMovesBetweenThem()
         {
             var third = new GameObject("Third");
             third.transform.SetParent(roots[1].transform, false);
@@ -699,7 +699,7 @@ namespace Chisel.Components.Tests
 
         // Queries read what the CSG built besides the meshes, so a model that kept its meshes is built first
         [Test]
-        public void AQuery_BuildsTheModelsThatKeptTheirMeshes()
+        public void AQuery_BuildsTheModelsWithUpToDateSavedMeshes()
         {
             Save();
             Reopen();
@@ -727,7 +727,7 @@ namespace Chisel.Components.Tests
         // A decal's surfaces select the decal, not the generator of the brush they lie on, and the scene keeps only
         // those selection ids apart from the rest
         [Test]
-        public void ADecalOnAModelThatKeptItsMeshes_IsStillSelected()
+        public void ADecalOnAModelWithUpToDateSavedMeshes_IsStillSelected()
         {
             var decalObject = new GameObject("Decal");
             var material    = new Material(Shader.Find("Hidden/InternalErrorShader"));
@@ -989,7 +989,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void SavingAgain_KeepsTheHashOfAModelThatKeptItsMeshes()
+        public void SavingAgain_KeepsTheHashOfAModelWithUpToDateSavedMeshes()
         {
             Save();
             Reopen();

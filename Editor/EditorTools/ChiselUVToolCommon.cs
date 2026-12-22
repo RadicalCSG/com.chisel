@@ -1443,7 +1443,7 @@ namespace Chisel.Editors
         }
 
         // A hotspot surface's texture scaled along with the mouse (its density the other way round), to powers of two
-        // when snapping. squaredScale: the start's distance from the centre over the mouse's, squared (as the UV Scale
+        // when snapping. squaredScale: the start's distance from the center over the mouse's, squared (as the UV Scale
         // tool measures it)
         internal static void ScaleHotspot(SurfaceReference surface, int index, float squaredScale)
         {

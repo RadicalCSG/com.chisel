@@ -31,7 +31,7 @@ namespace Chisel.Editors
 
         // the mouse's work on the canvas
         internal enum Tool { Select, Split, DrawShape, DrawHole }
-        // what the canvas shows the tiles as: coloured by kind, or the texture as it is
+        // what the canvas shows the tiles as: colored by kind, or the texture as it is
         internal enum View { Kinds, Texture }
 
         [SerializeField] ChiselHotspotLayout layout;
@@ -250,7 +250,7 @@ namespace Chisel.Editors
             (HotspotCutKind.Vertical, "Vertical"), (HotspotCutKind.Horizontal, "Horizontal"),
             (HotspotCutKind.Slash, "Diagonal /"), (HotspotCutKind.Backslash, "Diagonal \\"), (HotspotCutKind.Apex, "Apex"),
         };
-        static readonly GUIContent kKindsContents     = new("Kinds", "The tiles coloured by the kind of surface they're for");
+        static readonly GUIContent kKindsContents     = new("Kinds", "The tiles colored by the kind of surface they're for");
         static readonly GUIContent kTextureContents   = new("Texture", "The texture as it is, with plain outlines");
         static readonly GUIContent kNamesContents     = new("Names", "Each tile's name, where it fits");
         static readonly GUIContent kSizesContents     = new("Sizes", "Each tile's aspect and size in pixels, where it fits");
@@ -258,7 +258,7 @@ namespace Chisel.Editors
         static readonly GUIContent kPaddingContents2  = new("Padding", "What each tile samples, less the layout's padding");
         static readonly GUIContent kFitContents       = new("Fit", "Show the whole texture");
         static readonly GUIContent kOneToOneContents  = new("1:1", "One pixel of the screen for each pixel of the texture");
-        static readonly GUIContent kImportContents    = new("Import...", "A Chisel layout (.json), Valve rectangles (.rect), an SVG, or a colour mask image (one flat colour per tile)");
+        static readonly GUIContent kImportContents    = new("Import...", "A Chisel layout (.json), Valve rectangles (.rect), an SVG, or a color mask image (one flat color per tile)");
         static readonly GUIContent kMoreContents      = new("More", "Reset the layout to one tile over the whole texture");
 
         void Toolbar()
@@ -1028,7 +1028,7 @@ namespace Chisel.Editors
             return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
         }
 
-        // Under the canvas in the Kinds view: what each colour means
+        // Under the canvas in the Kinds view: what each color means
         void Legend(Rect row)
         {
             if (Event.current.type != EventType.Repaint)

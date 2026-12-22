@@ -210,7 +210,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void BrushPiecesShown_IsKept()
+        public void BrushPiecesShown_IsRemembered()
         {
             ChiselCarvingOutlines.ShowBrushPieces(true);
             ChiselEditorSettings.Load();

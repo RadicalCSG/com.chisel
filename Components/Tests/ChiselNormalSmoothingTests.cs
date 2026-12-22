@@ -359,12 +359,12 @@ namespace Chisel.Components.Tests
             Shape<ChiselSphereComponent>(model, Smoothing.Unsmoothed);
             var vertices = Vertices(model);
             AssertNoSeams(vertices);
-            var centre = float3.zero;
+            var center = float3.zero;
             foreach (var vertex in vertices)
-                centre += vertex.position;
-            centre /= vertices.Count;
+                center += vertex.position;
+            center /= vertices.Count;
             foreach (var vertex in vertices)
-                Assert.That(math.dot(vertex.normal, math.normalize(vertex.position - centre)), Is.GreaterThan(0.97f),
+                Assert.That(math.dot(vertex.normal, math.normalize(vertex.position - center)), Is.GreaterThan(0.97f),
                             $"round: the normal at {vertex.position} is {vertex.normal}");
         }
 

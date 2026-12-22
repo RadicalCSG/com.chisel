@@ -267,13 +267,13 @@ namespace Chisel.Core.Tests
 
 		// Editing the outline (the editor assigns it) makes the brush its outline from then on
 		[Test]
-		public void AnOutlineGivenFromOutside_EndsThePlanes()
+		public void AnOutlineSetByTheEditor_EndsTheInputPlanes()
 		{
 			var definition = new ChiselBrushDefinition();
 			definition.SetPlanes(BoxPlanes(new float3(0, 0, 0), new float3(1, 1, 1)));
 			Assert.That(definition.Validate(), Is.True);
 			definition.BrushOutline = new BrushMesh(definition.BrushOutline);
-			Assert.That(definition.IsGivenAsPlanes, Is.False);
+			Assert.That(definition.HasInputPlanes, Is.False);
 			Assert.That(definition.Validate(), Is.True, "the edited outline is a valid brush");
 		}
 

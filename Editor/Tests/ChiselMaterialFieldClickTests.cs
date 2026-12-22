@@ -155,9 +155,9 @@ namespace Chisel.Editors.Tests
             Assert.That(OpenPopups(), Is.Not.Empty);
         }
 
-        // greyed out, such as for a locked object, its material can still be looked at, as in Unity's field
+        // grayed out, such as for a locked object, its material can still be looked at, as in Unity's field
         [Test]
-        public void GreyedOut_ItsMaterialIsStillShown()
+        public void GrayedOut_ItsMaterialIsStillShown()
         {
             var selected = Box();
             Selection.objects = new Object[] { selected.gameObject };

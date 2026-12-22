@@ -230,7 +230,7 @@ namespace Chisel.Core
             }
         }
 
-        // How far a side of an extruded mesh (CreateExtrudedSubMesh) can be out of its plane and still be one face, in metres
+        // How far a side of an extruded mesh (CreateExtrudedSubMesh) can be out of its plane and still be one face, in meters
         const float kSideOutOfPlane = 0.001f;
 
         /// <summary>

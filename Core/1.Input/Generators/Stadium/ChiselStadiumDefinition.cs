@@ -31,7 +31,7 @@ namespace Chisel.Core
         [DistanceValue, SceneHandle] public float                height;
         [DistanceValue, SceneHandle] public float                length;
 
-        // its rounded ends: the front is towards +z, as its surfaces are named
+        // its rounded ends: the front is toward +z, as its surfaces are named
         [UnityEngine.Serialization.FormerlySerializedAs("bottomLength")] [DistanceValue, SceneHandle] public float frontLength;
         [UnityEngine.Serialization.FormerlySerializedAs("topLength")]    [DistanceValue, SceneHandle] public float backLength;
         [UnityEngine.Serialization.FormerlySerializedAs("bottomSides"), PlacementOption]  public int   frontSides;

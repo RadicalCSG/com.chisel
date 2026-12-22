@@ -129,7 +129,7 @@ namespace Chisel.Editors
         }
 
         static readonly GUIContent kPixelsPerUnitContents = new("Pixels per unit", "How many of the texture's pixels cover one unit of a surface (one unit in the scene): a 1024 pixel tile at 256 covers 4 units. Matching, the border's width and the repeats go by it; a tile can have its own");
-        static readonly GUIContent kPaddingContents = new("Padding", "Pixels left out along every tile's edges, so a filtered (or mipmapped) texture never shows a neighbouring tile: a gutter. A tile's border keeps its inner edge and narrows by as much");
+        static readonly GUIContent kPaddingContents = new("Padding", "Pixels left out along every tile's edges, so a filtered (or mipmapped) texture never shows a neighboring tile: a gutter. A tile's border keeps its inner edge and narrows by as much");
         static readonly GUIContent kInteriorPaddingContents = new("Interior padding", "Pixels a bordered tile's interior leaves out where it meets the border (0 for none), so filtering at its seams never shows the border");
         static readonly GUIContent kMaxRepeatsContents = new("Max repeats", "The most repeats a border strip, a repeating tile or a bordered tile's interior lays on one surface; more and it stretches instead. 0 takes the project's setting");
         static readonly GUIContent kMaxTrianglesContents = new("Max triangles", "The most triangles a surface's cut may draw; more and its interior's repeats are left out, then the cut. 0 takes the project's setting");
@@ -326,10 +326,10 @@ namespace Chisel.Editors
         {
             var count = tile.points.Length;
             var sides = tile.sides != null && tile.sides.Length == count ? (HotspotBorderSide[])tile.sides.Clone() : new HotspotBorderSide[count];
-            var centre = Vector2.zero;
+            var center = Vector2.zero;
             foreach (var point in tile.points)
-                centre += point;
-            centre /= count;
+                center += point;
+            center /= count;
 
             var header = EditorGUILayout.GetControlRect();
             Columns(header, out var nameColumn, out var modeColumn, out var stretchColumn);
@@ -340,7 +340,7 @@ namespace Chisel.Editors
             for (int i = 0; i < count; i++)
             {
                 // the texture's y goes down
-                var middle = ((Vector2)tile.points[i] + tile.points[(i + 1) % count]) * 0.5f - centre;
+                var middle = ((Vector2)tile.points[i] + tile.points[(i + 1) % count]) * 0.5f - center;
                 var name = Mathf.Abs(middle.x) > Mathf.Abs(middle.y) ? (middle.x > 0 ? "Right" : "Left") : (middle.y > 0 ? "Bottom" : "Top");
                 var row = EditorGUILayout.GetControlRect();
                 Columns(row, out nameColumn, out modeColumn, out stretchColumn);

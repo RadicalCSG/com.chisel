@@ -142,8 +142,8 @@ namespace Chisel.Core.Tests
                         break;
                     }
                 }
-                using (var given = new Unity.Collections.NativeArray<ChiselDecalInstance>(decals.ToArray(), Unity.Collections.Allocator.Temp))
-                    harness.Tree.SetDecals(given);
+                using (var decalArray = new Unity.Collections.NativeArray<ChiselDecalInstance>(decals.ToArray(), Unity.Collections.Allocator.Temp))
+                    harness.Tree.SetDecals(decalArray);
                 // also when the edit reached nothing
                 harness.Tree.SetDirty();
                 Assert.That(harness.Update(), Is.True, $"step {step}");
@@ -318,7 +318,7 @@ namespace Chisel.Core.Tests
                 Prepare(new int3(1, 1, 0), new int3(2, 1, 1), new int3(3, 1, 2));
                 Assert.That(memory.lastFull.Value, Is.True, "nothing grouped yet");
                 Prepare(new int3(2, 1, 1), new int3(3, 1, 2), new int3(1, 2, 3));
-                Assert.That((memory.lastFull.Value, memory.lastChanged.Value), Is.EqualTo((false, 1)), "the new brush grouped, the others kept");
+                Assert.That((memory.lastFull.Value, memory.lastChanged.Value), Is.EqualTo((false, 1)), "the new brush grouped, the others reused");
                 Assert.That(touched.AsArray().ToArray(), Is.EqualTo(new[] { 1 }), "the slot: the gone brush's surfaces out, the new one's in");
             }
             finally

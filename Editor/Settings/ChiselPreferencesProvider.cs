@@ -22,7 +22,7 @@ namespace Chisel.Editors
         [SettingsProvider]
         static SettingsProvider Create()
         {
-            return new ChiselPreferencesProvider(kPath, SettingsScope.User) { keywords = new[] { "unit", "distance", "meters", "inches", "feet", "uv", "scale", "texture", "color", "colour", "outline", "brush editor" } };
+            return new ChiselPreferencesProvider(kPath, SettingsScope.User) { keywords = new[] { "unit", "distance", "meters", "inches", "feet", "uv", "scale", "texture", "color", "color", "outline", "brush editor" } };
         }
 
         public override void OnGUI(string searchContext)

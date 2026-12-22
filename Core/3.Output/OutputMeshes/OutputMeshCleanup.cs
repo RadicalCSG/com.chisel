@@ -45,17 +45,17 @@ namespace Chisel.Core
         }
     }
 
-    // A brush to clean up, the brushes whose output touches its own (their outlines' slots, in neighbours from
-    // neighbourStart), and what the cleanup made of it
+    // A brush to clean up, the brushes whose output touches its own (their outlines' slots, in neighbors from
+    // neighborStart), and what the cleanup made of it
     internal struct MeshCleanupWork
     {
         public int brush;
         public ulong key;
         // the brush's own buffer (OutputMeshCleanup.KeyOf), and what the cleanup reads (OutputMeshCleanup.InputKey)
         public ulong sourceKey, inputKey;
-        // the result is what the cache kept for the same input: the cache's entry stays as it is
-        public bool kept;
-        public int neighbourStart, neighbourCount;
+        // the result is what the cache stored for the same input: the cache's entry stays as it is
+        public bool cached;
+        public int neighborStart, neighborCount;
         public bool record;
         public BlobAssetReference<ChiselBrushRenderBuffer> result;
         public UnsafeList<float3x2> snapMoves;
@@ -67,7 +67,7 @@ namespace Chisel.Core
     // - a corner of another surface (of any brush) that lies on a surface's outline edge, between its ends, is put into
     //   that edge, at the other surface's position: an edge running past a corner draws a crack there (a T-junction)
     // - what the cuts added to what is drawn without changing how it looks is taken out again: a vertex inside a surface
-    //   (not on its outline, which its neighbours share) is removed where the triangles around it are flat and all its
+    //   (not on its outline, which its neighbors share) is removed where the triangles around it are flat and all its
     //   attributes interpolate exactly across them, and the hole is filled again; then an edge is flipped where that
     //   makes its two triangles less thin, again only where everything interpolates exactly
     // The collider and the lightmap layout keep the triangles as they were before the second. A painted surface is left
@@ -151,13 +151,13 @@ namespace Chisel.Core
         // taken for what was
         const ulong kRecordedKey = 0x9E3779B97F4A7C15ul;
 
-        // The brushes to clean up (work, with the brushes whose output touches theirs in neighbours, by their slot in
-        // outlineBrushes, in brush order); the others get what the cache kept for them. A brush is cleaned up again when
+        // The brushes to clean up (work, with the brushes whose output touches theirs in neighbors, by their slot in
+        // outlineBrushes, in brush order); the others get what the cache stored for them. A brush is cleaned up again when
         // it or a brush touching it changed. Each brush in outlineBrushes has its outlines made once (Outlines), for all
         // it touches. record: each brush's changes are recorded (MeshCleanupChange). One brush after the other: the jobs
         // (MeshCleanupPlanJobs) do each brush's Measure and TouchingAfter in parallel.
         public static void Plan(NativeList<BrushData> brushes, NativeParallelHashMap<CompactNodeID, MeshCleanupEntry> cache, NativeList<MeshCleanupWork> work,
-                                NativeList<int> neighbours, NativeList<int> outlineBrushes, bool record = false)
+                                NativeList<int> neighbors, NativeList<int> outlineBrushes, bool record = false)
         {
             var count = brushes.Length;
             NativeArray<ulong> keys; NativeArray<MinMaxAABB> boxes;
@@ -173,7 +173,7 @@ namespace Chisel.Core
                 TouchingAfter(brushes.AsArray(), boxes, order.AsArray(), i, ref writer);
             using var pairs = new NativeList<int2>(count * 2, Allocator.Temp);
             PairsFrom(order.AsArray(), touching.AsReader(), pairs);
-            PlanFromPairs(brushes, cache, keys, pairs, work, neighbours, outlineBrushes, record);
+            PlanFromPairs(brushes, cache, keys, pairs, work, neighbors, outlineBrushes, record);
         }
 
         // A brush's key (KeyOf) and bounds (BoundsOf); each brush is independent of the others
@@ -225,10 +225,10 @@ namespace Chisel.Core
         // Plan, from each brush's key and the pairs of brushes that touch, each pair once
         public static void PlanFromPairs(NativeList<BrushData> brushes, NativeParallelHashMap<CompactNodeID, MeshCleanupEntry> cache, NativeArray<ulong> keys,
                                          NativeList<int2> pairs, NativeList<MeshCleanupWork> work,
-                                         NativeList<int> neighbours, NativeList<int> outlineBrushes, bool record)
+                                         NativeList<int> neighbors, NativeList<int> outlineBrushes, bool record)
         {
             work.Clear();
-            neighbours.Clear();
+            neighbors.Clear();
             outlineBrushes.Clear();
             var count = brushes.Length;
             NativeArray<int> slotOf;
@@ -261,17 +261,17 @@ namespace Chisel.Core
                     continue;
                 var touches = around.GetSubArray(first[b], first[b + 1] - first[b]);
                 touches.Sort();
-                PlanBrush(b, brushes, cache, keys, touches, slotOf, work, neighbours, outlineBrushes, record, out _);
+                PlanBrush(b, brushes, cache, keys, touches, slotOf, work, neighbors, outlineBrushes, record, out _);
             }
         }
 
-        // One brush of the plan, with the brushes touching it (in brush order): given what the cache kept for it (true, and
-        // given), or added to work with them (by their slots in outlineBrushes, outlineSlotOf: -1 for none yet)
+        // One brush of the plan, with the brushes touching it (in brush order): given what the cache stored for it (true, and
+        // cached), or added to work with them (by their slots in outlineBrushes, outlineSlotOf: -1 for none yet)
         static bool PlanBrush(int b, NativeList<BrushData> brushes, NativeParallelHashMap<CompactNodeID, MeshCleanupEntry> cache, NativeArray<ulong> keys,
-                              NativeArray<int> touches, NativeArray<int> outlineSlotOf, NativeList<MeshCleanupWork> work, NativeList<int> neighbours,
-                              NativeList<int> outlineBrushes, bool record, out BlobAssetReference<ChiselBrushRenderBuffer> given)
+                              NativeArray<int> touches, NativeArray<int> outlineSlotOf, NativeList<MeshCleanupWork> work, NativeList<int> neighbors,
+                              NativeList<int> outlineBrushes, bool record, out BlobAssetReference<ChiselBrushRenderBuffer> cached)
         {
-            given = default;
+            cached = default;
             var data = brushes[b];
             // the same whatever order they were found in
             var key = keys[b];
@@ -284,7 +284,7 @@ namespace Chisel.Core
             {
                 entry.used = true;
                 cache[nodeID] = entry;
-                given = entry.result;
+                cached = entry.result;
                 if (entry.result.IsCreated)
                 {
                     data.brushRenderBuffer = entry.result;
@@ -292,15 +292,15 @@ namespace Chisel.Core
                 }
                 return true;
             }
-            work.Add(new MeshCleanupWork { brush = b, key = key, sourceKey = keys[b], neighbourStart = neighbours.Length, neighbourCount = touches.Length, record = record });
-            foreach (var neighbour in touches)
+            work.Add(new MeshCleanupWork { brush = b, key = key, sourceKey = keys[b], neighborStart = neighbors.Length, neighborCount = touches.Length, record = record });
+            foreach (var neighbor in touches)
             {
-                if (outlineSlotOf[neighbour] < 0)
+                if (outlineSlotOf[neighbor] < 0)
                 {
-                    outlineSlotOf[neighbour] = outlineBrushes.Length;
-                    outlineBrushes.Add(neighbour);
+                    outlineSlotOf[neighbor] = outlineBrushes.Length;
+                    outlineBrushes.Add(neighbor);
                 }
-                neighbours.Add(outlineSlotOf[neighbour]);
+                neighbors.Add(outlineSlotOf[neighbor]);
             }
             return false;
         }
@@ -308,7 +308,7 @@ namespace Chisel.Core
         static bool HasOutput(MinMaxAABB box) => math.all(box.Min <= box.Max);
 
         // The plan's first step with a memory (MeshCleanupPlanMemory): each brush's slot in it, the brushes whose buffers
-        // changed since it measured them (measure, flagged in measured), and the keys and bounds of the others as it kept
+        // changed since it measured them (measure, flagged in measured), and the keys and bounds of the others as it stored
         // them. Every brush is measured again when there is no memory yet, or when so many changed that comparing each with
         // all the others costs more than sweeping them all; then lastFull is set.
         public static void PrepareFromMemory(NativeList<BrushData> brushes, ref MeshCleanupPlanMemory memory, NativeList<ulong> keys, NativeList<MinMaxAABB> boxes,
@@ -469,14 +469,14 @@ namespace Chisel.Core
             touching.EndForEachIndex();
         }
 
-        // The plan with a memory: the measured brushes' keys and bounds kept, the pairs found taken in (swept, over order,
+        // The plan with a memory: the measured brushes' keys and bounds stored, the pairs found taken in (swept, over order,
         // when every brush was measured again; probed, over probe, otherwise), and the brushes whose result an edit can
         // have changed (memory.affected, and those still pending) planned from the pairs it holds, as Plan would plan them;
-        // the others are given the result they kept
+        // the others are given the result the cache stored
         public static void PlanFromMemory(NativeList<BrushData> brushes, NativeParallelHashMap<CompactNodeID, MeshCleanupEntry> cache, ref MeshCleanupPlanMemory memory,
                                           NativeArray<ulong> keys, NativeArray<MinMaxAABB> boxes, NativeArray<int> slotOfBrush, NativeArray<int> measure,
                                           NativeArray<int> order, NativeStream.Reader swept, NativeArray<int> probe, NativeStream.Reader probed,
-                                          NativeList<MeshCleanupWork> work, NativeList<int> neighbours, NativeList<int> outlineBrushes, bool record)
+                                          NativeList<MeshCleanupWork> work, NativeList<int> neighbors, NativeList<int> outlineBrushes, bool record)
         {
             for (int m = 0; m < measure.Length; m++)
             {
@@ -505,7 +505,7 @@ namespace Chisel.Core
             var all   = memory.lastFull.Value || !cache.IsCreated || memory.lastRecord.Value != record;
             var count = brushes.Length;
             work.Clear();
-            neighbours.Clear();
+            neighbors.Clear();
             outlineBrushes.Clear();
             NativeArray<int> outlineSlotOf;
             using var _outlineSlotOf = outlineSlotOf = new NativeArray<int>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
@@ -537,8 +537,8 @@ namespace Chisel.Core
                     while (memory.touching.TryGetNextValue(out other, ref iterator));
                 }
                 touches.Sort();
-                if (PlanBrush(b, brushes, cache, keys, touches.AsArray(), outlineSlotOf, work, neighbours, outlineBrushes, record, out var given))
-                    slot.result = given;
+                if (PlanBrush(b, brushes, cache, keys, touches.AsArray(), outlineSlotOf, work, neighbors, outlineBrushes, record, out var cached))
+                    slot.result = cached;
                 else
                     // given what is made of it by Finish
                     slot.pending = true;
@@ -625,9 +625,9 @@ namespace Chisel.Core
             return key == 0 ? 1 : key;
         }
 
-        // One planned brush, with its neighbours' outlines (Outlines, by slot); each is independent of the others. Given
-        // what the cache kept for it when that was made from the same input (InputKey).
-        public static unsafe MeshCleanupWork CleanPlanned(MeshCleanupWork work, NativeArray<BrushData> brushes, NativeArray<int> neighbours,
+        // One planned brush, with its neighbors' outlines (Outlines, by slot); each is independent of the others. Given
+        // what the cache stored for it when that was made from the same input (InputKey).
+        public static unsafe MeshCleanupWork CleanPlanned(MeshCleanupWork work, NativeArray<BrushData> brushes, NativeArray<int> neighbors,
                                                           NativeArray<BrushOutlines> brushOutlines,
                                                           NativeParallelHashMap<CompactNodeID, MeshCleanupEntry> cache = default)
         {
@@ -635,23 +635,23 @@ namespace Chisel.Core
             using var outlines = new NativeList<Outline>(256, Allocator.Temp);
             var box = BoundsOf(source);
             using var colliderOutlines = new NativeList<Outline>(256, Allocator.Temp);
-            for (int n = 0; n < work.neighbourCount; n++)
+            for (int n = 0; n < work.neighborCount; n++)
             {
-                var neighbour = brushOutlines[neighbours[work.neighbourStart + n]];
-                AddWithin(neighbour.drawn, box, outlines);
-                AddWithin(neighbour.colliders, box, colliderOutlines);
+                var neighbor = brushOutlines[neighbors[work.neighborStart + n]];
+                AddWithin(neighbor.drawn, box, outlines);
+                AddWithin(neighbor.colliders, box, colliderOutlines);
             }
             work.inputKey = InputKey(work.sourceKey, outlines, colliderOutlines, work.record);
             MeshCleanupEntry entry = default;
             if (cache.IsCreated && cache.TryGetValue(brushes[work.brush].brushIndexOrder.compactNodeID, out entry) && entry.inputKey == work.inputKey)
             {
                 work.result = entry.result;
-                work.kept   = true;
+                work.cached   = true;
                 return work;
             }
             using var moves = new NativeList<float3x2>(Allocator.Temp);
             var changes = work.record ? new NativeList<MeshCleanupChange>(Allocator.Temp) : default;
-            // kept with the cache's entry: its surfaces the cleanup found nothing in are not gone through again next time
+            // stored with the cache's entry: its surfaces the cleanup found nothing in are not gone through again next time
             var unchanged = cache.IsCreated ? new NativeList<ulong>(Allocator.Temp) : default;
             work.result = Clean(source, outlines, moves, colliderOutlines, changes, entry.unchanged, unchanged);
             if (unchanged.IsCreated)
@@ -763,7 +763,7 @@ namespace Chisel.Core
             return true;
         }
 
-        // Where an edge's ends are, either way round, to the millimetre: the edges of two surfaces that meet match
+        // Where an edge's ends are, either way round, to the millimeter: the edges of two surfaces that meet match
         internal static int3x2 EdgeKey(float3 a, float3 b)
         {
             var ka = (int3)math.round(a * 1000); var kb = (int3)math.round(b * 1000);
@@ -792,9 +792,9 @@ namespace Chisel.Core
                 ref var surface = ref surfaces[s];
                 if (surface.indexCount == 0 || !Drawn(ref surface) || Lifted(ref surface) || !Overlap(surface.aabb, box))
                     continue;
-                var kept = collider && surface.physicsIndices.Length > 0;
-                ref var indices = ref (kept ? ref surface.physicsIndices : ref surface.indices);
-                ref var vertices = ref (kept ? ref surface.physicsVertices : ref surface.colliderVertices);
+                var usePhysics = collider && surface.physicsIndices.Length > 0;
+                ref var indices = ref (usePhysics ? ref surface.physicsIndices : ref surface.indices);
+                ref var vertices = ref (usePhysics ? ref surface.physicsVertices : ref surface.colliderVertices);
                 edges.Clear();
                 for (int i = 0; i + 2 < indices.Length; i += 3)
                 {
@@ -819,7 +819,7 @@ namespace Chisel.Core
         }
 
         // The results handed to the brushes and the cache, which forgets the brushes it wasn't asked for. With the plan's
-        // memory (PlanFromMemory, which asks only for the brushes it planned again) each result is kept with its brush's
+        // memory (PlanFromMemory, which asks only for the brushes it planned again) each result is stored with its brush's
         // slot too, and the cache forgets the brushes the plan found gone, replaced in their slot or without a buffer
         // (memory.forget); after a plan that measured every brush again it goes through all it holds for those.
         public static void Finish(NativeList<BrushData> brushes, NativeList<BlobAssetReference<ChiselBrushRenderBuffer>> patched,
@@ -834,7 +834,7 @@ namespace Chisel.Core
                 if (cached)
                 {
                     var nodeID = data.brushIndexOrder.compactNodeID;
-                    if (item.kept)
+                    if (item.cached)
                     {
                         // the entry made from the same input stays, under the plan's key of now
                         var entry = cache[nodeID];
@@ -891,15 +891,15 @@ namespace Chisel.Core
             var version = memory.IsCreated ? memory.version.Value : 0;
             foreach (var pair in cache)
             {
-                bool keep;
+                bool stillUsed;
                 if (memory.IsCreated)
                 {
                     var s = BrushSlots.Of(pair.Key);
-                    keep = s < memory.slots.Length && memory.slots[s].inUse && memory.slots[s].id == pair.Key && memory.slots[s].version == version &&
+                    stillUsed = s < memory.slots.Length && memory.slots[s].inUse && memory.slots[s].id == pair.Key && memory.slots[s].version == version &&
                            memory.slots[s].hasBuffer;
                 } else
-                    keep = pair.Value.used;
-                if (!keep)
+                    stillUsed = pair.Value.used;
+                if (!stillUsed)
                     gone.Add(pair.Key);
             }
             foreach (var id in gone)
@@ -1247,14 +1247,14 @@ namespace Chisel.Core
                 }
                 byCorners.Add(new float3x3(a, b, c), t);
             }
-            var kept = 0;
+            var writeIndex = 0;
             for (int t = 0; t < count; t++)
             {
                 if (drop[t])
                     continue;
-                indices[kept++] = indices[t * 3]; indices[kept++] = indices[t * 3 + 1]; indices[kept++] = indices[t * 3 + 2];
+                indices[writeIndex++] = indices[t * 3]; indices[writeIndex++] = indices[t * 3 + 1]; indices[writeIndex++] = indices[t * 3 + 2];
             }
-            indices.Resize(kept, NativeArrayOptions.UninitializedMemory);
+            indices.Resize(writeIndex, NativeArrayOptions.UninitializedMemory);
         }
 
         internal static void Load(ref ChiselSurfaceRenderBuffer from, NativeList<int> indices, NativeList<float3> collider, NativeList<SelectVertex> select, NativeList<RenderVertex> render)
@@ -1408,7 +1408,7 @@ namespace Chisel.Core
         }
 
         // A thin triangle with corners put into its edges (ring: its outline in order) as triangles none of which has its
-        // corners on one line: a corner is cut off when its neighbours are not on one line with it, it turns the way the
+        // corners on one line: a corner is cut off when its neighbors are not on one line with it, it turns the way the
         // triangle does, nothing else of the ring lies in what it cuts off, and what is left is not all on one line. False,
         // with nothing added, when no such cut is left (a needle).
         static bool CutThin(NativeList<int> ring, NativeList<float3> positions, NativeList<int> output)
@@ -1537,7 +1537,7 @@ namespace Chisel.Core
         // Two surfaces made from one, side by side (a decal and what is left of the surface round it): a corner on the line
         // between them is taken out of both where it lies on a straight line on both sides and everything interpolates on
         // each. Only where the two go all the way round it between them: a corner on the surface's own outline is shared
-        // with its neighbours, and stays. False when there was nothing.
+        // with its neighbors, and stays. False when there was nothing.
         public static bool CleanSharedOutline(NativeList<int> aIndices, NativeList<float3> aCollider, NativeList<SelectVertex> aSelect, NativeList<RenderVertex> aRender,
                                               NativeList<int> bIndices, NativeList<float3> bCollider, NativeList<SelectVertex> bSelect, NativeList<RenderVertex> bRender)
         {
@@ -1993,8 +1993,8 @@ namespace Chisel.Core
                 return changed;
             }
 
-            // A corner on the mesh's open edge that lies straight between its neighbours there, with everything around it
-            // interpolating: its triangles, its neighbours in order and what fills the hole without it
+            // A corner on the mesh's open edge that lies straight between its neighbors there, with everything around it
+            // interpolating: its triangles, its neighbors in order and what fills the hole without it
             bool OpenSide(int v, NativeList<int> fan, NativeList<int> ring, NativeList<int> points, NativeList<float2> flat, NativeList<int3> filled)
             {
                 if (!OpenFanOf(v, fan, ring) || ring.Length < 3 || HasRepeats(ring) || !Between(ring[0], v, ring[ring.Length - 1]))

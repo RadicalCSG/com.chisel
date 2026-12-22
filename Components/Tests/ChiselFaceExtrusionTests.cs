@@ -201,7 +201,7 @@ namespace Chisel.Components.Tests
         // Seen from the other side (inside a room cut by a subtractive brush) the face is pulled out along the side it is
         // seen from: toward the camera it fills the room, adding
         [Test]
-        public void AFaceSeenFromBehind_PulledTowardsTheView_Adds()
+        public void AFaceSeenFromBehind_PulledTowardTheView_Adds()
         {
             var model = Model();
             var room  = Box(model.transform);

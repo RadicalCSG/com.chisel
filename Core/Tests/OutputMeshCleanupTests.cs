@@ -21,10 +21,10 @@ namespace Chisel.Core.Tests
         static readonly float4x4 kRenderMapping = math.transpose(new float4x4(new float4(0.5f, 0, 0, 0), new float4(0, 1, 0, 2), float4.zero, float4.zero));
 
         static readonly float3 A = new float3(0, 0, 0), B = new float3(2, 0, 0), C = new float3(2, 2, 0), D = new float3(0, 2, 0);
-        static readonly float3 Centre = new float3(1, 1, 0), Bottom = new float3(1, 0, 0);
+        static readonly float3 Center = new float3(1, 1, 0), Bottom = new float3(1, 0, 0);
 
-        // A square cut into four around its centre
-        static readonly float3[] kFan = { A, B, Centre,  B, C, Centre,  C, D, Centre,  D, A, Centre };
+        // A square cut into four around its center
+        static readonly float3[] kFan = { A, B, Center,  B, C, Center,  C, D, Center,  D, A, Center };
 
         sealed class Surface : System.IDisposable
         {
@@ -172,7 +172,7 @@ namespace Chisel.Core.Tests
             using var before = new Surface(kFan);
             using var after  = new Surface(kFan);
             Assert.That(after.Clean(), Is.True);
-            Assert.That(after.Uses(Centre), Is.False, "the centre changes nothing that is drawn");
+            Assert.That(after.Uses(Center), Is.False, "the center changes nothing that is drawn");
             Assert.That(after.TriangleCount, Is.EqualTo(2));
             Assert.That(after.render.Length, Is.EqualTo(4));
             AssertLooksTheSame(before, after, A.xy, C.xy);
@@ -184,13 +184,13 @@ namespace Chisel.Core.Tests
             System.Func<float3, RenderVertex> bumped = p =>
             {
                 var vertex = Render(p);
-                if (math.all(p == Centre))
+                if (math.all(p == Center))
                     vertex.uv0 += 0.1f;
                 return vertex;
             };
             using var surface = new Surface(kFan, attributes: bumped);
             Assert.That(surface.Clean(), Is.False);
-            Assert.That(surface.Uses(Centre), Is.True);
+            Assert.That(surface.Uses(Center), Is.True);
             Assert.That(surface.TriangleCount, Is.EqualTo(4));
         }
 
@@ -200,13 +200,13 @@ namespace Chisel.Core.Tests
             System.Func<float3, RenderVertex> smoothed = p =>
             {
                 var vertex = Render(p);
-                if (math.all(p == Centre))
+                if (math.all(p == Center))
                     vertex.normal = math.normalize(new float3(0.1f, 0, 1));
                 return vertex;
             };
             using var surface = new Surface(kFan, attributes: smoothed);
             Assert.That(surface.Clean(), Is.False);
-            Assert.That(surface.Uses(Centre), Is.True);
+            Assert.That(surface.Uses(Center), Is.True);
         }
 
         [Test]
@@ -215,11 +215,11 @@ namespace Chisel.Core.Tests
             using var surface = new Surface(kFan);
             for (int v = 0; v < surface.collider.Length; v++)
             {
-                if (math.all(surface.collider[v] == Centre))
-                    surface.select[v] = new SelectVertex { position = Centre, entityID = new Vector4(2, 0, 0, 0) };
+                if (math.all(surface.collider[v] == Center))
+                    surface.select[v] = new SelectVertex { position = Center, entityID = new Vector4(2, 0, 0, 0) };
             }
             Assert.That(surface.Clean(), Is.False);
-            Assert.That(surface.Uses(Centre), Is.True);
+            Assert.That(surface.Uses(Center), Is.True);
         }
 
         // The hole around a vertex next to the outline has corners in a line there: filling it must not make a triangle of
@@ -458,7 +458,7 @@ namespace Chisel.Core.Tests
         public void ACornerAtAnEnd_AwayFromTheEdge_OrOnAnInsideEdge_IsLeft()
         {
             using var surface = new Surface(kSquare);
-            Assert.That(Split(surface, new float3(1e-4f, 0, 0), new float3(1, 0.01f, 0), new float3(1, -0.01f, 0), Centre), Is.False);
+            Assert.That(Split(surface, new float3(1e-4f, 0, 0), new float3(1, 0.01f, 0), new float3(1, -0.01f, 0), Center), Is.False);
             Assert.That(surface.TriangleCount, Is.EqualTo(2));
         }
 
@@ -468,7 +468,7 @@ namespace Chisel.Core.Tests
         public void ACornerOnAnInsideEdge_WhoseTrianglesHaveTheirOwnVertices_IsLeft()
         {
             using var surface = new Surface(kSquare, shared: false);
-            Assert.That(Split(surface, Centre + new float3(2e-4f, -2e-4f, 0)), Is.False);
+            Assert.That(Split(surface, Center + new float3(2e-4f, -2e-4f, 0)), Is.False);
             Assert.That(surface.TriangleCount, Is.EqualTo(2));
         }
 
@@ -629,7 +629,7 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // Corners of two surfaces a hair apart (brushes a fraction of a millimetre off the grid) are one: the least of
+        // Corners of two surfaces a hair apart (brushes a fraction of a millimeter off the grid) are one: the least of
         // them, so each surface picks the same one on its own
         [Test]
         public void CornersAHairApart_BecomeOne()
@@ -717,19 +717,19 @@ namespace Chisel.Core.Tests
             var brushes = new NativeList<BrushData>(Allocator.Temp);
             var work    = new NativeList<MeshCleanupWork>(Allocator.Temp);
             var patched = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(Allocator.Temp);
-            var neighbours = new NativeList<int>(Allocator.Temp);
+            var neighbors = new NativeList<int>(Allocator.Temp);
             var outlineBrushes = new NativeList<int>(Allocator.Temp);
             var outlines = new NativeList<OutputMeshCleanup.BrushOutlines>(Allocator.Temp);
             try
             {
                 brushes.Add(new BrushData { brushRenderBuffer = first });
                 brushes.Add(new BrushData { brushRenderBuffer = second });
-                OutputMeshCleanup.Plan(brushes, default, work, neighbours, outlineBrushes);
+                OutputMeshCleanup.Plan(brushes, default, work, neighbors, outlineBrushes);
                 OutputMeshCleanup.Outlines(brushes, outlineBrushes, outlines);
                 Assert.That(work.Length, Is.EqualTo(2));
-                Assert.That(work[0].neighbourCount, Is.EqualTo(1), "they touch");
+                Assert.That(work[0].neighborCount, Is.EqualTo(1), "they touch");
                 for (int i = 0; i < work.Length; i++)
-                    work[i] = OutputMeshCleanup.CleanPlanned(work[i], brushes.AsArray(), neighbours.AsArray(), outlines.AsArray());
+                    work[i] = OutputMeshCleanup.CleanPlanned(work[i], brushes.AsArray(), neighbors.AsArray(), outlines.AsArray());
                 OutputMeshCleanup.Finish(brushes, patched, work, default);
                 ref var surface = ref brushes[0].brushRenderBuffer.Value.surfaces[0];
                 var found = false;
@@ -748,36 +748,36 @@ namespace Chisel.Core.Tests
             {
                 foreach (var result in patched)
                     result.Dispose();
-                brushes.Dispose(); work.Dispose(); patched.Dispose(); neighbours.Dispose(); outlineBrushes.Dispose(); foreach (var o in outlines) o.Dispose(); outlines.Dispose();
+                brushes.Dispose(); work.Dispose(); patched.Dispose(); neighbors.Dispose(); outlineBrushes.Dispose(); foreach (var o in outlines) o.Dispose(); outlines.Dispose();
                 first.Dispose(); second.Dispose();
             }
         }
 
-        // A brush within another's bounds, but far from all its surfaces, is not its neighbour: it can't change its outline
+        // A brush within another's bounds, but far from all its surfaces, is not its neighbor: it can't change its outline
         [Test]
-        public void ABrushWithinAnothersBoundsButFarFromItsSurfaces_IsNotItsNeighbour()
+        public void ABrushWithinAnothersBoundsButFarFromItsSurfaces_IsNotItsNeighbor()
         {
             var far    = new float3(10, 10, 0);
             var first  = Brush(-1, new[] { A, B, D }, new[] { far, far + new float3(-2, 0, 0), far + new float3(0, -2, 0) });
             var second = Brush(-1, new[] { new float3(5, 5, 0), new float3(6, 5, 0), new float3(5, 6, 0) });
             var brushes = new NativeList<BrushData>(Allocator.Temp);
             var work    = new NativeList<MeshCleanupWork>(Allocator.Temp);
-            var neighbours = new NativeList<int>(Allocator.Temp);
+            var neighbors = new NativeList<int>(Allocator.Temp);
             var outlineBrushes = new NativeList<int>(Allocator.Temp);
             var outlines = new NativeList<OutputMeshCleanup.BrushOutlines>(Allocator.Temp);
             try
             {
                 brushes.Add(new BrushData { brushRenderBuffer = first });
                 brushes.Add(new BrushData { brushRenderBuffer = second });
-                OutputMeshCleanup.Plan(brushes, default, work, neighbours, outlineBrushes);
+                OutputMeshCleanup.Plan(brushes, default, work, neighbors, outlineBrushes);
                 OutputMeshCleanup.Outlines(brushes, outlineBrushes, outlines);
                 Assert.That(work.Length, Is.EqualTo(2));
-                Assert.That(work[0].neighbourCount, Is.EqualTo(0));
-                Assert.That(work[1].neighbourCount, Is.EqualTo(0));
+                Assert.That(work[0].neighborCount, Is.EqualTo(0));
+                Assert.That(work[1].neighborCount, Is.EqualTo(0));
             }
             finally
             {
-                brushes.Dispose(); work.Dispose(); neighbours.Dispose(); outlineBrushes.Dispose(); foreach (var o in outlines) o.Dispose(); outlines.Dispose();
+                brushes.Dispose(); work.Dispose(); neighbors.Dispose(); outlineBrushes.Dispose(); foreach (var o in outlines) o.Dispose(); outlines.Dispose();
                 first.Dispose(); second.Dispose();
             }
         }
@@ -913,7 +913,7 @@ namespace Chisel.Core.Tests
                 var cleaned = OutputMeshCleanup.Clean(source, unchanged: unchanged);
                 try
                 {
-                    Assert.That(cleaned.IsCreated, Is.True, "the centre is taken out");
+                    Assert.That(cleaned.IsCreated, Is.True, "the center is taken out");
                     Assert.That(unchanged.Length, Is.EqualTo(2));
                     Assert.That(unchanged[0], Is.EqualTo(0ul), "something was taken out of the fan");
                     Assert.That(unchanged[1], Is.Not.EqualTo(0ul), "nothing was taken out of the triangle");
@@ -1007,37 +1007,37 @@ namespace Chisel.Core.Tests
 
         // The cache hands a brush whose buffer is the same what it made before, and forgets a brush it wasn't asked for
         [Test]
-        public void TheCache_KeepsWhatAnUnchangedBrushWasGiven()
+        public void TheCache_ReusesTheResultOfAnUnchangedBrush()
         {
             var source = Brush(-1, kFan);
             var cache  = new NativeParallelHashMap<CompactNodeID, MeshCleanupEntry>(4, Allocator.Persistent);
             var brushes = new NativeList<BrushData>(Allocator.Temp);
             var work    = new NativeList<MeshCleanupWork>(Allocator.Temp);
             var patched = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(Allocator.Temp);
-            var neighbours = new NativeList<int>(Allocator.Temp);
+            var neighbors = new NativeList<int>(Allocator.Temp);
             var outlineBrushes = new NativeList<int>(Allocator.Temp);
             var outlines = new NativeList<OutputMeshCleanup.BrushOutlines>(Allocator.Temp);
             try
             {
                 brushes.Add(new BrushData { brushRenderBuffer = source });
-                OutputMeshCleanup.Plan(brushes, cache, work, neighbours, outlineBrushes);
+                OutputMeshCleanup.Plan(brushes, cache, work, neighbors, outlineBrushes);
                 OutputMeshCleanup.Outlines(brushes, outlineBrushes, outlines);
                 Assert.That(work.Length, Is.EqualTo(1));
                 for (int i = 0; i < work.Length; i++)
-                    work[i] = OutputMeshCleanup.CleanPlanned(work[i], brushes.AsArray(), neighbours.AsArray(), outlines.AsArray());
+                    work[i] = OutputMeshCleanup.CleanPlanned(work[i], brushes.AsArray(), neighbors.AsArray(), outlines.AsArray());
                 OutputMeshCleanup.Finish(brushes, patched, work, cache);
                 var first = brushes[0].brushRenderBuffer;
                 Assert.That(first, Is.Not.EqualTo(source));
 
                 brushes[0] = new BrushData { brushRenderBuffer = source };
-                OutputMeshCleanup.Plan(brushes, cache, work, neighbours, outlineBrushes);
+                OutputMeshCleanup.Plan(brushes, cache, work, neighbors, outlineBrushes);
                 OutputMeshCleanup.Outlines(brushes, outlineBrushes, outlines);
                 Assert.That(work.Length, Is.EqualTo(0), "nothing to do again");
                 Assert.That(brushes[0].brushRenderBuffer, Is.EqualTo(first));
                 OutputMeshCleanup.Finish(brushes, patched, work, cache);
 
                 brushes.Clear();
-                OutputMeshCleanup.Plan(brushes, cache, work, neighbours, outlineBrushes);
+                OutputMeshCleanup.Plan(brushes, cache, work, neighbors, outlineBrushes);
                 OutputMeshCleanup.Outlines(brushes, outlineBrushes, outlines);
                 OutputMeshCleanup.Finish(brushes, patched, work, cache);
                 Assert.That(cache.Count(), Is.EqualTo(0));
@@ -1054,7 +1054,7 @@ namespace Chisel.Core.Tests
                 brushes.Dispose();
                 work.Dispose();
                 patched.Dispose();
-                neighbours.Dispose(); outlineBrushes.Dispose(); foreach (var o in outlines) o.Dispose(); outlines.Dispose();
+                neighbors.Dispose(); outlineBrushes.Dispose(); foreach (var o in outlines) o.Dispose(); outlines.Dispose();
                 source.Dispose();
             }
         }

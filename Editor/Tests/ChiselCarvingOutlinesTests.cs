@@ -192,7 +192,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void WhatIsShown_IsKept()
+        public void WhatIsShown_IsRemembered()
         {
             Show(true, false);
             ChiselEditorSettings.Load();

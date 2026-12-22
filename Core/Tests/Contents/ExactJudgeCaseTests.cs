@@ -204,7 +204,7 @@ namespace Chisel.Core.Tests
 			AssertTheMeshIsWhatTheExactCSGMade(CollapsedCorner2());
 		}
 
-		// Three boxes in a row in one tilted frame, a kilometre and a half from the origin, found by a search for scenes
+		// Three boxes in a row in one tilted frame, a kilometer and a half from the origin, found by a search for scenes
 		// that make the weld act: the mesh lacks a triangle the exact CSG made on the first
 		static ContentsScene TiltedRowFarAway()
 		{
@@ -248,7 +248,7 @@ namespace Chisel.Core.Tests
 			AssertTheMeshIsWhatTheExactCSGMade(TiltedRowFarAway());
 		}
 
-		// Three boxes in a row in one tilted frame, a kilometre and a half from the origin, found by the same search: the
+		// Three boxes in a row in one tilted frame, a kilometer and a half from the origin, found by the same search: the
 		// mesh has a triangle on the second the exact CSG did not make
 		static ContentsScene TiltedRowFarAwayAgain()
 		{

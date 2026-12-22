@@ -34,7 +34,7 @@ namespace Chisel.Editors.Tests
 
         // The runner of the run in progress is left alone
         [Test]
-        public void ARunnerNotDestroyed_IsKept()
+        public void ARunnerNotDestroyed_StaysSubscribed()
         {
             var restoringTestContext = FinishedTestRunners.RestoringTestContext;
             var runner = ScriptableObject.CreateInstance(FinishedTestRunners.RunnerType);

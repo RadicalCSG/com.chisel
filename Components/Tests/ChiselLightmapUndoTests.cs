@@ -114,7 +114,7 @@ namespace Chisel.Components.Tests
 
         // Once the baked lightmaps are made again or cleared, the ones kept are no longer theirs to give back
         [Test]
-        public void ForgottenLightmaps_AreNotGivenBack()
+        public void ClearedLightmaps_AreNotRestored()
         {
             var box = LightmappedBox(out var model);
             Bake(RendererOf(model), 0, kBakedScaleOffset);

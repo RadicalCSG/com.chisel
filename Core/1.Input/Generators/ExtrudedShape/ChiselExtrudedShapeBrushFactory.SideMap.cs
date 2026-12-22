@@ -427,16 +427,16 @@ namespace Chisel.Core
 
             // the surface's own mapping applied to a point of the strip, as it is to a point of a plane
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static float2 Apply(UVMatrix given, float2 point)
+            static float2 Apply(UVMatrix surfaceUV, float2 point)
             {
-                float4 u = given.U, v = given.V;
+                float4 u = surfaceUV.U, v = surfaceUV.V;
                 return new float2(u.x * point.x + u.y * point.y + u.w, v.x * point.x + v.y * point.y + v.w);
             }
 
             // The mapping in a face's plane that gives its corners their places on the strip at place, the surface's own
             // mapping (given) applied to them (UVMatrix.Through). The strip is linear on the face (SideMap), so it is
             // exact at every corner
-            readonly UVMatrix Fitted(UVMatrix given, float4x4 toPlane, ref BrushMeshBlob.Polygon polygon, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
+            readonly UVMatrix Fitted(UVMatrix surfaceUV, float4x4 toPlane, ref BrushMeshBlob.Polygon polygon, in BlobBuilderArray<BrushMeshBlob.HalfEdge> halfEdges,
                                      in BlobBuilderArray<float3> localVertices, int place)
             {
                 var count = polygon.edgeCount;
@@ -446,9 +446,9 @@ namespace Chisel.Core
                 {
                     var corner = localVertices[halfEdges[polygon.firstEdge + i].vertexIndex];
                     onPlane[i] = (double2)math.transform(toPlane, corner).xy;
-                    uvs[i]     = (double2)Apply(given, map.UV(place, step, corner));
+                    uvs[i]     = (double2)Apply(surfaceUV, map.UV(place, step, corner));
                 }
-                return UVMatrix.Through(onPlane, uvs, out var fitted) ? fitted : given;
+                return UVMatrix.Through(onPlane, uvs, out var fitted) ? fitted : surfaceUV;
             }
         }
     }

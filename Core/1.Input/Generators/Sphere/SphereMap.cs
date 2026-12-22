@@ -18,9 +18,9 @@ namespace Chisel.Core
     // Where a sphere's faces are on its texture
     internal struct SphereMap
     {
-        public float3     centre;
+        public float3     center;
         public float3     radius;     // along y negative for a dome built downwards
-        public bool       dome;       // only the half from its centre along y
+        public bool       dome;       // only the half from its center along y
         public DomeLayout layout;     // of a dome
         public bool       fit;        // the texture fits on it once, else it is in units
 
@@ -35,10 +35,10 @@ namespace Chisel.Core
         readonly float Meridian => (Equator + math.abs(radius.y)) * 0.5f;
         readonly bool  Down => dome && radius.y < 0;
 
-        // the direction of a position on the sphere, from its centre, as if it were round
+        // the direction of a position on the sphere, from its center, as if it were round
         public readonly float3 Direction(float3 position)
         {
-            return (position - centre) / math.abs(radius);
+            return (position - center) / math.abs(radius);
         }
 
         public static float Longitude(float3 direction) { return math.atan2(direction.z, direction.x); }
@@ -49,7 +49,7 @@ namespace Chisel.Core
             return layout == DomeLayout.FromAbove && dome ? FromAbove(direction) : Around(direction, faceLongitude);
         }
 
-        // u round it, by its longitude, and v up it, by its latitude, in units at its equator's scale: stretched towards the
+        // u round it, by its longitude, and v up it, by its latitude, in units at its equator's scale: stretched toward the
         // poles and cut where the longitude goes round
         readonly float2 Around(float3 direction, float faceLongitude)
         {
@@ -66,7 +66,7 @@ namespace Chisel.Core
             return new float2(longitude / (math.PI * 2), (latitude + kQuarter) / math.PI) + kFitStart;
         }
 
-        // its top in the middle, and as far from it as it is over the dome: even along it, stretched across it towards its
+        // its top in the middle, and as far from it as it is over the dome: even along it, stretched across it toward its
         // rim, where fitted it touches the texture's edges
         readonly float2 FromAbove(float3 direction)
         {

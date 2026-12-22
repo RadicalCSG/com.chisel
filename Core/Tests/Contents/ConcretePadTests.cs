@@ -29,7 +29,7 @@ namespace Chisel.Core.Tests
 		// its top face: +Y at -25.467500
 		static readonly float4 kTopFace = new float4(+0f, +1f, +0f, -25.4675f);
 
-		static readonly float4[] kNeighbour1 =
+		static readonly float4[] kNeighbor1 =
 		{
 			new float4(+0f, +1f, +0f, -25.08625f),
 			new float4(+0.965965867f, +0f, -0.258669563f, +85.0399165f),
@@ -39,7 +39,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.148435645f, +0f, -0.988922069f, -6.29192715f),
 		};
 
-		static readonly float4[] kNeighbour2 =
+		static readonly float4[] kNeighbor2 =
 		{
 			new float4(+0f, +1f, -0f, -25.08625f),
 			new float4(+0.965973954f, +0f, +0.258639365f, +95.1385409f),
@@ -49,7 +49,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.155691004f, -0f, +0.987805807f, +32.9919113f),
 		};
 
-		static readonly float4[] kNeighbour3 =
+		static readonly float4[] kNeighbor3 =
 		{
 			new float4(+0f, +1f, -0f, -24.62875f),
 			new float4(+0.965948052f, -0f, +0.258736085f, +94.696092f),
@@ -59,7 +59,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.173167881f, -0f, +0.984892322f, +34.2942212f),
 		};
 
-		static readonly float4[] kNeighbour4 =
+		static readonly float4[] kNeighbor4 =
 		{
 			new float4(+0f, +1f, -0f, -24.8575f),
 			new float4(+0.965935975f, +0f, +0.258781167f, +94.916809f),
@@ -69,7 +69,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.173666379f, -0f, +0.984804543f, +34.4864163f),
 		};
 
-		static readonly float4[] kNeighbour5 =
+		static readonly float4[] kNeighbor5 =
 		{
 			new float4(+0f, +1f, +0f, -24.8575f),
 			new float4(+0.965935975f, +0f, -0.258781167f, +84.8139923f),
@@ -79,7 +79,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.173666379f, +0f, -0.984804543f, -3.9603531f),
 		};
 
-		static readonly float4[] kNeighbour6 =
+		static readonly float4[] kNeighbor6 =
 		{
 			new float4(+0f, +1f, +0f, -24.62875f),
 			new float4(+0.965948052f, +0f, -0.258736085f, +84.5950352f),
@@ -89,7 +89,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.173167881f, +0f, -0.984892322f, -4.15597502f),
 		};
 
-		static readonly float4[] kNeighbour7 =
+		static readonly float4[] kNeighbor7 =
 		{
 			new float4(+0f, -1f, +0f, +23.79f),
 			new float4(+0f, +1f, -0f, -24.4f),
@@ -99,7 +99,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.707106781f, +0f, -0.707106781f, -78.9882469f),
 		};
 
-		static readonly float4[] kNeighbour8 =
+		static readonly float4[] kNeighbor8 =
 		{
 			new float4(-0f, -1f, +0f, +23.79f),
 			new float4(+0f, +1f, +0f, -24.4f),
@@ -109,7 +109,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.259973473f, +0f, -0.965615759f, -40.3935641f),
 		};
 
-		static readonly float4[] kNeighbour9 =
+		static readonly float4[] kNeighbor9 =
 		{
 			new float4(+0f, -1f, +0f, +23.79f),
 			new float4(+0f, +1f, +0f, -24.4f),
@@ -119,7 +119,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.259973473f, +0f, -0.965615759f, +10.3532579f),
 		};
 
-		static readonly float4[] kNeighbour10 =
+		static readonly float4[] kNeighbor10 =
 		{
 			new float4(+0f, -1f, -0f, +23.79f),
 			new float4(+0f, +1f, +0f, -24.4f),
@@ -129,7 +129,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.707106781f, +0f, -0.707106781f, +59.0389968f),
 		};
 
-		static readonly float4[] kNeighbour11 =
+		static readonly float4[] kNeighbor11 =
 		{
 			new float4(+0f, -1f, +0f, +23.79f),
 			new float4(+0f, +1f, -0f, -24.4f),
@@ -139,7 +139,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.965615759f, +0f, -0.259973473f, -95.4901138f),
 		};
 
-		static readonly float4[] kNeighbour12 =
+		static readonly float4[] kNeighbor12 =
 		{
 			new float4(+0f, -1f, -0f, +23.79f),
 			new float4(+0f, +1f, +0f, -24.4f),
@@ -149,7 +149,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.965615759f, +0f, +0.259973473f, -85.3407493f),
 		};
 
-		static readonly float4[] kNeighbour13 =
+		static readonly float4[] kNeighbor13 =
 		{
 			new float4(+0f, -1f, +0f, +23.79f),
 			new float4(+0f, +1f, +0f, -24.4f),
@@ -159,7 +159,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.707106781f, +0f, +0.707106781f, -51.3827981f),
 		};
 
-		static readonly float4[] kNeighbour14 =
+		static readonly float4[] kNeighbor14 =
 		{
 			new float4(+0f, -1f, +0f, +23.79f),
 			new float4(-0f, +1f, +0f, -24.4f),
@@ -169,7 +169,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.259973473f, +0f, +0.965615759f, -2.69592492f),
 		};
 
-		static readonly float4[] kNeighbour15 =
+		static readonly float4[] kNeighbor15 =
 		{
 			new float4(+0f, -1f, +0f, +23.79f),
 			new float4(+0f, +1f, +0f, -24.4f),
@@ -179,7 +179,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.259973473f, +0f, +0.965615759f, +48.0508971f),
 		};
 
-		static readonly float4[] kNeighbour16 =
+		static readonly float4[] kNeighbor16 =
 		{
 			new float4(+0f, -1f, +0f, +23.79f),
 			new float4(+0f, +1f, +0f, -24.4f),
@@ -189,7 +189,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.707106781f, +0f, +0.707106781f, +86.6444455f),
 		};
 
-		static readonly float4[] kNeighbour17 =
+		static readonly float4[] kNeighbor17 =
 		{
 			new float4(+0f, -1f, +0f, +23.79f),
 			new float4(+0f, +1f, +0f, -24.4f),
@@ -199,7 +199,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.965615759f, +0f, +0.259973473f, +103.147447f),
 		};
 
-		static readonly float4[] kNeighbour18 =
+		static readonly float4[] kNeighbor18 =
 		{
 			new float4(+0f, -1f, -0f, +23.79f),
 			new float4(+0f, +1f, +0f, -24.4f),
@@ -209,7 +209,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.965615759f, +0f, -0.259973473f, +92.9980823f),
 		};
 
-		static readonly float4[] kNeighbour19 =
+		static readonly float4[] kNeighbor19 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(-0f, +1f, +0f, -26.0775f),
@@ -219,7 +219,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.540757591f, +0f, +0.841178475f, +71.594972f),
 		};
 
-		static readonly float4[] kNeighbour20 =
+		static readonly float4[] kNeighbor20 =
 		{
 			new float4(-0f, -1f, +0f, +25.4675f),
 			new float4(+0f, +1f, +0f, -26.0775f),
@@ -229,7 +229,7 @@ namespace Chisel.Core.Tests
 			new float4(+1f, +0f, -0f, +98.0575f),
 		};
 
-		static readonly float4[] kNeighbour21 =
+		static readonly float4[] kNeighbor21 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(-0f, +1f, +0f, -26.0775f),
@@ -239,7 +239,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.841178475f, +0f, +0.540757591f, +95.0518346f),
 		};
 
-		static readonly float4[] kNeighbour22 =
+		static readonly float4[] kNeighbor22 =
 		{
 			new float4(-0f, -1f, +0f, +25.4675f),
 			new float4(+0f, +1f, +0f, -26.0775f),
@@ -249,7 +249,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +0f, +1f, +19.9775f),
 		};
 
-		static readonly float4[] kNeighbour23 =
+		static readonly float4[] kNeighbor23 =
 		{
 			new float4(+0f, -1f, -0f, +24.4f),
 			new float4(+0f, +1f, +0f, -25.315f),
@@ -259,7 +259,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.965615759f, +0f, -0.259973473f, -95.4901138f),
 		};
 
-		static readonly float4[] kNeighbour24 =
+		static readonly float4[] kNeighbor24 =
 		{
 			new float4(-0f, -1f, +0f, +24.4f),
 			new float4(+0f, +1f, -0f, -25.315f),
@@ -269,7 +269,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.965615759f, +0f, +0.259973473f, -85.3407493f),
 		};
 
-		static readonly float4[] kNeighbour25 =
+		static readonly float4[] kNeighbor25 =
 		{
 			new float4(-0f, -1f, +0f, +24.4f),
 			new float4(+0f, +1f, -0f, -25.315f),
@@ -279,7 +279,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.707106781f, +0f, +0.707106781f, -51.3827981f),
 		};
 
-		static readonly float4[] kNeighbour26 =
+		static readonly float4[] kNeighbor26 =
 		{
 			new float4(+0f, -1f, +0f, +24.4f),
 			new float4(+0f, +1f, +0f, -25.315f),
@@ -289,7 +289,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.259973473f, +0f, +0.965615759f, -2.69592492f),
 		};
 
-		static readonly float4[] kNeighbour27 =
+		static readonly float4[] kNeighbor27 =
 		{
 			new float4(+0f, -1f, -0f, +24.4f),
 			new float4(-0f, +1f, +0f, -25.315f),
@@ -299,7 +299,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.259973473f, +0f, +0.965615759f, +48.0508971f),
 		};
 
-		static readonly float4[] kNeighbour28 =
+		static readonly float4[] kNeighbor28 =
 		{
 			new float4(+0f, -1f, -0f, +24.4f),
 			new float4(-0f, +1f, +0f, -25.315f),
@@ -309,7 +309,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.707106781f, +0f, +0.707106781f, +86.6444455f),
 		};
 
-		static readonly float4[] kNeighbour29 =
+		static readonly float4[] kNeighbor29 =
 		{
 			new float4(-0f, -1f, -0f, +24.4f),
 			new float4(-0f, +1f, +0f, -25.315f),
@@ -319,7 +319,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.965615759f, +0f, +0.259973473f, +103.147447f),
 		};
 
-		static readonly float4[] kNeighbour30 =
+		static readonly float4[] kNeighbor30 =
 		{
 			new float4(-0f, -1f, +0f, +24.4f),
 			new float4(+0f, +1f, +0f, -25.315f),
@@ -329,7 +329,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.965615759f, +0f, -0.259973473f, +92.9980823f),
 		};
 
-		static readonly float4[] kNeighbour31 =
+		static readonly float4[] kNeighbor31 =
 		{
 			new float4(+0f, -1f, +0f, +24.4f),
 			new float4(+0f, +1f, +0f, -25.315f),
@@ -339,7 +339,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.707106781f, +0f, -0.707106781f, +59.0389968f),
 		};
 
-		static readonly float4[] kNeighbour32 =
+		static readonly float4[] kNeighbor32 =
 		{
 			new float4(+0f, -1f, +0f, +24.4f),
 			new float4(+0f, +1f, +0f, -25.315f),
@@ -349,7 +349,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.259973473f, +0f, -0.965615759f, +10.3532579f),
 		};
 
-		static readonly float4[] kNeighbour33 =
+		static readonly float4[] kNeighbor33 =
 		{
 			new float4(+0f, -1f, +0f, +24.4f),
 			new float4(+0f, +1f, +0f, -25.315f),
@@ -359,7 +359,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.259973473f, +0f, -0.965615759f, -40.3935641f),
 		};
 
-		static readonly float4[] kNeighbour34 =
+		static readonly float4[] kNeighbor34 =
 		{
 			new float4(+0f, -1f, -0f, +24.4f),
 			new float4(+0f, +1f, +0f, -25.315f),
@@ -369,7 +369,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.707106781f, +0f, -0.707106781f, -78.9882469f),
 		};
 
-		static readonly float4[] kNeighbour35 =
+		static readonly float4[] kNeighbor35 =
 		{
 			new float4(-0.862578431f, +0f, +0.505923365f, -71.4302668f),
 			new float4(+0f, -1f, -0f, +24.4f),
@@ -380,7 +380,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -29.89f),
 		};
 
-		static readonly float4[] kNeighbour36 =
+		static readonly float4[] kNeighbor36 =
 		{
 			new float4(-0.499992958f, +0f, +0.866029469f, -29.0152437f),
 			new float4(+0f, -1f, -0f, +24.4f),
@@ -391,7 +391,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -29.89f),
 		};
 
-		static readonly float4[] kNeighbour37 =
+		static readonly float4[] kNeighbor37 =
 		{
 			new float4(+0.499992958f, +0f, +0.866029469f, +68.5824609f),
 			new float4(-0f, -1f, +0f, +24.4f),
@@ -402,7 +402,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -29.89f),
 		};
 
-		static readonly float4[] kNeighbour38 =
+		static readonly float4[] kNeighbor38 =
 		{
 			new float4(+0.866029469f, +0f, +0.499992958f, +97.162522f),
 			new float4(-0f, -1f, +0f, +24.4f),
@@ -413,7 +413,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -29.89f),
 		};
 
-		static readonly float4[] kNeighbour39 =
+		static readonly float4[] kNeighbor39 =
 		{
 			new float4(+0.866034677f, +0f, -0.499983937f, +77.6434765f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -424,7 +424,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -29.89f),
 		};
 
-		static readonly float4[] kNeighbour40 =
+		static readonly float4[] kNeighbor40 =
 		{
 			new float4(+0.499992958f, +0f, -0.866029469f, +34.7721241f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -435,7 +435,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -29.89f),
 		};
 
-		static readonly float4[] kNeighbour41 =
+		static readonly float4[] kNeighbor41 =
 		{
 			new float4(+0f, +0f, -1f, -16.6415625f),
 			new float4(+0.991600411f, +0f, +0.129339184f, +98.4789491f),
@@ -446,7 +446,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, -1f, +0f, +24.4f),
 		};
 
-		static readonly float4[] kNeighbour42 =
+		static readonly float4[] kNeighbor42 =
 		{
 			new float4(-0.499977333f, +0f, -0.86603849f, -62.8236605f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -457,7 +457,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, -0f, -29.89f),
 		};
 
-		static readonly float4[] kNeighbour43 =
+		static readonly float4[] kNeighbor43 =
 		{
 			new float4(-0.862481839f, +0f, -0.506088013f, -91.1753923f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -468,7 +468,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -29.89f),
 		};
 
-		static readonly float4[] kNeighbour44 =
+		static readonly float4[] kNeighbor44 =
 		{
 			new float4(+0f, +0f, +1f, +22.3984375f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -481,7 +481,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -25.62f),
 		};
 
-		static readonly float4[] kNeighbour45 =
+		static readonly float4[] kNeighbor45 =
 		{
 			new float4(+0f, +0f, +1f, +22.3984375f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -490,7 +490,7 @@ namespace Chisel.Core.Tests
 			new float4(+1f, +0f, +0f, +97.9621875f),
 		};
 
-		static readonly float4[] kNeighbour46 =
+		static readonly float4[] kNeighbor46 =
 		{
 			new float4(+0f, -0f, +1f, +22.3984375f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -499,7 +499,7 @@ namespace Chisel.Core.Tests
 			new float4(-1f, +0f, +0f, -97.2378125f),
 		};
 
-		static readonly float4[] kNeighbour47 =
+		static readonly float4[] kNeighbor47 =
 		{
 			new float4(+1f, +0f, +0f, +100.478437f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -512,7 +512,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, -0f, -25.62f),
 		};
 
-		static readonly float4[] kNeighbour48 =
+		static readonly float4[] kNeighbor48 =
 		{
 			new float4(+1f, +0f, +0f, +100.478437f),
 			new float4(-0f, -1f, -0f, +24.4f),
@@ -521,7 +521,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +0f, +1f, +19.8821875f),
 		};
 
-		static readonly float4[] kNeighbour49 =
+		static readonly float4[] kNeighbor49 =
 		{
 			new float4(+1f, +0f, +0f, +100.478437f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -530,7 +530,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +0f, -1f, -19.1578125f),
 		};
 
-		static readonly float4[] kNeighbour50 =
+		static readonly float4[] kNeighbor50 =
 		{
 			new float4(+0f, +1f, +0f, -28.975f),
 			new float4(+0.9701425f, +0f, +0.242535625f, +95.7215351f),
@@ -540,7 +540,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +0f, -1f, -18.4525f),
 		};
 
-		static readonly float4[] kNeighbour51 =
+		static readonly float4[] kNeighbor51 =
 		{
 			new float4(+0f, +1f, +0f, -28.975f),
 			new float4(+0.9701425f, +0f, -0.242535625f, +86.2529443f),
@@ -550,7 +550,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, -0f, +1f, +20.5875f),
 		};
 
-		static readonly float4[] kNeighbour52 =
+		static readonly float4[] kNeighbor52 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(+0.695081302f, +0f, -0.71893114f, +50.0733608f),
@@ -560,7 +560,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour53 =
+		static readonly float4[] kNeighbor53 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(+0.242535625f, +0f, -0.9701425f, +1.03562712f),
@@ -570,7 +570,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour54 =
+		static readonly float4[] kNeighbor54 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(-0.242535625f, -0f, -0.9701425f, -46.3073269f),
@@ -580,7 +580,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour55 =
+		static readonly float4[] kNeighbor55 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(-0.695081302f, -0f, -0.71893114f, -85.5791f),
@@ -590,7 +590,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour56 =
+		static readonly float4[] kNeighbor56 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(-0.9701425f, -0f, -0.242535625f, -103.118872f),
@@ -600,7 +600,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour57 =
+		static readonly float4[] kNeighbor57 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(-0.9701425f, +0f, +0.242535625f, -93.6502809f),
@@ -610,7 +610,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour58 =
+		static readonly float4[] kNeighbor58 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(-0.718885524f, +0f, +0.69512848f, -60.3038613f),
@@ -620,7 +620,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour59 =
+		static readonly float4[] kNeighbor59 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(-0.242535625f, +0f, +0.9701425f, -8.43296368f),
@@ -630,7 +630,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour60 =
+		static readonly float4[] kNeighbor60 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(+0.242535625f, +0f, +0.9701425f, +38.9099903f),
@@ -640,7 +640,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour61 =
+		static readonly float4[] kNeighbor61 =
 		{
 			new float4(+0f, -1f, +0f, +25.4675f),
 			new float4(+0.695128307f, +0f, +0.718885691f, +78.1562334f),
@@ -650,7 +650,7 @@ namespace Chisel.Core.Tests
 			new float4(+0f, +1f, +0f, -26.0775f),
 		};
 
-		static readonly float4[] kNeighbour62 =
+		static readonly float4[] kNeighbor62 =
 		{
 			new float4(+0f, +1f, -0f, -25.01f),
 			new float4(-0f, -1f, +0f, +24.4f),
@@ -660,7 +660,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.707106781f, +0f, +0.707106781f, -48.7273912f),
 		};
 
-		static readonly float4[] kNeighbour63 =
+		static readonly float4[] kNeighbor63 =
 		{
 			new float4(-0f, +1f, +0f, -25.01f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -670,7 +670,7 @@ namespace Chisel.Core.Tests
 			new float4(+0.707106781f, +0f, +0.707106781f, +89.2998525f),
 		};
 
-		static readonly float4[] kNeighbour64 =
+		static readonly float4[] kNeighbor64 =
 		{
 			new float4(+0f, +1f, +0f, -25.01f),
 			new float4(+0f, -1f, -0f, +24.4f),
@@ -680,7 +680,7 @@ namespace Chisel.Core.Tests
 			new float4(-0.707106781f, +0f, -0.707106781f, -76.3328399f),
 		};
 
-		static readonly float4[] kNeighbour65 =
+		static readonly float4[] kNeighbor65 =
 		{
 			new float4(+0f, +1f, +0f, -25.01f),
 			new float4(+0f, -1f, +0f, +24.4f),
@@ -691,10 +691,10 @@ namespace Chisel.Core.Tests
 		};
 
 		// the ones that rest on the face
-		static readonly float4[][] kResting = { kNeighbour19, kNeighbour20, kNeighbour21, kNeighbour22, kNeighbour50, kNeighbour51, kNeighbour52, kNeighbour53, kNeighbour54, kNeighbour55, kNeighbour56, kNeighbour57, kNeighbour58, kNeighbour59, kNeighbour60, kNeighbour61 };
+		static readonly float4[][] kResting = { kNeighbor19, kNeighbor20, kNeighbor21, kNeighbor22, kNeighbor50, kNeighbor51, kNeighbor52, kNeighbor53, kNeighbor54, kNeighbor55, kNeighbor56, kNeighbor57, kNeighbor58, kNeighbor59, kNeighbor60, kNeighbor61 };
 		// everything that shares the pad's volume
-		internal static readonly float4[][] kNeighbourhood = { kNeighbour1, kNeighbour2, kNeighbour3, kNeighbour4, kNeighbour5, kNeighbour6, kNeighbour7, kNeighbour8, kNeighbour9, kNeighbour10, kNeighbour11, kNeighbour12, kNeighbour13, kNeighbour14, kNeighbour15, kNeighbour16, kNeighbour17, kNeighbour18, kNeighbour19, kNeighbour20, kNeighbour21, kNeighbour22, kNeighbour23, kNeighbour24, kNeighbour25, kNeighbour26, kNeighbour27, kNeighbour28, kNeighbour29, kNeighbour30, kNeighbour31, kNeighbour32, kNeighbour33, kNeighbour34, kNeighbour35, kNeighbour36, kNeighbour37, kNeighbour38, kNeighbour39, kNeighbour40, kNeighbour41, kNeighbour42, kNeighbour43, kNeighbour44, kNeighbour45, kNeighbour46, kNeighbour47, kNeighbour48, kNeighbour49, kNeighbour50, kNeighbour51, kNeighbour52, kNeighbour53, kNeighbour54, kNeighbour55, kNeighbour56, kNeighbour57, kNeighbour58, kNeighbour59, kNeighbour60, kNeighbour61, kNeighbour62, kNeighbour63, kNeighbour64, kNeighbour65 };
-		internal static readonly string[] kNeighbourhoodNames = { "detail 3982", "detail 3984", "detail 3986", "detail 3988", "detail 3990", "detail 3992", "detail 4054", "detail 4055", "detail 4056", "detail 4057", "detail 4058", "detail 4059", "detail 4060", "detail 4061", "detail 4062", "detail 4063", "detail 4064", "detail 4065", "detail 4312", "detail 4314", "detail 4315", "detail 4317", "detail 4839", "detail 4840", "detail 4841", "detail 4842", "detail 4843", "detail 4844", "detail 4845", "detail 4846", "detail 4847", "detail 4848", "detail 4849", "detail 4850", "detail 4861", "detail 4862", "detail 4863", "detail 4864", "detail 4866", "detail 4867", "detail 4868", "detail 4869", "detail 4870", "detail 4871", "detail 4872", "detail 4873", "detail 4874", "detail 4875", "detail 4876", "detail 4894", "detail 4897", "detail 4898", "detail 4905", "detail 4906", "detail 4911", "detail 4914", "detail 4921", "detail 4925", "detail 4926", "detail 4930", "detail 4934", "detail 5188", "detail 5191", "detail 5193", "detail 5195" };
+		internal static readonly float4[][] kNeighborhood = { kNeighbor1, kNeighbor2, kNeighbor3, kNeighbor4, kNeighbor5, kNeighbor6, kNeighbor7, kNeighbor8, kNeighbor9, kNeighbor10, kNeighbor11, kNeighbor12, kNeighbor13, kNeighbor14, kNeighbor15, kNeighbor16, kNeighbor17, kNeighbor18, kNeighbor19, kNeighbor20, kNeighbor21, kNeighbor22, kNeighbor23, kNeighbor24, kNeighbor25, kNeighbor26, kNeighbor27, kNeighbor28, kNeighbor29, kNeighbor30, kNeighbor31, kNeighbor32, kNeighbor33, kNeighbor34, kNeighbor35, kNeighbor36, kNeighbor37, kNeighbor38, kNeighbor39, kNeighbor40, kNeighbor41, kNeighbor42, kNeighbor43, kNeighbor44, kNeighbor45, kNeighbor46, kNeighbor47, kNeighbor48, kNeighbor49, kNeighbor50, kNeighbor51, kNeighbor52, kNeighbor53, kNeighbor54, kNeighbor55, kNeighbor56, kNeighbor57, kNeighbor58, kNeighbor59, kNeighbor60, kNeighbor61, kNeighbor62, kNeighbor63, kNeighbor64, kNeighbor65 };
+		internal static readonly string[] kNeighborhoodNames = { "detail 3982", "detail 3984", "detail 3986", "detail 3988", "detail 3990", "detail 3992", "detail 4054", "detail 4055", "detail 4056", "detail 4057", "detail 4058", "detail 4059", "detail 4060", "detail 4061", "detail 4062", "detail 4063", "detail 4064", "detail 4065", "detail 4312", "detail 4314", "detail 4315", "detail 4317", "detail 4839", "detail 4840", "detail 4841", "detail 4842", "detail 4843", "detail 4844", "detail 4845", "detail 4846", "detail 4847", "detail 4848", "detail 4849", "detail 4850", "detail 4861", "detail 4862", "detail 4863", "detail 4864", "detail 4866", "detail 4867", "detail 4868", "detail 4869", "detail 4870", "detail 4871", "detail 4872", "detail 4873", "detail 4874", "detail 4875", "detail 4876", "detail 4894", "detail 4897", "detail 4898", "detail 4905", "detail 4906", "detail 4911", "detail 4914", "detail 4921", "detail 4925", "detail 4926", "detail 4930", "detail 4934", "detail 5188", "detail 5191", "detail 5193", "detail 5195" };
 		internal static readonly float4[] kPadPlanes = kPad;
 		internal static readonly float4 kTop = kTopFace;
 
@@ -730,7 +730,7 @@ namespace Chisel.Core.Tests
 		{
 			var scene = new ContentsScene().Add(ContentsSceneNode.Brush(kPad, name: "pad 4838"));
 			for (int i = 0; i < others.Length; i++)
-				scene.Add(ContentsSceneNode.Brush(others[i], name: kNeighbourhoodNames[i]));
+				scene.Add(ContentsSceneNode.Brush(others[i], name: kNeighborhoodNames[i]));
 			return scene;
 		}
 
@@ -766,16 +766,16 @@ namespace Chisel.Core.Tests
 		[Test]
 		public void APadWithOneBrushRestingOnItAndOnePassingThrough_KeepsTheRestOfItsTopFace()
 		{
-			var area = MeasureTopFace(PadWith(kNeighbour19, kNeighbour37), "the shrunk pair");
+			var area = MeasureTopFace(PadWith(kNeighbor19, kNeighbor37), "the shrunk pair");
 			AssertArea(area, 45.792030, 0.965841,
 					   $"the pad's top face is {area:0.00} m2 of the 45.79 m2 that nothing covers");
 		}
 
 		// Every brush that shares the pad's volume
 		[Test]
-		public void ThePadInItsNeighbourhood_KeepsTheConcreteNothingCovers()
+		public void ThePadInItsNeighborhood_KeepsTheConcreteNothingCovers()
 		{
-			var area = MeasureTopFace(PadWith(kNeighbourhood), "the map's own neighbourhood");
+			var area = MeasureTopFace(PadWith(kNeighborhood), "the map's own neighborhood");
 			AssertArea(area, 34.464447, 0.739289,
 					   $"the pad's top face is {area:0.00} m2 of the 34.46 m2 that nothing covers");
 		}

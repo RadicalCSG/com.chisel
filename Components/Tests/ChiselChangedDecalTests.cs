@@ -134,7 +134,7 @@ namespace Chisel.Components.Tests
             return decal;
         }
 
-        static (ChiselDecalInstance[] decals, int[] sequences, ChiselDecalTarget[] targets, float2[] outlines) GivenTo(ChiselModelComponent model)
+        static (ChiselDecalInstance[] decals, int[] sequences, ChiselDecalTarget[] targets, float2[] outlines) DecalsOf(ChiselModelComponent model)
         {
             var data = ChiselTreeLookup.Value[model.Node];
             data.lastJobHandle.Complete();
@@ -145,16 +145,16 @@ namespace Chisel.Components.Tests
         void AssertAsLookedAtAgain(string what)
         {
             var models = new[] { model, otherModel };
-            var given  = Array.ConvertAll(models, GivenTo);
+            var decalsBefore  = Array.ConvertAll(models, DecalsOf);
             ChiselDecalManager.SetDirty();
             ChiselDecalManager.Update();
             for (int i = 0; i < models.Length; i++)
             {
-                var again = GivenTo(models[i]);
-                Assert.That(given[i].decals, Is.EqualTo(again.decals), $"{what}: the decals of {models[i].name}");
-                Assert.That(given[i].sequences, Is.EqualTo(again.sequences), $"{what}: how they stack");
-                Assert.That(given[i].targets, Is.EqualTo(again.targets), $"{what}: what they are limited to");
-                Assert.That(given[i].outlines, Is.EqualTo(again.outlines), $"{what}: their outlines");
+                var again = DecalsOf(models[i]);
+                Assert.That(decalsBefore[i].decals, Is.EqualTo(again.decals), $"{what}: the decals of {models[i].name}");
+                Assert.That(decalsBefore[i].sequences, Is.EqualTo(again.sequences), $"{what}: how they stack");
+                Assert.That(decalsBefore[i].targets, Is.EqualTo(again.targets), $"{what}: what they are limited to");
+                Assert.That(decalsBefore[i].outlines, Is.EqualTo(again.outlines), $"{what}: their outlines");
             }
         }
 
@@ -263,7 +263,7 @@ namespace Chisel.Components.Tests
             polygon.SetTargets(new[] { new ChiselDecalSurfaceTarget { brush = floor, surfaceIndex = 0 } });
             Update();
             var (lookedAt, change) = kSurfaceChanges[name];
-            var before = GivenTo(model).decals;
+            var before = DecalsOf(model).decals;
             change(this);
             var most = 0;
             for (int i = 0; i < 3; i++)
@@ -277,7 +277,7 @@ namespace Chisel.Components.Tests
             AssertAsLookedAtAgain(name);
             // the change is one the decals show; a disabled brush leaves them where they are, and the model's own space stays
             if (name.Contains("moved") && name != "another brush moved" && name != "model moved")
-                Assert.That(GivenTo(model).decals, Is.Not.EqualTo(before), "the decals moved");
+                Assert.That(DecalsOf(model).decals, Is.Not.EqualTo(before), "the decals moved");
         }
 
         // a trim on every step leaves out the steps whose faces aren't drawn, which another brush decides
@@ -294,7 +294,7 @@ namespace Chisel.Components.Tests
             trim.SetTargets(targets);
             Update();
             AssertAsLookedAtAgain("on every step");
-            int Pieces() => Array.FindAll(GivenTo(model).decals, d => ChiselTrimDecals.DecalEntityID(d.entityID) == EntityId.ToULong(trim.GetEntityId())).Length;
+            int Pieces() => Array.FindAll(DecalsOf(model).decals, d => ChiselTrimDecals.DecalEntityID(d.entityID) == EntityId.ToULong(trim.GetEntityId())).Length;
             var pieces = Pieces();
             // over the upper half of the stairs, whose origin is in their middle
             Move(step, stairs.transform.localPosition - step.transform.localPosition);
@@ -337,7 +337,7 @@ namespace Chisel.Components.Tests
             decalMaterial.GetMetadataOfType<ChiselSurfaceMetadata>().replaceSurface = false;
             ChiselDecalManager.RefreshMaterials();
             ChiselDecalManager.Update();
-            foreach (var decal in GivenTo(model).decals)
+            foreach (var decal in DecalsOf(model).decals)
             {
                 if (decal.entityID == EntityId.ToULong(box.GetEntityId()) || decal.entityID == EntityId.ToULong(outside.GetEntityId()))
                     Assert.That(decal.settings.transparent, Is.True);

@@ -5,11 +5,11 @@ using Unity.Mathematics;
 
 namespace Chisel.Core.Tests
 {
-	// An update keeps the last update's compact tree while the hierarchy's structure and the number of contents are the
-	// same (BuildCompactTreeJob): the tree it keeps must be what building it gives
+	// An update reuses the last update's compact tree while the hierarchy's structure and the number of contents are the
+	// same (BuildCompactTreeJob): the tree it reuses must be what building it gives
 	[TestFixture]
 	[Category("Contents")]
-	public class CompactTreeKeepTests
+	public class CompactTreeReuseTests
 	{
 		const int kWater = 3;
 
@@ -46,15 +46,15 @@ namespace Chisel.Core.Tests
 		// CompactTreeMismatch, a failure the harness throws on), one with the tree built every update
 		sealed class Pair : IDisposable
 		{
-			public ContentsTreeHarness kept;
+			public ContentsTreeHarness reused;
 			public ContentsTreeHarness built;
 
 			public Pair()
 			{
 				try
 				{
-					kept = ContentsTreeHarness.Build(Scene(), captureExact: false);
-					Update(kept, true, "first update");
+					reused = ContentsTreeHarness.Build(Scene(), captureExact: false);
+					Update(reused, true, "first update");
 					built = ContentsTreeHarness.Build(Scene(), captureExact: false);
 					Update(built, false, "first update");
 					AssertSameTriangles("first update");
@@ -69,37 +69,37 @@ namespace Chisel.Core.Tests
 			// Makes the same edit to both and updates them, each on its own; whether the kept one kept its tree
 			public bool Edit(Action<ContentsTreeHarness> edit, string what)
 			{
-				edit(kept);
-				bool reusedTree = Update(kept, true, what);
+				edit(reused);
+				bool reusedTree = Update(reused, true, what);
 				edit(built);
 				Update(built, false, what);
 				AssertSameTriangles(what);
 				return reusedTree;
 			}
 
-			static bool Update(ContentsTreeHarness harness, bool keep, string what)
+			static bool Update(ContentsTreeHarness harness, bool reuse, string what)
 			{
-				var keepTree = CompactHierarchyManager.KeepCompactTree;
+				var reuseBefore = CompactHierarchyManager.ReuseCompactTree;
 				var verify   = CompactHierarchyManager.VerifyReusedCompactTree;
 				try
 				{
-					CompactHierarchyManager.KeepCompactTree       = keep;
-					CompactHierarchyManager.VerifyReusedCompactTree = keep;
+					CompactHierarchyManager.ReuseCompactTree       = reuse;
+					CompactHierarchyManager.VerifyReusedCompactTree = reuse;
 					harness.Update();
-					if (!keep)
-						Assert.That(Stat(ExactCSGStat.CompactTreesReused), Is.Zero, $"{what}: kept while switched off");
+					if (!reuse)
+						Assert.That(Stat(ExactCSGStat.CompactTreesReused), Is.Zero, $"{what}: reused while switched off");
 					return Stat(ExactCSGStat.CompactTreesReused) > 0;
 				}
 				finally
 				{
-					CompactHierarchyManager.KeepCompactTree       = keepTree;
+					CompactHierarchyManager.ReuseCompactTree       = reuseBefore;
 					CompactHierarchyManager.VerifyReusedCompactTree = verify;
 				}
 			}
 
 			void AssertSameTriangles(string what)
 			{
-				var a = kept.Triangles;
+				var a = reused.Triangles;
 				var b = built.Triangles;
 				Assert.That(a.Count, Is.EqualTo(b.Count), $"{what}: triangle count");
 				for (int i = 0; i < a.Count; i++)
@@ -108,7 +108,7 @@ namespace Chisel.Core.Tests
 
 			public void Dispose()
 			{
-				kept?.Dispose();
+				reused?.Dispose();
 				built?.Dispose();
 			}
 		}
@@ -152,8 +152,8 @@ namespace Chisel.Core.Tests
 
 		static void Moved(Pair pair, string what)
 		{
-			Assert.That(pair.Edit(h => Shift(h, "post 1", new float3(0, 0.25f, 0)), $"{what}, then post 1 up"), Is.True, $"{what}, then post 1 up: the tree was not kept");
-			Assert.That(pair.Edit(h => Shift(h, "post 1", new float3(0, -0.25f, 0)), $"{what}, then post 1 down"), Is.True, $"{what}, then post 1 down: the tree was not kept");
+			Assert.That(pair.Edit(h => Shift(h, "post 1", new float3(0, 0.25f, 0)), $"{what}, then post 1 up"), Is.True, $"{what}, then post 1 up: the tree was not reused");
+			Assert.That(pair.Edit(h => Shift(h, "post 1", new float3(0, -0.25f, 0)), $"{what}, then post 1 down"), Is.True, $"{what}, then post 1 down: the tree was not reused");
 		}
 
 		[Test]
@@ -161,7 +161,7 @@ namespace Chisel.Core.Tests
 		{
 			using var pair = new Pair();
 			Moved(pair, "nothing changed");
-			Assert.That(pair.Edit(h => Shift(h, "block", new float3(0.25f, 0, 0)), "block moved"), Is.True, "block moved: the tree was not kept");
+			Assert.That(pair.Edit(h => Shift(h, "block", new float3(0.25f, 0, 0)), "block moved"), Is.True, "block moved: the tree was not reused");
 		}
 
 		[TestCase("hole", CSGOperationType.Additive)]
@@ -173,7 +173,7 @@ namespace Chisel.Core.Tests
 		{
 			using var pair = new Pair();
 			Moved(pair, "before");
-			Assert.That(pair.Edit(h => h.SetOperation(Named(h, name), operation), $"{name} made {operation}"), Is.False, $"{name} made {operation}: the tree was kept");
+			Assert.That(pair.Edit(h => h.SetOperation(Named(h, name), operation), $"{name} made {operation}"), Is.False, $"{name} made {operation}: the tree was reused");
 			Moved(pair, $"{name} made {operation}");
 		}
 
@@ -181,28 +181,28 @@ namespace Chisel.Core.Tests
 		public void ContentsChanged_BuildsTheTreeAgain()
 		{
 			using var pair = new Pair();
-			Assert.That(pair.Edit(h => h.SetContents(Named(h, "post 2"), kWater), "post 2 made water"), Is.False, "post 2 made water: the tree was kept");
+			Assert.That(pair.Edit(h => h.SetContents(Named(h, "post 2"), kWater), "post 2 made water"), Is.False, "post 2 made water: the tree was reused");
 			Moved(pair, "post 2 made water");
-			Assert.That(pair.Edit(h => h.SetContents(Named(h, "water"), 0), "water made solid"), Is.False, "water made solid: the tree was kept");
+			Assert.That(pair.Edit(h => h.SetContents(Named(h, "water"), 0), "water made solid"), Is.False, "water made solid: the tree was reused");
 		}
 
 		[Test]
 		public void BrushesReordered_BuildsTheTreeAgain()
 		{
 			using var pair = new Pair();
-			Assert.That(pair.Edit(h => h.Move(Named(h, "hole"), null, 0), "hole moved first"), Is.False, "hole moved first: the tree was kept");
+			Assert.That(pair.Edit(h => h.Move(Named(h, "hole"), null, 0), "hole moved first"), Is.False, "hole moved first: the tree was reused");
 			Moved(pair, "hole moved first");
-			Assert.That(pair.Edit(h => h.Move(Named(h, "post 3"), null, h.Scene.roots.Count - 1), "post 3 moved last"), Is.False, "post 3 moved last: the tree was kept");
+			Assert.That(pair.Edit(h => h.Move(Named(h, "post 3"), null, h.Scene.roots.Count - 1), "post 3 moved last"), Is.False, "post 3 moved last: the tree was reused");
 		}
 
 		[Test]
 		public void BrushesMovedIntoAndOutOfComposites_BuildsTheTreeAgain()
 		{
 			using var pair = new Pair();
-			Assert.That(pair.Edit(h => h.Move(Named(h, "post 2"), Named(h, "group"), 0), "post 2 moved into group"), Is.False, "post 2 moved into group: the tree was kept");
+			Assert.That(pair.Edit(h => h.Move(Named(h, "post 2"), Named(h, "group"), 0), "post 2 moved into group"), Is.False, "post 2 moved into group: the tree was reused");
 			Moved(pair, "post 2 moved into group");
-			Assert.That(pair.Edit(h => h.Move(Named(h, "block"), Named(h, "group"), 1), "block moved into group"), Is.False, "block moved into group: the tree was kept");
-			Assert.That(pair.Edit(h => h.Move(Named(h, "post 2"), null, 2), "post 2 moved out of group"), Is.False, "post 2 moved out of group: the tree was kept");
+			Assert.That(pair.Edit(h => h.Move(Named(h, "block"), Named(h, "group"), 1), "block moved into group"), Is.False, "block moved into group: the tree was reused");
+			Assert.That(pair.Edit(h => h.Move(Named(h, "post 2"), null, 2), "post 2 moved out of group"), Is.False, "post 2 moved out of group: the tree was reused");
 			Moved(pair, "post 2 moved out of group");
 		}
 
@@ -210,14 +210,14 @@ namespace Chisel.Core.Tests
 		public void BrushesAndCompositesAddedAndRemoved_BuildsTheTreeAgain()
 		{
 			using var pair = new Pair();
-			Assert.That(pair.Edit(h => h.Remove(Named(h, "post 3"), destroy: true), "post 3 removed"), Is.False, "post 3 removed: the tree was kept");
+			Assert.That(pair.Edit(h => h.Remove(Named(h, "post 3"), destroy: true), "post 3 removed"), Is.False, "post 3 removed: the tree was reused");
 			Moved(pair, "post 3 removed");
-			Assert.That(pair.Edit(h => h.Insert(null, 2, Box(new float3(2.5f, 0, 1), new float3(4.5f, 1, 2.5f), "added")), "a box added"), Is.False, "a box added: the tree was kept");
+			Assert.That(pair.Edit(h => h.Insert(null, 2, Box(new float3(2.5f, 0, 1), new float3(4.5f, 1, 2.5f), "added")), "a box added"), Is.False, "a box added: the tree was reused");
 			Moved(pair, "a box added");
-			Assert.That(pair.Edit(h => h.Insert(Named(h, "group"), 0, Box(new float3(6, 0, 3), new float3(7, 1, 4), "inside")), "a box added to group"), Is.False, "a box added to group: the tree was kept");
-			Assert.That(pair.Edit(h => h.Remove(Named(h, "keeps"), destroy: false), "keeps detached"), Is.False, "keeps detached: the tree was kept");
+			Assert.That(pair.Edit(h => h.Insert(Named(h, "group"), 0, Box(new float3(6, 0, 3), new float3(7, 1, 4), "inside")), "a box added to group"), Is.False, "a box added to group: the tree was reused");
+			Assert.That(pair.Edit(h => h.Remove(Named(h, "keeps"), destroy: false), "keeps detached"), Is.False, "keeps detached: the tree was reused");
 			Moved(pair, "keeps detached");
-			Assert.That(pair.Edit(h => h.Remove(Named(h, "keeper"), destroy: true), "keeper removed"), Is.False, "keeper removed: the tree was kept");
+			Assert.That(pair.Edit(h => h.Remove(Named(h, "keeper"), destroy: true), "keeper removed"), Is.False, "keeper removed: the tree was reused");
 			Moved(pair, "keeper removed");
 		}
 
@@ -265,10 +265,10 @@ namespace Chisel.Core.Tests
 		public void StatesSetAsGeneratorsSetThem_KeepTheTreeOnlyWhenTheyAreTheSame()
 		{
 			using var pair = new Pair();
-			Assert.That(pair.Edit(h => { SetState(h, "post 1", CSGOperationType.Additive, 0); Shift(h, "post 2", new float3(0, 0.25f, 0)); }, "post 1 given the state it has"), Is.True, "post 1 given the state it has: the tree was not kept");
-			Assert.That(pair.Edit(h => SetState(h, "post 1", CSGOperationType.Subtractive, 0), "post 1 made subtractive"), Is.False, "post 1 made subtractive: the tree was kept");
+			Assert.That(pair.Edit(h => { SetState(h, "post 1", CSGOperationType.Additive, 0); Shift(h, "post 2", new float3(0, 0.25f, 0)); }, "post 1 given the state it has"), Is.True, "post 1 given the state it has: the tree was not reused");
+			Assert.That(pair.Edit(h => SetState(h, "post 1", CSGOperationType.Subtractive, 0), "post 1 made subtractive"), Is.False, "post 1 made subtractive: the tree was reused");
 			Moved(pair, "post 1 made subtractive");
-			Assert.That(pair.Edit(h => SetState(h, "post 1", CSGOperationType.Subtractive, kWater), "post 1 made water"), Is.False, "post 1 made water: the tree was kept");
+			Assert.That(pair.Edit(h => SetState(h, "post 1", CSGOperationType.Subtractive, kWater), "post 1 made water"), Is.False, "post 1 made water: the tree was reused");
 			Moved(pair, "post 1 made water");
 		}
 
@@ -276,8 +276,8 @@ namespace Chisel.Core.Tests
 		public void NodesAttachedAsGeneratorsAttachThem_KeepTheTreeOnlyWhenTheyMoved()
 		{
 			using var pair = new Pair();
-			Assert.That(pair.Edit(h => { AttachRootChildrenAt(h, 0); Shift(h, "post 2", new float3(0, 0.25f, 0)); }, "every node attached where it is"), Is.True, "every node attached where it is: the tree was not kept");
-			Assert.That(pair.Edit(h => AttachRootChildrenAt(h, 5), "the hole attached first"), Is.False, "the hole attached first: the tree was kept");
+			Assert.That(pair.Edit(h => { AttachRootChildrenAt(h, 0); Shift(h, "post 2", new float3(0, 0.25f, 0)); }, "every node attached where it is"), Is.True, "every node attached where it is: the tree was not reused");
+			Assert.That(pair.Edit(h => AttachRootChildrenAt(h, 5), "the hole attached first"), Is.False, "the hole attached first: the tree was reused");
 			Moved(pair, "the hole attached first");
 		}
 
@@ -287,14 +287,14 @@ namespace Chisel.Core.Tests
 		{
 			using var pair = new Pair();
 			var detached = new Dictionary<ContentsTreeHarness, ContentsSceneNode>();
-			Assert.That(pair.Edit(h => { detached[h] = Named(h, "post 3"); h.Remove(detached[h], destroy: false); }, "post 3 detached"), Is.False, "post 3 detached: the tree was kept");
+			Assert.That(pair.Edit(h => { detached[h] = Named(h, "post 3"); h.Remove(detached[h], destroy: false); }, "post 3 detached"), Is.False, "post 3 detached: the tree was reused");
 			Moved(pair, "post 3 detached");
 			Assert.That(pair.Edit(h =>
 			{
 				var group = Named(h, "group");
 				((CSGTreeBranch)h.TreeNodeOf(group)).Insert(0, h.TreeNodeOf(detached[h]));
 				group.children.Insert(0, detached[h]);
-			}, "post 3 attached to group"), Is.False, "post 3 attached to group: the tree was kept");
+			}, "post 3 attached to group"), Is.False, "post 3 attached to group: the tree was reused");
 			Moved(pair, "post 3 attached to group");
 		}
 
@@ -341,22 +341,22 @@ namespace Chisel.Core.Tests
 
 		// Trees that kept their compact tree and built new ones: every tree goes with them
 		[Test]
-		public void TreesThatKeptTheirCompactTree_LeaveNothingAllocatedWhenDestroyed()
+		public void TreesThatReusedTheirCompactTree_LeaveNothingAllocatedWhenDestroyed()
 		{
 			void Round()
 			{
 				using var harness = ContentsTreeHarness.Build(Scene(), captureExact: false);
 				harness.Update();
-				int kept = 0;
+				int reusedCount = 0;
 				for (int step = 0; step < 4; step++)
 				{
 					if (step == 2)
 						harness.SetOperation(Named(harness, "post 2"), CSGOperationType.Subtractive);
 					Shift(harness, "post 1", new float3(0, step % 2 == 0 ? 0.25f : -0.25f, 0));
 					harness.Update();
-					kept += Stat(ExactCSGStat.CompactTreesReused);
+					reusedCount += Stat(ExactCSGStat.CompactTreesReused);
 				}
-				Assert.That(kept, Is.GreaterThan(0), "no compact tree was kept");
+				Assert.That(reusedCount, Is.GreaterThan(0), "no compact tree was reused");
 			}
 
 			// the caches that grow once are made first

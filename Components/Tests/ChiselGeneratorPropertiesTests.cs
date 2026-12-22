@@ -178,7 +178,7 @@ namespace Chisel.Components.Tests
 
         // an elliptical torus's depth is its own; a round one's is its width
         [Test]
-        public void TorusOuterDiameterZ_IsKeptWhenElliptical()
+        public void TorusOuterDiameterZ_IsPreservedWhenElliptical()
         {
             var torus = Generator<ChiselTorusComponent>();
             torus.OuterDiameterZ = 2.5f;

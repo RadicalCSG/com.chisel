@@ -16,8 +16,8 @@ namespace Chisel.Components
 #endif
     public static class ChiselPaintManager
     {
-        // a generator whose paint a tree has: which tree, and the generator's space in its model's as the paint was given in
-        struct Given
+        // a generator whose paint a tree has: which tree, and the generator's space in its model's as the paint was applied in
+        struct AppliedPaint
         {
             public ulong     entityID;
             public CSGTree   tree;
@@ -27,7 +27,7 @@ namespace Chisel.Components
         static bool s_All = true;
         static int  s_ClearCount;
         static readonly HashSet<ChiselGeneratorComponent>             s_Changed = new();
-        static readonly Dictionary<ChiselGeneratorComponent, Given>   s_Given   = new();
+        static readonly Dictionary<ChiselGeneratorComponent, AppliedPaint>   s_Applied   = new();
         static readonly HashSet<ChiselGeneratorComponent>             s_Work    = new();
 
         /// <summary>Every generator's paint is looked at again (what shaders take may have changed)</summary>
@@ -40,7 +40,7 @@ namespace Chisel.Components
         {
             s_Changed.RemoveWhere(generator => generator == null);
             s_Work.Clear();
-            s_GivenNow.Clear();
+            s_AppliedSinceBuild.Clear();
             s_All = true;
         }
 
@@ -48,7 +48,7 @@ namespace Chisel.Components
         public static void SetDirty(ChiselGeneratorComponent generator)
         {
             // only one with paint, or whose paint a tree has (it may have lost it): no other generator is held on to
-            if (generator && (generator.SurfacePaint.Count > 0 || s_Given.ContainsKey(generator)))
+            if (generator && (generator.SurfacePaint.Count > 0 || s_Applied.ContainsKey(generator)))
                 s_Changed.Add(generator);
         }
 
@@ -61,17 +61,17 @@ namespace Chisel.Components
         {
             ChiselPaintMaterials.Update();
 
-            // every tree was released, and their paint with them: all of it is given again
+            // every tree was released, and their paint with them: all of it is applied again
             if (s_ClearCount != CompactHierarchyManager.ClearCount)
             {
                 s_ClearCount = CompactHierarchyManager.ClearCount;
-                s_Given.Clear();
+                s_Applied.Clear();
                 s_All = true;
             }
 
             s_Work.Clear();
             // the painted generators that moved, are in another tree, or are gone
-            foreach (var entry in s_Given)
+            foreach (var entry in s_Applied)
             {
                 var generator = entry.Key;
                 var model = generator ? generator.hierarchyItem?.Model : null;
@@ -82,7 +82,7 @@ namespace Chisel.Components
             {
                 foreach (var generator in Object.FindObjectsByType<ChiselGeneratorComponent>(FindObjectsInactive.Exclude))
                 {
-                    if (generator.SurfacePaint.Count > 0 && !s_Given.ContainsKey(generator))
+                    if (generator.SurfacePaint.Count > 0 && !s_Applied.ContainsKey(generator))
                         s_Work.Add(generator);
                 }
                 s_All = false;
@@ -92,22 +92,22 @@ namespace Chisel.Components
 
             foreach (var generator in s_Work)
                 Apply(generator);
-            s_GivenNow.UnionWith(s_Work);
+            s_AppliedSinceBuild.UnionWith(s_Work);
             s_Work.Clear();
         }
 
-        // the generators given since the last trees were built: the build may have given them new shapes
-        static readonly HashSet<ChiselGeneratorComponent> s_GivenNow = new();
+        // the generators whose paint was applied since the last trees were built: the build may have given them new shapes
+        static readonly HashSet<ChiselGeneratorComponent> s_AppliedSinceBuild = new();
 
         /// <summary>
-        /// After the trees were built: grows the grids of the generators given since the last build that no longer cover
-        /// their surfaces, as the generators only get their new shapes then. True when any did; their paint is given
+        /// After the trees were built: grows the grids of the generators whose paint was applied since the last build that no longer cover
+        /// their surfaces, as the generators only get their new shapes then. True when any did; their paint is applied
         /// again at the next <see cref="Update"/>.
         /// </summary>
         public static bool GridsGrew()
         {
             var grew = false;
-            foreach (var generator in s_GivenNow)
+            foreach (var generator in s_AppliedSinceBuild)
             {
                 if (!generator || generator.SurfacePaint.Count == 0 || !ChiselPaintBrush.Refit(generator))
                     continue;
@@ -117,31 +117,31 @@ namespace Chisel.Components
 #endif
                 grew = true;
             }
-            s_GivenNow.Clear();
+            s_AppliedSinceBuild.Clear();
             return grew;
         }
 
-        // The generator's paint given to its model's tree, and taken from the tree it was in before
+        // The generator's paint applied to its model's tree, and taken from the tree it was in before
         static void Apply(ChiselGeneratorComponent generator)
         {
-            s_Given.TryGetValue(generator, out var before);
-            var given = s_Given.ContainsKey(generator);
+            s_Applied.TryGetValue(generator, out var before);
+            var wasApplied = s_Applied.ContainsKey(generator);
             var model = generator ? generator.hierarchyItem?.Model : null;
             if (!generator || !generator.isActiveAndEnabled || !model || !model.Node.Valid || generator.SurfacePaint.Count == 0)
             {
-                if (given)
+                if (wasApplied)
                 {
                     // built again without it, if it is still there
                     if (before.tree.Valid && before.tree.SetPaint(before.entityID, default, default) != ChiselPaintChange.None && generator)
                         SetBrushesDirty(generator.TopTreeNode);
-                    s_Given.Remove(generator);
+                    s_Applied.Remove(generator);
                 }
                 return;
             }
 
             var entityID = EntityId.ToULong(generator.GetEntityId());
             var tree     = model.Node;
-            if (given && (before.tree != tree || before.entityID != entityID) && before.tree.Valid)
+            if (wasApplied && (before.tree != tree || before.entityID != entityID) && before.tree.Valid)
                 before.tree.SetPaint(before.entityID, default, default);
 
             ChiselPaintBrush.Respace(generator);
@@ -191,7 +191,7 @@ namespace Chisel.Components
                 NativeArray<float>.Copy(paint.values, 0, values, v, valuesUsed);
                 v += valuesUsed;
             }
-            s_Given[generator] = new Given { entityID = entityID, tree = tree, space = space };
+            s_Applied[generator] = new AppliedPaint { entityID = entityID, tree = tree, space = space };
             // the brushes of a generator whose grids changed are built again, with them; new values on the same grids only
             // have the meshes copied again
             if (tree.SetPaint(entityID, layers, values) == ChiselPaintChange.Grids)

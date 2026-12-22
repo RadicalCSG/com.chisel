@@ -158,7 +158,7 @@ namespace Chisel.Components.Tests
             var firstChanged = 0;
             while (firstChanged < after.Count && firstChanged < before.Count && after[firstChanged].mesh == before[firstChanged].mesh)
                 firstChanged++;
-            var keptAfterAChange = 0;
+            var unchangedAfterAChange = 0;
             for (int i = 0; i < after.Count; i++)
             {
                 var (brush, mesh) = after[i];
@@ -166,10 +166,10 @@ namespace Chisel.Components.Tests
                 {
                     Assert.That(brush, Is.EqualTo(nodeOf[mesh]), $"brush {i}, with the same mesh as before");
                     if (i > firstChanged)
-                        keptAfterAChange++;
+                        unchangedAfterAChange++;
                 }
             }
-            Assume.That(keptAfterAChange, Is.GreaterThan(0), "brushes with the same mesh as before after one that changed");
+            Assume.That(unchangedAfterAChange, Is.GreaterThan(0), "brushes with the same mesh as before after one that changed");
 
             // in build order: as the generator has them built afresh
             extruded.enabled = false;

@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Chisel.Editors
 {
     // The project's folders, each ticked while the Surface Browser shows it, with how many materials it holds. A folder
-    // hidden through its parent is unticked and can only be shown through its parent; one without materials is greyed
+    // hidden through its parent is unticked and can only be shown through its parent; one without materials is grayed
     sealed class ChiselHiddenFoldersTreeView : TreeView<int>
     {
         sealed class FolderItem : TreeViewItem<int>
@@ -72,7 +72,7 @@ namespace Chisel.Editors
                 }
             }
 
-            // one without materials is greyed, but can still be hidden
+            // one without materials is grayed, but can still be hidden
             var prev = GUI.color;
             if (item.materials == 0) GUI.color = new Color(prev.r, prev.g, prev.b, 0.45f);
             GUI.Label(new Rect(toggleRect.xMax + 2, rect.y, rect.xMax - toggleRect.xMax - 50, rect.height), new GUIContent(item.displayName, item.path));

@@ -161,12 +161,12 @@ namespace Chisel.Core.Tests
 			}
 		}
 
-		// The concrete pad among its 65 neighbours, 99 m from the origin (ConcretePadTests): the judge has to see its top
+		// The concrete pad among its 65 neighbors, 99 m from the origin (ConcretePadTests): the judge has to see its top
 		// face there too, where brushes rest on it within a float's noise.
 		[Test]
-		public void ATriangleMissingFromThePadsTopAmongItsNeighbours_IsAHole()
+		public void ATriangleMissingFromThePadsTopAmongItsNeighbors_IsAHole()
 		{
-			using (var harness = BuildAndUpdate(ConcretePadTests.BuildPadWith(ConcretePadTests.kNeighbourhood)))
+			using (var harness = BuildAndUpdate(ConcretePadTests.BuildPadWith(ConcretePadTests.kNeighborhood)))
 			{
 				var control = Judge(harness);
 				Assert.That(control, Is.Empty, "before anything is planted: " + Describe(control));
@@ -215,7 +215,7 @@ namespace Chisel.Core.Tests
 			}
 		}
 
-		// The same with the point a centimetre off the edge covers something else: what the cleanup recorded is reported
+		// The same with the point a centimeter off the edge covers something else: what the cleanup recorded is reported
 		[Test]
 		public void ATriangleSplitAtAPointOffItsEdge_IsReported()
 		{
@@ -306,8 +306,8 @@ namespace Chisel.Core.Tests
 		}
 
 		[Test]
-		public void APlaneOverTheWorkBudget_IsListedAsNotJudged([Values("edge pairs", "slab crossings", "judgement's edge pairs",
-																		 "judgement's slab crossings")] string kind)
+		public void APlaneOverTheWorkBudget_IsListedAsNotJudged([Values("edge pairs", "slab crossings", "judgment's edge pairs",
+																		 "judgment's slab crossings")] string kind)
 		{
 			using (var harness = BuildAndUpdate(GapScene()))
 			{
@@ -319,8 +319,8 @@ namespace Chisel.Core.Tests
 				{
 					case "edge pairs":                 budget.edgePairs = 0; break;
 					case "slab crossings":             budget.slabCrossings = 0; break;
-					case "judgement's edge pairs":     budget.totalEdgePairs = 0; break;
-					case "judgement's slab crossings": budget.totalSlabCrossings = 0; break;
+					case "judgment's edge pairs":     budget.totalEdgePairs = 0; break;
+					case "judgment's slab crossings": budget.totalSlabCrossings = 0; break;
 				}
 				var mismatches = ExactJudge.FindMismatches(harness, 100, out int judged, out var unexamined, budget);
 				Assert.That(unexamined, Is.Not.Empty, $"no room for {kind}, and every plane was judged anyway");

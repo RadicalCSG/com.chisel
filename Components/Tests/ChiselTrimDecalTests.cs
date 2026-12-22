@@ -152,7 +152,7 @@ namespace Chisel.Components.Tests
 
         const double kTolerance = 1e-4;
 
-        // A 2 m box: the trim on the edge between its top and its +x side, 1 m high, so half a metre on each
+        // A 2 m box: the trim on the edge between its top and its +x side, 1 m high, so half a meter on each
         [Test]
         public void ATrimOnABoxsEdge_LiesHalfOnEachSurface()
         {
@@ -160,8 +160,8 @@ namespace Chisel.Components.Tests
             var box = Box(model, new float3(-1, -1, -1), new float3(1, 1, 1));
             Trim(model, box, SurfaceFacing(box, new float3(0, 1, 0)), box, SurfaceFacing(box, new float3(1, 0, 0)));
             var triangles = DecalTriangles(model);
-            Assert.That(AreaFacing(triangles, new float3(0, 1, 0)), Is.EqualTo(1.0).Within(kTolerance), "2 m along the edge, half a metre into the top");
-            Assert.That(AreaFacing(triangles, new float3(1, 0, 0)), Is.EqualTo(1.0).Within(kTolerance), "and half a metre down the side");
+            Assert.That(AreaFacing(triangles, new float3(0, 1, 0)), Is.EqualTo(1.0).Within(kTolerance), "2 m along the edge, half a meter into the top");
+            Assert.That(AreaFacing(triangles, new float3(1, 0, 0)), Is.EqualTo(1.0).Within(kTolerance), "and half a meter down the side");
         }
 
         // The image's v is 0.5 on the edge, 0 half its height into the first surface, 1 half its height into the second
@@ -194,7 +194,7 @@ namespace Chisel.Components.Tests
             decal.TrimMirror = true;
             Update();
             var triangles = DecalTriangles(model);
-            Assert.That(AreaFacing(triangles, new float3(1, 0, 0)), Is.EqualTo(1.0).Within(kTolerance), "still half a metre down the side");
+            Assert.That(AreaFacing(triangles, new float3(1, 0, 0)), Is.EqualTo(1.0).Within(kTolerance), "still half a meter down the side");
             foreach (var t in triangles)
             {
                 foreach (var (p, uv) in new[] { (t.a, t.uvA), (t.b, t.uvB), (t.c, t.uvC) })
@@ -350,7 +350,7 @@ namespace Chisel.Components.Tests
             }
         }
 
-        // Brushes side by side that are nearly flush (one a few millimetres higher, or tilted a fraction of a degree): the
+        // Brushes side by side that are nearly flush (one a few millimeters higher, or tilted a fraction of a degree): the
         // trim still lies across their seam
         [TestCase(0.003f, 0f)]
         [TestCase(0f, 0.2f)]
@@ -370,7 +370,7 @@ namespace Chisel.Components.Tests
             Assert.That(model.Node.GetDecalCount(), Is.GreaterThan(0), "and it is drawn");
         }
 
-        // A and B flush, C overlapping B by a metre with its top in the same plane: the seam is C's edge on B's top, and the
+        // A and B flush, C overlapping B by a meter with its top in the same plane: the seam is C's edge on B's top, and the
         // trim lies across it, B's half on the part of B that shows
         [Test]
         public void ATrimOnTheSeamOfOverlappingBrushes_LiesAcrossIt()
@@ -388,7 +388,7 @@ namespace Chisel.Components.Tests
             for (int h = 0; h < halves.Count; h++)
             {
                 var into = math.mul(halves[h].decal.decalToTree, new float4(0, 1, 0, 0)).x;
-                Assert.That(h % 2 == 0 ? into < -0.9f : into > 0.9f, Is.True, "B's half towards B, C's into C");
+                Assert.That(h % 2 == 0 ? into < -0.9f : into > 0.9f, Is.True, "B's half toward B, C's into C");
             }
             Assert.That(model.Node.GetDecalCount(), Is.GreaterThan(0), "and it is drawn");
         }
@@ -516,8 +516,8 @@ namespace Chisel.Components.Tests
         }
 
         // A chain round the foot of a wall that stands across the seam of two floor brushes, each edge given: the floor
-        // band is the 3 x 3 square less the wall's 2 x 2, once (the corners mitred, nothing drawn twice, nothing missing),
-        // and the wall band half a metre up all four sides
+        // band is the 3 x 3 square less the wall's 2 x 2, once (the corners miterd, nothing drawn twice, nothing missing),
+        // and the wall band half a meter up all four sides
         [Test]
         public void AChainRoundAWallsFoot_AcrossTwoFloorBrushes_DrawsEachCornerOnce()
         {
@@ -547,11 +547,11 @@ namespace Chisel.Components.Tests
                 else                          wallArea  += triangle.area;
             }
             Assert.That(floorArea, Is.EqualTo(5).Within(1e-3), "the floor band round the wall, each corner once");
-            Assert.That(wallArea,  Is.EqualTo(4).Within(1e-3), "half a metre up each of the wall's four sides");
+            Assert.That(wallArea,  Is.EqualTo(4).Within(1e-3), "half a meter up each of the wall's four sides");
         }
 
         // Two walls that overlap at a corner: each wall's foot runs past the corner, inside the other. A chain round the
-        // corner ends both edges where they cross, and mitres them there
+        // corner ends both edges where they cross, and miters them there
         [TestCase(1f, 1f)]
         [TestCase(3f, 0.25f)]
         public void AChainRoundACornerWhereWallsOverlap_EndsBothEdgesAtTheCorner(float thickness, float imageSize)
@@ -576,8 +576,8 @@ namespace Chisel.Components.Tests
             Assert.That(halves.Count, Is.EqualTo(4), "two edges, two halves each");
             Assert.That(halves[0].decal.settings.size.x, Is.EqualTo(3).Within(1e-4f), "the first wall's foot up to the corner, not into the other wall");
             Assert.That(halves[2].decal.settings.size.x, Is.EqualTo(3).Within(1e-4f), "the second wall's foot from the corner");
-            Assert.That(math.abs(halves[0].decal.settings.endSlant.y), Is.GreaterThan(0.5f), "the floor half of the first edge mitred at the corner");
-            Assert.That(math.abs(halves[2].decal.settings.endSlant.x), Is.GreaterThan(0.5f), "the floor half of the second edge mitred at the corner");
+            Assert.That(math.abs(halves[0].decal.settings.endSlant.y), Is.GreaterThan(0.5f), "the floor half of the first edge miterd at the corner");
+            Assert.That(math.abs(halves[2].decal.settings.endSlant.x), Is.GreaterThan(0.5f), "the floor half of the second edge miterd at the corner");
         }
 
         // C overlapping both A and B: picking C's edge on A's stretch and again on B's gives the same edge twice. It is added
@@ -609,10 +609,10 @@ namespace Chisel.Components.Tests
             Assert.That(halves[0].decal.settings.size.x, Is.EqualTo(8).Within(1e-4f), "C's whole edge, along A and B");
         }
 
-        // A seam on a floor turning a corner (all four halves in one plane): each half is mitred with the next edge's half on
+        // A seam on a floor turning a corner (all four halves in one plane): each half is miterd with the next edge's half on
         // its own side, so at a right angle every cut is 45 degrees and nothing overlaps
         [Test]
-        public void AChainAlongAFloorSeam_MitresEachSideWithItsOwnSide()
+        public void AChainAlongAFloorSeam_MitersEachSideWithItsOwnSide()
         {
             var model = Model();
             var floor = Box(model, new float3(-6, -1, -6), new float3(6, 0, 6));
@@ -754,7 +754,7 @@ namespace Chisel.Components.Tests
             created.Add(decalMaterial);
         }
 
-        // Round corners: a chain of edges round the top of a box, mitred where they meet on the top, the image running on
+        // Round corners: a chain of edges round the top of a box, miterd where they meet on the top, the image running on
         ChiselDecalComponent TrimRoundTheTop(ChiselModelComponent model, ChiselBoxComponent box)
         {
             var top = SurfaceFacing(box, new float3(0, 1, 0));
@@ -771,17 +771,17 @@ namespace Chisel.Components.Tests
             return decal;
         }
 
-        // A 2 m box's top, framed half a metre deep: 4 m2 less the 1 m2 middle, each corner once (overlapping square ends
-        // would draw 4 m2); each side half a metre down
+        // A 2 m box's top, framed half a meter deep: 4 m2 less the 1 m2 middle, each corner once (overlapping square ends
+        // would draw 4 m2); each side half a meter down
         [Test]
-        public void ATrimRoundCorners_IsMitredWhereItsEdgesMeet()
+        public void ATrimRoundCorners_IsMiterdWhereItsEdgesMeet()
         {
             var model = Model();
             var box = Box(model, new float3(-1, -1, -1), new float3(1, 1, 1));
             TrimRoundTheTop(model, box).SurfaceOffset = 0;
             Update();
             var triangles = DecalTriangles(model);
-            Assert.That(AreaFacing(triangles, new float3(0, 1, 0)), Is.EqualTo(3.0).Within(kTolerance), "a mitred frame on the top");
+            Assert.That(AreaFacing(triangles, new float3(0, 1, 0)), Is.EqualTo(3.0).Within(kTolerance), "a miterd frame on the top");
             foreach (var side in new[] { new float3(1, 0, 0), new float3(0, 0, 1), new float3(-1, 0, 0), new float3(0, 0, -1) })
                 Assert.That(AreaFacing(triangles, side), Is.EqualTo(1.0).Within(kTolerance), $"the side facing {side}");
         }
@@ -901,8 +901,8 @@ namespace Chisel.Components.Tests
             var wall  = Box(model, new float3(-1, 0, -0.25f), new float3(1, 2, 0.25f));
             Trim(model, floor, SurfaceFacing(floor, new float3(0, 1, 0)), wall, SurfaceFacing(wall, new float3(0, 0, 1)));
             var triangles = DecalTriangles(model);
-            Assert.That(AreaFacing(triangles, new float3(0, 1, 0)), Is.EqualTo(1.0).Within(kTolerance), "the wall's 2 m along the floor, half a metre into it");
-            Assert.That(AreaFacing(triangles, new float3(0, 0, 1)), Is.EqualTo(1.0).Within(kTolerance), "and half a metre up the wall");
+            Assert.That(AreaFacing(triangles, new float3(0, 1, 0)), Is.EqualTo(1.0).Within(kTolerance), "the wall's 2 m along the floor, half a meter into it");
+            Assert.That(AreaFacing(triangles, new float3(0, 0, 1)), Is.EqualTo(1.0).Within(kTolerance), "and half a meter up the wall");
         }
 
         // Its transform stays on its edge (y = 1, x = 1 here), nearest to where it was put
@@ -930,7 +930,7 @@ namespace Chisel.Components.Tests
             box.Max = new float3(1, 1, 3);
             ChiselNodeHierarchyManager.Update();
             ChiselModelManager.Instance.UpdateModels();
-            Assert.That(AreaFacing(DecalTriangles(model), new float3(0, 1, 0)), Is.EqualTo(2.0).Within(kTolerance), "4 m along the edge, half a metre into the top");
+            Assert.That(AreaFacing(DecalTriangles(model), new float3(0, 1, 0)), Is.EqualTo(2.0).Within(kTolerance), "4 m along the edge, half a meter into the top");
         }
 
         // Single: one image at its length, round the decal's position, kept on the edge and its length near the end
@@ -944,7 +944,7 @@ namespace Chisel.Components.Tests
             decal.Size = new Vector3(0.5f, 1, 1);
             decal.transform.position = new Vector3(1, 1, 0.25f);
             Update();
-            Assert.That(AreaFacing(DecalTriangles(model), new float3(0, 1, 0)), Is.EqualTo(0.25).Within(kTolerance), "half a metre of the edge, half a metre into the top");
+            Assert.That(AreaFacing(DecalTriangles(model), new float3(0, 1, 0)), Is.EqualTo(0.25).Within(kTolerance), "half a meter of the edge, half a meter into the top");
             Assert.That(ZRange(DecalTriangles(model)), Is.EqualTo(new Vector2(0, 0.5f)).Using(Vector2EqualityComparer.Instance));
 
             decal.transform.position = new Vector3(1, 1, 0.9f);

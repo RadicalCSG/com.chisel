@@ -35,7 +35,7 @@ namespace Chisel.Editors.Tests
 
         // Kept per user in the project, where source control doesn't take it: Unity's UserSettings folder
         [Test]
-        public void TheFavoritesAndRecentlyUsed_AreKeptInTheProjectsUserSettings()
+        public void TheFavoritesAndRecentlyUsed_AreSavedInTheProjectsUserSettings()
         {
             Assert.That(ChiselSurfaceBrowserPrefs.kStoragePath, Does.StartWith("UserSettings/"));
 
@@ -66,7 +66,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void WhatTheFileHolds_IsKeptOverThePreferences()
+        public void WhatTheFileHolds_WinsOverThePreferences()
         {
             ChiselSurfaceBrowserPrefs.SetFavorite(favoriteA, true);
             EditorPrefs.SetString(ChiselSurfaceBrowserPrefs.PreferenceKeys[0], favoriteB);

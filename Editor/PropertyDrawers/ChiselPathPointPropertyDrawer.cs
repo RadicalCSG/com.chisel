@@ -12,9 +12,9 @@ namespace Chisel.Editors
     {
         const string kSegmentsArray = "." + nameof(ChiselPath.segments) + ".Array.data[";
 
-        static readonly GUIContent kTangentInContent  = new("Tangent In",  "From the point towards the one before it: the curve comes in along it");
-        static readonly GUIContent kTangentOutContent = new("Tangent Out", "From the point towards the one after it: the curve goes on along it");
-        static readonly GUIContent kTangentModeContent = new("Tangent Mode", "How the curve goes through the point: straight (Linear), smooth through its neighbours (Auto Smooth), or along tangents of its own");
+        static readonly GUIContent kTangentInContent  = new("Tangent In",  "From the point toward the one before it: the curve comes in along it");
+        static readonly GUIContent kTangentOutContent = new("Tangent Out", "From the point toward the one after it: the curve goes on along it");
+        static readonly GUIContent kTangentModeContent = new("Tangent Mode", "How the curve goes through the point: straight (Linear), smooth through its neighbors (Auto Smooth), or along tangents of its own");
 
         static bool HasOwnTangents(SerializedProperty point)
         {

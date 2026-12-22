@@ -163,7 +163,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void ItsSegments_AreKeptInRange()
+        public void ItsSegments_StayInRange()
         {
             var sphere = Sphere(new float3(1), 0);
             sphere.Validate();
@@ -184,7 +184,7 @@ namespace Chisel.Core.Tests
             var sphere   = Sphere(new float3(2), segments);
             var lines = new List<Vector3>();
             if (dome) BrushMeshFactory.GetCubeSphereLines(settings.Cube, 0, settings.CubeRadius, lines);
-            else      BrushMeshFactory.GetCubeSphereLines(sphere.Cube, sphere.CubeCentre, sphere.CubeRadius, lines);
+            else      BrushMeshFactory.GetCubeSphereLines(sphere.Cube, sphere.CubeCenter, sphere.CubeRadius, lines);
             var faces = dome ? OfBrush(settings) : OfBrush(sphere);
             var edges = new List<(float3, float3)>();
             foreach (var face in faces)

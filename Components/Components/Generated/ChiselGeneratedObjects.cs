@@ -593,9 +593,9 @@ namespace Chisel.Components
                 var missing = false;
                 for (int k = 0; k < reusedCount; k++)
                 {
-                    var kept  = meshUpdates.meshUpdatesReused[k];
-                    var query = RendererQuery((int)kept.objectIndex);
-                    if (!existing.Remove((query, kept.surfaceParameter, kept.chunk), out var renderable) || !renderable.HasGeometry)
+                    var reused  = meshUpdates.meshUpdatesReused[k];
+                    var query = RendererQuery((int)reused.objectIndex);
+                    if (!existing.Remove((query, reused.surfaceParameter, reused.chunk), out var renderable) || !renderable.HasGeometry)
                     {
                         missing = true;
                         renderable?.Destroy();
@@ -661,8 +661,8 @@ namespace Chisel.Components
                 var missing   = false;
                 for (int k = 0; k < reusedCount; k++)
                 {
-                    var kept = meshUpdates.meshUpdatesReusedDebugVisualizations[k];
-                    if (!existing.Remove(((int)kept.objectIndex, kept.chunk), out var renderable) || !renderable.HasGeometry)
+                    var reused = meshUpdates.meshUpdatesReusedDebugVisualizations[k];
+                    if (!existing.Remove(((int)reused.objectIndex, reused.chunk), out var renderable) || !renderable.HasGeometry)
                     {
                         missing = true;
                         renderable?.Destroy();

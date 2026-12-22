@@ -66,7 +66,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void EveryTree_IsGiven_InTheOrderOfItsHierarchy_AndADestroyedOneIsNot()
+        public void EveryTree_IsListed_InTheOrderOfItsHierarchy_AndADestroyedOneIsNot()
         {
             var first     = Tree();
             var destroyed = Tree();
@@ -76,14 +76,14 @@ namespace Chisel.Core.Tests
 
             CompactHierarchyManager.GetAllTrees(all);
 
-            var given = new List<CSGTree>(all.AsArray());
-            Assert.That(given, Is.EqualTo(EveryHierarchyTree()));
-            Assert.That(given, Has.Member(first).And.Member(last));
-            Assert.That(given.Exists(tree => tree.NodeID == gone), Is.False, "the destroyed tree");
+            var listed = new List<CSGTree>(all.AsArray());
+            Assert.That(listed, Is.EqualTo(EveryHierarchyTree()));
+            Assert.That(listed, Has.Member(first).And.Member(last));
+            Assert.That(listed.Exists(tree => tree.NodeID == gone), Is.False, "the destroyed tree");
         }
 
         [Test]
-        public void TheTreesThatNeedAnUpdate_AreGiven_InTheirOrder()
+        public void TheTreesThatNeedAnUpdate_AreListed_InTheirOrder()
         {
             var a = Tree(); var b = Tree(); var c = Tree();
             SetNeedsUpdate(a, true);
@@ -111,17 +111,17 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void ADestroyedTree_IsNotGiven_EvenWhenItWasFlagged()
+        public void ADestroyedTree_IsNotListed_EvenWhenItWasFlagged()
         {
-            var kept = Tree(); var destroyed = Tree();
-            SetNeedsUpdate(kept, true);
+            var remaining = Tree(); var destroyed = Tree();
+            SetNeedsUpdate(remaining, true);
             SetNeedsUpdate(destroyed, true);
-            all.Add(kept); all.Add(destroyed);
+            all.Add(remaining); all.Add(destroyed);
             Assert.That(destroyed.Destroy(), Is.True);
 
             CompactHierarchyManager.GetTreesNeedingUpdate(all, rebuildAll: false, needing);
 
-            Assert.That(new List<CSGTree>(needing.AsArray()), Is.EqualTo(new[] { kept }));
+            Assert.That(new List<CSGTree>(needing.AsArray()), Is.EqualTo(new[] { remaining }));
         }
     }
 }

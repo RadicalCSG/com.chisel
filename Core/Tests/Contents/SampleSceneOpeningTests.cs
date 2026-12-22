@@ -8,7 +8,7 @@ namespace Chisel.Core.Tests
 	[Category("Contents")]
 	public class SampleSceneOpeningTests
 	{
-		// Nothing may be drawn with its centre strictly inside the box: the opening's inside, kept clear of its walls
+		// Nothing may be drawn with its center strictly inside the box: the opening's inside, kept clear of its walls
 		static void AssertNothingDrawnIn(ContentsScene scene, float3 min, float3 max, string what)
 		{
 			using (var harness = ContentsTreeHarness.Build(scene))

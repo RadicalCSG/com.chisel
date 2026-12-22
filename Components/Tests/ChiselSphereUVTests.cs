@@ -63,12 +63,12 @@ namespace Chisel.Components.Tests
                 for (int i = 0; i < vertices.Length; i++) { positions.Add(vertices[i]); uvs.Add(meshUVs[i]); }
             }
             Assert.That(positions, Is.Not.Empty);
-            var centre = new float3(0, diameter.y * 0.5f, 0);
+            var center = new float3(0, diameter.y * 0.5f, 0);
 
             var largest = 0.0f; where = "";
             for (int i = 0; i < positions.Count; i++)
             {
-                var offset = positions[i] - centre;
+                var offset = positions[i] - center;
                 var latitude  = math.degrees(math.atan2(offset.y / (diameter.y * 0.5f), math.length(offset.xz) / (diameter.x * 0.5f)));
                 var longitude = math.degrees(math.atan2(offset.z, offset.x));
                 if (math.abs(latitude) > 89 || math.abs(longitude) > 150)

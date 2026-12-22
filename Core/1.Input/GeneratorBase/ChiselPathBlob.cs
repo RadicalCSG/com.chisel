@@ -231,7 +231,7 @@ namespace Chisel.Core
             return math.normalize(new quaternion(new float4(math.cross(from, to), w)));
         }
 
-        /// <summary>A segment is curved when either point at its ends has a tangent towards the other</summary>
+        /// <summary>A segment is curved when either point at its ends has a tangent toward the other</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool IsCurved(in Point a, in Point b)
         {

@@ -71,7 +71,7 @@ namespace Chisel.Core.Tests
             {
                 var center = box.GetPolygonCenter(p);
                 Assert.That(math.length(center), Is.EqualTo(1f).Within(1e-4f),
-                            $"polygon {p} center {center} should be one unit from the box centre");
+                            $"polygon {p} center {center} should be one unit from the box center");
             }
         }
 

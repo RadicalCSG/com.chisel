@@ -363,8 +363,8 @@ namespace Chisel.Core
 
                 // The cut failed: keep the piece with the points where the volume crosses its edges (so the cut piece
                 // across an edge still meets it), and draw the decal over it instead of in its place
-                var kept = new PieceSink { list = (UnsafeList<DecalPiece>*)UnsafeUtility.AddressOf(ref nextPieces), insideOwner = piece.owner };
-                if (!DecalClipping.KeepWithEdgePoints(*volume, piece, ref kept))
+                var uncut = new PieceSink { list = (UnsafeList<DecalPiece>*)UnsafeUtility.AddressOf(ref nextPieces), insideOwner = piece.owner };
+                if (!DecalClipping.KeepWithEdgePoints(*volume, piece, ref uncut))
                     nextPieces.Add(piece);
                 if (takes && piece.owner < 0)
                 {

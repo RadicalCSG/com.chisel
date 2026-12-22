@@ -781,7 +781,7 @@ namespace Chisel.Editors
         // how many times further from the camera something can be dragged than where its drag started
         const float kFarthestDrag = 10;
 
-        // Where a mouse ray meets a plane. Towards the plane's horizon that gets endlessly far away, and past it they don't
+        // Where a mouse ray meets a plane. Toward the plane's horizon that gets endlessly far away, and past it they don't
         // meet: it goes no further than maxDistance along the ray, and stays there. An orthographic view has no horizon, and
         // what's dragged may be behind where its rays start. False when the ray doesn't say where on the plane it would be
         internal static bool TryGetDragPoint(Plane plane, Ray ray, bool orthographic, float maxDistance, out Vector3 point)

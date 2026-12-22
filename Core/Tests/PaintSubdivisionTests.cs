@@ -82,7 +82,7 @@ namespace Chisel.Core.Tests
         // Cells of 5 mm whose lines run 0.6 mm inside the outline: a grid point that close to an edge is on it, and no
         // crossing is put that close to a corner, or the mesh cleanup would take the two for one on one side only
         [Test]
-        public void TinyCellsNextToTheOutline_PutNoTwoVerticesWithinAMillimetre()
+        public void TinyCellsNextToTheOutline_PutNoTwoVerticesWithinAMillimeter()
         {
             var mapper = new UniqueVertexMapper
             {

@@ -267,7 +267,7 @@ namespace Chisel.Core
         }
 
         // A wall runs along the straight sides of its cylinder in one piece each, so each side shows one face; it is also
-        // cut where it reaches the floor. Going towards the end, whichever way that is
+        // cut where it reaches the floor. Going toward the end, whichever way that is
         internal static float NextSidePieceEnd(float angle, float end, int segments, float split)
         {
             var next      = NextSideCorner(angle, end, segments);
@@ -279,11 +279,11 @@ namespace Chisel.Core
 
         internal const float kAngleEpsilon = 0.0001f;
 
-        // Whether going from an angle towards the end, whichever way that is, there is still some way to go
+        // Whether going from an angle toward the end, whichever way that is, there is still some way to go
         internal static bool NotYetAt(float angle, float end) => math.abs(end - angle) > kAngleEpsilon;
 
         // A cylinder has its corners at (cos t, sin t), the stairs have their angles at (sin a, cos a): the corner after
-        // an angle going towards the end (which may lie at a smaller angle), or the end when there is none before it
+        // an angle going toward the end (which may lie at a smaller angle), or the end when there is none before it
         internal static float NextSideCorner(float angle, float end, int segments)
         {
             var segmentAngle = (math.PI * 2) / segments;

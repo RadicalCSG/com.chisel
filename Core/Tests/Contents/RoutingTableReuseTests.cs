@@ -5,12 +5,12 @@ using Unity.Mathematics;
 
 namespace Chisel.Core.Tests
 {
-	// A brush built again only because a brush it touches changed keeps its routing table when the brushes it touches, how
-	// it touches them and the tree are the same as when the table was built (CreateRoutingTableJob): what it keeps must be
+	// A brush built again only because a brush it touches changed reuses its routing table when the brushes it touches, how
+	// it touches them and the tree are the same as when the table was built (CreateRoutingTableJob): what it reuses must be
 	// what building the table gives
 	[TestFixture]
 	[Category("Contents")]
-	public class RoutingTableKeepTests
+	public class RoutingTableReuseTests
 	{
 		const int kWater = 3;
 
@@ -63,7 +63,7 @@ namespace Chisel.Core.Tests
 		// which counts RoutingTableMismatch, a failure the harness throws on), one with every table built
 		sealed class Pair : IDisposable
 		{
-			public ContentsTreeHarness kept;
+			public ContentsTreeHarness reused;
 			public ContentsTreeHarness built;
 			public int reusedTables;
 
@@ -73,8 +73,8 @@ namespace Chisel.Core.Tests
 				scene ??= Scene;
 				try
 				{
-					kept = ContentsTreeHarness.Build(scene(), captureExact: false);
-					Update(kept, true, "first update");
+					reused = ContentsTreeHarness.Build(scene(), captureExact: false);
+					Update(reused, true, "first update");
 					built = ContentsTreeHarness.Build(scene(), captureExact: false);
 					Update(built, false, "first update");
 					AssertSameTriangles("first update");
@@ -89,37 +89,37 @@ namespace Chisel.Core.Tests
 			// Makes the same edit to both and updates them, each on its own
 			public void Edit(Action<ContentsTreeHarness> edit, string what)
 			{
-				edit(kept);
-				Update(kept, true, what);
+				edit(reused);
+				Update(reused, true, what);
 				edit(built);
 				Update(built, false, what);
 				AssertSameTriangles(what);
 			}
 
-			public void Update(ContentsTreeHarness harness, bool keep, string what)
+			public void Update(ContentsTreeHarness harness, bool reuse, string what)
 			{
-				var keepTables = CompactHierarchyManager.KeepRoutingTables;
+				var reuseBefore = CompactHierarchyManager.ReuseRoutingTables;
 				var verify     = CompactHierarchyManager.VerifyReusedRoutingTables;
 				try
 				{
-					CompactHierarchyManager.KeepRoutingTables       = keep;
-					CompactHierarchyManager.VerifyReusedRoutingTables = keep;
+					CompactHierarchyManager.ReuseRoutingTables       = reuse;
+					CompactHierarchyManager.VerifyReusedRoutingTables = reuse;
 					harness.Update();
-					if (keep)
+					if (reuse)
 						reusedTables += Stat(ExactCSGStat.RoutingTablesReused);
 					else
-						Assert.That(Stat(ExactCSGStat.RoutingTablesReused), Is.Zero, $"{what}: kept while switched off");
+						Assert.That(Stat(ExactCSGStat.RoutingTablesReused), Is.Zero, $"{what}: reused while switched off");
 				}
 				finally
 				{
-					CompactHierarchyManager.KeepRoutingTables       = keepTables;
+					CompactHierarchyManager.ReuseRoutingTables       = reuseBefore;
 					CompactHierarchyManager.VerifyReusedRoutingTables = verify;
 				}
 			}
 
 			public void AssertSameTriangles(string what)
 			{
-				var a = kept.Triangles;
+				var a = reused.Triangles;
 				var b = built.Triangles;
 				Assert.That(a.Count, Is.EqualTo(b.Count), $"{what}: triangle count");
 				for (int i = 0; i < a.Count; i++)
@@ -128,7 +128,7 @@ namespace Chisel.Core.Tests
 
 			public void Dispose()
 			{
-				kept?.Dispose();
+				reused?.Dispose();
 				built?.Dispose();
 			}
 		}
@@ -176,11 +176,11 @@ namespace Chisel.Core.Tests
 			using var pair = new Pair();
 			pair.reusedTables = 0;
 			pair.Edit(h => Shift(h, "post 1 0", new float3(0, 0.25f, 0)), "post 1 0 up");
-			Assert.That(pair.reusedTables, Is.GreaterThan(0), "no table of the posts and floor around it was kept");
+			Assert.That(pair.reusedTables, Is.GreaterThan(0), "no table of the posts and floor around it was reused");
 		}
 
 		[Test]
-		public void APostMovedThroughItsNeighbourAndBack_GivesWhatBuildingGives()
+		public void APostMovedThroughItsNeighborAndBack_GivesWhatBuildingGives()
 		{
 			using var pair = new Pair();
 			for (int step = 0; step < 8; step++)
@@ -243,7 +243,7 @@ namespace Chisel.Core.Tests
 			pair.reusedTables = 0;
 			pair.Edit(h => Shift(h, "small", new float3(-1, 0, 0)), "small moved inside big");
 			pair.Edit(h => Shift(h, "small", new float3(1, 0, 0)), "small moved out again");
-			Assert.That(pair.reusedTables, Is.GreaterThan(0), "no table was kept");
+			Assert.That(pair.reusedTables, Is.GreaterThan(0), "no table was reused");
 		}
 
 		[TestCase("hole", CSGOperationType.Additive)]
@@ -286,7 +286,7 @@ namespace Chisel.Core.Tests
 			var random = new Unity.Mathematics.Random((uint)seed * 7919u);
 			using var pair = new Pair();
 			var names = new List<string>();
-			foreach (var root in pair.kept.Scene.roots)
+			foreach (var root in pair.reused.Scene.roots)
 				if (root.IsBrush)
 					names.Add(root.name);
 			for (int step = 0; step < 24; step++)
@@ -310,7 +310,7 @@ namespace Chisel.Core.Tests
 					}
 					case 3:
 					{
-						int index = random.NextInt(pair.kept.Scene.roots.Count);
+						int index = random.NextInt(pair.reused.Scene.roots.Count);
 						pair.Edit(h => h.Move(Named(h, name), null, index), $"step {step}: {name} moved to {index}");
 						break;
 					}
@@ -327,28 +327,28 @@ namespace Chisel.Core.Tests
 
 		// Trees whose brushes kept their tables and built new ones: every table goes with the tree
 		[Test]
-		public void TreesThatKeptTheirTables_LeaveNothingAllocatedWhenDestroyed()
+		public void TreesThatReusedTheirTables_LeaveNothingAllocatedWhenDestroyed()
 		{
 			void Round()
 			{
-				var keepTables = CompactHierarchyManager.KeepRoutingTables;
+				var reuseBefore = CompactHierarchyManager.ReuseRoutingTables;
 				try
 				{
-					CompactHierarchyManager.KeepRoutingTables = true;
+					CompactHierarchyManager.ReuseRoutingTables = true;
 					using var harness = ContentsTreeHarness.Build(Scene(), captureExact: false);
 					harness.Update();
-					int kept = 0;
+					int reusedCount = 0;
 					for (int step = 0; step < 4; step++)
 					{
 						Shift(harness, step % 2 == 0 ? "post 1 0" : "away", new float3(0, step % 2 == 0 ? 0.25f : -3, 0));
 						harness.Update();
-						kept += Stat(ExactCSGStat.RoutingTablesReused);
+						reusedCount += Stat(ExactCSGStat.RoutingTablesReused);
 					}
-					Assert.That(kept, Is.GreaterThan(0), "no table was kept");
+					Assert.That(reusedCount, Is.GreaterThan(0), "no table was reused");
 				}
 				finally
 				{
-					CompactHierarchyManager.KeepRoutingTables = keepTables;
+					CompactHierarchyManager.ReuseRoutingTables = reuseBefore;
 				}
 			}
 

@@ -406,7 +406,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void TheArrowKeys_TurnTheTexture_LeftCounterClockwise([Values(-1, 1)] int key, [Values] bool hotspot, [Values] bool room, [Values] bool mirror, [Values] bool mirrorY)
+        public void TheArrowKeys_TurnTheTexture_LeftCounterclockwise([Values(-1, 1)] int key, [Values] bool hotspot, [Values] bool room, [Values] bool mirror, [Values] bool mirrorY)
         {
             var surface = Front(hotspot, room, mirror, mirrorY);
             var before  = DrawnTurn(surface, room, out var mirrored);

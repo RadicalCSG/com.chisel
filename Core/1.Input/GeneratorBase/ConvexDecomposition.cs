@@ -205,7 +205,7 @@ namespace Chisel.Core
 
         // A simple loop counter-clockwise: reversed when clockwise, each edge keeping its segment (which moves to the
         // corner it now starts from)
-        static bool MakeCounterClockwise(NativeList<SegmentVertex> loop)
+        static bool MakeCounterclockwise(NativeList<SegmentVertex> loop)
         {
             var n = loop.Length;
             // at its lowest corner (by x, then y) a simple outline turns its own way
@@ -248,7 +248,7 @@ namespace Chisel.Core
         static bool DecomposeSimple(NativeList<SegmentVertex> loop, ref UnsafeList<SegmentVertex> pieceVertices, ref UnsafeList<int> pieceEnds)
         {
             // without a turn at its lowest corner it has no area: no pieces
-            if (!MakeCounterClockwise(loop))
+            if (!MakeCounterclockwise(loop))
                 return true;
             var n = loop.Length;
             var cutAnywhere = false;
@@ -383,7 +383,7 @@ namespace Chisel.Core
                 return EmitPieces(ref pieceVertices, ref pieceEnds);
             }
 
-            // Ear clipping: a corner that turns left, whose triangle with its neighbours holds no other corner, is cut
+            // Ear clipping: a corner that turns left, whose triangle with its neighbors holds no other corner, is cut
             // off, until a triangle is left. A triangle that holds a corner holds one that doesn't turn left (the one
             // nearest the ear's tip has the inside of the triangle on its side), so only those are tested.
             bool Triangulate()
@@ -453,7 +453,7 @@ namespace Chisel.Core
                 }
             }
 
-            // Corner c once it turns left, after a neighbour was cut off: no longer one an ear's triangle can hold
+            // Corner c once it turns left, after a neighbor was cut off: no longer one an ear's triangle can hold
             void Unbend(int c, NativeArray<int> before, NativeArray<int> after, NativeList<int> bent, NativeArray<int> bentAt, NativeList<float2> bentPosition)
             {
                 if (bentAt[c] < 0 || ExactFloat2.Orientation(P(before[c]), P(c), P(after[c])) <= 0)

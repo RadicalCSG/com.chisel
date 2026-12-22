@@ -11,7 +11,7 @@ namespace Chisel.Core.Tests
 	{
 		const float s = 0.707106769f;
 
-		// A prism under a slope at 45 degrees through (1, 0.98) and (1.98, 0), mitred at x + z = 0, as pathed stairs fill a
+		// A prism under a slope at 45 degrees through (1, 0.98) and (1.98, 0), miterd at x + z = 0, as pathed stairs fill a
 		// step down
 		static ContentsSceneNode Slope() => ContentsSceneNode.Brush(new[]
 		{

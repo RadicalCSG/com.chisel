@@ -21,8 +21,8 @@ namespace Chisel.Core
         BoundsTaken,            // brushes whose exact bounds were taken in this update (ExactBoundsJob): only the ones built again
         SweepEntriesSorted,     // brushes placed in the bounds sweep in this update (BuildBrushBoundsSweepJob): only the ones built again
         RenderBuffersRead,      // brushes whose render buffer was read in this update (FindBrushRenderBuffersJob): only the ones built again
-        RoutingTablesReused,    // brushes built again that kept their routing table (CreateRoutingTableJob)
-        CompactTreesReused,     // updates that kept the last update's compact tree (BuildCompactTreeJob)
+        RoutingTablesReused,    // brushes built again that reused their routing table (CreateRoutingTableJob)
+        CompactTreesReused,     // updates that reused the last update's compact tree (BuildCompactTreeJob)
         IndirectBrushes,        // brushes that didn't change but touch one that did, whose touching pairs were searched again
         InvalidPlane,           // a brush with a plane that cannot be made exact (ExactInputJob): it takes no part
         OpenBrush,              // a brush whose exact planes do not close it within the world: it takes no part
@@ -34,8 +34,8 @@ namespace Chisel.Core
         NoBridge,
         NoEar,
         ReplayMismatch,         // a replayed face that building it gave differently (only looked for with VerifyReplayedFaces)
-        RoutingTableMismatch,   // a kept routing table that building it gave differently (only looked for with VerifyReusedRoutingTables)
-        CompactTreeMismatch,    // a kept compact tree that building it gave differently (only looked for with VerifyReusedCompactTree)
+        RoutingTableMismatch,   // a reused routing table that building it gave differently (only looked for with VerifyReusedRoutingTables)
+        CompactTreeMismatch,    // a reused compact tree that building it gave differently (only looked for with VerifyReusedCompactTree)
         Count
     }
 
@@ -77,7 +77,7 @@ namespace Chisel.Core
         }
 
         // The brush's face planes in tree space, each made exact once, on its own, when the brush last changed (ExactBrush),
-        // so one brush's plane is the same in its own job and in all its neighbours'.
+        // so one brush's plane is the same in its own job and in all its neighbors'.
         void AddTreePlanes(ref ExactList<ExactPlane> planes, int nodeOrder)
         {
             var exactBrush = exactBrushCache[nodeOrder];
@@ -223,18 +223,18 @@ namespace Chisel.Core
                 int ownTouching = touching.Length;
                 int ownPlanes   = builder.planes.Length;
 
-                // What the last update built of this brush's faces, kept while it is the same brush seen the same way, with
-                // the same routing table. Not kept while capturing, which needs every face built.
+                // What the last update built of this brush's faces, cached while it is the same brush seen the same way, with
+                // the same routing table. Not cached while capturing, which needs every face built.
                 var previous  = faceCache[brushNodeOrder];
-                bool keep     = valid && !captureExact;
+                bool useCache     = valid && !captureExact;
                 ulong ownGeneration = valid ? exactBrushCache[brushNodeOrder].Value.generation : 0;
                 // the same brush seen the same way: what it found hidden still is (HiddenWith)
-                bool sameBrush = keep && replayFaces && previous.IsCreated && previous.nodeID == brushIndexOrder.compactNodeID &&
+                bool sameBrush = useCache && replayFaces && previous.IsCreated && previous.nodeID == brushIndexOrder.compactNodeID &&
                                  previous.generation == ownGeneration && previous.collectDiscarded == (collectDiscarded ? 1 : 0);
                 bool replay   = sameBrush && SameRouting(ref previous, ref routing);
-                if (keep)
+                if (useCache)
                 {
-                    // built here, kept as a copy sized to what it holds
+                    // built here, cached as a copy sized to what it holds
                     next = ExactFaceCache.Create(Allocator.Temp);
                     next.nodeID           = brushIndexOrder.compactNodeID;
                     next.generation       = ownGeneration;
@@ -257,12 +257,12 @@ namespace Chisel.Core
                     ulong hiddenWith = 0;
                     bool neverOutput = !valid || surface >= faceCount ||
                                        IsNeverOutput(mesh.polygons[surface].surface, surface, brushNodeOrder, ref previous, sameBrush, out hiddenWith);
-                    if (keep)
+                    if (useCache)
                         next.hiddenWith.Add(hiddenWith);
                     if (neverOutput)
                     {
                         Write(0);
-                        if (keep)
+                        if (useCache)
                             next.faces.Add(default);
                         continue;
                     }
@@ -276,7 +276,7 @@ namespace Chisel.Core
                     for (int t = 0; t < ownTouching; t++)
                     {
                         var other = touching[t];
-                        if (!other.givesWay ||
+                        if (!other.losesTie ||
                             !math.all(other.bounds.Min <= faceBounds.Max) || !math.all(other.bounds.Max >= faceBounds.Min) ||
                             !HasPlane(ref builder.planes, other.planeOffset, other.planeCount, face))
                             continue;
@@ -288,7 +288,7 @@ namespace Chisel.Core
                     bool tied = routing.levels.Length > 1;
 
                     faceKey.Clear();
-                    if (keep && !tied)
+                    if (useCache && !tied)
                     {
                         for (int t = 0; t < ownTouching; t++)
                         {
@@ -321,7 +321,7 @@ namespace Chisel.Core
                         EmitFace(previous.data.Ptr + record.dataStart);
                         CountRecord(record);
                         Count(ExactCSGStat.FacesReplayed);
-                        Keep(ref next, record, previous.data.Ptr + record.dataStart, record.dataCount, ref faceKey, true);
+                        AddToCache(ref next, record, previous.data.Ptr + record.dataStart, record.dataCount, ref faceKey, true);
                         continue;
                     }
 
@@ -329,13 +329,13 @@ namespace Chisel.Core
                     var result = BuildFaceData(surface, ownTouching, ownPlanes, ref own, ref builder, ref triangulator, ref touching, ref routing, ref triangles, ref faceData, captureExact);
                     EmitFace(faceData.Ptr);
                     CountRecord(result);
-                    if (keep)
-                        Keep(ref next, result, faceData.Ptr, faceData.Length, ref faceKey, !tied);
+                    if (useCache)
+                        AddToCache(ref next, result, faceData.Ptr, faceData.Length, ref faceKey, !tied);
                 }
 
                 if (previous.IsCreated)
                     previous.Dispose();
-                faceCache[brushNodeOrder] = keep ? next.Copy(Allocator.Persistent) : default;
+                faceCache[brushNodeOrder] = useCache ? next.Copy(Allocator.Persistent) : default;
             }
             finally
             {
@@ -468,7 +468,7 @@ namespace Chisel.Core
         }
 
         // Adds a face to the brush's next cache: what it counted, what it wrote, and, when it can be replayed, its key
-        static void Keep(ref ExactFaceCache next, ExactFaceRecord record, int* data, int count, ref ExactList<ExactFaceKey> key, bool replayable)
+        static void AddToCache(ref ExactFaceCache next, ExactFaceRecord record, int* data, int count, ref ExactList<ExactFaceKey> key, bool replayable)
         {
             record.replayable = (byte)(replayable ? 1 : 0);
             record.keyStart   = next.keys.Length;
@@ -644,7 +644,7 @@ namespace Chisel.Core
                     planeCount  = count,
                     nodeOrder   = otherOrder,
                     nodeID      = otherNodeID,
-                    givesWay    = ContentsRules.GivesWay(levelContents.Contents, levelContents.Carving, otherContents.Contents, otherContents.Carving, later),
+                    losesTie    = ContentsRules.LosesTieTo(levelContents.Contents, levelContents.Carving, otherContents.Contents, otherContents.Carving, later),
                     insideCategory         = (byte)ContentsRules.Rewrite(CategoryIndex.Inside,         levelContents.Contents, levelContents.Carving, otherContents.Contents, otherContents.Carving, otherContents.Intersecting, later),
                     alignedCategory        = (byte)ContentsRules.Rewrite(CategoryIndex.Aligned,        levelContents.Contents, levelContents.Carving, otherContents.Contents, otherContents.Carving, otherContents.Intersecting, later),
                     reverseAlignedCategory = (byte)ContentsRules.Rewrite(CategoryIndex.ReverseAligned, levelContents.Contents, levelContents.Carving, otherContents.Contents, otherContents.Carving, otherContents.Intersecting, later),

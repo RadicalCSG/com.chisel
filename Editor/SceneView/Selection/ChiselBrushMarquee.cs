@@ -28,7 +28,7 @@ namespace Chisel.Editors
         static bool          s_Released;
         static SelectionType s_PressType;
         static SelectionType s_ReleasedType;
-        // the key up of an Escape that cancelled a drag, which would otherwise deselect the brush
+        // the key up of an Escape that canceled a drag, which would otherwise deselect the brush
         static bool          s_ConsumeEscape;
 
         static bool Holding  => s_ControlID != 0 && GUIUtility.hotControl == s_ControlID;

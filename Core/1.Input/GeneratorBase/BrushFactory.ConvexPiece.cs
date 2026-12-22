@@ -55,9 +55,9 @@ namespace Chisel.Core
         }
 
         /// <summary>A plane given for a face (IConvexPiecePlanes), facing the way the face does</summary>
-        internal static float4 FacingLike(double4 given, float4 plane)
+        internal static float4 FacingLike(double4 inputPlane, float4 plane)
         {
-            return (float4)(math.dot(given.xyz, (double3)plane.xyz) < 0 ? -given : given);
+            return (float4)(math.dot(inputPlane.xyz, (double3)plane.xyz) < 0 ? -inputPlane : inputPlane);
         }
 
         /// <summary>
@@ -287,16 +287,16 @@ namespace Chisel.Core
             bool AddHullFaces<T>(ref T names, ReadOnlySpan<int> used, double epsilon) where T : struct, IConvexPieceFaces
             {
                 var count = corners.Length;
-                var given = used.IsEmpty ? count : used.Length;
-                if (given < 4)
+                var usedCount = used.IsEmpty ? count : used.Length;
+                if (usedCount < 4)
                     return false;
 
                 NativeArray<double3> points;
                 using var _points = points = new NativeArray<double3>(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-                using var unique = new NativeList<int>(given, Allocator.Temp);
+                using var unique = new NativeList<int>(usedCount, Allocator.Temp);
                 for (int i = 0; i < count; i++)
                     points[i] = corners[i];
-                for (int k = 0; k < given; k++)
+                for (int k = 0; k < usedCount; k++)
                 {
                     var i = used.IsEmpty ? k : used[k];
                     var duplicate = false;
@@ -619,7 +619,7 @@ namespace Chisel.Core
                 return crossSq <= epsilon * epsilon * math.max(sideSq0, math.max(sideSq1, sideSq2));
             }
 
-            // The convex outline of points in a plane, going round anticlockwise, without points in the middle of its sides
+            // The convex outline of points in a plane, going round counterclockwise, without points in the middle of its sides
             // (Andrew's monotone chain)
             static void Outline(NativeList<int> indices, NativeList<double2> flat, double epsilon, NativeList<int> outline)
             {
@@ -705,11 +705,11 @@ namespace Chisel.Core
                 return Build(in surfaceDefinitionBlob, transform, allocator, ref mappings, ref none, out brushMesh);
             }
 
-            /// <summary>The same, its faces in the planes givenPlanes has for them. Without logErrors it says nothing of a
+            /// <summary>The same, its faces in the planes inputPlanes has for them. Without logErrors it says nothing of a
             /// brush that isn't valid; without check it is built however thin it is, for
             /// faces that can't be wrong, and insideOut has them all face in</summary>
             public bool Build<T, P>(in BlobAssetReference<InternalChiselSurfaceArray> surfaceDefinitionBlob, float4x4 transform, Allocator allocator,
-                                    ref T mappings, ref P givenPlanes, out BlobAssetReference<BrushMeshBlob> brushMesh, bool logErrors = true, bool check = true, bool insideOut = false)
+                                    ref T mappings, ref P inputPlanes, out BlobAssetReference<BrushMeshBlob> brushMesh, bool logErrors = true, bool check = true, bool insideOut = false)
                 where T : struct, IBrushMappings
                 where P : struct, IConvexPiecePlanes
             {
@@ -820,8 +820,8 @@ namespace Chisel.Core
                     plane /= math.length(plane.xyz);
                     localPlanes[p] = (float4)(mirrors ? -plane : plane);
                     var face = faces[p];
-                    if (givenPlanes.Plane(faceCorners.AsArray().AsReadOnlySpan().Slice(face.x, face.y), out var given))
-                        localPlanes[p] = FacingLike(given, localPlanes[p]);
+                    if (inputPlanes.Plane(faceCorners.AsArray().AsReadOnlySpan().Slice(face.x, face.y), out var inputPlane))
+                        localPlanes[p] = FacingLike(inputPlane, localPlanes[p]);
                 }
                 for (int i = 0; i < localVertices.Length; i++)
                     localVertices[i] = math.transform(transform, localVertices[i]);

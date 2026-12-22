@@ -436,7 +436,7 @@ namespace Chisel.Core.Tests
                 {
                     var from = path.segments[added].position;
                     path.segments[added].position = ChiselPath.ForwardOnly(from, direction, from + direction * pathExtendDistance);
-                    path.RemoveIfOnNeighbour(added);
+                    path.RemoveIfOnNeighbor(added);
                     changed = true;
                 }
                 pathEndToExtend = -1;

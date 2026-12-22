@@ -84,7 +84,7 @@ namespace Chisel.Editors.Tests
             var pick = PickOnTurnedBox(new Vector3(1, -1, -1));
 
             Assert.That(pick.kind, Is.EqualTo(ChiselClipPicking.Kind.Face));
-            Assert.That(pick.normal.z, Is.GreaterThan(0), "a face towards the camera");
+            Assert.That(pick.normal.z, Is.GreaterThan(0), "a face toward the camera");
         }
 
         [Test]
@@ -93,7 +93,7 @@ namespace Chisel.Editors.Tests
             var pick = PickOnTurnedBox(new Vector3(0, -1, -1));
 
             Assert.That(pick.kind, Is.EqualTo(ChiselClipPicking.Kind.Face));
-            Assert.That(pick.normal.z, Is.GreaterThan(0), "a face towards the camera");
+            Assert.That(pick.normal.z, Is.GreaterThan(0), "a face toward the camera");
         }
 
         // the corner nearest the camera is seen, on the faces it is on

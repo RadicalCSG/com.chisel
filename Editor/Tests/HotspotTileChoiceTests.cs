@@ -156,11 +156,11 @@ namespace Chisel.Editors.Tests
         public void TheMaterialsRow_IsOnlyThereWithMoreThanOneHotspotMaterial()
         {
             var (trims, facades, plains) = Boxes();
-            var given = new List<SurfaceReference>(trims);
-            given.AddRange(plains);
-            var picker = new HotspotTilePicker(() => given);
+            var pickerSurfaces = new List<SurfaceReference>(trims);
+            pickerSurfaces.AddRange(plains);
+            var picker = new HotspotTilePicker(() => pickerSurfaces);
             Assert.That(picker.ShowsMaterials, Is.False, "one hotspot material and an ordinary one");
-            given.AddRange(facades);
+            pickerSurfaces.AddRange(facades);
             picker.Refresh();
             Assert.That(picker.ShowsMaterials, Is.True);
         }
@@ -291,16 +291,16 @@ namespace Chisel.Editors.Tests
 
         // The picker follows the surfaces it's given: another selection, other materials; it shows the asked one first
         [Test]
-        public void ThePicker_FollowsTheSurfacesItIsGiven()
+        public void ThePicker_FollowsItsSourceSurfaces()
         {
             var (trims, facades, _) = Boxes();
-            var given = new List<SurfaceReference>(trims);
-            var picker = new HotspotTilePicker(() => given, facade);
+            var pickerSurfaces = new List<SurfaceReference>(trims);
+            var picker = new HotspotTilePicker(() => pickerSurfaces, facade);
             Assert.That(picker.Groups.Count, Is.EqualTo(1));
             Assert.That(picker.Group.material, Is.EqualTo(trim), "the asked material isn't there: the most used");
 
-            given.AddRange(facades);
-            given.AddRange(facades);
+            pickerSurfaces.AddRange(facades);
+            pickerSurfaces.AddRange(facades);
             picker.Refresh();
             Assert.That(picker.Groups.Count, Is.EqualTo(2));
             Assert.That(picker.Group.material, Is.EqualTo(trim), "still the one shown");
@@ -314,9 +314,9 @@ namespace Chisel.Editors.Tests
         public void ThePicker_OpenedOnAMaterial_ShowsItsSheet()
         {
             var (trims, facades, _) = Boxes();
-            var given = new List<SurfaceReference>(trims);
-            given.AddRange(facades);
-            var picker = new HotspotTilePicker(() => given, facade);
+            var pickerSurfaces = new List<SurfaceReference>(trims);
+            pickerSurfaces.AddRange(facades);
+            var picker = new HotspotTilePicker(() => pickerSurfaces, facade);
             Assume.That(picker.Group.material, Is.EqualTo(facade));
 
             Assert.That(picker.Pages.Count, Is.GreaterThan(0), "no sheet to show");
@@ -330,9 +330,9 @@ namespace Chisel.Editors.Tests
         public void ThePicker_PinsOnTheShownMaterialsSurfaces()
         {
             var (trims, facades, _) = Boxes();
-            var given = new List<SurfaceReference>(trims);
-            given.AddRange(facades);
-            var picker = new HotspotTilePicker(() => given, trim);
+            var pickerSurfaces = new List<SurfaceReference>(trims);
+            pickerSurfaces.AddRange(facades);
+            var picker = new HotspotTilePicker(() => pickerSurfaces, trim);
             Assume.That(picker.Group.material, Is.EqualTo(trim));
 
             Assert.That(picker.Pin(new Vector2Int(0, 3)), Is.False, "inside corner pieces");

@@ -124,7 +124,7 @@ namespace Chisel.Core.Tests
         // Large whole numbers whose products cancel to within the double filter's bound, all but one: (s - 1)(s + 1) - s s
         // is -1. Where double holds the products exactly the sign comes from them, else from the exact arithmetic
         [Test]
-        public void LargeWholeNumbersNearlyCancelling_AreDecidedExactly([Values(1 << 25, 3 << 24, 5 << 23, 1 << 26, 1 << 30)] int whole)
+        public void LargeWholeNumbersNearlyCanceling_AreDecidedExactly([Values(1 << 25, 3 << 24, 5 << 23, 1 << 26, 1 << 30)] int whole)
         {
             float s = whole;
             var cross = (a: new float2(1, 0), b: new float2(s, s), c: new float2(0, -1), d: new float2(s, s));

@@ -85,16 +85,16 @@ namespace Chisel.Core
                 if (low == ends.Length) ends.Add(p);
                 else                    ends[low] = p;
             }
-            NativeArray<int2> kept;
-            using var _kept = kept = new NativeArray<int2>(ends.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            NativeArray<int2> chain;
+            using var _chain = chain = new NativeArray<int2>(ends.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int p = ends.Length > 0 ? ends[ends.Length - 1] : -1, k = ends.Length - 1; p >= 0; p = previous[p], k--)
-                kept[k] = pairs[p];
+                chain[k] = pairs[p];
 
             // each with the equal keys after the one before it and before itself
             var last = new int2(start - 1, start - 1);
-            for (int k = 0; k <= kept.Length; k++)
+            for (int k = 0; k <= chain.Length; k++)
             {
-                var next = k < kept.Length ? kept[k] : new int2(beforeEnd, afterEnd);
+                var next = k < chain.Length ? chain[k] : new int2(beforeEnd, afterEnd);
                 while (last.x + 1 < next.x && last.y + 1 < next.y && before[last.x + 1] == after[last.y + 1])
                 {
                     last += 1;
@@ -105,7 +105,7 @@ namespace Chisel.Core
                     back++;
                 for (int e = back; e > 0; e--)
                     matches.Add(next - e);
-                if (k < kept.Length)
+                if (k < chain.Length)
                     matches.Add(next);
                 last = next;
             }

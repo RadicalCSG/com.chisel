@@ -57,7 +57,7 @@ namespace Chisel.Components.Tests
             }
         }
 
-        static List<(string what, EntityId id)> BuildAndDestroyModels(bool keptTheirSavedMeshes, bool rebuildFirst = false)
+        static List<(string what, EntityId id)> BuildAndDestroyModels(bool upToDateSavedMeshes, bool rebuildFirst = false)
         {
             var roots  = new List<GameObject>();
             var models = new List<ChiselModelComponent>();
@@ -72,7 +72,7 @@ namespace Chisel.Components.Tests
             }
             Update();
 
-            if (keptTheirSavedMeshes)
+            if (upToDateSavedMeshes)
             {
                 ChiselModelManager.Instance.StoreInputHashes(roots[0].scene);
                 foreach (var root in roots)
@@ -117,25 +117,25 @@ namespace Chisel.Components.Tests
         [Test]
         public void ADestroyedModel_LeavesNoMeshLoaded()
         {
-            AssertNoneLoadedAfterAnUnload(BuildAndDestroyModels(keptTheirSavedMeshes: false));
+            AssertNoneLoadedAfterAnUnload(BuildAndDestroyModels(upToDateSavedMeshes: false));
         }
 
         [Test]
-        public void ADestroyedModelThatKeptItsSavedMeshes_LeavesNoMeshLoaded()
+        public void ADestroyedModelWithUpToDateSavedMeshes_LeavesNoMeshLoaded()
         {
-            AssertNoneLoadedAfterAnUnload(BuildAndDestroyModels(keptTheirSavedMeshes: true));
+            AssertNoneLoadedAfterAnUnload(BuildAndDestroyModels(upToDateSavedMeshes: true));
         }
 
         [Test]
         public void ADestroyedModel_LeavesNoMeshLoaded_WhenARebuildComesFirst()
         {
-            AssertNoneLoadedAfterAnUnload(BuildAndDestroyModels(keptTheirSavedMeshes: false, rebuildFirst: true));
+            AssertNoneLoadedAfterAnUnload(BuildAndDestroyModels(upToDateSavedMeshes: false, rebuildFirst: true));
         }
 
         [Test]
-        public void ADestroyedModelThatKeptItsSavedMeshes_LeavesNoMeshLoaded_WhenARebuildComesFirst()
+        public void ADestroyedModelWithUpToDateSavedMeshes_LeavesNoMeshLoaded_WhenARebuildComesFirst()
         {
-            AssertNoneLoadedAfterAnUnload(BuildAndDestroyModels(keptTheirSavedMeshes: true, rebuildFirst: true));
+            AssertNoneLoadedAfterAnUnload(BuildAndDestroyModels(upToDateSavedMeshes: true, rebuildFirst: true));
         }
 
         // Models under a root that stays inactive, destroyed before it was ever activated
