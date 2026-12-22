@@ -81,9 +81,9 @@ namespace Chisel.Editors
         public void Refresh()
         {
             var surfaces = new List<SurfaceReference>();
-            var given = source?.Invoke();
-            if (given != null)
-                surfaces.AddRange(given);
+            var sourceSurfaces = source?.Invoke();
+            if (sourceSurfaces != null)
+                surfaces.AddRange(sourceSurfaces);
             groups = HotspotTileChoice.GroupsOf(surfaces, FitsOf);
             if (Group == null)
                 ShowMaterial(groups.Count > 0 ? groups[0].material : null);

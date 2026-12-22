@@ -19,7 +19,7 @@ namespace Chisel.Editors
         Distortion
     }
 
-    // The hotspot diagnostic view: every drawn triangle of a hotspot surface coloured by how its texture lies on it against
+    // The hotspot diagnostic view: every drawn triangle of a hotspot surface colored by how its texture lies on it against
     // its tile's density (HotspotDiagnostics.Measure), triangles mirrored against the rest of their surface in magenta; the
     // outlines of surfaces repeated as a last resort and of surfaces that are all border; optionally the drawn triangles'
     // edges, the seams where the uvs jump, the outlines of groups of surfaces mapped as one, and the links made by hand
@@ -211,7 +211,7 @@ namespace Chisel.Editors
             public int    i0, i1, i2;  // mesh vertices
             public double s1, s2, area;
             public bool   mirrored;
-            // under a tenth of a millimetre high (the CSG leaves some on small curved faces): its uvs are float noise, so
+            // under a tenth of a millimeter high (the CSG leaves some on small curved faces): its uvs are float noise, so
             // the summary's extremes leave it out
             public bool   sliver;
         }

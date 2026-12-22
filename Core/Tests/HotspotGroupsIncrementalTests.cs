@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Chisel.Core.Tests
 {
-    // HotspotGroups.PrepareIncremental groups again only what an edit can have changed; whatever it groups again or keeps,
+    // HotspotGroups.PrepareIncremental groups again only what an edit can have changed; whatever it groups again or reuses,
     // its result must be Prepare's, bit for bit (IncrementalHotspotGroups.md)
     [TestFixture]
     public class HotspotGroupsIncrementalTests
@@ -17,10 +17,10 @@ namespace Chisel.Core.Tests
         NativeList<HotspotTileData> tiles;
         NativeArray<HotspotLayoutData> layouts;
         HotspotGroupMemory memory;
-        // what the hotspot stage keeps of each brush across Updates
+        // what the hotspot stage stores of each brush across Updates
         HotspotStageMemory stage;
         readonly List<BlobAssetReference<ChiselBrushRenderBuffer>> buffers = new();
-        // each brush as the last Update had it: one the same again is kept (HotspotStageMemory.unchangedKinds)
+        // each brush as the last Update had it: one the same again is reused (HotspotStageMemory.unchangedKinds)
         readonly Dictionary<int, Brush> last = new();
 
         // A brush of the test model: its id stays while it is edited
@@ -129,7 +129,7 @@ namespace Chisel.Core.Tests
             using var same = new NativeList<bool>(model.Count, Allocator.Temp);
             for (int b = 0; b < model.Count; b++)
                 same.Add(last.TryGetValue(model[b].id, out var was) && Same(was, model[b]));
-            // the kinds as the hotspot stage keeps them
+            // the kinds as the hotspot stage stores them
             Stage(stage, brushes, same);
             last.Clear();
             foreach (var brush in model)
@@ -182,7 +182,7 @@ namespace Chisel.Core.Tests
         public void TheSameModelAgain_GroupsNothingAgain()
         {
             var model = TwoRows();
-            Assert.That(Update(model).full, Is.True, "nothing kept the first time");
+            Assert.That(Update(model).full, Is.True, "nothing reused the first time");
             var again = Update(model, step: "again");
             Assert.That(again.full, Is.False);
             Assert.That(again.dirty, Is.Zero);
@@ -217,7 +217,7 @@ namespace Chisel.Core.Tests
             Assert.That(Update(model, step: "removed the first").full, Is.False);
         }
 
-        // A brush that stays, with a surface that is not a candidate any more: its kept candidate is gone
+        // A brush that stays, with a surface that is not a candidate any more: its stored candidate is gone
         [Test]
         public void ASquareThatLosesItsLayout_LeavesItsRow()
         {
@@ -231,7 +231,7 @@ namespace Chisel.Core.Tests
             Assert.That(Update(model, step: "and has it again").full, Is.False);
         }
 
-        // One update of the hotspot stage as the update's jobs run it: what is kept, the kinds made again, counted
+        // One update of the hotspot stage as the update's jobs run it: what is reused, the kinds made again, counted
         void Stage(HotspotStageMemory stage, NativeList<BrushData> brushes, NativeList<bool> same)
         {
             stage.Prepare(brushes, layouts, same);
@@ -240,10 +240,10 @@ namespace Chisel.Core.Tests
             stage.CountKinds();
         }
 
-        // The hotspot stage keeps what it found by a brush's slot (BrushSlots): a new brush in the slot of one that is gone
-        // keeps nothing of that one, though its buffer is the same
+        // The hotspot stage stores what it found by a brush's slot (BrushSlots): a new brush in the slot of one that is gone
+        // reuses nothing of that one, though its buffer is the same
         [Test]
-        public void AStageSlotGivenToAnotherBrush_KeepsNothingOfTheOneBefore()
+        public void AStageSlotReusedByAnotherBrush_KeepsNothingOfTheOneBefore()
         {
             var stage = HotspotStageMemory.Create(Allocator.Temp);
             NativeList<BrushData> brushes;
@@ -257,7 +257,7 @@ namespace Chisel.Core.Tests
                 Stage(stage, brushes, same);
                 stage.brushes.ElementAt(stage.slotOfBrush[0]).hasContent = true;
                 Stage(stage, brushes, same);
-                Assert.That((stage.unchangedKinds[0], stage.unchangedContent[0]), Is.EqualTo((true, true)), "the same brush keeps what was found");
+                Assert.That((stage.unchangedKinds[0], stage.unchangedContent[0]), Is.EqualTo((true, true)), "the same brush reuses what was found");
                 Assert.That(stage.candidates.Value, Is.EqualTo(1));
 
                 brushes[0] = new BrushData { brushRenderBuffer = buffer, brushSurfaceCount = 1, brushIndexOrder = new IndexOrder { compactNodeID = IdOf(2) } };
@@ -299,7 +299,7 @@ namespace Chisel.Core.Tests
                 stage.Prepare(brushes, layouts, same);
                 Assert.That(stage.redo.Length, Is.Zero, "nothing made again");
                 stage.CountKinds();
-                Assert.That(stage.candidates.Value, Is.EqualTo(2), "kept");
+                Assert.That(stage.candidates.Value, Is.EqualTo(2), "reused");
 
                 brushes[2] = StageBrush(Buffer(plain), 2);
                 same[2] = false;
@@ -318,7 +318,7 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // The stage counts each brush's surfaces with hotspot sections when its kinds are made again, and keeps the count
+        // The stage counts each brush's surfaces with hotspot sections when its kinds are made again, and stores the count
         // while the brush's buffer stays the same; the model's count follows, also when a brush is gone
         [Test]
         public void TheStagesSectionCount_FollowsEachBrushsBuffer()
@@ -343,8 +343,8 @@ namespace Chisel.Core.Tests
                 same[0] = same[1] = same[2] = true;
                 Stage(stage, brushes, same);
                 Assert.That(stage.redo.Length, Is.Zero, "nothing made again");
-                Assert.That((SectionsOf(0), SectionsOf(1), SectionsOf(2)), Is.EqualTo((1, 0, 0)), "kept");
-                Assert.That(stage.sectionedSurfaces.Value, Is.EqualTo(1), "kept");
+                Assert.That((SectionsOf(0), SectionsOf(1), SectionsOf(2)), Is.EqualTo((1, 0, 0)), "reused");
+                Assert.That(stage.sectionedSurfaces.Value, Is.EqualTo(1), "reused");
 
                 brushes[0] = StageBrush(Buffer(Square(0, 0)), 0);
                 cut = Square(1, 4);
@@ -379,8 +379,8 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // Planted: a buffer with sections whose kept count says it has none, in a model without groups. The hotspot cut
-        // takes the kept count and does not go through the buffer; without a kept count it does
+        // Planted: a buffer with sections whose stored count says it has none, in a model without groups. The hotspot cut
+        // takes the stored count and does not go through the buffer; without a stored count it does
         [Test]
         public void ABrushWithoutReusedSections_IsNotGoneThroughForTheCut()
         {
@@ -399,8 +399,8 @@ namespace Chisel.Core.Tests
                     return OutputHotspotSections.BrushCutKey(0, brushes, groupOf, unfoldOf, bordersOf, groupKeys, default, false, false, sections,
                                                              ref content, out _, out _);
                 }
-                Assert.That(Cut(0), Is.Zero, "kept: no sections");
-                Assert.That(Cut(OutputHotspotSections.SectionsUnknown), Is.Not.Zero, "not kept: the buffer is gone through");
+                Assert.That(Cut(0), Is.Zero, "stored: no sections");
+                Assert.That(Cut(OutputHotspotSections.SectionsUnknown), Is.Not.Zero, "not stored: the buffer is gone through");
             }
             finally
             {
@@ -461,7 +461,7 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // Planted: a brush with the buffer of the last update, but without one now; its kinds are kept, its buffer is not
+        // Planted: a brush with the buffer of the last update, but without one now; its kinds are reused, its buffer is not
         // gone through
         [Test]
         public void ABrushWithTheSameBuffer_KeepsItsKinds()
@@ -545,9 +545,9 @@ namespace Chisel.Core.Tests
                 Stage(stage, brushes, same);
                 for (int b = 0; b < 2; b++)
                 {
-                    ref var kept = ref stage.brushes.ElementAt(stage.slotOfBrush[b]);
-                    kept.kinds[0] = 1;
-                    kept.candidates = modelCounted ? 0 : 1;
+                    ref var stageBrush = ref stage.brushes.ElementAt(stage.slotOfBrush[b]);
+                    stageBrush.kinds[0] = 1;
+                    stageBrush.candidates = modelCounted ? 0 : 1;
                 }
                 stage.candidates.Value = modelCounted ? 2 : 0;
                 HotspotGroups.PrepareIncremental(brushes, tiles.AsArray(), layouts, links, ref state, ref memory, stage.unchangedKinds.AsArray(), stage.Kinds);
@@ -561,7 +561,7 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // Without candidates there is nothing to group, and nothing of the model is kept (its brushes are not gone through):
+        // Without candidates there is nothing to group, and nothing of the model is stored (its brushes are not gone through):
         // the next update with candidates groups them all
         [Test]
         public void AModelWithoutCandidates_KeepsNothing()
@@ -573,7 +573,7 @@ namespace Chisel.Core.Tests
                 plainModel.Add(new Brush { id = brush.id, corners = brush.corners, normal = brush.normal, right = brush.right, plain = true });
             var none = Update(plainModel, step: "no candidates");
             Assert.That(none.groups, Is.Zero);
-            Assert.That(memory.valid.Value, Is.False, "nothing kept");
+            Assert.That(memory.valid.Value, Is.False, "nothing stored");
             Assert.That(memory.order.Length, Is.Zero, "the brushes not gone through");
             var again = Update(model, step: "candidates again");
             Assert.That(again.full, Is.True, "grouped from scratch");
@@ -581,14 +581,14 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void ASliverBesideASquare_FollowsItsNeighbour()
+        public void ASliverBesideASquare_FollowsItsNeighbor()
         {
             var model = WithFarSquares(new List<Brush> { Square(0, 0), Square(1, 2, width: 0.001f), Square(2, 2.001f), Square(3, 20), Square(4, 22) }, 100);
             Update(model);
             model[2] = Square(2, 2.001f, right: new float3(-1, 0, 0));
-            Assert.That(Update(model, step: "the sliver's other neighbour turned").full, Is.False);
+            Assert.That(Update(model, step: "the sliver's other neighbor turned").full, Is.False);
             model[0] = Square(0, -0.5f);
-            Assert.That(Update(model, step: "its first neighbour moved away").full, Is.False);
+            Assert.That(Update(model, step: "its first neighbor moved away").full, Is.False);
             model[0] = Square(0, 0);
             Assert.That(Update(model, step: "and back").full, Is.False);
         }
@@ -632,13 +632,13 @@ namespace Chisel.Core.Tests
             for (int i = 0; i < 12; i++)
                 model.Add(Square(nextId++, i * 2));
             model.Add(Side(nextId++, 24));
-            // slivers between two squares: each follows the neighbour it shares its longest edge with
+            // slivers between two squares: each follows the neighbor it shares its longest edge with
             for (int i = 0; i < 3; i++)
             {
                 var x = 40 + i * 10;
                 model.Add(Square(nextId++, x));
                 model.Add(Square(nextId++, x + 2, width: 0.001f));
-                // in another frame: the sliver is only grouped with it when its other neighbour is gone
+                // in another frame: the sliver is only grouped with it when its other neighbor is gone
                 model.Add(Square(nextId++, x + 2.001f, right: new float3(-1, 0, 0)));
             }
             for (int i = 0; i < 10; i++)

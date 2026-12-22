@@ -1448,7 +1448,7 @@ namespace Chisel.Editors
 
             switch (TurnHandle.DoHandle(bounds))
             {
-                case TurnState.ClockWise:
+                case TurnState.Clockwise:
                 {
                     if (!RecordUndo(undoMessage ?? "Rotated transform", generatorTransform, generator))
                         return false;
@@ -1465,7 +1465,7 @@ namespace Chisel.Editors
                         generatorTransform.RotateAround(generatorTransform.TransformPoint(center + ((ChiselGeneratorComponent)generator).PivotOffset), generatorTransform.up, 90);
                     return true;
                 }
-                case TurnState.AntiClockWise:
+                case TurnState.Counterclockwise:
                 {
                     if (!RecordUndo(undoMessage ?? "Rotated transform", generatorTransform, generator))
                         return false;
@@ -1692,7 +1692,7 @@ namespace Chisel.Editors
                     if (pathAddedPoint >= 0 && (hot == startCapId || hot == endCapId))
                     {
                         var withoutIt = new ChiselPath(path);
-                        if (withoutIt.RemoveIfOnNeighbour(pathAddedPoint) && RecordUndo(undoMessage ?? "Extended a path"))
+                        if (withoutIt.RemoveIfOnNeighbor(pathAddedPoint) && RecordUndo(undoMessage ?? "Extended a path"))
                         {
                             path = withoutIt;
                             pathSelection = new bool[path.segments.Length];

@@ -28,14 +28,14 @@ namespace Chisel.Core
         }
     }
 
-    // The compact tree, kept from the last update while the hierarchy's structure and the number of contents are the same
+    // The compact tree, reused from the last update while the hierarchy's structure and the number of contents are the same
     [BurstCompile(CompileSynchronously = true)]
     unsafe struct BuildCompactTreeJob : IJob
     {
         // Read
         public CompactNodeID treeCompactNodeID;
         public int           contentsCount;
-        public bool          keepTree;
+        public bool          reuseTree;
         public bool          verifyReusedTree;
         [NoAlias, ReadOnly] public NativeList<CompactNodeID> brushes;
         [NoAlias, ReadOnly] public NativeList<CompactNodeID> nodes;
@@ -53,33 +53,33 @@ namespace Chisel.Core
 
         public void Execute()
         {
-            var kept    = reusedTree.Value;
+            var reused    = reusedTree.Value;
             var version = compactHierarchy.StructureVersion;
-            if (keepTree && kept.built && kept.structureVersion == version && kept.contentsCount == contentsCount)
+            if (reuseTree && reused.built && reused.structureVersion == version && reused.contentsCount == contentsCount)
             {
                 Count(ExactCSGStat.CompactTreesReused);
                 if (verifyReusedTree)
                 {
                     var check = CompactTreeBuilder.Create(compactHierarchy, nodes.AsArray(), brushes.AsArray(), treeCompactNodeID, contentsCount);
-                    if (!Same(kept.tree, check))
+                    if (!Same(reused.tree, check))
                         Count(ExactCSGStat.CompactTreeMismatch);
                     if (check.IsCreated)
                         check.Dispose();
                 }
-                compactTreeRef.Value = kept.tree;
+                compactTreeRef.Value = reused.tree;
                 return;
             }
 
-            kept.Dispose();
-            kept = new ReusedCompactTree
+            reused.Dispose();
+            reused = new ReusedCompactTree
             {
                 tree             = CompactTreeBuilder.Create(compactHierarchy, nodes.AsArray(), brushes.AsArray(), treeCompactNodeID, contentsCount),
                 structureVersion = version,
                 contentsCount    = contentsCount,
                 built            = true
             };
-            reusedTree.Value     = kept;
-            compactTreeRef.Value = kept.tree;
+            reusedTree.Value     = reused;
+            compactTreeRef.Value = reused.tree;
         }
 
         void Count(ExactCSGStat stat)

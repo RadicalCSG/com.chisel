@@ -399,7 +399,7 @@ namespace Chisel.Components.Tests
             return model;
         }
 
-        // A 1 x 1 opaque decal above the floor's middle, looking down; an omni-directional one reaches half a metre
+        // A 1 x 1 opaque decal above the floor's middle, looking down; an omni-directional one reaches half a meter
         Material Decal(ChiselModelComponent model, ChiselDecalProjection projection)
         {
             var material = ChiselDecalComponentTests.ReplacingMaterial();

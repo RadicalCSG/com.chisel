@@ -53,7 +53,7 @@ namespace Chisel.Core.Tests
 		{
 			using (var harness = ContentsTreeHarness.Build(scene))
 			{
-				harness.JudgeEachUpdate = false;    // judged once below, with the mesh checks the update's own judgement leaves out
+				harness.JudgeEachUpdate = false;    // judged once below, with the mesh checks the update's own judgment leaves out
 				Assert.That(harness.Update(), Is.True, what + ": the CSG update did not run");
 				AssertMatchesOracle(harness, what);
 			}
@@ -65,7 +65,7 @@ namespace Chisel.Core.Tests
 		{
 			using (var harness = ContentsTreeHarness.Build(scene))
 			{
-				harness.JudgeEachUpdate = false;    // judged once below, with the mesh checks the update's own judgement leaves out
+				harness.JudgeEachUpdate = false;    // judged once below, with the mesh checks the update's own judgment leaves out
 				Assert.That(harness.Update(), Is.True, what + ": the CSG update did not run");
 				AssertMatchesOracle(harness, what, extent);
 			}

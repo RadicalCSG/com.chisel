@@ -54,7 +54,7 @@ namespace Chisel.Editors.Tests
 
         // a polygon decal draws its own move handles in place of Unity's
         [Test]
-        public void HidingUnitysHandle_IsGivenBack()
+        public void UnitysHiddenHandle_IsShownAgain()
         {
             ChiselDecalMoveGizmo.HideUnityHandle(true);
             Assert.That(Tools.hidden, Is.True);

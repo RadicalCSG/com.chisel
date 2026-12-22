@@ -24,8 +24,8 @@ namespace Chisel.Core
         // The same, with the edges given a border or none by hand (rules): an edge both have (where surfaces mapped as one
         // meet) is on the outline when a rule puts a border along it; bordered, when created, tells for each corner
         // whether the edge from it to the next has a border. A corner where that changes stays, straight or not. A corner
-        // closer than tolerance to the line between its neighbours is none either (the CSG can leave a corner cut off by a
-        // tenth of a millimetre, as where a capsule's side meets its cap: a border along it would be micro triangles).
+        // closer than tolerance to the line between its neighbors is none either (the CSG can leave a corner cut off by a
+        // tenth of a millimeter, as where a capsule's side meets its cap: a border along it would be micro triangles).
         public static void OutlineOf(NativeList<int> indices, NativeList<float3> positions, float3 right, float3 up, NativeArray<HotspotBorderCorner> rules,
                                      NativeList<double2> corners, NativeList<int2> loops, NativeList<bool> bordered, double tolerance = 0)
         {
@@ -391,7 +391,7 @@ namespace Chisel.Core
             using var corners  = new NativeList<double2>(32, Allocator.Temp);
             using var loops    = new NativeList<int2>(4, Allocator.Temp);
             using var bordered = new NativeList<bool>(32, Allocator.Temp);
-            // a corner less than a quarter of a pixel off the line through its neighbours makes no difference to be seen
+            // a corner less than a quarter of a pixel off the line through its neighbors makes no difference to be seen
             OutlineOf(indices, positions, input.right, input.up, rules, corners, loops, bordered, 0.25 / input.pixelsPerUnit);
             if (loops.Length == 0)
                 return false;

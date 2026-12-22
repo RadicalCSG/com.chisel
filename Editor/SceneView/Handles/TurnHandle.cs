@@ -6,8 +6,8 @@ namespace Chisel.Editors
     public enum TurnState
     {
         None,
-        ClockWise,
-        AntiClockWise
+        Clockwise,
+        Counterclockwise
     }
 
 #if UNITY_6000_7_OR_NEWER
@@ -15,8 +15,8 @@ namespace Chisel.Editors
 #endif
     public static class TurnHandle
     {
-		readonly static GUIContent kClockWiseRotation     = new("\u21BB");
-		readonly static GUIContent kAntiClockWiseRotation = new("\u21BA");
+		readonly static GUIContent kClockwiseRotation     = new("\u21BB");
+		readonly static GUIContent kCounterclockwiseRotation = new("\u21BA");
 
         public static TurnState DoHandle(Bounds bounds)
         {
@@ -58,14 +58,14 @@ namespace Chisel.Editors
 
             var result = TurnState.None;
 
-            if (SceneHandles.ClickableLabel(pLabel1, dir1, kClockWiseRotation, fontSize: 32, fontStyle: FontStyle.Bold))
+            if (SceneHandles.ClickableLabel(pLabel1, dir1, kClockwiseRotation, fontSize: 32, fontStyle: FontStyle.Bold))
             {
-                result = TurnState.ClockWise;
+                result = TurnState.Clockwise;
             }
 
-            if (SceneHandles.ClickableLabel(pLabel0, dir0, kAntiClockWiseRotation, fontSize: 32, fontStyle: FontStyle.Bold))
+            if (SceneHandles.ClickableLabel(pLabel0, dir0, kCounterclockwiseRotation, fontSize: 32, fontStyle: FontStyle.Bold))
             {
-                result = TurnState.AntiClockWise;
+                result = TurnState.Counterclockwise;
             }
 
             Handles.color = prevColor;

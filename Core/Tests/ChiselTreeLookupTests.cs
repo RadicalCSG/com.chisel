@@ -84,22 +84,22 @@ namespace Chisel.Core.Tests
         [Test]
         public void DestroyingATree_LeavesOtherTreesAlone()
         {
-            var kept    = CSGTree.Create(default(UnityEngine.EntityId));
+            var remaining    = CSGTree.Create(default(UnityEngine.EntityId));
             var dropped = CSGTree.Create(default(UnityEngine.EntityId));
             try
             {
-                var keptData = ChiselTreeLookup.Value[kept];
+                var remainingData = ChiselTreeLookup.Value[remaining];
                 _ = ChiselTreeLookup.Value[dropped];
 
                 dropped.Destroy();
 
-                Assert.That(ChiselTreeLookup.Value.HasTree(kept), Is.True);
-                Assert.That(keptData.brushIDValues.IsCreated, Is.True);
+                Assert.That(ChiselTreeLookup.Value.HasTree(remaining), Is.True);
+                Assert.That(remainingData.brushIDValues.IsCreated, Is.True);
             }
             finally
             {
-                if (kept.Valid)
-                    kept.Destroy();
+                if (remaining.Valid)
+                    remaining.Destroy();
                 if (dropped.Valid)
                     dropped.Destroy();
             }

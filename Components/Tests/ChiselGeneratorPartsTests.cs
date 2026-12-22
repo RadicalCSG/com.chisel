@@ -658,13 +658,13 @@ namespace Chisel.Components.Tests
             ChiselGeneratorParts.BrushesOf(stairs, brushes);
             var target = ChiselGeneratorParts.TargetOf(stairs, brushes[1], (int)StairsSurface.RiserFront);
             var steps  = ChiselGeneratorParts.CountOf(stairs, target.part.role);
-            Assert.That(ChiselTrimDecals.TryCentre(target, out var centre, out var normal), Is.True);
+            Assert.That(ChiselTrimDecals.TryCenter(target, out var center, out var normal), Is.True);
 
             var material = new Material(Shader.Find("Standard"));
             created.Add(material);
             var go = new GameObject("Decal");
             go.transform.SetParent(stairs.transform, false);
-            go.transform.SetPositionAndRotation(model.transform.TransformPoint(centre), Quaternion.LookRotation(model.transform.TransformDirection(normal)));
+            go.transform.SetPositionAndRotation(model.transform.TransformPoint(center), Quaternion.LookRotation(model.transform.TransformDirection(normal)));
             var decal = go.AddComponent<ChiselDecalComponent>();
             decal.Material = material;
             decal.Size     = new Vector3(0.1f, 0.1f, 0.2f);

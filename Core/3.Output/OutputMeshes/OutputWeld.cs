@@ -95,7 +95,7 @@ namespace Chisel.Core
             }
             indices.ResizeUninitialized(write);
 
-            // 3. Needles flipped away with the neighbour across their long edge, in place: the triangle count stays
+            // 3. Needles flipped away with the neighbor across their long edge, in place: the triangle count stays
             flipped = FlipNeedles(indices, colliderVertices);
 
             // 4. Only the vertices a triangle uses, in their order
@@ -103,7 +103,7 @@ namespace Chisel.Core
             using var _newIndex = newIndex = new NativeArray<int>(vertexCount, Allocator.Temp, NativeArrayOptions.ClearMemory);
             for (int i = 0; i < indices.Length; i++)
                 newIndex[indices[i]] = 1;
-            var kept = 0;
+            var writeIndex = 0;
             for (int v = 0; v < vertexCount; v++)
             {
                 if (newIndex[v] == 0)
@@ -111,20 +111,20 @@ namespace Chisel.Core
                     newIndex[v] = -1;
                     continue;
                 }
-                newIndex[v] = kept;
-                if (kept != v)
+                newIndex[v] = writeIndex;
+                if (writeIndex != v)
                 {
-                    colliderVertices[kept] = colliderVertices[v];
-                    selectVertices[kept]   = selectVertices[v];
-                    renderVertices[kept]   = renderVertices[v];
+                    colliderVertices[writeIndex] = colliderVertices[v];
+                    selectVertices[writeIndex]   = selectVertices[v];
+                    renderVertices[writeIndex]   = renderVertices[v];
                 }
-                kept++;
+                writeIndex++;
             }
-            if (!merged && dropped == 0 && kept == vertexCount)
+            if (!merged && dropped == 0 && writeIndex == vertexCount)
                 return 0;
-            colliderVertices.ResizeUninitialized(kept);
-            selectVertices.ResizeUninitialized(kept);
-            renderVertices.ResizeUninitialized(kept);
+            colliderVertices.ResizeUninitialized(writeIndex);
+            selectVertices.ResizeUninitialized(writeIndex);
+            renderVertices.ResizeUninitialized(writeIndex);
             for (int i = 0; i < indices.Length; i++)
                 indices[i] = newIndex[indices[i]];
             return dropped;
@@ -155,7 +155,7 @@ namespace Chisel.Core
                 else if (StrictlyBetween(p0, p1, p2)) { u = i0; m = i1; w = i2; }
                 else if (StrictlyBetween(p1, p2, p0)) { u = i1; m = i2; w = i0; }
                 else continue;
-                // the neighbour runs u -> w; read it from u: u, w, d
+                // the neighbor runs u -> w; read it from u: u, w, d
                 if (!owner.TryGetValue(EdgeKey(u, w), out var n) || n == t)
                     continue;
                 int d;

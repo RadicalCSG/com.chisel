@@ -115,7 +115,7 @@ namespace Chisel.Core.Tests
 			new(+0.000000000f, -1.000000000f, +0.000000000f, +19.748750000f),
 			new(-0.499722453f, -0.000000000f, -0.866185586f, -241.647079102f),
 		};
-		static readonly float4[][] kNeighbours =
+		static readonly float4[][] kNeighbors =
 		{
 			kBrush1, kBrush2, kBrush3, kBrush4, kBrush5, kBrush6, kBrush7, kBrush8, kBrush9, kBrush10, kBrush11, kBrush12, kBrush13
 		};
@@ -133,7 +133,7 @@ namespace Chisel.Core.Tests
 			return harness;
 		}
 
-		// How much of surface 6 the slab draws, in square metres
+		// How much of surface 6 the slab draws, in square meters
 		static double FaceArea(ContentsTreeHarness harness, ContentsSceneNode slab)
 		{
 			double area = 0;
@@ -157,8 +157,8 @@ namespace Chisel.Core.Tests
 			Assert.That(FaceArea(harness, slab), Is.GreaterThan(0.5), "the slab does not draw surface 6 even by itself");
 		}
 
-		// The area the slab keeps when it stands with these neighbours, against the area it keeps alone
-		static (double kept, double alone) WallAgainst(params int[] neighbours)
+		// The area the slab keeps when it stands with these neighbors, against the area it keeps alone
+		static (double remaining, double alone) WallAgainst(params int[] neighbors)
 		{
 			double alone;
 			{
@@ -169,47 +169,47 @@ namespace Chisel.Core.Tests
 
 			var slab = Brush("slab", kSlab);
 			var scene = new ContentsScene().Add(slab);
-			foreach (var i in neighbours)
-				scene.Add(Brush($"neighbour {i}", kNeighbours[i]));
-			using var withNeighbours = BuildAndUpdate(scene);
-			return (FaceArea(withNeighbours, slab), alone);
+			foreach (var i in neighbors)
+				scene.Add(Brush($"neighbor {i}", kNeighbors[i]));
+			using var withNeighbors = BuildAndUpdate(scene);
+			return (FaceArea(withNeighbors, slab), alone);
 		}
 
 		const double kAreaNoise = 1e-3;
-		static void TheyTakeNoMoreThanTheyDoSeparately(params int[] neighbours)
+		static void TheyTakeNoMoreThanTheyDoSeparately(params int[] neighbors)
 		{
 			var report = new System.Text.StringBuilder();
 			double alone = 0, budget = 0;
-			foreach (var i in neighbours)
+			foreach (var i in neighbors)
 			{
-				var (keptAlone, aloneArea) = WallAgainst(i);
+				var (remainingAlone, aloneArea) = WallAgainst(i);
 				alone = aloneArea;
-				budget += aloneArea - keptAlone;
-				report.AppendLine($"   neighbour {i} alone takes {aloneArea - keptAlone:0.0000} m2");
+				budget += aloneArea - remainingAlone;
+				report.AppendLine($"   neighbor {i} alone takes {aloneArea - remainingAlone:0.0000} m2");
 			}
 
-			var (kept, _) = WallAgainst(neighbours);
-			var taken = alone - kept;
+			var (remaining, _) = WallAgainst(neighbors);
+			var taken = alone - remaining;
 			report.AppendLine($"   together they take {taken:0.0000} m2, and may take at most {budget:0.0000}");
 			Assert.That(taken, Is.LessThanOrEqualTo(budget + (alone * kAreaNoise)),
-				$"surface 6 keeps {kept:0.0000} m2 of {alone:0.0000}: the neighbours took {taken:0.0000} m2 of wall " +
+				$"surface 6 keeps {remaining:0.0000} m2 of {alone:0.0000}: the neighbors took {taken:0.0000} m2 of wall " +
 				$"between them, more than the {budget:0.0000} m2 they take one at a time, so the loss is not geometry:"
 				+ System.Environment.NewLine + report);
 		}
 
 		[Test]
-		public void EachNeighbourOnItsOwn_TakesOnlyItsOwnSliver()
+		public void EachNeighborOnItsOwn_TakesOnlyItsOwnSliver()
 		{
 			var report = new System.Text.StringBuilder();
 			bool failed = false;
-			for (int i = 0; i < kNeighbours.Length; i++)
+			for (int i = 0; i < kNeighbors.Length; i++)
 			{
-				var (kept, alone) = WallAgainst(i);
-				report.AppendLine($"   slab + neighbour {i}: {kept:0.0000} m2 of {alone:0.0000}");
-				failed |= kept <= alone * 0.9;
+				var (remaining, alone) = WallAgainst(i);
+				report.AppendLine($"   slab + neighbor {i}: {remaining:0.0000} m2 of {alone:0.0000}");
+				failed |= remaining <= alone * 0.9;
 			}
 			if (failed)
-				Assert.Fail("a single neighbour took more than a tenth of the wall:" + System.Environment.NewLine + report);
+				Assert.Fail("a single neighbor took more than a tenth of the wall:" + System.Environment.NewLine + report);
 		}
 
 		[Test]
@@ -226,9 +226,9 @@ namespace Chisel.Core.Tests
 		}
 
 		[Test]
-		public void TheNeighboursCrossingIt_TakeNoMoreThanTheyDoSeparately()
+		public void TheNeighborsCrossingIt_TakeNoMoreThanTheyDoSeparately()
 		{
-			var all = new int[kNeighbours.Length];
+			var all = new int[kNeighbors.Length];
 			for (int i = 0; i < all.Length; i++)
 				all[i] = i;
 			TheyTakeNoMoreThanTheyDoSeparately(all);
@@ -237,23 +237,23 @@ namespace Chisel.Core.Tests
 		[Test]
 		public void EveryPairOfThem_TakesNoMoreThanItsTwoDoSeparately()
 		{
-			var alone = new double[kNeighbours.Length];
+			var alone = new double[kNeighbors.Length];
 			double whole = 0;
-			for (int i = 0; i < kNeighbours.Length; i++)
+			for (int i = 0; i < kNeighbors.Length; i++)
 			{
-				var (kept, aloneArea) = WallAgainst(i);
-				alone[i] = aloneArea - kept;
+				var (remaining, aloneArea) = WallAgainst(i);
+				alone[i] = aloneArea - remaining;
 				whole = aloneArea;
 			}
 
 			var report = new System.Text.StringBuilder();
 			int broken = 0;
-			for (int i = 0; i < kNeighbours.Length; i++)
+			for (int i = 0; i < kNeighbors.Length; i++)
 			{
-				for (int j = i + 1; j < kNeighbours.Length; j++)
+				for (int j = i + 1; j < kNeighbors.Length; j++)
 				{
-					var (kept, _) = WallAgainst(i, j);
-					var taken = whole - kept;
+					var (remaining, _) = WallAgainst(i, j);
+					var taken = whole - remaining;
 					var budget = alone[i] + alone[j];
 					if (taken <= budget + (whole * kAreaNoise))
 						continue;

@@ -42,11 +42,11 @@ namespace Chisel.Core.Tests
             try
             {
                 var serial = output.Value.serial;
-                OutputModelWeld.KeepHotspotGroups(input, output);
+                OutputModelWeld.CopyHotspotGroups(input, output);
                 Assert.That(output.Value.serial, Is.EqualTo(serial), "the same groups");
 
                 input.Value.surfaces[1].hotspot.group = 7;
-                OutputModelWeld.KeepHotspotGroups(input, output);
+                OutputModelWeld.CopyHotspotGroups(input, output);
                 Assert.That(output.Value.surfaces[1].hotspot.group, Is.EqualTo(7));
                 Assert.That(output.Value.serial, Is.Not.EqualTo(serial), "other groups");
             }

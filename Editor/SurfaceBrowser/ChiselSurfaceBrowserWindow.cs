@@ -635,17 +635,17 @@ namespace Chisel.Editors
             GUI.Label(rect, count.ToString(), new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight });
         }
 
-        bool Row(string text, int count, bool selected, int depth = 0, bool greyed = false)
+        bool Row(string text, int count, bool selected, int depth = 0, bool grayed = false)
         {
             var rect = GUILayoutUtility.GetRect(new GUIContent(text), EditorStyles.label, GUILayout.ExpandWidth(true));
             if (selected)
                 EditorGUI.DrawRect(rect, ChiselEditorColors.Selection(0.5f));
             var textX    = rect.x + 6 + depth * 14;
             var textRect = new Rect(textX, rect.y, count >= 0 ? WidthBefore(CountRect(rect, count), textX) : rect.xMax - textX, rect.height);
-            var style = greyed ? EditorStyles.miniLabel : EditorStyles.label;
+            var style = grayed ? EditorStyles.miniLabel : EditorStyles.label;
             var prev = GUI.color;
-            if (greyed) GUI.color = new Color(prev.r, prev.g, prev.b, 0.5f);
-            GUI.Label(textRect, greyed ? "<i>" + text + "</i>" : text, new GUIStyle(style) { richText = true });
+            if (grayed) GUI.color = new Color(prev.r, prev.g, prev.b, 0.5f);
+            GUI.Label(textRect, grayed ? "<i>" + text + "</i>" : text, new GUIStyle(style) { richText = true });
             if (count >= 0)
                 CountGUI(CountRect(rect, count), count);
             GUI.color = prev;

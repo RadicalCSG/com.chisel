@@ -124,7 +124,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void AReplacedMesh_IsKeptUntilTheDrawerLetGoOfIt()
+        public void AReplacedMesh_StaysAliveUntilTheDrawerLetGoOfIt()
         {
             IgnoreWithoutARenderPipeline();
             var model = TwoBoxes(out var moved);
@@ -139,7 +139,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void ARemovedRenderersMesh_IsKeptUntilTheDrawerLetGoOfIt()
+        public void ARemovedRenderersMesh_StaysAliveUntilTheDrawerLetGoOfIt()
         {
             IgnoreWithoutARenderPipeline();
             var model = TwoBoxes(out _);
@@ -179,7 +179,7 @@ namespace Chisel.Components.Tests
 
         // a renderer can be removed, and the view drawn, before the next update
         [Test]
-        public void AMeshTheDrawerTookInThisFrame_IsKeptWhenItsRendererIsRemoved()
+        public void AMeshTheDrawerUsedInThisFrame_StaysAliveWhenItsRendererIsRemoved()
         {
             IgnoreWithoutARenderPipeline();
             ChiselRenderObjects.s_FindDrawerUpdate = () => () => { };

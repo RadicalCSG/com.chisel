@@ -86,7 +86,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void ALayoutThatIsGone_IsKeptAsNothing()
+        public void ALayoutThatIsGone_IsStoredAsNothing()
         {
             var a = ChiselHotspotStore.Register(first);
             var other = Layout(128);

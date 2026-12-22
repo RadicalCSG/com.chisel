@@ -138,13 +138,13 @@ namespace Chisel.Core.Tests
 		}
 
 		[Test]
-		public void ANeedleWithANeighbourAcrossItsLongEdge_IsFlippedAway()
+		public void ANeedleWithANeighborAcrossItsLongEdge_IsFlippedAway()
 		{
 			var vertices = new[] { V(new float3(0, 0, 0)), V(new float3(1, 0, 0)), V(new float3(2, 0, 0)), V(new float3(1, 1, 0)) };
 			var result   = Weld(new[] { 0, 1, 2, 0, 2, 3 }, vertices);
 			Assert.That(result.dropped, Is.EqualTo(0), "triangles dropped");
 			Assert.That(result.flipped, Is.EqualTo(1), "needles flipped");
-			Assert.That(result.indices, Is.EqualTo(new[] { 0, 1, 3, 1, 2, 3 }), "u-m-d and m-w-d, in the needle's and the neighbour's places");
+			Assert.That(result.indices, Is.EqualTo(new[] { 0, 1, 3, 1, 2, 3 }), "u-m-d and m-w-d, in the needle's and the neighbor's places");
 			Assert.That(result.vertices.Length, Is.EqualTo(4), "the vertices stay");
 			for (int v = 0; v < 4; v++)
 				Assert.That(SameBits(result.vertices[v], vertices[v]), Is.True, $"vertex {v} changed");
@@ -165,13 +165,13 @@ namespace Chisel.Core.Tests
 		public void ANeedleOnTheBorder_StaysAsItIs()
 		{
 			var vertices = new[] { V(new float3(0, 0, 0)), V(new float3(1, 0, 0)), V(new float3(2, 0, 0)), V(new float3(1, -1, 0)) };
-			var indices  = new[] { 0, 1, 2, 1, 0, 3 };                       // a neighbour on a short edge only
+			var indices  = new[] { 0, 1, 2, 1, 0, 3 };                       // a neighbor on a short edge only
 			AssertSameSurface(Weld(indices, vertices), indices, vertices, "a needle on the border");
 		}
 
-		// A neighbour whose third corner lies on the same line would turn into two needles: both stay
+		// A neighbor whose third corner lies on the same line would turn into two needles: both stay
 		[Test]
-		public void ANeedleWhoseNeighbourIsOnTheSameLine_StaysAsItIs()
+		public void ANeedleWhoseNeighborIsOnTheSameLine_StaysAsItIs()
 		{
 			var vertices = new[] { V(new float3(0, 0, 0)), V(new float3(1, 0, 0)), V(new float3(2, 0, 0)), V(new float3(3, 0, 0)) };
 			var indices  = new[] { 0, 1, 2, 0, 2, 3 };
@@ -357,7 +357,7 @@ namespace Chisel.Core.Tests
 			var result = Weld(indices.ToArray(), input);
 			AssertWeldInvariants(indices.ToArray(), input, result, $"seed {seed}");
 			if (result.flipped > 0)
-				return;     // the flip replaced needles and neighbours: the invariants above are what holds, corner for corner no longer
+				return;     // the flip replaced needles and neighbors: the invariants above are what holds, corner for corner no longer
 
 			var expected = new List<Corner>();
 			var expectedDropped = 0;
@@ -457,7 +457,7 @@ namespace Chisel.Core.Tests
 				vertices.Add(V(p[faces[f]]));
 				indices.Add(vertices.Count - 1); indices.Add(faces[f + 1]); indices.Add(faces[f + 2]);
 			}
-			// and spikes: a triangle from a corner to its copy and a neighbour, whose two long edges cancel
+			// and spikes: a triangle from a corner to its copy and a neighbor, whose two long edges cancel
 			indices.Add(0); indices.Add(6); indices.Add(2);
 			indices.Add(4); indices.Add(4); indices.Add(1);
 
@@ -514,7 +514,7 @@ namespace Chisel.Core.Tests
 			}
 		}
 
-		// The exact judge recognises the needles the weld flipped away (ExactJudge.CheckMesh): the needle on an edge far away
+		// The exact judge recognizes the needles the weld flipped away (ExactJudge.CheckMesh): the needle on an edge far away
 		// (OutputModelWeldTests) is one
 		[Test]
 		public void TheExactJudge_CountsTheNeedlesTheWeldFlips()

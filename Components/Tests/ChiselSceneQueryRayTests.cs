@@ -116,7 +116,7 @@ namespace Chisel.Components.Tests
             Assert.That(AlongRay(tree, new float3(-5, 10, -5), new float3(25, 10, 25)), Is.Empty, "a ray above them all");
         }
 
-        // Bounds that aren't whole numbers: the raycast tests them by their centre and extents, which round differently
+        // Bounds that aren't whole numbers: the raycast tests them by their center and extents, which round differently
         // from their corners, so rays along their faces, and a float step outside them, are still tried when it meets them
         [Test]
         public void ARayAlongAFace_IsTriedAsTheRaycastTestsIt()
@@ -143,7 +143,7 @@ namespace Chisel.Components.Tests
             {
                 var b = CompactHierarchyManager.GetHierarchy(tree).GetChildRef(brush).bounds;
                 var unityBounds = new Bounds((b.Max + b.Min) / 2, b.Max - b.Min);
-                var centre = (b.Min + b.Max) / 2;
+                var center = (b.Min + b.Max) / 2;
                 for (int axis = 0; axis < 3; axis++)
                 {
                     var across = (axis + 1) % 3;
@@ -151,7 +151,7 @@ namespace Chisel.Components.Tests
                     {
                         for (int steps = -2; steps <= 2; steps++)
                         {
-                            var start = centre; start[axis] = face > centre[axis] ? Step(face, steps) : Step(face, -steps);
+                            var start = center; start[axis] = face > center[axis] ? Step(face, steps) : Step(face, -steps);
                             start[across] -= 10;
                             var end = start; end[across] += 20;
                             if (!unityBounds.IntersectRay(new Ray(start, end - start)))

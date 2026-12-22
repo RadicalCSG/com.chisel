@@ -377,7 +377,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void TheEditorsHelperMeshes_AreNotKeptInThePrefab()
+        public void TheEditorsHelperMeshes_AreNotSavedInThePrefab()
         {
             var prefab = BoxPrefab("helpers", new float3(-1, 0, -1), new float3(1, 2, 1));
             var model  = Instantiate(prefab);

@@ -703,7 +703,7 @@ namespace Chisel.Components.Tests
             stairs.OnValidate();
             Update();
             Assert.That(stairs.definition.settings.stepDepth, Is.EqualTo(0.2f).Within(1e-5f), "the steps got shallower");
-            Assert.That(stairs.definition.settings.StepCount, Is.EqualTo(5), "the steps that fit in a metre");
+            Assert.That(stairs.definition.settings.StepCount, Is.EqualTo(5), "the steps that fit in a meter");
             Assert.That(stairs.definition.settings.AsBuilt.plateauHeight, Is.EqualTo(1).Within(1e-4f), "the base under them");
         }
 
@@ -919,7 +919,7 @@ namespace Chisel.Components.Tests
             Assert.That(turned, Is.True, "every step has its texture the same way, not along its front");
         }
 
-        // A wall around an open middle isn't split by the steps beside it: its face towards the middle has corners only
+        // A wall around an open middle isn't split by the steps beside it: its face toward the middle has corners only
         // where the wall's own pieces meet, along its top and bottom
         [Test]
         public void SpiralStairsInnerWall_IsNotSplitByTheSteps([Values(StairsSideType.Up, StairsSideType.Down, StairsSideType.DownAndUp)] StairsSideType side,
@@ -952,7 +952,7 @@ namespace Chisel.Components.Tests
             Update();
             var settings     = stairs.definition.settings;
             var innerApothem = settings.innerDiameter * 0.5f * Mathf.Cos(Mathf.PI / settings.innerSegments);
-            // between the wall's face towards the middle and where the steps start, halfway into the wall
+            // between the wall's face toward the middle and where the steps start, halfway into the wall
             var faceDistance = innerApothem - settings.sideWidth * 0.75f;
             var corners = new HashSet<Vector3Int>();
             var triangles = 0;
@@ -969,8 +969,8 @@ namespace Chisel.Components.Tests
                     // facing the middle, at the wall's inside: its plane closer to the middle than where the steps start
                     if (Mathf.Abs(normal.y) > 0.1f)
                         continue;
-                    var towardsMiddle = -(middle.x * normal.x + middle.z * normal.z);
-                    if (towardsMiddle < innerApothem - settings.sideWidth * 1.25f || towardsMiddle > faceDistance)
+                    var towardMiddle = -(middle.x * normal.x + middle.z * normal.z);
+                    if (towardMiddle < innerApothem - settings.sideWidth * 1.25f || towardMiddle > faceDistance)
                         continue;
                     triangles++;
                     for (int c = 0; c < 3; c++)
@@ -1377,7 +1377,7 @@ namespace Chisel.Components.Tests
                 before = Mathf.Min(before, vertex.x + vertex.z);
                 after  = Mathf.Max(after,  vertex.x + vertex.z);
             }
-            Assert.That(after + before, Is.EqualTo(0).Within(1e-3f), $"not centred on the corner: from {before} to {after}");
+            Assert.That(after + before, Is.EqualTo(0).Within(1e-3f), $"not centered on the corner: from {before} to {after}");
             Assert.That(after, Is.GreaterThan(0.01f), "the wall is only on one side of the corner");
 
             // one wall square to the plane, not two halves each leaning along their own part
@@ -1483,7 +1483,7 @@ namespace Chisel.Components.Tests
 
             var vertices = DrawnVertices(model, out _);
             Assert.That(vertices, Is.Not.Empty, "nothing drawn");
-            // the corner's plane goes through (2, -2) halfway between the two parts; along it, towards the corner of
+            // the corner's plane goes through (2, -2) halfway between the two parts; along it, toward the corner of
             // the path is forward
             var planeNormal = (new Vector3(1, 0, 0) + new Vector3(0, 0, Mathf.Sign(endZ + 2))).normalized;
             var along       = Vector3.Cross(Vector3.up, planeNormal);
@@ -1521,7 +1521,7 @@ namespace Chisel.Components.Tests
                 stairs.definition.settings.stairs.sideFrontOffset = frontOffset;
                 stairs.OnValidate();
                 Update();
-                // the corner's plane is x - z = 4; along it, (-1, 0, -1) is towards the corner of the path
+                // the corner's plane is x - z = 4; along it, (-1, 0, -1) is toward the corner of the path
                 var planeNormal = new Vector3(1, 0, -1).normalized;
                 var along       = new Vector3(-1, 0, -1).normalized;
                 var front       = float.NegativeInfinity;
@@ -2435,7 +2435,7 @@ namespace Chisel.Components.Tests
 
         // Setting a torus's inner diameter sets it; the value given was ignored, so its inner handle did nothing
         [Test]
-        public void TorusInnerDiameter_IsSetAsGiven()
+        public void TorusInnerDiameter_IsSetExactly()
         {
             var torus = ChiselTorus.DefaultSettings;
             torus.outerDiameter = 2;
@@ -2640,7 +2640,7 @@ namespace Chisel.Components.Tests
                 case ChiselSurfaceNames.Bottom: return Vector3.down;
                 case ChiselSurfaceNames.Left:   return Vector3.left;
                 case ChiselSurfaceNames.Right:  return Vector3.right;
-                case ChiselSurfaceNames.Front:  return Vector3.forward;   // as the stairs, which go down towards +z
+                case ChiselSurfaceNames.Front:  return Vector3.forward;   // as the stairs, which go down toward +z
                 case ChiselSurfaceNames.Back:   return Vector3.back;
                 default:                        return Vector3.zero;
             }

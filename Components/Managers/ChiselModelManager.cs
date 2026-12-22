@@ -160,7 +160,7 @@ namespace Chisel.Components
 		/// Whether the meshes saved with this model are still what its input builds. Asked once per model, in
 		/// <see cref="OnTreeCreated"/>, without a tree and without changing anything.
 		/// </summary>
-		public static bool KeepsItsSavedMeshes(ChiselModelComponent model)
+		public static bool HasUpToDateSavedMeshes(ChiselModelComponent model)
 		{
 			if (!model)
 				return false;
@@ -244,14 +244,14 @@ namespace Chisel.Components
 		{
 			foreach (var model in Instance.s_ModelsWithoutNodes)
 			{
-				if (model && !WasAskedToBuild(model) && !KeepsItsSavedMeshes(model))
+				if (model && !WasAskedToBuild(model) && !HasUpToDateSavedMeshes(model))
 					BuildTheNodesOf(model);
 			}
 		}
 #else
 		// A player keeps no saved meshes - the skip above is an editor feature - so every model builds its CSG, none is
 		// ever without nodes, and there is nothing to ask for
-		public static bool KeepsItsSavedMeshes(ChiselModelComponent model) { return false; }
+		public static bool HasUpToDateSavedMeshes(ChiselModelComponent model) { return false; }
 		internal static bool HasNoNodes(ChiselModelComponent model) { return false; }
 		internal static bool WasAskedToBuild(ChiselModelComponent model) { return false; }
 		internal static void NoteTheNodesWereBuilt(ChiselModelComponent model) { }
@@ -271,7 +271,7 @@ namespace Chisel.Components
 				model.generated?.ForgetWhatWasApplied();
 				return;
 			}
-			if (!KeepsItsSavedMeshes(model))
+			if (!HasUpToDateSavedMeshes(model))
 				return;
 			s_SavedOutputCandidates[model.Node] = model;
 			s_ModelsWithoutNodes.Add(model);

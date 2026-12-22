@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Chisel.Core
 {
     // Layouts written by other tools: Valve's .rect files (Hammer++, Strata Hammer, Source 2), SVG (drawing programs)
-    // and colour masks (one flat colour per tile). Each replaces the layout's tiles and finds their lines.
+    // and color masks (one flat color per tile). Each replaces the layout's tiles and finds their lines.
     public sealed partial class ChiselHotspotLayout
     {
         // Valve's .rect: "Rectangles" { "rectangle" { "min" "x y" "max" "x y" [rotate|reflect|alt|tile 1] } ... },
@@ -361,7 +361,7 @@ namespace Chisel.Core
             return numbers;
         }
 
-        // A colour mask: each colour a rectangle of the texture, as many pixels wide and high as the mask; transparent
+        // A color mask: each color a rectangle of the texture, as many pixels wide and high as the mask; transparent
         // and black pixels are no tile. pixels as Texture2D.GetPixels32 gives them: the bottom row first.
         public static bool TryReadColorMask(Color32[] pixels, int width, int height, ChiselHotspotLayout layout, out string error)
         {
@@ -382,7 +382,7 @@ namespace Chisel.Core
                         regions[key] = (x, y, x, y, 1);
                 }
             }
-            if (regions.Count == 0) { error = "the mask has no coloured pixels"; return false; }
+            if (regions.Count == 0) { error = "the mask has no colored pixels"; return false; }
             var tiles = new List<HotspotTile>();
             var keys = new List<int>(regions.Keys);
             keys.Sort((a, b) =>
@@ -397,7 +397,7 @@ namespace Chisel.Core
                 var h = r.yMax - r.yMin + 1;
                 if (r.count != w * h)
                 {
-                    error = $"colour #{key:X6} is not one filled rectangle ({r.count} pixels in {w} x {h})";
+                    error = $"color #{key:X6} is not one filled rectangle ({r.count} pixels in {w} x {h})";
                     return false;
                 }
                 var id = tiles.Count + 1;

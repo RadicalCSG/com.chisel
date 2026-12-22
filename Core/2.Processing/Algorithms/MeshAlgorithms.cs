@@ -253,7 +253,7 @@ namespace Chisel.Core
 		/// <summary>
 		/// Tangents from the triangles, for texture coordinates that are not one affine mapping of the plane (a perspective
 		/// decal's). A triangle that gives no tangent - its corners rounded to one point, or its texture coordinates to one
-		/// line - is left out instead of writing NaN over what its neighbours gave.
+		/// line - is left out instead of writing NaN over what its neighbors gave.
 		/// </summary>
 		public static void ComputeTangents([ReadOnly] NativeList<int> indices, NativeList<RenderVertex> vertices)
 		{

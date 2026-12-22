@@ -693,7 +693,7 @@ namespace Chisel.Core
         }
 
         // A face on a cut plane takes that plane as it is, facing out, instead of one from its own vertices: the
-        // neighbouring part's face on it then has exactly the same plane the other way round, and the two cancel
+        // neighboring part's face on it then has exactly the same plane the other way round, and the two cancel
         static void UseCutPlanes(ref BrushMeshBlob brushMesh, float4 startPlane, float4 endPlane)
         {
             ref var vertices  = ref brushMesh.localVertices;

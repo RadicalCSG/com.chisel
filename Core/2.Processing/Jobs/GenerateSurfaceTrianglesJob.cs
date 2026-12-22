@@ -91,7 +91,7 @@ namespace Chisel.Core
 						   NativeList<int> surfaceIndexList, ref UniqueVertexMapper uniqueVertexMapper,
 						   BlobBuilder builder, BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers,
 						   ref DecalSurfaceBuilder decalBuilder, NativeList<int> decalCandidates, NativeList<byte> decalTargeted,
-						   NativeArray<int> decalCandidateStart, TransparentCuts keptCuts, SlotLayout slots)
+						   NativeArray<int> decalCandidateStart, TransparentCuts transparentCuts, SlotLayout slots)
 		{
 			var baseSurfaceCount = slots.baseSurfaceCount;
 			// the side the surface is drawn on: turned round from finalFaceNormal when all its parts are (a subtractive
@@ -166,7 +166,7 @@ namespace Chisel.Core
 				var seed   = HotspotSurface.MatchSeed(baseSurfaces[lead].hotspotSeed, baseSurfaces[lead].descriptionIndex);
 				var choice = HotspotMatcher.Choose(hotspotTiles, layout, shape, seed, baseSurfaces[lead].hotspotPinned, density: density,
 													pinnedSheet: baseSurfaces[lead].hotspotPinnedSheet);
-				// coplanar neighbours with this layout and frame, of any brush, are matched again together (HotspotGroups)
+				// coplanar neighbors with this layout and frame, of any brush, are matched again together (HotspotGroups)
 				if (!cap)
 					hotspotSource = new HotspotSurfaceSource { layout = hotspot, right = hotspotRight, up = hotspotUp, normal = drawnNormal, seed = seed,
 															   pinned = baseSurfaces[surf].hotspotPinned, pinnedSheet = baseSurfaces[surf].hotspotPinnedSheet,
@@ -213,8 +213,8 @@ namespace Chisel.Core
 			var candidateStart = decalCandidateStart[surf];
 			var candidateCount = decalCandidateStart[surf + 1] - candidateStart;
 			var decalCut = false;
-			var regionStart = keptCuts.regionStart[surf];
-			var regionsOf   = keptCuts.regions.AsArray().Slice(regionStart, keptCuts.regionStart[surf + 1] - regionStart);
+			var regionStart = transparentCuts.regionStart[surf];
+			var regionsOf   = transparentCuts.regions.AsArray().Slice(regionStart, transparentCuts.regionStart[surf + 1] - regionStart);
 			if (candidateCount > 0)
 			{
 				var candidates = new UnsafeList<int>(decalCandidates.GetUnsafeReadOnlyPtr() + candidateStart, candidateCount);
@@ -283,8 +283,8 @@ namespace Chisel.Core
 					ConstructDecal(ref surfaceBuffers[slot], builder, decalOutput, volume, volumeIndex, slot, surf, flags, parms, outputFlags, pieceTexturing, ref baseSurfaces[surf]);
 					if (transparentCut)
 					{
-						keptCuts.decalOf[candidateStart + k] = keptCuts.decals.Length;
-						keptCuts.decals.Add(new TransparentCutDecal
+						transparentCuts.decalOf[candidateStart + k] = transparentCuts.decals.Length;
+						transparentCuts.decals.Add(new TransparentCutDecal
 						{
 							slot       = slot,
 							surfaceUVs = volume.UsesSurfaceUVs ? 1 : 0,
@@ -359,13 +359,13 @@ namespace Chisel.Core
 					ConstructDecal(ref regionBuffer, builder, output, volume, volumeIndex, slot, surf, flags, parms, outputFlags,
 								   TextureDecal(volume, output, texturing), ref baseSurfaces[surf]);
 				}
-				keptCuts.regionOf[regionStart + r] = keptCuts.regionSlots.Length;
-				keptCuts.regionSlots.Add(new TransparentCutRegion
+				transparentCuts.regionOf[regionStart + r] = transparentCuts.regionSlots.Length;
+				transparentCuts.regionSlots.Add(new TransparentCutRegion
 				{
 					slot   = slot,
 					below  = region.owner < 0 ? surf : baseSurfaceCount + candidateStart + region.owner,
-					decal  = keptCuts.decalOf[candidateStart + region.candidate],
-					parent = region.parent < 0 ? -1 : keptCuts.regionOf[regionStart + region.parent]
+					decal  = transparentCuts.decalOf[candidateStart + region.candidate],
+					parent = region.parent < 0 ? -1 : transparentCuts.regionOf[regionStart + region.parent]
 				});
 			}
 
@@ -616,7 +616,7 @@ namespace Chisel.Core
 			// the surfaces whose planes pass by this one's corners: (brush, surface), and the plane in the tree, normalized
 			float3 min = positions[0], max = positions[0];
 			for (int v = 1; v < positions.Length; v++) { min = math.min(min, positions[v]); max = math.max(max, positions[v]); }
-			var centre  = (min + max) * 0.5f;
+			var center  = (min + max) * 0.5f;
 			var extents = (max - min) * 0.5f + kSmoothingDistance;
 			float3 reachMin = min - kSmoothingDistance, reachMax = max + kSmoothingDistance;
 			using var nearby = new NativeList<int2>(64, Allocator.Temp);
@@ -638,7 +638,7 @@ namespace Chisel.Core
 					var length = math.length(plane.xyz);
 					if (!(length > 0)) continue;
 					plane /= length;
-					if (math.abs(math.dot(plane.xyz, centre) + plane.w) > math.dot(math.abs(plane.xyz), extents)) continue;
+					if (math.abs(math.dot(plane.xyz, center) + plane.w) > math.dot(math.abs(plane.xyz), extents)) continue;
 					nearby.Add(new int2(otherBrushIdx, otherSurf));
 					planes.Add(plane);
 				}
@@ -880,7 +880,7 @@ namespace Chisel.Core
 
 		// After every surface: the empty decal slots, the mesh queries, and the brush's render buffer in the cache.
 		void FinishBrush(IndexOrder brushIndexOrder, int brushNodeOrder, BlobBuilder builder, ref ChiselBrushRenderBuffer root,
-						 BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers, NativeArray<int> decalCandidateStart, TransparentCuts keptCuts, SlotLayout layout)
+						 BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers, NativeArray<int> decalCandidateStart, TransparentCuts transparentCuts, SlotLayout layout)
 		{
 			var baseSurfaceCount = layout.baseSurfaceCount;
 			// Decal slots nothing was drawn in still say which surface they belong to
@@ -894,7 +894,7 @@ namespace Chisel.Core
 					emptySlot.surfaceIndex     = baseSurfaceCount + c;
 					emptySlot.baseSurfaceIndex = s;
 				}
-				for (int r = keptCuts.regionStart[s]; r < keptCuts.regionStart[s + 1]; r++)
+				for (int r = transparentCuts.regionStart[s]; r < transparentCuts.regionStart[s + 1]; r++)
 				{
 					surfaceBuffers[layout.FirstRegionSlot + r].surfaceIndex     = layout.FirstRegionSlot + r;
 					surfaceBuffers[layout.FirstRegionSlot + r].baseSurfaceIndex = s;
@@ -949,8 +949,8 @@ namespace Chisel.Core
 			}
 
 
-			builder.Construct(ref root.transparentCutDecals, keptCuts.decals);
-			builder.Construct(ref root.transparentCutRegions, keptCuts.regionSlots);
+			builder.Construct(ref root.transparentCutDecals, transparentCuts.decals);
+			builder.Construct(ref root.transparentCutRegions, transparentCuts.regionSlots);
 			root.surfaceOffset = 0;
 			root.surfaceCount = surfaceBuffers.Length;
 
@@ -1077,20 +1077,20 @@ namespace Chisel.Core
 				if (decalCandidates.Length > 0)
 					decalBuilder = DecalSurfaceBuilder.Create(Allocator.Temp);
 
-				TransparentCuts keptCuts;
-				using var _regions     = keptCuts.regions     = new NativeList<DecalRegion>(Allocator.Temp);
-				using var _regionStart = keptCuts.regionStart = new NativeArray<int>(baseSurfaceCount + 1, Allocator.Temp);
-				using var _decalOf     = keptCuts.decalOf     = new NativeArray<int>(decalCandidates.Length, Allocator.Temp);
-				using var _decals      = keptCuts.decals      = new NativeList<TransparentCutDecal>(Allocator.Temp);
-				using var _regionSlots = keptCuts.regionSlots = new NativeList<TransparentCutRegion>(Allocator.Temp);
+				TransparentCuts transparentCuts;
+				using var _regions     = transparentCuts.regions     = new NativeList<DecalRegion>(Allocator.Temp);
+				using var _regionStart = transparentCuts.regionStart = new NativeArray<int>(baseSurfaceCount + 1, Allocator.Temp);
+				using var _decalOf     = transparentCuts.decalOf     = new NativeArray<int>(decalCandidates.Length, Allocator.Temp);
+				using var _decals      = transparentCuts.decals      = new NativeList<TransparentCutDecal>(Allocator.Temp);
+				using var _regionSlots = transparentCuts.regionSlots = new NativeList<TransparentCutRegion>(Allocator.Temp);
 				for (int s = 0; s < baseSurfaceCount && decalCandidates.Length > 0; s++)
 				{
 					var first = decalCandidateStart[s];
 					var length = decalCandidateStart[s + 1] - first;
-					DecalRegions.Find(decalVolumes, decalCandidates.AsArray().Slice(first, length), decalTargeted.AsArray().Slice(first, length), keptCuts.regions);
-					keptCuts.regionStart[s + 1] = keptCuts.regions.Length;
+					DecalRegions.Find(decalVolumes, decalCandidates.AsArray().Slice(first, length), decalTargeted.AsArray().Slice(first, length), transparentCuts.regions);
+					transparentCuts.regionStart[s + 1] = transparentCuts.regions.Length;
 				}
-				using var _regionOf    = keptCuts.regionOf    = new NativeArray<int>(keptCuts.regions.Length, Allocator.Temp);
+				using var _regionOf    = transparentCuts.regionOf    = new NativeArray<int>(transparentCuts.regions.Length, Allocator.Temp);
 
 				UniqueVertexMapper uniqueVertexMapper;
 				using var _uniqueVertexMapper = uniqueVertexMapper = new()
@@ -1116,7 +1116,7 @@ namespace Chisel.Core
 				for (int p = 0; p < parts.Length && !anyDiscarded; p++)
 					anyDiscarded = parts[p].y == (int)kDiscardedPart;
 				var layout = new SlotLayout { baseSurfaceCount = baseSurfaceCount, candidateCount = decalCandidates.Length, discarded = anyDiscarded,
-											  backFaces = AnyBackFaces(ref baseSurfaces, baseSurfaceCount), regionCount = keptCuts.regions.Length };
+											  backFaces = AnyBackFaces(ref baseSurfaces, baseSurfaceCount), regionCount = transparentCuts.regions.Length };
 				var surfaceBuffers = builder.Allocate(ref root.surfaces, layout.Count);
 
 				for (int surf = 0; surf < baseSurfaceCount; surf++)
@@ -1150,11 +1150,11 @@ namespace Chisel.Core
 					if (surfaceIndexList.Length == 0)
 						continue;
 					FinishSurface(surf, brushNodeOrder, entityID, ref baseSurfaces, treeToPlane, transform.nodeToTree, finalFaceNormal, surfaceIndexList, ref uniqueVertexMapper,
-								  builder, surfaceBuffers, ref decalBuilder, decalCandidates, decalTargeted, decalCandidateStart, keptCuts, layout);
+								  builder, surfaceBuffers, ref decalBuilder, decalCandidates, decalTargeted, decalCandidateStart, transparentCuts, layout);
 				}
 				root.entityID = entityID;
 				root.serial   = RenderBufferSerial.Next();
-				FinishBrush(brushIndexOrder, brushNodeOrder, builder, ref root, surfaceBuffers, decalCandidateStart, keptCuts, layout);
+				FinishBrush(brushIndexOrder, brushNodeOrder, builder, ref root, surfaceBuffers, decalCandidateStart, transparentCuts, layout);
 			}
 			finally
 			{

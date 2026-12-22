@@ -34,7 +34,7 @@ namespace Chisel.Editors.Tests
             if (restoringTestContext.GetValue(null) is not Action subscribers)
                 return 0;
 
-            Action kept     = null;
+            Action remaining     = null;
             int    released = 0;
             foreach (Action subscriber in subscribers.GetInvocationList())
             {
@@ -47,10 +47,10 @@ namespace Chisel.Editors.Tests
                     released++;
                     continue;
                 }
-                kept += subscriber;
+                remaining += subscriber;
             }
             if (released > 0)
-                restoringTestContext.SetValue(null, kept);
+                restoringTestContext.SetValue(null, remaining);
             return released;
         }
     }

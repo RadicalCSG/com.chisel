@@ -553,7 +553,7 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // Flat pyramids, a corner of each a few hundredths of a millimetre off the line between two others: near enough to
+        // Flat pyramids, a corner of each a few hundredths of a millimeter off the line between two others: near enough to
         // be in the planes of both faces that meet there, too far to be in the middle of their edge
         static readonly float3[][] kFlatPyramids =
         {

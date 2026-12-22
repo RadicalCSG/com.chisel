@@ -31,7 +31,7 @@ namespace Chisel.Core
         [HideInInspector]
         [SerializeField] int    derivedFromHash;
 
-        public bool IsGivenAsPlanes => inputPlanes != null && inputPlanes.Length > 0;
+        public bool HasInputPlanes => inputPlanes != null && inputPlanes.Length > 0;
 
         // Gives the brush as planes, in its own space; its surfaces are then one per plane, in this order
         public void SetPlanes(float4[] planes)
@@ -103,7 +103,7 @@ namespace Chisel.Core
             return brushOutline.SplitNonPlanarPolygons();
         }
 
-        public int RequiredSurfaceCount { get { return IsGivenAsPlanes ? inputPlanes.Length : (brushOutline?.polygons?.Length ?? 0); } }
+        public int RequiredSurfaceCount { get { return HasInputPlanes ? inputPlanes.Length : (brushOutline?.polygons?.Length ?? 0); } }
 
         public string GetSurfaceName(int index) { return null; }
         public IChiselGeneratorParts Parts => null;
@@ -114,7 +114,7 @@ namespace Chisel.Core
         /// of the faces, one each (ChiselBrushComponent.NumberSurfacesByFaces).</summary>
         public bool NumbersFit(int surfaceCount)
         {
-            if (IsGivenAsPlanes || brushOutline?.polygons == null || surfaceCount <= 0)
+            if (HasInputPlanes || brushOutline?.polygons == null || surfaceCount <= 0)
                 return false;
             foreach (var polygon in brushOutline.polygons)
             {
@@ -128,7 +128,7 @@ namespace Chisel.Core
         /// outline made elsewhere). Not for a brush given as planes, whose faces have their plane's.</summary>
         public void NumberFacesInOrder()
         {
-            if (IsGivenAsPlanes || brushOutline?.polygons == null)
+            if (HasInputPlanes || brushOutline?.polygons == null)
                 return;
             for (int p = 0; p < brushOutline.polygons.Length; p++)
                 brushOutline.polygons[p].descriptionIndex = p;
@@ -141,7 +141,7 @@ namespace Chisel.Core
                 return;
 
             // given as planes: each face already has its plane's index, and the surfaces are one per plane
-            if (IsGivenAsPlanes || NumbersFit(surfaceDefinition.surfaces.Length))
+            if (HasInputPlanes || NumbersFit(surfaceDefinition.surfaces.Length))
                 return;
             NumberFacesInOrder();
         }
@@ -187,7 +187,7 @@ namespace Chisel.Core
 		{
 			try
 			{
-				if (IsGivenAsPlanes)
+				if (HasInputPlanes)
 					return ValidatePlanes();
 				if (!IsValid)
                     return false;

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Chisel.Components
 {
     /// <summary>
-    /// A trim decal lies on the edge where two surfaces meet (surface A and B), its image split along its centre line: the
+    /// A trim decal lies on the edge where two surfaces meet (surface A and B), its image split along its center line: the
     /// lower half on A, the upper half on B, each laid flat on its own surface (Documentation~/Design/Decals.md). Each half
     /// is an orthographic box decal in the surface's plane, one side on the edge, drawn on every surface in its range.
     /// </summary>
@@ -83,9 +83,9 @@ namespace Chisel.Components
                 // the edge it was given; without one, the first edge nearest to the decal, the others to the edge before them
                 var reference = i == 0 ? (float3)decal.transform.position
                                        : (float3)model.transform.localToWorldMatrix.MultiplyPoint3x4(found[^1].start + found[^1].direction * found[^1].length);
-                var keep = i == 0 && decal.hasTrimLine;
+                var useGuide = i == 0 && decal.hasTrimLine;
                 var edgeIndex = decal.TrimEdgeOf(pairs[i], out var edgeOnSecond);
-                if (!TryEdge(targets[i * 2], targets[i * 2 + 1], edgeIndex, edgeOnSecond, reference, keep, decal.trimLinePoint, decal.trimLineDirection, out var edgeModel, out var edge, lookup) ||
+                if (!TryEdge(targets[i * 2], targets[i * 2 + 1], edgeIndex, edgeOnSecond, reference, useGuide, decal.trimLinePoint, decal.trimLineDirection, out var edgeModel, out var edge, lookup) ||
                     (model != null && edgeModel != model))
                 {
                     // a copy on another brush of a part that hasn't the edge is left out
@@ -111,18 +111,18 @@ namespace Chisel.Components
             // an edge on the line of an earlier one that overlaps it is that edge again (the same surface's edge picked on
             // both brushes beside it): its halves would draw over the earlier ones
             var pairOf = new List<int>(found.Count);
-            var kept = new List<ChainEdge>(found.Count);
+            var unique = new List<ChainEdge>(found.Count);
             for (int i = 0; i < found.Count; i++)
             {
                 var edge = found[i];
-                if (kept.Exists(earlier => Overlaps(earlier, edge)))
+                if (unique.Exists(earlier => Overlaps(earlier, edge)))
                     continue;
-                kept.Add(edge);
+                unique.Add(edge);
                 pairOf.Add(foundPairs[i]);
             }
-            var own = AlongTheChain(kept, pairOf);
+            var own = AlongTheChain(unique, pairOf);
             ChainEdge[] edges;
-            edges = kept.ToArray();
+            edges = unique.ToArray();
             edgeCount = edges.Length;
             if (fill == ChiselTrimFill.Single)
                 PlaceSingle(decal, model, size.x, ref edges[own]);
@@ -165,7 +165,7 @@ namespace Chisel.Components
                     }
                     if (meets >= 0)
                     {
-                        Mitre(ref edges[i], h, ref edges[n], meets);
+                        Miter(ref edges[i], h, ref edges[n], meets);
                         continue;
                     }
                     // a surface turning on into the next edge's (the faces of a rail round a spiral): cut where they meet
@@ -188,15 +188,15 @@ namespace Chisel.Components
             var total = 0.0f;
             foreach (var edge in edges)
                 total += edge.length;
-            // the image along the chain: images per metre, and where each edge starts in images
-            var perMetre = fill switch
+            // the image along the chain: images per meter, and where each edge starts in images
+            var perMeter = fill switch
             {
                 ChiselTrimFill.Repeat => 1 / size.x,
                 ChiselTrimFill.Fit    => math.max(1, math.round(total / size.x)) / total,
                 _                     => 1 / total
             };
             if (fill == ChiselTrimFill.Single)
-                perMetre = 1 / edges[0].length;
+                perMeter = 1 / edges[0].length;
 
             var rect  = decal.ImageRect;
             var sheet = rect != ChiselDecalComponent.kWholeTexture;
@@ -208,10 +208,10 @@ namespace Chisel.Components
             }
             var piece = 0;
             var along = 0.0f;
-            // seen from the first surface, with the image's top towards the edge, the image reads along the chain only
+            // seen from the first surface, with the image's top toward the edge, the image reads along the chain only
             // when it runs left to right; otherwise it runs from the far end (both halves, every edge alike)
             var backwards = math.dot(math.cross(edges[0].direction, -edges[0].acrossA), edges[0].faceA.normal) > 0;
-            var uEnd = sheet ? 1 : total * perMetre;
+            var uEnd = sheet ? 1 : total * perMeter;
             for (int i = 0; i < edgeCount; i++)
             {
                 ref var edge = ref edges[i];
@@ -220,7 +220,7 @@ namespace Chisel.Components
                 float pieceLength = edge.length;
                 if (sheet && fill != ChiselTrimFill.Stretch && fill != ChiselTrimFill.Single)
                 {
-                    pieceLength = 1 / perMetre;
+                    pieceLength = 1 / perMeter;
                     pieces = (int)math.ceil(edge.length / pieceLength - kEpsilon);
                 }
                 if (pieces < 1 || piece + pieces > kMaxPieces)
@@ -229,9 +229,9 @@ namespace Chisel.Components
                 {
                     var offset = p * pieceLength;
                     var span   = math.min(pieceLength, edge.length - offset);
-                    var shown  = span * perMetre;
+                    var shown  = span * perMeter;
                     // a trim sheet's image starts again on every edge; the whole texture runs on round the corners
-                    var uStart = sheet ? 0 : (along + offset) * perMetre;
+                    var uStart = sheet ? 0 : (along + offset) * perMeter;
                     var id     = entityID | ((ulong)piece << kPieceShift);
                     var pieceStart = edge.start + edge.direction * offset;
                     var first  = p == 0;
@@ -256,18 +256,18 @@ namespace Chisel.Components
         // and for each the pair it came from. The other target of the pair goes along when it is of the same generator
         // and has as many brushes of its role.
         /// <summary>A trim's pairs of targets with those on every brush of a part spelled out, its own first</summary>
-        public static void PairsOnEveryPart(IReadOnlyList<ChiselDecalSurfaceTarget> given, List<ChiselDecalSurfaceTarget> targets)
+        public static void PairsOnEveryPart(IReadOnlyList<ChiselDecalSurfaceTarget> trimTargets, List<ChiselDecalSurfaceTarget> targets)
         {
             targets.Clear();
-            EveryPart(given, targets, new List<int>(), new ChiselGeneratorParts.Lookup());
+            EveryPart(trimTargets, targets, new List<int>(), new ChiselGeneratorParts.Lookup());
         }
 
-        static void EveryPart(IReadOnlyList<ChiselDecalSurfaceTarget> given, List<ChiselDecalSurfaceTarget> targets, List<int> pairs, ChiselGeneratorParts.Lookup lookup)
+        static void EveryPart(IReadOnlyList<ChiselDecalSurfaceTarget> trimTargets, List<ChiselDecalSurfaceTarget> targets, List<int> pairs, ChiselGeneratorParts.Lookup lookup)
         {
-            for (int p = 0; p < given.Count / 2; p++)
+            for (int p = 0; p < trimTargets.Count / 2; p++)
             {
-                var a = given[p * 2];
-                var b = given[p * 2 + 1];
+                var a = trimTargets[p * 2];
+                var b = trimTargets[p * 2 + 1];
                 var everyA = a.part.valid && a.part.all;
                 var everyB = b.part.valid && b.part.all;
                 if (!everyA && !everyB)
@@ -310,7 +310,7 @@ namespace Chisel.Components
         }
 
         // One edge of a trim: its surfaces, the stretch both reach, and per half the direction into its surface and how its
-        // ends lean (x per y in the half's box, 0: square; a corner's mitre)
+        // ends lean (x per y in the half's box, 0: square; a corner's miter)
         struct ChainEdge
         {
             public Face   faceA, faceB;
@@ -353,8 +353,8 @@ namespace Chisel.Components
             return true;
         }
 
-        static bool TryEdge(ChiselDecalSurfaceTarget a, ChiselDecalSurfaceTarget b, int edgeIndex, bool edgeOfB, float3 worldReference, bool keep,
-                            float3 worldKeepPoint, float3 worldKeepDirection, out ChiselModelComponent model, out ChainEdge edge, ChiselGeneratorParts.Lookup lookup = null)
+        static bool TryEdge(ChiselDecalSurfaceTarget a, ChiselDecalSurfaceTarget b, int edgeIndex, bool edgeOfB, float3 worldReference, bool useGuide,
+                            float3 worldGuidePoint, float3 worldGuideDirection, out ChiselModelComponent model, out ChainEdge edge, ChiselGeneratorParts.Lookup lookup = null)
         {
             edge = default;
             model = null;
@@ -364,7 +364,7 @@ namespace Chisel.Components
 
             var toModel   = model.transform.worldToLocalMatrix;
             var reference = (float3)toModel.MultiplyPoint3x4(worldReference);
-            var guide     = new GuideLine { keep = keep, point = toModel.MultiplyPoint3x4(worldKeepPoint), direction = math.normalizesafe((float3)toModel.MultiplyVector(worldKeepDirection)) };
+            var guide     = new GuideLine { enabled = useGuide, point = toModel.MultiplyPoint3x4(worldGuidePoint), direction = math.normalizesafe((float3)toModel.MultiplyVector(worldGuideDirection)) };
             float3 point, direction;
             var owner = edgeOfB ? faceB : faceA;
             if (edgeIndex >= 0 && edgeIndex < owner.outline.Count)
@@ -460,7 +460,7 @@ namespace Chisel.Components
             }
         }
 
-        // Each edge running on from the one before it: its start at the end it shares with its neighbour
+        // Each edge running on from the one before it: its start at the end it shares with its neighbor
         static void Orient(ChainEdge[] edges)
         {
             for (int i = 0; i < edges.Length; i++)
@@ -529,7 +529,7 @@ namespace Chisel.Components
 
         // The ends of two halves that meet at a corner on one surface (this edge's half h ends there, the next one's half k
         // starts there), cut along the line halving the corner; halves on two surfaces meet on their own edge, square
-        static void Mitre(ref ChainEdge edge, int h, ref ChainEdge next, int k)
+        static void Miter(ref ChainEdge edge, int h, ref ChainEdge next, int k)
         {
             var across     = h == 0 ? edge.acrossA : edge.acrossB;
             var nextAcross = k == 0 ? next.acrossA : next.acrossB;
@@ -563,7 +563,7 @@ namespace Chisel.Components
             // faces all but in one plane meet on a line that is barely defined: the corner is halved as on one face
             if (math.lengthsq(line) < kNearlyFlat * kNearlyFlat)
             {
-                Mitre(ref edge, h, ref next, k);
+                Miter(ref edge, h, ref next, k);
                 return;
             }
             line = math.normalize(line);
@@ -722,7 +722,7 @@ namespace Chisel.Components
                 var offset = math.dot(point - v0, inward);
                 if (math.abs(slope) < kEpsilon)
                 {
-                    // along an edge of the face: on it, up to kMargin outside (a neighbour nearly flush with it)
+                    // along an edge of the face: on it, up to kMargin outside (a neighbor nearly flush with it)
                     if (offset < -kMargin)
                         return false;
                     continue;
@@ -1193,12 +1193,12 @@ namespace Chisel.Components
         // A line to keep to: the one the trim lay on
         struct GuideLine
         {
-            public bool   keep;
+            public bool   enabled;
             public float3 point, direction;
 
             public readonly bool Holds(float3 from, float3 to)
             {
-                return keep && math.length(math.cross(from - point, direction)) < kMargin && math.length(math.cross(to - point, direction)) < kMargin;
+                return enabled && math.length(math.cross(from - point, direction)) < kMargin && math.length(math.cross(to - point, direction)) < kMargin;
             }
         }
 
@@ -1320,9 +1320,9 @@ namespace Chisel.Components
         // generator's, the polygon's descriptionIndex, as the decals' targets match it)
         static int PolygonOf(ref BrushMeshBlob mesh, ChiselDecalSurfaceTarget target)
         {
-            var given = target.PolygonIn(ref mesh);
-            if (given >= 0)
-                return given;
+            var targeted = target.PolygonIn(ref mesh);
+            if (targeted >= 0)
+                return targeted;
             for (int p = 0; p < mesh.polygons.Length; p++)
             {
                 if (mesh.polygons[p].descriptionIndex == target.surfaceIndex)
@@ -1393,12 +1393,12 @@ namespace Chisel.Components
         }
 
         /// <summary>The middle of a target's surface and its normal, in its model's space</summary>
-        public static bool TryCentre(ChiselDecalSurfaceTarget target, out float3 centre, out float3 normal)
+        public static bool TryCenter(ChiselDecalSurfaceTarget target, out float3 center, out float3 normal)
         {
-            centre = normal = float3.zero;
+            center = normal = float3.zero;
             if (!TryFace(target, out _, out var face))
                 return false;
-            centre = face.centroid;
+            center = face.centroid;
             normal = face.normal;
             return true;
         }

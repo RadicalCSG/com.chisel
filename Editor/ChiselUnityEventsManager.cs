@@ -250,7 +250,7 @@ namespace Chisel.Editors
         }
 
         // What waited is built now, before the new scripts are loaded: a model changed back to how it was saved looks like it
-        // has the meshes it was saved with after that (ChiselModelManager.KeepsItsSavedMeshes), also when it has others
+        // has the meshes it was saved with after that (ChiselModelManager.HasUpToDateSavedMeshes), also when it has others
         internal static void OnCompilationFinished(object context)
         {
             s_ScriptsCompile = false;

@@ -104,7 +104,7 @@ namespace Chisel.Core
     {
         public CompactNodeID id;
         public BlobAssetReference<ChiselBrushRenderBuffer> input, output;
-        // the serial of the input whose hotspot groups output carries (KeepHotspotGroups); 0 when not known
+        // the serial of the input whose hotspot groups output carries (CopyHotspotGroups); 0 when not known
         public ulong groupsOf;
         public int  order;
         public bool used, live, changed, dirty;
@@ -414,18 +414,18 @@ namespace Chisel.Core
                 ref var brush = ref memory.brushes.ElementAt(slot);
                 memory.slots.ElementAt(slot).dirty = true;
                 var entries = brush.entries;
-                var kept = 0;
+                var writeIndex = 0;
                 for (int e = 0; e < entries.Length; e++)
                 {
                     var entry = entries[e];
                     var gone = entry.root >= 0 ? memory.scope.Contains(new WeldTriangle { slot = slot, surface = entry.surface, triangle = entry.root })
                                                : SplitsInScope(ref memory, slot, entry.surface);
                     if (!gone)
-                        entries[kept++] = entry;
+                        entries[writeIndex++] = entry;
                     else
                         ForgetAt(ref memory, slot, entry);
                 }
-                entries.Resize(kept);
+                entries.Resize(writeIndex);
                 brush.entries = entries;
                 for (int s = 0; s + 1 < brush.surfaceStart.Length; s++)
                 {
@@ -518,11 +518,11 @@ namespace Chisel.Core
             if (PrepareSameBrushes(brushes, updated, ref memory, ref state))
                 return;
             PrepareEveryBrush(brushes, updated, ref memory, ref state);
-            KeepBrushes(brushes, ref memory);
+            StoreBrushes(brushes, ref memory);
         }
 
         // The brushes as this update has them, for the next one to compare with
-        static void KeepBrushes(NativeList<BrushData> brushes, ref WeldMemory memory)
+        static void StoreBrushes(NativeList<BrushData> brushes, ref WeldMemory memory)
         {
             memory.idOfBrush.ResizeUninitialized(brushes.Length);
             memory.inputOfBrush.ResizeUninitialized(brushes.Length);
@@ -981,9 +981,9 @@ namespace Chisel.Core
                 }
             }
 
-            // their short edges and kept corners (ShortEdgesOf), clustered (ClusterShortEdges)
+            // their short edges and pinned corners (ShortEdgesOf), clustered (ClusterShortEdges)
             var pairs = new NativeList<float3x2>(64, Allocator.Temp);
-            var kept  = new UnsafeHashSet<float3>(64, Allocator.Temp);
+            var pinned  = new UnsafeHashSet<float3>(64, Allocator.Temp);
             // the planes of the triangles their corners are on (Cluster)
             var planesAt = new UnsafeParallelMultiHashMap<float3, float4>(64, Allocator.Temp);
             foreach (var key in surfaces)
@@ -1012,7 +1012,7 @@ namespace Chisel.Core
                                   c0 != source.indices[t * 3] || c1 != source.indices[t * 3 + 1] || c2 != source.indices[t * 3 + 2];
                     if (IsNeedle(q0, q1, q2) || changed)
                     {
-                        kept.Add(q0); kept.Add(q1); kept.Add(q2);
+                        pinned.Add(q0); pinned.Add(q1); pinned.Add(q2);
                         continue;
                     }
                     // a short edge's corners are in one point group: those of the groups not clustered again stay out
@@ -1022,8 +1022,8 @@ namespace Chisel.Core
                     FreeWorking(after);
             }
             var movedNow = new NativeList<float3x2>(64, Allocator.Temp);
-            ClusterPairs(pairs, kept, planesAt, movedNow);
-            pairs.Dispose(); kept.Dispose(); planesAt.Dispose();
+            ClusterPairs(pairs, pinned, planesAt, movedNow);
+            pairs.Dispose(); pinned.Dispose(); planesAt.Dispose();
 
             // the moves of those groups, and of the corners that are not in one any more, replaced
             for (int i = 0; i < memory.touched.Length; i++)
@@ -1193,8 +1193,8 @@ namespace Chisel.Core
             pairs.Add(new float3x2(x, y));
         }
 
-        // ClusterShortEdges for these short edges and kept corners: (from, to) of every corner that moves
-        static void ClusterPairs(NativeList<float3x2> pairs, UnsafeHashSet<float3> keptPoints, UnsafeParallelMultiHashMap<float3, float4> planesAt,
+        // ClusterShortEdges for these short edges and pinned corners: (from, to) of every corner that moves
+        static void ClusterPairs(NativeList<float3x2> pairs, UnsafeHashSet<float3> pinnedPoints, UnsafeParallelMultiHashMap<float3, float4> planesAt,
                                  NativeList<float3x2> moved)
         {
             var ids    = new UnsafeHashMap<float3, int>(64, Allocator.Temp);
@@ -1208,7 +1208,7 @@ namespace Chisel.Core
             for (int e = 0; e < pairs.Length; e++)
             {
                 var x = pairs[e].c0; var y = pairs[e].c1;
-                if (keptPoints.Contains(x) || keptPoints.Contains(y))
+                if (pinnedPoints.Contains(x) || pinnedPoints.Contains(y))
                     continue;
                 int a = IdOf(x), c = IdOf(y);
                 edges.Add(new ShortEdge { a = math.min(a, c), b = math.max(a, c), length = math.distance(x, y) });
@@ -1492,7 +1492,7 @@ namespace Chisel.Core
                     var serial = data.brushRenderBuffer.Value.serial;
                     if (serial == 0 || serial != brush.groupsOf)
                     {
-                        KeepHotspotGroups(data.brushRenderBuffer, brush.output);
+                        CopyHotspotGroups(data.brushRenderBuffer, brush.output);
                         brush.groupsOf = serial;
                     }
                     data.brushRenderBuffer = brush.output;
@@ -1554,7 +1554,7 @@ namespace Chisel.Core
 
         // What the hotspot cut writes into a brush's own buffer in place (OutputHotspotSections.StartCutKeys), as Copy
         // would have copied it
-        internal static void KeepHotspotGroups(BlobAssetReference<ChiselBrushRenderBuffer> input, BlobAssetReference<ChiselBrushRenderBuffer> output)
+        internal static void CopyHotspotGroups(BlobAssetReference<ChiselBrushRenderBuffer> input, BlobAssetReference<ChiselBrushRenderBuffer> output)
         {
             ref var from = ref input.Value.surfaces;
             ref var to   = ref output.Value.surfaces;

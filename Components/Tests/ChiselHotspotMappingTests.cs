@@ -315,7 +315,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void APinnedTile_IsKept()
+        public void APinnedTile_IsPreserved()
         {
             var model = Model();
             Box(model, new float3(-1, 0, -0.125f), new float3(1, 2, 0.125f), d => { d.hotspot.pinnedTile = 4; return d; });
@@ -939,7 +939,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void ASliver_IsMappedWithItsNeighbour()
+        public void ASliver_IsMappedWithItsNeighbor()
         {
             // a sheet 2 mm thick: its four sides are narrower than a texel (256 a unit), its front and back are not (and
             // its sides are wider than the weld collapses, OutputModelWeld.kCollapseLength)
@@ -1220,24 +1220,24 @@ namespace Chisel.Components.Tests
             var left  = Box(model, new float3(-2, 0, -0.125f), new float3(0, 2, 0.125f));
             var right = Box(model, new float3(0, 0, -0.125f), new float3(2, 2, 0.125f));
             Update();
-            var given = ChiselHotspotLinks.TreeLinkUpdates;
+            var updatesBefore = ChiselHotspotLinks.TreeLinkUpdates;
             Update();
-            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.Zero, "no links");
+            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - updatesBefore, Is.Zero, "no links");
 
             Assert.That(ChiselHotspotLinks.Disconnect(FrontOf(left), FrontOf(right)), Is.True, "disconnected");
-            given = ChiselHotspotLinks.TreeLinkUpdates;
+            updatesBefore = ChiselHotspotLinks.TreeLinkUpdates;
             Update();
-            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.GreaterThan(0), "a link");
+            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - updatesBefore, Is.GreaterThan(0), "a link");
 
             Assert.That(ChiselHotspotLinks.ResetToAutomatic(FrontOf(left), FrontOf(right)), Is.True, "forgotten");
-            given = ChiselHotspotLinks.TreeLinkUpdates;
+            updatesBefore = ChiselHotspotLinks.TreeLinkUpdates;
             Update();
-            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.GreaterThan(0), "the tree is told it has none left");
+            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - updatesBefore, Is.GreaterThan(0), "the tree is told it has none left");
             AreEqual(new float2(0.5f, 0.75f), UVAt(model, new float3(-2, 0, -0.125f), kFront), "together again");
 
-            given = ChiselHotspotLinks.TreeLinkUpdates;
+            updatesBefore = ChiselHotspotLinks.TreeLinkUpdates;
             Update();
-            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - given, Is.Zero, "no links again");
+            Assert.That(ChiselHotspotLinks.TreeLinkUpdates - updatesBefore, Is.Zero, "no links again");
         }
 
         // The face of a generator's first brush toward +x

@@ -347,7 +347,7 @@ namespace Chisel.Core
             if ((polygon.surface.details.detailFlags & SurfaceDetailFlags.TextureIsInWorldSpace) != 0)
                 return;
             ref var uv0 = ref polygon.surface.details.UV0;
-            float4 givenU = uv0.U, givenV = uv0.V;
+            float4 originalU = uv0.U, originalV = uv0.V;
             var count   = polygon.edgeCount;
             var toPlane = MathExtensions.GenerateLocalToPlaneSpaceMatrix(localPlane);
             Span<double2> onPlane = stackalloc double2[count];
@@ -356,7 +356,7 @@ namespace Chisel.Core
             {
                 var corner = localVertices[halfEdges[polygon.firstEdge + e].vertexIndex];
                 onPlane[e] = (double2)math.transform(toPlane, straightening.Straighten(corner)).xy;
-                uvs[e]     = new double2(math.dot(givenU.xy, map[e]) + givenU.w, math.dot(givenV.xy, map[e]) + givenV.w);
+                uvs[e]     = new double2(math.dot(originalU.xy, map[e]) + originalU.w, math.dot(originalV.xy, map[e]) + originalV.w);
             }
             if (UVMatrix.Through(onPlane, uvs, out var mapping))
                 uv0 = mapping;

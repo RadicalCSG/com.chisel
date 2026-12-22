@@ -194,7 +194,7 @@ namespace Chisel.Editors.Tests
 
         // the surfaces on both sides of an edge move the texture along it as far
         [Test]
-        public void ASmallRotation_MovesNeighboursTheSameAlongTheirEdge()
+        public void ASmallRotation_MovesNeighborsTheSameAlongTheirEdge()
         {
             var edge   = new Vector3(2, 1, -2);     // of two sides, facing right and back
             var center = new Vector3(0, 0, -2);

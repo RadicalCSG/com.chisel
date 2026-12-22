@@ -206,6 +206,121 @@ namespace Chisel.Editors.Tests
             }
         }
 
+        // Every icon file has its file for the other skin: a light file its "d_" file and a dark file its light one, at
+        // the same resolution and in the same look. Without it the editor falls back to another file, which in the dark
+        // skin can be the inactive look of an active toggle. A generator's icon is the exception: it is a picture of the
+        // generator in color, the same in both skins, so its one file is shown in both
+        [Test]
+        public void EveryIconFile_HasItsOtherSkinsFile()
+        {
+            var files = FileNamesOnDisk("Editor Resources/Icons");
+            var generators = GeneratorIconNames();
+            var missing = new List<string>();
+            foreach (var file in files.Where(file => kIconFileName.IsMatch(file)))
+            {
+                if (generators.Contains(IconNameOf(file)))
+                    continue;
+                var other = file.StartsWith("d_", StringComparison.Ordinal) ? file.Substring("d_".Length) : "d_" + file;
+                if (!files.Contains(other))
+                    missing.Add($"{file} without {other}");
+            }
+            Assert.That(missing, Is.Empty, string.Join("\n", missing));
+        }
+
+        // Every icon but a generator's has its active look, in each skin and at each resolution it has. Without it an
+        // icon shown as on, a pressed toggle or the tool in use, looks the same as while it is off
+        [Test]
+        public void EveryIconFile_HasItsActiveLook()
+        {
+            var files = FileNamesOnDisk("Editor Resources/Icons");
+            var generators = GeneratorIconNames();
+            var missing = new List<string>();
+            foreach (var file in files.Where(file => kIconFileName.IsMatch(file) && !file.Contains(" on")))
+            {
+                if (generators.Contains(IconNameOf(file)))
+                    continue;
+                var name   = file.Substring(0, file.Length - ".png".Length);
+                var active = name.EndsWith("@2x", StringComparison.Ordinal) ? name.Substring(0, name.Length - "@2x".Length) + " on@2x.png" : name + " on.png";
+                if (!files.Contains(active))
+                    missing.Add($"{file} without {active}");
+            }
+            Assert.That(missing, Is.Empty, string.Join("\n", missing));
+        }
+
+        // A toolbar toggle shows an icon's active look while it is on and its plain look while it is off, as Unity's own
+        // toggles do
+        [Test]
+        public void AToolbarToggle_ShowsTheActiveLookWhileItIsOn()
+        {
+            var images = ChiselEditorResources.LoadIconImages(ChiselIcon.BoundsSnap);
+            Assume.That(images[0], Is.Not.SameAs(images[1]), "it has an active look of its own");
+            var toggle = new UnityEditor.Toolbars.EditorToolbarToggle();
+            ChiselToolbarUtility.SetupToolbarElement(toggle, ChiselIcon.BoundsSnap, "Bounds Snapping");
+            Assert.That(toggle.offIcon, Is.SameAs(images[0]), "off: its plain look");
+            Assert.That(toggle.onIcon,  Is.SameAs(images[1]), "on: its active look");
+        }
+
+        // Every choice shown as an icon button has its name at the start of its description, up to a colon: its button
+        // shows that name where it has room
+        [Test]
+        public void EveryIconChoice_HasItsNameInItsDescription()
+        {
+            var nameless = new List<string>();
+            foreach (var field in TypeCache.GetFieldsWithAttribute<EnumToggleButtonsAttribute>())
+            {
+                if (!IsChisels(field.DeclaringType))
+                    continue;
+                foreach (var value in field.FieldType.GetFields(BindingFlags.Public | BindingFlags.Static))
+                {
+                    var attribute = value.GetCustomAttribute<EnumToggleIconAttribute>();
+                    if (attribute != null && EnumToggleButtonsPropertyDrawer.ChoiceName(attribute.Description) == null)
+                        nameless.Add($"{field.FieldType.Name}.{value.Name}: \"{attribute.Description}\"");
+                }
+            }
+            foreach (var field in TypeCache.GetFieldsWithAttribute<BoolToggleIconsAttribute>())
+            {
+                if (!IsChisels(field.DeclaringType))
+                    continue;
+                var attribute = field.GetCustomAttribute<BoolToggleIconsAttribute>();
+                foreach (var description in new[] { attribute.OffDescription, attribute.OnDescription })
+                {
+                    if (EnumToggleButtonsPropertyDrawer.ChoiceName(description) == null)
+                        nameless.Add($"{field.DeclaringType.Name}.{field.Name}: \"{description}\"");
+                }
+            }
+            Assert.That(nameless.Distinct().ToList(), Is.Empty, string.Join("\n", nameless.Distinct()));
+        }
+
+        // The icon names of every generator's placement tool
+        static HashSet<string> GeneratorIconNames()
+        {
+            Assert.That(ChiselGeneratorManager.s_GeneratorModes, Is.Not.Null.And.Not.Empty, "no generators found");
+            return new HashSet<string>(ChiselGeneratorManager.s_GeneratorModes.Select(generator => ChiselIcon.OfGenerator(generator.ToolName).name), StringComparer.Ordinal);
+        }
+
+        // The name of the icon a file named by the guidelines belongs to: without "d_", " on", "@2x" and ".png"
+        static string IconNameOf(string file)
+        {
+            var name = file.Substring(0, file.Length - ".png".Length);
+            if (name.EndsWith("@2x", StringComparison.Ordinal))
+                name = name.Substring(0, name.Length - "@2x".Length);
+            if (name.EndsWith(" on", StringComparison.Ordinal))
+                name = name.Substring(0, name.Length - " on".Length);
+            if (name.StartsWith("d_", StringComparison.Ordinal))
+                name = name.Substring("d_".Length);
+            return name;
+        }
+
+        // Every look of an icon's file belongs to the same icon
+        [TestCase("box.png", "box")]
+        [TestCase("d_linear_stairs on@2x.png", "linear_stairs")]
+        [TestCase("d_box on.png", "box")]
+        [TestCase("box@2x.png", "box")]
+        public void AnIconFilesIconName_IsItsNameWithoutItsSkinLookAndResolution(string file, string expected)
+        {
+            Assert.That(IconNameOf(file), Is.EqualTo(expected));
+        }
+
         // Pixels this transparent or more are not seen, so they don't count for where an icon's drawing is
         const byte kMaxUnseenAlpha = 8;
 
@@ -545,9 +660,35 @@ namespace Chisel.Editors.Tests
         [TestCase("MoveTool On")]
         [TestCase("eyeDropper.Large")]
         [TestCase("d_eyeDropper.Large")]
+        [TestCase("console.warnicon.sml")]
+        [TestCase("d_console.warnicon.sml")]
+        [TestCase("Refresh")]
+        [TestCase("d_Refresh")]
+        [TestCase("Toolbar Plus")]
+        [TestCase("d_Toolbar Plus")]
         public void TheEditorsOwnIconsChiselUses_AreThere(string name)
         {
             Assert.That(EditorGUIUtility.FindTexture(name), Is.Not.Null);
+        }
+
+        // The Chisel Global toolbar's rebuild button shows Unity's own Refresh icon
+        [Test]
+        public void TheRebuildButton_ShowsUnitysRefreshIcon()
+        {
+            var unitys = EditorGUIUtility.IconContent("Refresh").image;
+            Assert.That(unitys, Is.Not.Null);
+            Assert.That(new RebuildAllButton().icon, Is.SameAs(unitys));
+        }
+
+        // The button that adds or removes generators, after the generators' buttons, shows Unity's own Toolbar Plus
+        [Test]
+        public void TheAddGeneratorsButton_ShowsUnitysToolbarPlus()
+        {
+            var unitys = EditorGUIUtility.IconContent("Toolbar Plus").image;
+            Assert.That(unitys, Is.Not.Null);
+            ChiselPlacementToolsSelectionWindow.InitializeIcons();
+            Assert.That(ChiselPlacementToolsSelectionWindow.AddButtonContent.image, Is.SameAs(unitys));
+            Assert.That(ChiselPlacementToolsSelectionWindow.AddButtonContent.tooltip, Is.Not.Empty);
         }
 
         // The images are found by their names whatever the case of either, and loaded by the path they are at

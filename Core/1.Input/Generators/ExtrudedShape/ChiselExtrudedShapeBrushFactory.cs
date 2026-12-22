@@ -338,7 +338,7 @@ namespace Chisel.Core
         }
 
         // The plane through the points of a face, given in order round it: the same to the last bit whichever point they're
-        // given from and whichever way round, going round from the lowest (by x, y, then z) to the lower of its neighbours
+        // given from and whichever way round, going round from the lowest (by x, y, then z) to the lower of its neighbors
         static bool PlaneThrough(System.ReadOnlySpan<double3> points, out double4 plane)
         {
             var n      = points.Length;
@@ -1129,7 +1129,7 @@ namespace Chisel.Core
             return middle / math.max(1, range.Length);
         }
 
-        // which way round a piece of the shape goes (positive anticlockwise)
+        // which way round a piece of the shape goes (positive counterclockwise)
         static float Winding(in UnsafeList<SegmentVertex> shapeVertices, Range range)
         {
             var winding = 0.0f;
@@ -1262,8 +1262,8 @@ namespace Chisel.Core
                     var edgeCount = polygons[p].edgeCount;
                     for (int e = 0; e < edgeCount; e++)
                         faceCorners[e] = halfEdges[firstEdge + e].vertexIndex;
-                    if (names.Plane(faceCorners.AsReadOnlySpan().Slice(0, edgeCount), out var given))
-                        localPlanes[p] = FacingLike(given, localPlanes[p]);
+                    if (names.Plane(faceCorners.AsReadOnlySpan().Slice(0, edgeCount), out var inputPlane))
+                        localPlanes[p] = FacingLike(inputPlane, localPlanes[p]);
                 }
                 UpdateHalfEdgePolygonIndices(halfEdgePolygonIndices, in polygons);
                 root.localBounds = CalculateBounds(in localVertices);

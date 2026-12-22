@@ -67,7 +67,7 @@ namespace Chisel.Editors.Tests
             Assert.That(EditorGUI.GetPropertyHeight(point, true), Is.GreaterThan(straight + EditorGUIUtility.singleLineHeight));
         }
 
-        // set on the path: a straight point made Mirrored curves as AutoSmooth would through its neighbours
+        // set on the path: a straight point made Mirrored curves as AutoSmooth would through its neighbors
         [Test]
         public void APointsModeChangedInTheInspector_GivesItTheTangentsOfItsPath()
         {

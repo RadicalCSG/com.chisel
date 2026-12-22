@@ -106,18 +106,18 @@ namespace Chisel.Core.Tests
 					if (afterAMergeRebuilt)
 						rebuiltByMerge++;
 				}
-				var kept = PlanesOf(harness);
+				var incremental = PlanesOf(harness);
 
 				using var fresh = ContentsTreeHarness.Build(harness.Scene);
 				fresh.JudgeEachUpdate = false;
 				Assert.That(fresh.Update(), Is.True);
 				var merged = PlanesOf(fresh);
 				var names  = BrushesOf(harness.Scene);
-				for (int b = 0; b < kept.Count; b++)
+				for (int b = 0; b < incremental.Count; b++)
 				{
-					Assert.That(kept[b].Length, Is.EqualTo(merged[b].Length), $"step {step}, {edit}: {names[b].name}");
-					for (int p = 0; p < kept[b].Length; p++)
-						Assert.That(Same(kept[b][p], merged[b][p]), Is.True, $"step {step}, {edit}: plane {p} of {names[b].name} is not what merging everything gives");
+					Assert.That(incremental[b].Length, Is.EqualTo(merged[b].Length), $"step {step}, {edit}: {names[b].name}");
+					for (int p = 0; p < incremental[b].Length; p++)
+						Assert.That(Same(incremental[b][p], merged[b][p]), Is.True, $"step {step}, {edit}: plane {p} of {names[b].name} is not what merging everything gives");
 				}
 			}
 			if (movesOnly)
@@ -187,16 +187,16 @@ namespace Chisel.Core.Tests
 			Assert.That(harness.Update(), Is.True);
 			Assert.That(memory.lastFull.Value, Is.False, "two brushes of twelve changed");
 
-			var kept = PlanesOf(harness);
+			var incremental = PlanesOf(harness);
 			using var fresh = ContentsTreeHarness.Build(harness.Scene);
 			fresh.JudgeEachUpdate = false;
 			Assert.That(fresh.Update(), Is.True);
 			var merged = PlanesOf(fresh);
-			for (int b = 0; b < kept.Count; b++)
+			for (int b = 0; b < incremental.Count; b++)
 			{
-				Assert.That(kept[b].Length, Is.EqualTo(merged[b].Length));
-				for (int p = 0; p < kept[b].Length; p++)
-					Assert.That(Same(kept[b][p], merged[b][p]), Is.True, $"plane {p} of brush {b}");
+				Assert.That(incremental[b].Length, Is.EqualTo(merged[b].Length));
+				for (int p = 0; p < incremental[b].Length; p++)
+					Assert.That(Same(incremental[b][p], merged[b][p]), Is.True, $"plane {p} of brush {b}");
 			}
 		}
 
@@ -264,16 +264,16 @@ namespace Chisel.Core.Tests
 			Assert.That(harness.Update(), Is.True);
 			Assert.That(memory.lastFull.Value, Is.True, "merged everything again");
 
-			var kept = PlanesOf(harness);
+			var incremental = PlanesOf(harness);
 			using var fresh = ContentsTreeHarness.Build(harness.Scene);
 			fresh.JudgeEachUpdate = false;
 			Assert.That(fresh.Update(), Is.True);
 			var merged = PlanesOf(fresh);
-			for (int b = 0; b < kept.Count; b++)
+			for (int b = 0; b < incremental.Count; b++)
 			{
-				Assert.That(kept[b].Length, Is.EqualTo(merged[b].Length));
-				for (int p = 0; p < kept[b].Length; p++)
-					Assert.That(Same(kept[b][p], merged[b][p]), Is.True, $"plane {p} of brush {b}");
+				Assert.That(incremental[b].Length, Is.EqualTo(merged[b].Length));
+				for (int p = 0; p < incremental[b].Length; p++)
+					Assert.That(Same(incremental[b][p], merged[b][p]), Is.True, $"plane {p} of brush {b}");
 			}
 		}
 	}

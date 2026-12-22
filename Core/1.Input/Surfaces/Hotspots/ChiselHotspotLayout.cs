@@ -116,7 +116,7 @@ namespace Chisel.Core
         public Texture2D         texture;
         public Vector2Int        size          = new(2048, 2048);
         public float             pixelsPerUnit = 256;
-        // Pixels left out along every tile's edges (a gutter), so filtering never reaches a neighbouring tile; a tile's
+        // Pixels left out along every tile's edges (a gutter), so filtering never reaches a neighboring tile; a tile's
         // border keeps its inner edge, so it narrows by as much
         public float             padding       = 0;
         // Pixels a bordered tile's interior leaves out where it meets the border (0 for none), so filtering at the

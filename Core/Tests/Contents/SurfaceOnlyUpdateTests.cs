@@ -63,20 +63,20 @@ namespace Chisel.Core.Tests
 		// for what the scene doesn't hold); the harness is disposed
 		static void AssertTrianglesAsBuiltAfresh(ContentsTreeHarness harness, string what, Action<ContentsTreeHarness> prepare = null)
 		{
-			var kept  = KeysOf(harness);
+			var incremental  = KeysOf(harness);
 			var scene = harness.Scene;
 			harness.Dispose();
 			using var fresh = ContentsTreeHarness.Build(scene, captureExact: false);
 			prepare?.Invoke(fresh);
 			fresh.Update();
 			var built = KeysOf(fresh);
-			Assert.That(kept.Count, Is.EqualTo(built.Count), $"{what}: triangles");
+			Assert.That(incremental.Count, Is.EqualTo(built.Count), $"{what}: triangles");
 			for (int i = 0; i < built.Count; i++)
-				Assert.That(kept[i], Is.EqualTo(built[i]), $"{what}: triangle {i} of the sorted ones differs from building afresh");
+				Assert.That(incremental[i], Is.EqualTo(built[i]), $"{what}: triangle {i} of the sorted ones differs from building afresh");
 		}
 
 		[Test]
-		public void ABrushGivenOtherUVs_OnlyHasItsSurfacesMadeAgain([ValueSource(nameof(kBrushes))] string name)
+		public void ABrushWithOtherUVs_OnlyHasItsSurfacesMadeAgain([ValueSource(nameof(kBrushes))] string name)
 		{
 			var harness = ContentsTreeHarness.Build(ExactFaceReplayTests.Scene(), captureExact: false);
 			try
@@ -109,7 +109,7 @@ namespace Chisel.Core.Tests
 		// the brushes it touches are still known after an update that only made its surfaces again: moved afterwards, they
 		// are built again with it
 		[Test]
-		public void ABrushGivenOtherUVs_AndThenMoved_UpdatesWhatItTouches([ValueSource(nameof(kBrushes))] string name)
+		public void ABrushWithOtherUVs_AndThenMoved_UpdatesWhatItTouches([ValueSource(nameof(kBrushes))] string name)
 		{
 			var harness = ContentsTreeHarness.Build(ExactFaceReplayTests.Scene(), captureExact: false);
 			try
@@ -274,10 +274,10 @@ namespace Chisel.Core.Tests
 														  destinationFlags = SurfaceDestinationFlags.Default };
 				return decals;
 			}
-			static void Give(ContentsTreeHarness to, ChiselDecalInstance[] decals)
+			static void ApplyDecals(ContentsTreeHarness to, ChiselDecalInstance[] decals)
 			{
-				using var given = new NativeArray<ChiselDecalInstance>(decals, Allocator.Temp);
-				to.Tree.SetDecals(given);
+				using var decalArray = new NativeArray<ChiselDecalInstance>(decals, Allocator.Temp);
+				to.Tree.SetDecals(decalArray);
 			}
 			var changed = Decals();
 			kDecalChanges[name](changed);
@@ -285,10 +285,10 @@ namespace Chisel.Core.Tests
 			SortedDictionary<string, string> drawn;
 			try
 			{
-				Give(harness, Decals());
+				ApplyDecals(harness, Decals());
 				harness.Update();
 				Assert.That(DecalsAsDrawn(harness), Is.Not.Empty);
-				Give(harness, changed);
+				ApplyDecals(harness, changed);
 				// an update even when nothing changed
 				harness.Tree.SetDirty();
 				harness.Update();
@@ -302,7 +302,7 @@ namespace Chisel.Core.Tests
 			}
 			AssertTrianglesAsBuiltAfresh(harness, name, fresh =>
 			{
-				Give(fresh, changed);
+				ApplyDecals(fresh, changed);
 				fresh.Update();
 				Assert.That(drawn, Is.EqualTo(DecalsAsDrawn(fresh)), "the order they are drawn in");
 			});
@@ -360,7 +360,7 @@ namespace Chisel.Core.Tests
 		// Between two updates a brush is given another mapping, letting its mesh go, and then a third mapping that a hash
 		// collision gives the id of the mesh it had: the brush's mesh is looked up again, not taken from the last update
 		[Test]
-		public void ABrushGivenItsOldMeshIDWithOtherUVs_UsesItsNewMesh()
+		public void ABrushSetToItsOldMeshIDWithOtherUVs_UsesItsNewMesh()
 		{
 			var harness = ContentsTreeHarness.Build(ExactFaceReplayTests.Scene(), captureExact: false);
 			try
@@ -387,7 +387,7 @@ namespace Chisel.Core.Tests
 
 		// another mapping and another shape before one update: the shape is built again, and the brushes it touches
 		[Test]
-		public void ABrushGivenOtherUVsAndAnotherShape_IsBuiltAgain()
+		public void ABrushWithOtherUVsAndAnotherShape_IsBuiltAgain()
 		{
 			var harness = ContentsTreeHarness.Build(ExactFaceReplayTests.Scene(), captureExact: false);
 			try

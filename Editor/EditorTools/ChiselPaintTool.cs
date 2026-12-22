@@ -18,10 +18,10 @@ namespace Chisel.Editors
     sealed class ChiselPaintTool : EditorTool
     {
         const string kModeTooltip = "A surface takes this mode when the paint profile of its shader has a mode of this name";
-        static readonly GUIContent kOperationContent = new("Operations", "Paint: towards the color or value. Add / Subtract: a value up or down. Smooth: towards the neighbouring paint. Erase: back to the default.");
+        static readonly GUIContent kOperationContent = new("Operations", "Paint: toward the color or value. Add / Subtract: a value up or down. Smooth: toward the neighboring paint. Erase: back to the default.");
         static readonly GUIContent kColorContent     = new("Color");
-        static readonly GUIContent kRadiusContent    = new("Radius", "The brush's radius, in metres.");
-        static readonly GUIContent kStrengthContent  = new("Strength", "How much a dab moves the paint towards what it paints.");
+        static readonly GUIContent kRadiusContent    = new("Radius", "The brush's radius, in meters.");
+        static readonly GUIContent kStrengthContent  = new("Strength", "How much a dab moves the paint toward what it paints.");
         static readonly GUIContent kHardnessContent  = new("Hardness", "How much of the radius is painted at full strength; beyond it the brush falls off smoothly.");
 
         // the mode painted in, by name: a surface takes it when its shader's profile has a mode of that name
@@ -464,11 +464,11 @@ namespace Chisel.Editors
 
         internal static readonly (ChiselPaintOperation operation, ChiselIcon icon, string name, string tooltip)[] kOperations =
         {
-            (ChiselPaintOperation.Paint,    ChiselIcon.PaintPaint,    "Paint",    "Towards the color or value"),
+            (ChiselPaintOperation.Paint,    ChiselIcon.PaintPaint,    "Paint",    "Toward the color or value"),
             (ChiselPaintOperation.Fill,     ChiselIcon.PaintFill,     "Fill",     "The whole surface clicked on, to the color or value"),
             (ChiselPaintOperation.Add,      ChiselIcon.PaintAdd,      "Add",      "Raises the value"),
             (ChiselPaintOperation.Subtract, ChiselIcon.PaintSubtract, "Subtract", "Lowers the value"),
-            (ChiselPaintOperation.Smooth,   ChiselIcon.PaintSmooth,   "Smooth",   "Towards the neighbouring paint"),
+            (ChiselPaintOperation.Smooth,   ChiselIcon.PaintSmooth,   "Smooth",   "Toward the neighboring paint"),
             (ChiselPaintOperation.Erase,    ChiselIcon.PaintErase,    "Erase",    "Back to the default"),
         };
         static readonly GUIContent[] s_OperationContents = new GUIContent[kOperations.Length];
@@ -534,7 +534,7 @@ namespace Chisel.Editors
         };
         const string kSwatchesPref = "Chisel.Paint.Swatches";
         const float  kSwatchSize   = 14;
-        // neighbours share their border
+        // neighbors share their border
         const float  kSwatchGap    = -1;
         static List<Color> s_Swatches;
         static readonly GUIContent kAddSwatchContent = new(string.Empty, "Adds the current color as a swatch, and picks its color (middle-click or right-click a swatch to remove it)");

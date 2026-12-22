@@ -289,7 +289,7 @@ namespace Chisel.Editors
             return true;
         }
 
-        // Points along an outline from one position towards another, with every end of a straight side in between, and
+        // Points along an outline from one position toward another, with every end of a straight side in between, and
         // round its quarters at most step apart. With length, it stops once it has gone that far. Returns how many
         static int Walk(Vector3 center, Vector3 axis, Vector3 zeroDirection, in RingOutline outline, float from, float to, float step, float length, Vector3[] points)
         {

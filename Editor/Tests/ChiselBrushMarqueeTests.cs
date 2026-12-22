@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Chisel.Editors.Tests
 {
     // While a brush is edited, a drag on empty space selects the vertices inside the rectangle: only those on its faces
-    // turned towards the camera, unless back faces are selectable too. A click is left to Unity's picking.
+    // turned toward the camera, unless back faces are selectable too. A click is left to Unity's picking.
     public sealed class ChiselBrushMarqueeTests
     {
         GameObject root;
@@ -57,7 +57,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void TheVerticesShown_AreThoseOnFacesTurnedTowardsTheCamera()
+        public void TheVerticesShown_AreThoseOnFacesTurnedTowardTheCamera()
         {
             var editable = EditableBox();
             editable.UpdateVisibility(kCameraPosition, kCameraForward, orthographic: false);

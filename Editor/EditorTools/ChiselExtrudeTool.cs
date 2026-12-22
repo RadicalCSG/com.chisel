@@ -167,13 +167,13 @@ namespace Chisel.Editors
                 }
                 return;
             }
-            var kept = flat ? (height < 0 ? -kMinHeight : kMinHeight) : height;
+            var newHeight = flat ? (height < 0 ? -kMinHeight : kMinHeight) : height;
             foreach (var extruded in s_Extruded)
             {
                 if (extruded == null)
                     continue;
                 if (ChiselEditability.TryRecord(extruded, UndoName))
-                    ChiselFaceExtrusion.SetHeight(extruded, kept, ForceOperation);
+                    ChiselFaceExtrusion.SetHeight(extruded, newHeight, ForceOperation);
             }
         }
 

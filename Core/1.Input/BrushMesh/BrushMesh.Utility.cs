@@ -441,9 +441,9 @@ namespace Chisel.Core
         }
 
         static void GetSides(List<Polygon> polygons, List<HalfEdge> halfEdges, List<VertexSide> vertexDistances,
-                             out bool anyKept, out bool anyRemoved)
+                             out bool anyRemaining, out bool anyRemoved)
         {
-            anyKept    = false;
+            anyRemaining    = false;
             anyRemoved = false;
             for (int p = 0; p < polygons.Count; p++)
             {
@@ -452,10 +452,10 @@ namespace Chisel.Core
                 for (int e = firstEdge; e < lastEdge; e++)
                 {
                     var halfspace = vertexDistances[halfEdges[e].vertexIndex].Halfspace;
-                    if (halfspace > 0) anyKept    = true; else
+                    if (halfspace > 0) anyRemaining    = true; else
                     if (halfspace < 0) anyRemoved = true;
                 }
-                if (anyKept && anyRemoved)
+                if (anyRemaining && anyRemoved)
                     return;
             }
         }
@@ -1500,7 +1500,7 @@ namespace Chisel.Core
                     }
 
                     // Splitting below only adds vertices on the plane, so these hold for the whole cut
-                    GetSides(polygons, halfEdges, vertexDistances, out var anyKept, out var anyRemoved);
+                    GetSides(polygons, halfEdges, vertexDistances, out var anyRemaining, out var anyRemoved);
 
                     bool foundAligned = false;
                     for (var p = polygons.Count - 1; p >= 0; p--)
@@ -1517,7 +1517,7 @@ namespace Chisel.Core
                     {
                         // A face lies on the plane. With the rest of the brush behind it, the plane is that
                         // face's own; facing the other way, the plane keeps nothing but the face itself.
-                        if (!anyKept)
+                        if (!anyRemaining)
                         {
                             polygons.Clear();
                             halfEdges.Clear();
@@ -1568,7 +1568,7 @@ namespace Chisel.Core
                     // The plane misses the brush, or only touches it at a vertex: the whole brush is on one side
                     if (intersectedEdges.Count == 0)
                     {
-                        if (!anyKept)
+                        if (!anyRemaining)
                         {
                             polygons.Clear();
                             halfEdges.Clear();
@@ -1641,9 +1641,9 @@ namespace Chisel.Core
 
                     var newEdgeCount = intersectedEdges.Count;
 
-                    if (newEdgeCount < 3 && !(anyKept && anyRemoved))
+                    if (newEdgeCount < 3 && !(anyRemaining && anyRemoved))
                     {
-                        if (!anyKept)
+                        if (!anyRemaining)
                         {
                             polygons.Clear();
                             halfEdges.Clear();

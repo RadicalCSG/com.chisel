@@ -17,7 +17,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void ObjectsFound_ThoseNotGeneratedAreKept()
+        public void ObjectsFound_ThoseNotGeneratedRemain()
         {
             var go = new GameObject("__ChiselRectSelectionManagerTests");
             try

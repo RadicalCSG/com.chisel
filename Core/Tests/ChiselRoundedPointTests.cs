@@ -496,7 +496,7 @@ namespace Chisel.Core.Tests
             return Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0;
         }
 
-        // A circle that touches a curved side can still cross it further on, where the side bends back towards it: an
+        // A circle that touches a curved side can still cross it further on, where the side bends back toward it: an
         // arc that would is too big for the side, and shrinks like one that doesn't fit on it
         [Test]
         public void ARoundedCorner_NextToACurvedSide_NeverCrossesIt([Values(0.5f, 1f, 1.5f, 2f, 2.5f, 3f, 4f)] float radius)

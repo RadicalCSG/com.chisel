@@ -623,8 +623,8 @@ namespace Chisel.Core
         {
             if ((flags & DecalVolumeFlags.AngleLimited) != 0)
             {
-                var towardsProjector = IsPerspective ? math.normalizesafe(apex - surfacePoint) : -axis;
-                if (math.dot(surfaceNormal, towardsProjector) < cosMaxAngle)
+                var towardProjector = IsPerspective ? math.normalizesafe(apex - surfacePoint) : -axis;
+                if (math.dot(surfaceNormal, towardProjector) < cosMaxAngle)
                     return false;
             }
             return true;
@@ -634,14 +634,14 @@ namespace Chisel.Core
         {
             const SurfaceDestinationFlags kRendered = SurfaceDestinationFlags.Renderable | SurfaceDestinationFlags.ShadowReceiving;
             // never Collidable: the collider keeps the uncut surface (GenerateSurfaceTrianglesJob.FinishSurface)
-            const SurfaceDestinationFlags kKept     = SurfaceDestinationFlags.ShadowCasting |
+            const SurfaceDestinationFlags kFromSurface     = SurfaceDestinationFlags.ShadowCasting |
                                                      SurfaceDestinationFlags.ExcludedFromGlobalIllumination;
             var rendered = surfaceFlags & materialFlags & kRendered;
             if ((rendered & SurfaceDestinationFlags.Renderable) == 0)
                 return SurfaceDestinationFlags.None;
             if (IsTransparent)
                 return rendered.Normalize();
-            return (rendered | (surfaceFlags & kKept)).Normalize();
+            return (rendered | (surfaceFlags & kFromSurface)).Normalize();
         }
     }
 }

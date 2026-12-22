@@ -131,7 +131,7 @@ namespace Chisel.Editors
 
 		static readonly GUIContent kUVScaleContents = new("UV Scale", "The scale the uvs of surfaces with this material get before their own UV matrix. When not set, it comes from the texture's aspect, so a texture that isn't square gets square pixels");
 
-		// The material's own uv scale; when it sets none, the one from its texture is shown, greyed out. A hotspot
+		// The material's own uv scale; when it sets none, the one from its texture is shown, grayed out. A hotspot
 		// material takes its uvs from its tiles, which are never scaled, so it has none
 		void UVScaleGUI()
 		{

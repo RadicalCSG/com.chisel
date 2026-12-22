@@ -14,7 +14,7 @@ namespace Chisel.Core
     // A surface's back (SurfaceOutputFlags.DoubleSided) faces away from its front, so it is never smoothed with it.
     internal static class OutputSmoothNormals
     {
-        // Positions this close (in metres) are one
+        // Positions this close (in meters) are one
         const float kWeldDistance = 1e-3f;
 
         struct Corner
@@ -60,11 +60,11 @@ namespace Chisel.Core
                 sum += math.cross(b - a, c - a);
             }
             // the normals it was given say which way it faces
-            var given = float3.zero;
+            var vertexNormals = float3.zero;
             for (int v = 0; v < vertices.Length; v++)
-                given += vertices[v].normal;
+                vertexNormals += vertices[v].normal;
             var normal = math.normalizesafe(sum);
-            return math.dot(normal, given) < 0 ? -normal : normal;
+            return math.dot(normal, vertexNormals) < 0 ? -normal : normal;
         }
 
 

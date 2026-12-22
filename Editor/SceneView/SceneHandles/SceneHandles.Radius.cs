@@ -60,7 +60,7 @@ namespace Chisel.Editors
             radius = SizeSlider(position,  right, forward, up, right, radius);
             radius = SizeSlider(position, -right, forward, up, right, radius);
 
-            // dragged past the centre it grows again on the other side, never stopping at 0
+            // dragged past the center it grows again on the other side, never stopping at 0
             if (GUI.changed)
                 radius = Mathf.Abs(radius);
             GUI.changed |= temp;

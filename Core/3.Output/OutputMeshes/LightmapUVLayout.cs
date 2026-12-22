@@ -78,7 +78,7 @@ namespace Chisel.Core
                     return origin + (rotated ? texels.yx : texels);
                 }
                 case LightmapChartMode.SingleTexel:
-                    // Centred in its texel, and no larger than it
+                    // Centered in its texel, and no larger than it
                     return origin + 0.5f + (point - ((rect.xy + rect.zw) * 0.5f)) * scale;
                 default:
                     return float2.zero;

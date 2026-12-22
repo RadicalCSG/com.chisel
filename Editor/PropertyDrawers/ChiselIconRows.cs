@@ -37,7 +37,7 @@ namespace Chisel.Editors
         internal struct Row
         {
             public List<int> choices;
-            public bool      labelled;
+            public bool      labeled;
         }
 
         static readonly List<Choice> s_Choices = new();
@@ -122,17 +122,17 @@ namespace Chisel.Editors
                     continue;
                 // the ones with the same icons as this one; or, when it has icons of its own, all others that have
                 alike.Clear();
-                var labelled = HasSameLook(choices, i);
+                var labeled = HasSameLook(choices, i);
                 for (int j = i; j < choices.Count; j++)
                 {
-                    if (labelled ? choices[j].look == choices[i].look : !HasSameLook(choices, j))
+                    if (labeled ? choices[j].look == choices[i].look : !HasSameLook(choices, j))
                     {
                         alike.Add(j);
                         taken[j] = true;
                     }
                 }
 
-                var row = new Row { choices = new List<int>(), labelled = labelled };
+                var row = new Row { choices = new List<int>(), labeled = labeled };
                 foreach (var index in alike)
                 {
                     row.choices.Add(index);
@@ -140,7 +140,7 @@ namespace Chisel.Editors
                         continue;
                     row.choices.RemoveAt(row.choices.Count - 1);
                     rows.Add(row);
-                    row = new Row { choices = new List<int> { index }, labelled = labelled };
+                    row = new Row { choices = new List<int> { index }, labeled = labeled };
                 }
                 rows.Add(row);
             }
@@ -148,7 +148,7 @@ namespace Chisel.Editors
             for (int i = 0; i < rows.Count; i++)
             {
                 if (rows[i].choices.Count == 1)
-                    rows[i] = new Row { choices = rows[i].choices, labelled = true };
+                    rows[i] = new Row { choices = rows[i].choices, labeled = true };
             }
             return rows;
         }
@@ -167,7 +167,7 @@ namespace Chisel.Editors
         static float WidthOf(List<Choice> choices, in Row row, Func<string, float> textWidth)
         {
             var width = (row.choices.Count - 1) * kGap + ButtonsIn(choices, row) * kMinButtonSize;
-            return row.labelled ? width + textWidth(NamesOf(choices, row)) + kGap : width;
+            return row.labeled ? width + textWidth(NamesOf(choices, row)) + kGap : width;
         }
 
         static int ButtonsIn(List<Choice> choices, in Row row)
@@ -196,9 +196,9 @@ namespace Chisel.Editors
 
         static void DrawRow(Rect position, List<Choice> choices, in Row row)
         {
-            if (row.labelled && row.choices.Count == 1)
+            if (row.labeled && row.choices.Count == 1)
                 position = EditorGUI.PrefixLabel(position, choices[row.choices[0]].label);
-            else if (row.labelled)
+            else if (row.labeled)
             {
                 var names = new GUIContent(NamesOf(choices, row));
                 var label = new Rect(position.x, position.y, EditorStyles.label.CalcSize(names).x, position.height);

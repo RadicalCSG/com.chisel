@@ -169,8 +169,8 @@ namespace Chisel.Core.Tests
         {
             var opaque = Decal(kOpaque, float3.zero, Down(0), new float3(1, 1, 0.5f));
             opaque.settings.transparent = false;
-            var kept = Decal(kFirst, new float3(0.5f, 0, 0), Down(0), new float3(1, 1, 0.5f));
-            using var harness = opaqueFirst ? Build(Floor(), opaque, kept) : Build(Floor(), kept, opaque);
+            var transparent = Decal(kFirst, new float3(0.5f, 0, 0), Down(0), new float3(1, 1, 0.5f));
+            using var harness = opaqueFirst ? Build(Floor(), opaque, transparent) : Build(Floor(), transparent, opaque);
             AssertOnTheSurfacesTriangles(harness);
             AssertNoCracks(harness);
             Assert.That(AreaOf(harness, kOpaque), Is.EqualTo(1).Within(kTolerance), "the opaque decal");

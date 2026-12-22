@@ -222,19 +222,19 @@ namespace Chisel.Editors.Tests
         {
             var item  = ChiselSurfaceBrowserPrefs.ItemOf(stone);
             var image = ChiselSurfaceBrowserPrefs.ItemOf(stone, 3);
-            var kept  = ChiselSurfaceBrowserPrefs.ItemOf(brick);
-            ChiselSurfaceBrowserPrefs.MarkUsed(kept);
+            var remaining  = ChiselSurfaceBrowserPrefs.ItemOf(brick);
+            ChiselSurfaceBrowserPrefs.MarkUsed(remaining);
             ChiselSurfaceBrowserPrefs.MarkUsed(image);
             ChiselSurfaceBrowserPrefs.MarkUsed(item);
             ChiselSurfaceBrowserPrefs.SetFavorite(item, true);
             ChiselSurfaceBrowserPrefs.SetFavorite(image, true);
-            ChiselSurfaceBrowserPrefs.SetFavorite(kept, true);
+            ChiselSurfaceBrowserPrefs.SetFavorite(remaining, true);
             ChiselSurfaceBrowserPrefs.ActiveMaterial = stone;
             Picker(brick, decals: false);
             AssetDatabase.DeleteAsset(kFolder + "/Stone.mat");
 
-            Assert.That(ChiselSurfaceBrowserPrefs.Recent, Is.EqualTo(new[] { kept }));
-            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { kept }));
+            Assert.That(ChiselSurfaceBrowserPrefs.Recent, Is.EqualTo(new[] { remaining }));
+            Assert.That(ChiselSurfaceBrowserPrefs.Favorites, Is.EqualTo(new[] { remaining }));
             Assert.That(ChiselSurfaceBrowserPrefs.IsFavorite(item), Is.False);
             Assert.That(ChiselSurfaceBrowserPrefs.ActiveMaterial, Is.Null);
             Assert.That(System.IO.File.ReadAllText(TestPreferences.kStoragePath), Does.Not.Contain(item), "nor in the file");
@@ -247,7 +247,7 @@ namespace Chisel.Editors.Tests
 
         // The active material deleted is forgotten; another stays active
         [Test]
-        public void TheActiveMaterial_IsKept_WhenAnotherIsDeleted()
+        public void TheActiveMaterial_StaysActive_WhenAnotherIsDeleted()
         {
             ChiselSurfaceBrowserPrefs.ActiveMaterial = brick;
             AssetDatabase.DeleteAsset(kFolder + "/Stone.mat");

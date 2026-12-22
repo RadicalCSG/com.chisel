@@ -23,18 +23,25 @@ namespace Chisel.Editors
             var icons   = ChiselEditorResources.LoadIconImages(icon);
             if (icons != null && icons[0] != null && icons[1] != null)
             {
-                element.onIcon = icons[0];
-                element.offIcon = icons[1];
+                // inactive first, then active
+                element.offIcon = icons[0];
+                element.onIcon  = icons[1];
             }
             element.tooltip = tooltipName;
         }
 
         public static void SetupToolbarElement(EditorToolbarButton element, ChiselIcon icon, string tooltipName)
         {
-            element.text = string.Empty;
             var icons = ChiselEditorResources.LoadIconImages(icon);
-            if (icons != null && icons[0] != null)
-                element.icon = icons[0];
+            SetupToolbarElement(element, icons?[0], tooltipName);
+        }
+
+        // A button with an icon that isn't one of Chisel's, such as one of the editor's own
+        public static void SetupToolbarElement(EditorToolbarButton element, Texture2D icon, string tooltipName)
+        {
+            element.text = string.Empty;
+            if (icon != null)
+                element.icon = icon;
             element.tooltip = tooltipName;
         }
         

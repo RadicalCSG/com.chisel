@@ -144,7 +144,7 @@ namespace Chisel.Core.Tests
             AssertCovered();
         }
 
-        static HotspotTile Given(int id, params int[] xy)
+        static HotspotTile NewTile(int id, params int[] xy)
         {
             var points = new Vector2Int[xy.Length / 2];
             for (int i = 0; i < points.Length; i++)
@@ -153,18 +153,18 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void TilesGivenWithoutCuts_GetTheirCuts_WhenTheyAreAGrid()
+        public void TilesWithoutCuts_GetTheirCuts_WhenTheyAreAGrid()
         {
             layout.size = new Vector2Int(1024, 512);
             layout.cuts.Clear();
             layout.tiles = new List<HotspotTile>
             {
-                Given(1, 0, 0, 512, 0, 512, 256, 0, 256),
-                Given(2, 0, 256, 256, 256, 0, 512),                 // the slash's upper left triangle
-                Given(3, 256, 256, 256, 512, 0, 512),               // its lower right
-                Given(4, 512, 0, 640, 0, 512, 128),                 // an apex at 640 over 512..1024 x 0..128
-                Given(5, 640, 0, 1024, 128, 512, 128),
-                Given(6, 640, 0, 1024, 0, 1024, 128),
+                NewTile(1, 0, 0, 512, 0, 512, 256, 0, 256),
+                NewTile(2, 0, 256, 256, 256, 0, 512),                 // the slash's upper left triangle
+                NewTile(3, 256, 256, 256, 512, 0, 512),               // its lower right
+                NewTile(4, 512, 0, 640, 0, 512, 128),                 // an apex at 640 over 512..1024 x 0..128
+                NewTile(5, 640, 0, 1024, 128, 512, 128),
+                NewTile(6, 640, 0, 1024, 0, 1024, 128),
                 // 256..512 x 256..512 and 512..1024 x 128..512 are not given
             };
             Assert.That(layout.BuildCuts(out var error), Is.True, error);
@@ -178,15 +178,15 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void TilesGivenWithoutCuts_KeepNoCuts_WhenTheyAreNotAGrid()
+        public void TilesWithoutCuts_GetNoCuts_WhenTheyAreNotAGrid()
         {
             // a pinwheel: four rectangles around a square, no line goes all the way across
             layout.size = new Vector2Int(3, 3);
             layout.cuts.Clear();
             layout.tiles = new List<HotspotTile>
             {
-                Given(1, 0, 0, 2, 0, 2, 1, 0, 1), Given(2, 2, 0, 3, 0, 3, 2, 2, 2), Given(3, 1, 2, 3, 2, 3, 3, 1, 3),
-                Given(4, 0, 1, 1, 1, 1, 3, 0, 3), Given(5, 1, 1, 2, 1, 2, 2, 1, 2),
+                NewTile(1, 0, 0, 2, 0, 2, 1, 0, 1), NewTile(2, 2, 0, 3, 0, 3, 2, 2, 2), NewTile(3, 1, 2, 3, 2, 3, 3, 1, 3),
+                NewTile(4, 0, 1, 1, 1, 1, 3, 0, 3), NewTile(5, 1, 1, 2, 1, 2, 2, 1, 2),
             };
             Assert.That(layout.BuildCuts(out var error), Is.False);
             Assert.That(error, Is.Not.Null.And.Not.Empty);

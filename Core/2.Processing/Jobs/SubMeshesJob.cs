@@ -290,7 +290,7 @@ namespace Chisel.Core
         [NoAlias, ReadOnly] public NativeList<SubMeshDescriptions>           descriptions;
         [NoAlias, ReadOnly] public NativeArray<UnsafeList<SubMeshSurface>>   subMeshSurfaces;
         public LightmapUVSettings lightmapUVSettings;
-        public bool keeping;
+        public bool hasPreviousHashes;
         // the debug visualizations made (AssignMeshesJob.debugVisualizations): one that isn't leaves no hash behind
         public int debugVisualizations;
         // the groups the lists were made of, and the hashes of the sections of earlier updates
@@ -350,7 +350,7 @@ namespace Chisel.Core
             quick = default;
             buffer.Reset();
             buffer.Add(lightmapUVSettings);
-            buffer.Add(keeping);
+            buffer.Add(hasPreviousHashes);
             buffer.Add(debugVisualizations);
             buffer.Add(section.startIndex - section.endIndex);
             // a collider's section is the one description it starts at
@@ -381,7 +381,7 @@ namespace Chisel.Core
             var debug    = section.meshQuery.LayerParameterIndex == SurfaceParameterIndex.None;
             if (render)
                 made.lightmap = LightmapHash(section, ref buffer);
-            if (!keeping ||
+            if (!hasPreviousHashes ||
                 !(collider || debug || GatherSurfacesJob.OneMeshPerMaterial(section.meshQuery) || PrepareSubSections.OneMaterial(section.meshQuery)) ||
                 ((render || debug) && section.endIndex - section.startIndex != 1 && !descriptions[section.startIndex].transparentDecals) ||
                 (debug && AssignMeshesJob.HiddenDebugVisualization(section.meshQuery, debugVisualizations)))
@@ -453,7 +453,7 @@ namespace Chisel.Core
 
         [NoAlias] public NativeParallelHashMap<RenderMeshKey, uint4> hashes;
         [NoAlias] public NativeArray<bool>   reusedSections;
-        [NoAlias] public NativeReference<int> kept;
+        [NoAlias] public NativeReference<int> reusedCount;
 
         public void Execute()
         {
@@ -487,7 +487,7 @@ namespace Chisel.Core
                 }
             }
             seen.Dispose();
-            kept.Value = count;
+            reusedCount.Value = count;
         }
     }
 
@@ -602,9 +602,9 @@ namespace Chisel.Core
         public void Execute()
         {
             // each brush's own buffer, before the weld's copies: told the hotspot group each surface was mapped with
-            hotspotCut.kept.Clear();
+            hotspotCut.ownBuffers.Clear();
             for (int i = 0; i < brushRenderData.Length; i++)
-                hotspotCut.kept.Add(brushRenderData[i].brushRenderBuffer);
+                hotspotCut.ownBuffers.Add(brushRenderData[i].brushRenderBuffer);
             OutputModelWeld.FinishIncremental(brushRenderData, weldCopies, ref weldMemory, verify, collapseMoves);
             hotspotStageMemory.Prepare(brushRenderData, hotspotLayouts, weldMemory.sameBuffer);
         }
@@ -683,7 +683,7 @@ namespace Chisel.Core
                                    hotspotMatchCache);
             // Then what is drawn of hotspot surfaces is cut into its sections; the collider stays as welded (each brush's key
             // in HotspotCutKeysJob, the brushes to cut in FinishHotspotCutKeysJob)
-            OutputHotspotSections.StartCutKeys(brushRenderData, hotspotLayouts, hotspotTileSides, hotspotCut.kept.AsArray(), hotspotVariants, hotspotCutCache.IsCreated,
+            OutputHotspotSections.StartCutKeys(brushRenderData, hotspotLayouts, hotspotTileSides, hotspotCut.ownBuffers.AsArray(), hotspotVariants, hotspotCutCache.IsCreated,
                                                ref hotspotCut, groupedBuffers);
         }
     }
@@ -718,16 +718,16 @@ namespace Chisel.Core
                 return;
             }
             var slot    = slotOfBrush[b];
-            var kept    = stageBrushes[slot];
-            var content = kept.content;
+            var stageBrush    = stageBrushes[slot];
+            var content = stageBrush.content;
             brushCuts[b] = OutputHotspotSections.BrushCutKey(b, brushRenderData, groupOf.Value, unfoldOf.Value, bordersOf, groupKeys, globalKey.Value, cached,
-                                                             unchangedContent[b], kept.sections, ref content, out var key, out var made);
+                                                             unchangedContent[b], stageBrush.sections, ref content, out var key, out var made);
             brushKeys[b] = key;
             if (made)
             {
-                kept.content    = content;
-                kept.hasContent = true;
-                stageBrushes[slot] = kept;
+                stageBrush.content    = content;
+                stageBrush.hasContent = true;
+                stageBrushes[slot] = stageBrush;
             }
         }
     }
@@ -795,7 +795,7 @@ namespace Chisel.Core
     {
         // Disposes what it made itself with the handle it returns
         public static JobHandle Schedule(bool runInParallel, NativeList<BrushData> brushRenderData, NativeParallelHashMap<CompactNodeID, MeshCleanupEntry> meshCleanupCache,
-                                         MeshCleanupPlanMemory memory, NativeList<MeshCleanupWork> work, NativeList<int> neighbours, NativeList<int> outlineBrushes,
+                                         MeshCleanupPlanMemory memory, NativeList<MeshCleanupWork> work, NativeList<int> neighbors, NativeList<int> outlineBrushes,
                                          NativeList<OutputMeshCleanup.BrushOutlines> outlines, bool record, JobHandle dependsOn)
         {
             var keys        = new NativeList<ulong>(Allocator.TempJob);
@@ -854,7 +854,7 @@ namespace Chisel.Core
                 brushRenderData  = brushRenderData,
                 meshCleanupCache = meshCleanupCache,
                 work             = work,
-                neighbours       = neighbours,
+                neighbors       = neighbors,
                 outlineBrushes   = outlineBrushes,
                 outlines         = outlines,
                 record           = record
@@ -975,7 +975,7 @@ namespace Chisel.Core
         [NoAlias] public NativeList<BrushData> brushRenderData;
         [NoAlias] public NativeParallelHashMap<CompactNodeID, MeshCleanupEntry> meshCleanupCache;
         [NoAlias] public NativeList<MeshCleanupWork> work;
-        [NoAlias] public NativeList<int> neighbours;
+        [NoAlias] public NativeList<int> neighbors;
         [NoAlias] public NativeList<int> outlineBrushes;
         [NoAlias] public NativeList<OutputMeshCleanup.BrushOutlines> outlines;
         // the exact CSG is captured: the cleanup's changes are recorded too (MeshCleanupChange)
@@ -984,7 +984,7 @@ namespace Chisel.Core
         public void Execute()
         {
             OutputMeshCleanup.PlanFromMemory(brushRenderData, meshCleanupCache, ref memory, keys.AsArray(), boxes.AsArray(), slotOfBrush.AsArray(), measure.AsArray(),
-                                             order.AsArray(), swept, probe.AsArray(), probed, work, neighbours, outlineBrushes, record);
+                                             order.AsArray(), swept, probe.AsArray(), probed, work, neighbors, outlineBrushes, record);
             outlines.Resize(outlineBrushes.Length, NativeArrayOptions.ClearMemory);
         }
     }
@@ -1007,7 +1007,7 @@ namespace Chisel.Core
     struct CleanMeshesJob : IJobParallelForDefer
     {
         [NoAlias, ReadOnly] public NativeArray<BrushData> brushRenderData;
-        [NoAlias, ReadOnly] public NativeArray<int> neighbours;
+        [NoAlias, ReadOnly] public NativeArray<int> neighbors;
         [NoAlias, ReadOnly] public NativeArray<OutputMeshCleanup.BrushOutlines> outlines;
         // what each brush was made into last time, and from what (MeshCleanupEntry.inputKey)
         [NoAlias, ReadOnly] public NativeParallelHashMap<CompactNodeID, MeshCleanupEntry> meshCleanupCache;
@@ -1015,7 +1015,7 @@ namespace Chisel.Core
 
         public void Execute(int index)
         {
-            work[index] = OutputMeshCleanup.CleanPlanned(work[index], brushRenderData, neighbours, outlines, meshCleanupCache);
+            work[index] = OutputMeshCleanup.CleanPlanned(work[index], brushRenderData, neighbors, outlines, meshCleanupCache);
         }
     }
 
@@ -1130,7 +1130,7 @@ namespace Chisel.Core
 
         public static bool Chunked(MeshQuery query) => query.LayerParameterIndex == SurfaceParameterIndex.PhysicsMaterial;
 
-        // A render query's meshes are chunked by surface: each surface is in the 32 m cell its centre lies in
+        // A render query's meshes are chunked by surface: each surface is in the 32 m cell its center lies in
         // (Documentation~/Design/Chunking.md)
         public const float kSurfaceChunkSize = 32.0f;
 
@@ -1204,7 +1204,7 @@ namespace Chisel.Core
 
         const float kChunkSize = 16.0f;
 
-        // The cell of space a brush's output is centred in: a collider is a mesh per physics material and chunk, so a
+        // The cell of space a brush's output is centered in: a collider is a mesh per physics material and chunk, so a
         // change rebakes only the chunks it touched
         public static uint ChunkOf(ref ChiselBrushRenderBuffer brushRenderBuffer)
         {

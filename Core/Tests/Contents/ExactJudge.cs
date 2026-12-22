@@ -75,7 +75,7 @@ namespace Chisel.Core.Tests
 
 		static BigInteger Big(Chisel.Core.Int192 value) => ((((BigInteger)(long)value.l2 << 64) + value.l1) << 64) + value.l0;
 
-		// an exact plane is over grid steps (ExactPlane.kPointScale): over metres its normal is that much larger
+		// an exact plane is over grid steps (ExactPlane.kPointScale): over meters its normal is that much larger
 		static Plane ToPlane(in ExactPlane plane) => new Plane { a = (BigInteger)plane.a << ExactPlane.kPointShift, b = (BigInteger)plane.b << ExactPlane.kPointShift,
 																 c = (BigInteger)plane.c << ExactPlane.kPointShift, w = Big(plane.w) };
 
@@ -385,7 +385,7 @@ namespace Chisel.Core.Tests
 			public int                              splitByTheWeld;
 			// Pairs of facing needles the weld across the model dropped (OutputModelWeld)
 			public int                              pairedByTheWeld;
-			// Triangles the weld's last step across the model moved or dropped, collapsing edges shorter than a millimetre
+			// Triangles the weld's last step across the model moved or dropped, collapsing edges shorter than a millimeter
 			public int                              collapsedByTheWeld;
 			public bool[]                           inMinus, inPlus;
 			public bool Full => mismatches.Count >= maxReported;
@@ -397,11 +397,11 @@ namespace Chisel.Core.Tests
 			public readonly List<ContentsSceneNode> candidates = new List<ContentsSceneNode>();
 			public Func<ContentsSceneNode, bool>    insideMinus, insidePlus;
 
-			// Per plane, how much work the judgement may take (WorkBudget); a plane that would take more is not judged but
+			// Per plane, how much work the judgment may take (WorkBudget); a plane that would take more is not judged but
 			// listed in `unexamined`, with its numbers, so it is never mistaken for one that passed
 			public WorkBudget                       budget = WorkBudget.Unlimited;
 			public readonly List<string>            unexamined = new List<string>();
-			// spent over the whole judgement so far, and on the last plane (for the progress output)
+			// spent over the whole judgment so far, and on the last plane (for the progress output)
 			public long                             spentPairs, spentSlab, lastPairs, lastSlab;
 		}
 
@@ -418,7 +418,7 @@ namespace Chisel.Core.Tests
 		internal static readonly WorkBudget SweepBudget = new WorkBudget { edgePairs = 2_000_000_000L, slabCrossings = 50_000_000L,
 																		   totalEdgePairs = 6_000_000_000L, totalSlabCrossings = 150_000_000L };
 
-		// What this plane may still take: its own budget, or what is left of the judgement's, whichever is less
+		// What this plane may still take: its own budget, or what is left of the judgment's, whichever is less
 		static long Allowed(long perPlane, long total, long spent) => total == long.MaxValue ? perPlane : Math.Min(perPlane, Math.Max(0, total - spent));
 
 		static void JudgePlane(Context context, in PlaneKey key, List<Shape> triangles)
@@ -532,7 +532,7 @@ namespace Chisel.Core.Tests
 					{
 						context.spentPairs += pairs;
 						NotExamined(context, key, triangles.Count, shapes.Count, edges.Count,
-									allowedPairs < context.budget.edgePairs ? "the judgement's edge pairs are spent"
+									allowedPairs < context.budget.edgePairs ? "the judgment's edge pairs are spent"
 																			: $"more than {context.budget.edgePairs} edge pairs to compare");
 						return;
 					}
@@ -577,7 +577,7 @@ namespace Chisel.Core.Tests
 					{
 						NotExamined(context, key, triangles.Count, shapes.Count, edges.Count,
 									allowedSlab < context.budget.slabCrossings
-										? $"the judgement's slab crossings are spent ({context.spentSlab} of {context.budget.totalSlabCrossings})"
+										? $"the judgment's slab crossings are spent ({context.spentSlab} of {context.budget.totalSlabCrossings})"
 										: $"more than {context.budget.slabCrossings} slab crossings (edges a slab line reaches) on {vertexU.Count} slab boundaries");
 						return;
 					}
@@ -839,7 +839,7 @@ namespace Chisel.Core.Tests
 		}
 
 
-		// Where a long judgement spends its time, plane by plane: set by a caller that needs to see it
+		// Where a long judgment spends its time, plane by plane: set by a caller that needs to see it
 		// (SampleSceneHarvestTests.ProfileModel), null otherwise.
 		internal static Action<string> progress;
 
@@ -956,22 +956,22 @@ namespace Chisel.Core.Tests
 			return context.mismatches;
 		}
 
-		// How many needles of the last judgement's rounded exact triangles the weld's edge flip took away (with those the weld
+		// How many needles of the last judgment's rounded exact triangles the weld's edge flip took away (with those the weld
 		// across the model split into a triangle of the same brush: the mesh shows the same)
 		internal static int LastFlippedByTheWeld { get; private set; }
 
-		// How many needles of the last judgement's rounded exact triangles the weld across the model split into the triangle
+		// How many needles of the last judgment's rounded exact triangles the weld across the model split into the triangle
 		// across them, of another brush, or into a half of a triangle it split before
 		internal static int LastSplitByTheWeld { get; private set; }
 
-		// How many pairs of facing needles of the last judgement's rounded exact triangles the weld across the model dropped
+		// How many pairs of facing needles of the last judgment's rounded exact triangles the weld across the model dropped
 		internal static int LastPairedByTheWeld { get; private set; }
 
-		// How many of the last judgement's rounded exact triangles the weld's last step across the model moved or dropped
+		// How many of the last judgment's rounded exact triangles the weld's last step across the model moved or dropped
 		// (edges shorter than OutputModelWeld.kCollapseLength collapsed)
 		internal static int LastCollapsedByTheWeld { get; private set; }
 
-		// How many of the last judgement's rounded exact triangles the weld at the very end drops, so the mesh never has them
+		// How many of the last judgment's rounded exact triangles the weld at the very end drops, so the mesh never has them
 		internal static int LastDroppedByTheWeld { get; private set; }
 
 		static void CheckInput(Context context, ContentsTreeHarness harness, Brush brush)
@@ -1494,7 +1494,7 @@ namespace Chisel.Core.Tests
 		{
 			float3 Corner((int, int, int, int, int, int, int, int, int, int) k, int i) =>
 				math.asfloat(i == 0 ? new int3(k.Item2, k.Item3, k.Item4) : (i == 1 ? new int3(k.Item5, k.Item6, k.Item7) : new int3(k.Item8, k.Item9, k.Item10)));
-			var cancelled = 0;
+			var canceled = 0;
 			for (var progress = true; progress; )
 			{
 				progress = false;
@@ -1529,7 +1529,7 @@ namespace Chisel.Core.Tests
 						return true;
 					if (difference.TryGetValue(TriangleKey(brush, mx, my, mz), out var there) && there < 0)
 						return true;
-					// the triangle across a needle's long edge runs u -> w along it (as the neighbours are found)
+					// the triangle across a needle's long edge runs u -> w along it (as the neighbors are found)
 					var ix = math.asint(x); var iy = math.asint(y); var iz = math.asint(z);
 					return needles.ContainsKey((brush, ix, iy)) || needles.ContainsKey((brush, iy, iz)) || needles.ContainsKey((brush, iz, ix));
 				}
@@ -1539,33 +1539,33 @@ namespace Chisel.Core.Tests
 						continue;
 					if (!ExactFloatLine.AsNeedle(Corner(needle, 0), Corner(needle, 1), Corner(needle, 2), out var u, out var m, out var w))
 						continue;
-					if (!byEdge.TryGetValue((needle.Item1, math.asint(u), math.asint(w)), out var neighbours))
+					if (!byEdge.TryGetValue((needle.Item1, math.asint(u), math.asint(w)), out var neighbors))
 						continue;
-					foreach (var neighbour in neighbours)
+					foreach (var neighbor in neighbors)
 					{
-						if (neighbour.Equals(needle) || difference[neighbour] <= 0)
+						if (neighbor.Equals(needle) || difference[neighbor] <= 0)
 							continue;
-						var n = new[] { Corner(neighbour, 0), Corner(neighbour, 1), Corner(neighbour, 2) };
+						var n = new[] { Corner(neighbor, 0), Corner(neighbor, 1), Corner(neighbor, 2) };
 						var d = !n[0].Equals(u) && !n[0].Equals(w) ? n[0] : (!n[1].Equals(u) && !n[1].Equals(w) ? n[1] : n[2]);
 						if (ExactFloatLine.OnOneLine(u, w, d))
 							continue;
 						if (!Accounted(needle.Item1, u, m, d) || !Accounted(needle.Item1, m, w, d))
 							continue;
 						difference[needle]    -= 1;
-						difference[neighbour] -= 1;
+						difference[neighbor] -= 1;
 						var first  = TriangleKey(needle.Item1, u, m, d);
 						var second = TriangleKey(needle.Item1, m, w, d);
 						difference.TryGetValue(first, out var firstCount);
 						difference[first] = firstCount + 1;
 						difference.TryGetValue(second, out var secondCount);
 						difference[second] = secondCount + 1;
-						cancelled++;
+						canceled++;
 						progress = true;
 						break;
 					}
 				}
 			}
-			return cancelled;
+			return canceled;
 		}
 
 		// Where OutputModelWeld.CollapseShortEdges put each corner (ContentsTreeHarness.CollapseMoves), checked: no further than
@@ -1777,20 +1777,20 @@ namespace Chisel.Core.Tests
 					continue;
 				if (!AsNeedle(unsnapped, needle, out var u, out var m, out var w))
 					continue;
-				if (!byEdge.TryGetValue((math.asint(u), math.asint(w)), out var neighbours))
+				if (!byEdge.TryGetValue((math.asint(u), math.asint(w)), out var neighbors))
 					continue;
-				foreach (var neighbour in neighbours)
+				foreach (var neighbor in neighbors)
 				{
-					if (neighbour.Equals(needle) || difference[needle] <= 0 || difference[neighbour] <= 0)
+					if (neighbor.Equals(needle) || difference[needle] <= 0 || difference[neighbor] <= 0)
 						continue;
-					var n = new[] { math.asfloat(new int3(neighbour.Item2, neighbour.Item3, neighbour.Item4)),
-									math.asfloat(new int3(neighbour.Item5, neighbour.Item6, neighbour.Item7)),
-									math.asfloat(new int3(neighbour.Item8, neighbour.Item9, neighbour.Item10)) };
+					var n = new[] { math.asfloat(new int3(neighbor.Item2, neighbor.Item3, neighbor.Item4)),
+									math.asfloat(new int3(neighbor.Item5, neighbor.Item6, neighbor.Item7)),
+									math.asfloat(new int3(neighbor.Item8, neighbor.Item9, neighbor.Item10)) };
 					var d = !n[0].Equals(u) && !n[0].Equals(w) ? n[0] : (!n[1].Equals(u) && !n[1].Equals(w) ? n[1] : n[2]);
-					if (!ExactFloatLine.OnOneLine(Unsnapped(unsnapped, needle, u), Unsnapped(unsnapped, needle, w), Unsnapped(unsnapped, neighbour, d)))
+					if (!ExactFloatLine.OnOneLine(Unsnapped(unsnapped, needle, u), Unsnapped(unsnapped, needle, w), Unsnapped(unsnapped, neighbor, d)))
 					{
-						var first  = TriangleKey(neighbour.Item1, u, m, d);
-						var second = TriangleKey(neighbour.Item1, m, w, d);
+						var first  = TriangleKey(neighbor.Item1, u, m, d);
+						var second = TriangleKey(neighbor.Item1, m, w, d);
 						difference.TryGetValue(first, out var firstCount);
 						difference.TryGetValue(second, out var secondCount);
 						// the mesh has neither half: not this split
@@ -1801,7 +1801,7 @@ namespace Chisel.Core.Tests
 								continue;
 						}
 						difference[needle]    -= 1;
-						difference[neighbour] -= 1;
+						difference[neighbor] -= 1;
 						difference[first]     = firstCount + 1;
 						difference[second]    = secondCount + 1;
 						split++;
@@ -1811,7 +1811,7 @@ namespace Chisel.Core.Tests
 					if (math.all(math.asint(d) == math.asint(m)))
 					{
 						difference[needle]    -= 1;
-						difference[neighbour] -= 1;
+						difference[neighbor] -= 1;
 						paired++;
 						progress = true;
 						break;

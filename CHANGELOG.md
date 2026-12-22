@@ -51,7 +51,7 @@
 - The URP materials are on material version 11
 - Requires the Unity 6.6 versions of Burst, Entities, Collections and Mathematics
 - Custom Asset Metadata is a package of its own instead of a git submodule inside Chisel; the Chisel Installer installs both
-- Cracks between surfaces of neighbouring brushes are closed: corners a hair apart become one, and an outline edge is split where another surface's corner lies on it
+- Cracks between surfaces of neighboring brushes are closed: corners a hair apart become one, and an outline edge is split where another surface's corner lies on it
 - A collider is only split where another collider has a corner
 - Where two brushes of different contents have a face in the same place, the later brush's face is drawn
 - A brush's contents can be changed with its Surfaces foldout open

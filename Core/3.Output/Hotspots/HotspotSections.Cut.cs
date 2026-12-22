@@ -25,9 +25,9 @@ namespace Chisel.Core
         }
 
         // The first of the lines each line coincides with (strips that meet in the middle of a surface that is all border):
-        // over the surface (within size of its centre) never further apart than tolerance, the precision of its positions
+        // over the surface (within size of its center) never further apart than tolerance, the precision of its positions
         // (lines built from different edges meet a float step apart)
-        readonly NativeArray<int> SameLines(Allocator allocator, double2 centre, double size, double tolerance)
+        readonly NativeArray<int> SameLines(Allocator allocator, double2 center, double size, double tolerance)
         {
             var same = new NativeArray<int>(lines.Length, allocator);
             for (int l = 0; l < lines.Length; l++)
@@ -37,7 +37,7 @@ namespace Chisel.Core
                 {
                     var a = lines[l]; var b = lines[m];
                     var direction = math.dot(a.normal, b.normal) >= 0 ? 1.0 : -1.0;
-                    if (math.abs(Cross(a.normal, b.normal)) * size <= tolerance && math.abs(a.Value(centre) - direction * b.Value(centre)) <= tolerance)
+                    if (math.abs(Cross(a.normal, b.normal)) * size <= tolerance && math.abs(a.Value(center) - direction * b.Value(center)) <= tolerance)
                     {
                         same[l] = same[m];
                         break;
@@ -181,14 +181,14 @@ namespace Chisel.Core
             for (int i = 0; i < starts.Length; i++)
                 extent = math.max(extent, math.cmax(math.abs(frame[starts[i]])));
             var onLine = 1e-6 * math.max(1, extent);
-            var centre = double2.zero;
+            var center = double2.zero;
             for (int i = 0; i < starts.Length; i++)
-                centre += frame[starts[i]];
-            centre /= math.max(1, starts.Length);
+                center += frame[starts[i]];
+            center /= math.max(1, starts.Length);
             var size = 0.0;
             for (int i = 0; i < starts.Length; i++)
-                size = math.max(size, math.distance(frame[starts[i]], centre));
-            var same = SameLines(Allocator.Temp, centre, size, onLine);
+                size = math.max(size, math.distance(frame[starts[i]], center));
+            var same = SameLines(Allocator.Temp, center, size, onLine);
 
             // each bounded section's piece of each start
             var points  = new NativeList<CutPoint>(starts.Length * cells.Length, Allocator.Temp);
@@ -238,10 +238,10 @@ namespace Chisel.Core
                                 var vFrom = values[i]; var vTo = values[(i + 1) % current.Length];
                                 if (vFrom >= 0)
                                 {
-                                    var kept = from;
+                                    var point = from;
                                     // leaving the half plane here: the edge to the next point is the line
-                                    if (vFrom == 0 && vTo < 0) kept.support = line;
-                                    clipped.Add(kept);
+                                    if (vFrom == 0 && vTo < 0) point.support = line;
+                                    clipped.Add(point);
                                 }
                                 if ((vFrom > 0 && vTo < 0) || (vFrom < 0 && vTo > 0))
                                 {
@@ -403,7 +403,7 @@ namespace Chisel.Core
                 complete &= EarClip(ring, ringP, orientation < 0, newIndices, onLine);
             }
 
-            // what no bounded section took: each start's outline less its pieces, edges both ways round cancelling
+            // what no bounded section took: each start's outline less its pieces, edges both ways round canceling
             if (unbounded >= 0 && complete)
             {
                 var directed = new UnsafeHashSet<int2>(64, Allocator.Temp);
@@ -498,7 +498,7 @@ namespace Chisel.Core
         }
 
         // Where what a piece's edge lies on (an edge between two vertices, or a line) crosses a line: from the edge's
-        // ends in a fixed order, or from the two lines, so neighbouring pieces get the very same point
+        // ends in a fixed order, or from the two lines, so neighboring pieces get the very same point
         readonly CutPoint CutCrossing(int support, int line, NativeList<int2> edges, NativeArray<double2> frame, NativeList<float3> positions,
                                       double3 r, double3 u, double3 n, double planeDistance)
         {

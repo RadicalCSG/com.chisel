@@ -227,7 +227,7 @@ namespace Chisel.Editors.Tests
             try
             {
                 var material = new UnityEngine.Material(UnityEngine.Shader.Find("Standard"));
-                AssetDatabase.CreateAsset(material, kFolder + "/labelled.mat");
+                AssetDatabase.CreateAsset(material, kFolder + "/labeled.mat");
 
                 ChiselAssetLabels.Add(material, "metal");
                 Undo.IncrementCurrentGroup();
@@ -289,7 +289,7 @@ namespace Chisel.Editors.Tests
 
         // The metadata package's label is never shown, and kept when the labels change
         [Test]
-        public void TheAssetMetadataLabel_IsHiddenAndKept()
+        public void TheAssetMetadataLabel_IsHiddenAndPreserved()
         {
             const string kFolder = "Assets/ChiselInternalLabelTests";
             if (!AssetDatabase.IsValidFolder(kFolder))
@@ -297,7 +297,7 @@ namespace Chisel.Editors.Tests
             try
             {
                 var material = new UnityEngine.Material(UnityEngine.Shader.Find("Standard"));
-                AssetDatabase.CreateAsset(material, kFolder + "/labelled.mat");
+                AssetDatabase.CreateAsset(material, kFolder + "/labeled.mat");
                 AssetDatabase.SetLabels(material, new[] { "AssetMetadata", "Metal" });
                 Assert.That(ChiselAssetLabels.Get(material), Is.EqualTo(new[] { "Metal" }));
                 ChiselAssetLabels.Remove(material, "Metal");

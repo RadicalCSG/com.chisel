@@ -63,7 +63,7 @@ namespace Chisel.Core
                         best = s;
                     }
                 }
-                // the closest sample's neighbourhood, narrowed down
+                // the closest sample's neighborhood, narrowed down
                 var lo = math.max(0, best - 1) / (float)kSideSamples;
                 var hi = math.min(kSideSamples, best + 1) / (float)kSideSamples;
                 for (int step = 0; step < kSearchSteps; step++)
@@ -289,7 +289,7 @@ namespace Chisel.Core
         // A rounded corner is as big as its radius, or as the biggest circle that fits along its sides, or smaller where
         // it runs into the arc at another end of its sides. The side that needs its arcs shrunk most goes first: its
         // unsettled arcs shrink by one factor, so they meet, and are settled. The sides next to them are measured again
-        // with those arcs as they now are, and so on, so that an arc only gives way to the room its neighbours take, not
+        // with those arcs as they now are, and so on, so that an arc only gives way to the room its neighbors take, not
         // to the radius they ask for
         internal void GetSidesAndCorners(NativeArray<Side> sides, NativeArray<Corner> corners, NativeArray<bool> usedUp)
         {
@@ -472,7 +472,7 @@ namespace Chisel.Core
 
             if (!other.curved)
             {
-                // (point + normal r - q).m = r, m being the other side's normal towards the circle and q a point of it
+                // (point + normal r - q).m = r, m being the other side's normal toward the circle and q a point of it
                 var m = Left(math.normalizesafe(other.p3 - other.p0)) * inside;
                 var denominator = 1 - math.dot(normal, m);
                 if (!(denominator > 0))

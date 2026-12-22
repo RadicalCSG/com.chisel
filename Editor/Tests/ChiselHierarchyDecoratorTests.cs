@@ -30,6 +30,15 @@ namespace Chisel.Editors.Tests
             ChiselModelManager.Instance.UpdateModels();
         }
 
+        // A row's warning badge is Unity's own warning icon, the one its Console shows
+        [Test]
+        public void ARowsWarningBadge_IsUnitysWarningIcon()
+        {
+            var unitys = UnityEditor.EditorGUIUtility.IconContent("console.warnicon.sml").image;
+            Assert.That(unitys, Is.Not.Null);
+            Assert.That(ChiselHierarchyDecorator.WarningIcon, Is.SameAs(unitys));
+        }
+
         // A decal's row shows its own icon and says why it draws nothing, as a node's row does
         [Test]
         public void ADecalsRow_ShowsItsIconAndWarning()

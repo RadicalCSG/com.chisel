@@ -224,7 +224,7 @@ namespace Chisel.Components
         /// <summary>
         /// The displaced surface's normal at a point (its position on the flat surface, along n), interpolated between
         /// the normals at the grid's points round it. Each of those is made from the slopes to the points next to it on
-        /// either side, so none of the directions the cells are cut in is favoured. prepared: <see cref="Prepared"/>
+        /// either side, so none of the directions the cells are cut in is favored. prepared: <see cref="Prepared"/>
         /// </summary>
         public static float3 NormalAt(ChiselSurfacePaint prepared, float3 n, float3 point)
         {
@@ -271,7 +271,7 @@ namespace Chisel.Components
             public float3                           acrossU, acrossV, acrossUV;
         }
 
-        // The plane of a wall along the grid's line from a to b (neighbouring points, or a cell's diagonal), the same
+        // The plane of a wall along the grid's line from a to b (neighboring points, or a cell's diagonal), the same
         // for every column on that line: made from the line's first point, pointing either way
         static float4 LinePlane(in Context context, int2 a, int2 b)
         {
@@ -292,7 +292,7 @@ namespace Chisel.Components
 
         // The heights the columns are made from: those within kFlat of 0 are 0, and the grid's points beyond the surface's
         // edges take the height of the nearest point on it, so the surface goes on past an edge as it is there, instead
-        // of bending towards heights nothing was painted at
+        // of bending toward heights nothing was painted at
         static ChiselSurfacePaint ContinuedPastTheEdges(ChiselSurfacePaint grid, IReadOnlyList<float4> brushPlanes, List<int> sides)
         {
             const float kOnTheSide = 1e-4f;
@@ -441,17 +441,17 @@ namespace Chisel.Components
             var count  = corners.Length;
             var planes = new float4[count + 2];
             var points = new float3[count];
-            var centre = float3.zero;
+            var center = float3.zero;
             for (int e = 0; e < count; e++)
             {
                 points[e] = PointOf(grid, corners[e]);
-                centre   += points[e];
+                center   += points[e];
             }
-            centre /= count;
+            center /= count;
             var min = points[0]; var max = points[0];
             for (int e = 0; e < count; e++)
             {
-                planes[e] = Outwards(LinePlane(context, corners[e], corners[(e + 1) % count]), centre);
+                planes[e] = Outwards(LinePlane(context, corners[e], corners[(e + 1) % count]), center);
                 min = math.min(min, math.min(points[e], points[e] - context.n * kOverlap));
                 max = math.max(max, points[e]);
             }
@@ -577,10 +577,10 @@ namespace Chisel.Components
             // a part of no area, where it touches the surface at a corner
             if (math.lengthsq(math.cross(p.c1 - p.c0, p.c2 - p.c0)) < 1e-12f)
                 return;
-            var centre = (p.c0 + p.c1 + p.c2) / 3;
+            var center = (p.c0 + p.c1 + p.c2) / 3;
             var walls  = new float4[3];
             for (int e = 0; e < 3; e++)
-                walls[e] = Outwards(edges[e], centre);
+                walls[e] = Outwards(edges[e], center);
             var up   = math.max(h, 0);
             var down = math.max(-h, 0);
             // the surface itself, from just under it: raised, or where it is lowered up to the surface, which what is cut

@@ -115,7 +115,7 @@ namespace Chisel.Components.Tests
         // A side dragged past the one across from it: the box keeps the sides as they were given (swapping them would
         // hand the drag to the other side, which then follows the mouse) and is built the right way out
         [Test]
-        public void ANegativeSize_StaysAsGiven_AndIsBuiltTheRightWayOut()
+        public void ANegativeSize_StaysAsSet_AndIsBuiltTheRightWayOut()
         {
             var box = Box(out var model);
             box.Min = new float3(-1, 0, -1);
@@ -136,10 +136,10 @@ namespace Chisel.Components.Tests
                 var mesh = renderable.sharedMesh; var v = mesh.vertices; var t = mesh.triangles;
                 for (int i = 0; i < t.Length; i += 3)
                 {
-                    // facing out of the box: from its centre to the triangle
+                    // facing out of the box: from its center to the triangle
                     var normal = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
-                    var centre = (v[t[i]] + v[t[i + 1]] + v[t[i + 2]]) / 3 - new Vector3(0, -0.75f, 0);
-                    Assert.That(Vector3.Dot(normal, centre), Is.GreaterThan(0), "a triangle faces into the box");
+                    var center = (v[t[i]] + v[t[i + 1]] + v[t[i + 2]]) / 3 - new Vector3(0, -0.75f, 0);
+                    Assert.That(Vector3.Dot(normal, center), Is.GreaterThan(0), "a triangle faces into the box");
                     triangles++;
                 }
             }

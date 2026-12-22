@@ -44,7 +44,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void ASetColor_IsKeptAcrossSessions()
+        public void ASetColor_IsSavedAcrossSessions()
         {
             var color = new Color(0.123456f, 0.654321f, 0.5f, 0.25f);
             new ChiselColorSetting(kTestKey, "Test", "Test", "", Color.white).Value = color;
@@ -57,7 +57,7 @@ namespace Chisel.Editors.Tests
 
         // As Unity keeps the colors of its own Colors preferences: "name;r;g;b;a" under the name
         [Test]
-        public void AColor_IsKeptAsUnityKeepsItsColors()
+        public void AColor_IsSavedAsUnitySavesItsColors()
         {
             var color = new Color(0.25f, 0.5f, 0.75f, 1f);
             new ChiselColorSetting(kTestKey, "Test", "Test", "", Color.white).Value = color;

@@ -304,7 +304,7 @@ namespace Chisel.Editors
             if (picking)
                 StopPickingEdge();
             else
-                StartPickingEdge(decal, removeIfCancelled: false);
+                StartPickingEdge(decal, removeIfCanceled: false);
         }
 
         // A box decal's projections; a polygon decal (ChiselPolygonDecalComponent) has its own
@@ -587,12 +587,12 @@ namespace Chisel.Editors
             ChiselDecalManager.HierarchyChanged();
         }
 
-        /// <summary>Selects a trim decal and starts picking its edge in the scene view; removeIfCancelled: a decal made
+        /// <summary>Selects a trim decal and starts picking its edge in the scene view; removeIfCanceled: a decal made
         /// only to be placed, removed again when Escape cancels</summary>
-        internal static void StartPickingEdge(ChiselDecalComponent decal, bool removeIfCancelled)
+        internal static void StartPickingEdge(ChiselDecalComponent decal, bool removeIfCanceled)
         {
             s_PickingFor       = decal;
-            s_RemoveIfUnplaced = removeIfCancelled;
+            s_RemoveIfUnplaced = removeIfCanceled;
             s_PickedWithShift  = false;
             s_Candidate        = default;
             Selection.activeGameObject = decal.gameObject;
@@ -687,7 +687,7 @@ namespace Chisel.Editors
                 case EventType.KeyDown:
                     if (evt.keyCode != KeyCode.Escape)
                         break;
-                    // a decal made only to be placed goes again when placing is cancelled
+                    // a decal made only to be placed goes again when placing is canceled
                     if (s_RemoveIfUnplaced && decal.Targets.Count < 2)
                         ChiselEditability.TryDestroy(decal.gameObject);
                     StopPickingEdge();

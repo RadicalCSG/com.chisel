@@ -93,7 +93,7 @@ namespace Chisel.Core
         public bool                                interiorToEdges;
         public int                                 openSides;
         // A texel of the tile in the surface's units (0: unknown): a triangle less high than this shows no texture of its
-        // own, and takes its neighbour's section (AssignUVs)
+        // own, and takes its neighbor's section (AssignUVs)
         public double                              texel;
 
         // What the sections of a surface on its tile are built from
@@ -590,7 +590,7 @@ namespace Chisel.Core
         static double TexelOf(in HotspotSectionInput input) => input.pixelsPerUnit > 0 ? 1.0 / input.pixelsPerUnit : 0;
 
         // Each triangle's uvs from the section it is in, the interior's from its repeats when there are any
-        // (BuildInteriorRepeats); a sliver, less high than a texel, from the section of its neighbour across its longest
+        // (BuildInteriorRepeats); a sliver, less high than a texel, from the section of its neighbor across its longest
         // edge (a sliver is textured with what is beside it). A vertex on a seam, where repeats meet,
         // gets a vertex of its own for each side.
         public readonly void AssignUVs(NativeList<int> indices, NativeList<float3> colliderVertices, NativeList<SelectVertex> selectVertices,
@@ -628,7 +628,7 @@ namespace Chisel.Core
                 cellOf[t] = new int2(cell, repeat);
             }
             if (texel > 0)
-                FromNeighbours(indices, colliderVertices, cellOf, texel);
+                FromNeighbors(indices, colliderVertices, cellOf, texel);
             for (int t3 = 0; t3 + 2 < indices.Length; t3 += 3)
             {
                 var t = t3;
@@ -672,9 +672,9 @@ namespace Chisel.Core
             copies.Dispose();
         }
 
-        // Each sliver (a triangle less high than texel) takes the section of the neighbour that has one (its own, or one it
-        // took) across the longest of its edges that has such a neighbour; a sliver with none keeps its own
-        static void FromNeighbours(NativeList<int> indices, NativeList<float3> positions, NativeArray<int2> cellOf, double texel)
+        // Each sliver (a triangle less high than texel) takes the section of the neighbor that has one (its own, or one it
+        // took) across the longest of its edges that has such a neighbor; a sliver with none keeps its own
+        static void FromNeighbors(NativeList<int> indices, NativeList<float3> positions, NativeArray<int2> cellOf, double texel)
         {
             var triangles = cellOf.Length;
             var ids     = new UnsafeHashMap<float3, int>(positions.Length, Allocator.Temp);
@@ -766,21 +766,21 @@ namespace Chisel.Core
             var r = (double3)right; var u = (double3)up; var n = (double3)normal;
             var planeDistance = math.dot(n, (double3)colliderVertices[indices[0]]);
             // a point this close to a line is on it, as in CutOnce: a few float steps of the positions
-            var extent = 0.0; var centre = double2.zero;
+            var extent = 0.0; var center = double2.zero;
             for (int i = 0; i < indices.Length; i++)
             {
                 var p = new double2(math.dot(r, (double3)colliderVertices[indices[i]]), math.dot(u, (double3)colliderVertices[indices[i]]));
                 extent = math.max(extent, math.cmax(math.abs(p)));
-                centre += p;
+                center += p;
             }
-            centre /= indices.Length;
+            center /= indices.Length;
             var size = 0.0;
             for (int i = 0; i < indices.Length; i++)
-                size = math.max(size, math.distance(new double2(math.dot(r, (double3)colliderVertices[indices[i]]), math.dot(u, (double3)colliderVertices[indices[i]])), centre));
+                size = math.max(size, math.distance(new double2(math.dot(r, (double3)colliderVertices[indices[i]]), math.dot(u, (double3)colliderVertices[indices[i]])), center));
             var onLine = 1e-6 * math.max(1, extent);
             // lines that coincide (strips meeting in the middle of a surface that is all border) are one line: a point on
             // one is on the other, and they never cross
-            var same = SameLines(Allocator.Temp, centre, size, onLine);
+            var same = SameLines(Allocator.Temp, center, size, onLine);
 
             using var newIndices  = new NativeList<int>(indices.Length * 4, Allocator.Temp);
             using var newCollider = new NativeList<float3>(colliderVertices.Length * 2, Allocator.Temp);
@@ -849,9 +849,9 @@ namespace Chisel.Core
                                 var sTo   = values[(i + 1) % range.y] * side;
                                 if (sFrom >= 0)
                                 {
-                                    var kept = from;
-                                    kept.support = (sFrom == 0 && sTo < 0) ? line : from.support;
-                                    nextPoints.Add(kept);
+                                    var point = from;
+                                    point.support = (sFrom == 0 && sTo < 0) ? line : from.support;
+                                    nextPoints.Add(point);
                                 }
                                 if ((sFrom > 0 && sTo < 0) || (sFrom < 0 && sTo > 0))
                                 {

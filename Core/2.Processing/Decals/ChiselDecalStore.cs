@@ -13,7 +13,7 @@ namespace Chisel.Core
     [BurstCompile]
     internal static class ChiselDecalStore
     {
-        // A decal and where it was in the list it was given in
+        // A decal and where it was in the list it was set from
         struct Sequenced
         {
             public ChiselDecalInstance decal;
@@ -25,7 +25,7 @@ namespace Chisel.Core
             public int Compare(Sequenced x, Sequenced y) => x.decal.entityID.CompareTo(y.decal.entityID);
         }
 
-        // Lowest decal first: the order GenerateSurfaceTrianglesJob stacks them in; of one order, as they were given (an
+        // Lowest decal first: the order GenerateSurfaceTrianglesJob stacks them in; of one order, as they were set (an
         // entity id is another every time a scene is loaded)
         struct ByStackingOrder : IComparer<DecalVolume>
         {
@@ -47,7 +47,7 @@ namespace Chisel.Core
 
         static bool IsEmpty(in MinMaxAABB bounds) => math.any(bounds.Min > bounds.Max);
 
-        // Goes up whenever the decals of any tree may have changed: given (SetDecals), or gone with their tree
+        // Goes up whenever the decals of any tree may have changed: set (SetDecals), or gone with their tree
         // (ChiselTreeLookup.ReleaseTree and ReleaseAllTrees). A tree's decal count only changes when it does.
         internal static int Version { get; private set; }
 
@@ -63,12 +63,12 @@ namespace Chisel.Core
             data.lastJobHandle.Complete();
 
             var changedBefore = data.changedDecalBounds.Length;
-            var given = GivenTo(data);
-            given.decals   = decals;
-            given.targets  = targets;
-            given.outlines = outlines;
-            Store(&given);
-            data.transparentCutDecals = given.transparentCutDecals;
+            var input = InputFor(data);
+            input.decals   = decals;
+            input.targets  = targets;
+            input.outlines = outlines;
+            Store(&input);
+            data.transparentCutDecals = input.transparentCutDecals;
             DecalsChanged();
 
             if (data.changedDecalBounds.Length > changedBefore)
@@ -92,12 +92,12 @@ namespace Chisel.Core
             data.lastJobHandle.Complete();
 
             var changedBefore = data.changedDecalBounds.Length;
-            var given = GivenTo(data);
-            given.sequences = sequences;
-            given.decals    = decals;
-            given.outlines  = outlines;
-            var updated = Update(&given) != 0;
-            data.transparentCutDecals = given.transparentCutDecals;
+            var input = InputFor(data);
+            input.sequences = sequences;
+            input.decals    = decals;
+            input.outlines  = outlines;
+            var updated = Update(&input) != 0;
+            data.transparentCutDecals = input.transparentCutDecals;
             DecalsChanged();
 
             if (data.changedDecalBounds.Length > changedBefore)
@@ -105,9 +105,9 @@ namespace Chisel.Core
             return updated;
         }
 
-        static GivenDecals GivenTo(ChiselTreeLookup.Data data)
+        static DecalInput InputFor(ChiselTreeLookup.Data data)
         {
-            return new GivenDecals
+            return new DecalInput
             {
                 decalInstances     = data.decalInstances,
                 decalSequences     = data.decalSequences,
@@ -130,23 +130,23 @@ namespace Chisel.Core
             return ChiselTreeLookup.Value[tree].decalInstances.Length;
         }
 
-        // Run by Burst: every decal of the tree is given when one changes, and making a volume takes long in managed code.
+        // Run by Burst: every decal of the tree is set when one changes, and making a volume takes long in managed code.
         // Not a job, as those can't be given arrays in Temp memory
         [BurstCompile]
-        internal static unsafe void Store(GivenDecals* given) => given->Store();
+        internal static unsafe void Store(DecalInput* input) => input->Store();
 
         // 0 when the decals can't replace the ones the tree has
         [BurstCompile]
-        internal static unsafe int Update(GivenDecals* given) => given->Update() ? 1 : 0;
+        internal static unsafe int Update(DecalInput* input) => input->Update() ? 1 : 0;
 
-        // Decals given to a tree, and what the tree keeps of them
-        internal struct GivenDecals
+        // Decals set on a tree, and what the tree stores of them
+        internal struct DecalInput
         {
             // Read, each may not be created
             public NativeArray<ChiselDecalInstance>  decals;
             public NativeArray<ChiselDecalTarget>    targets;
             public NativeArray<float2>               outlines;
-            // where each of decals was in the list given before; only to Update
+            // where each of decals was in the list set before; only to Update
             public NativeArray<int>                  sequences;
 
             // Read / Write: the tree's decals, of the last time on entry
@@ -174,19 +174,19 @@ namespace Chisel.Core
                 using var _sequences = sequences = new NativeList<int>(math.max(1, count), Allocator.Temp);
                 if (count > 0)
                 {
-                    // One decal per id: the first one given wins; each kept with where it was given
+                    // One decal per id: the first one set wins; each stored with where it was in the list
                     using var seen = new NativeParallelHashSet<ulong>(count, Allocator.Temp);
-                    using var given = new NativeList<Sequenced>(count, Allocator.Temp);
+                    using var firstPerID = new NativeList<Sequenced>(count, Allocator.Temp);
                     for (int i = 0; i < count; i++)
                     {
                         if (seen.Add(decals[i].entityID))
-                            given.Add(new Sequenced { decal = decals[i], sequence = given.Length });
+                            firstPerID.Add(new Sequenced { decal = decals[i], sequence = firstPerID.Length });
                     }
-                    given.Sort(new ByEntityID());
-                    for (int i = 0; i < given.Length; i++)
+                    firstPerID.Sort(new ByEntityID());
+                    for (int i = 0; i < firstPerID.Length; i++)
                     {
-                        sorted.Add(given[i].decal);
-                        sequences.Add(given[i].sequence);
+                        sorted.Add(firstPerID[i].decal);
+                        sequences.Add(firstPerID[i].sequence);
                     }
                 }
 

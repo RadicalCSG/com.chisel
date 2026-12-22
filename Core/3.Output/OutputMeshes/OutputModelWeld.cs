@@ -140,7 +140,7 @@ namespace Chisel.Core
     internal static partial class OutputModelWeld
     {
         // Edges shorter than this are collapsed, the last step across the model: where many planes
-        // meet (a sphere's pole) planes snapped one by one meet a fraction of a millimetre apart, which only slivers show
+        // meet (a sphere's pole) planes snapped one by one meet a fraction of a millimeter apart, which only slivers show
         public const float kCollapseLength = 1e-3f;
 
         // A surface this weld changes: the triangles of one dropped are -1. One only the collapse changed has no copy, only

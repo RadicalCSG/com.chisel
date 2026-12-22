@@ -149,15 +149,15 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void WhatIsKept_IsWhatTheCutMakesWithoutACache()
+        public void WhatIsCached_IsWhatTheCutMakesWithoutACache()
         {
             var squares = new[] { Square(-2), Square(0) };
             var plain = Run(false, squares);
-            var kept = Run(true, squares);
+            var cached = Run(true, squares);
             var again = Run(true, squares);
             for (int b = 0; b < 2; b++)
             {
-                Assert.That(UVs(kept[b]), Is.EqualTo(UVs(plain[b])), $"brush {b} the first time");
+                Assert.That(UVs(cached[b]), Is.EqualTo(UVs(plain[b])), $"brush {b} the first time");
                 Assert.That(UVs(again[b]), Is.EqualTo(UVs(plain[b])), $"brush {b} reused");
             }
         }
@@ -168,7 +168,7 @@ namespace Chisel.Core.Tests
             var first = Ptrs(Run(true, Square(-2), Square(0), Square(10), Square(12)));
             var second = Ptrs(Run(true, Square(-2, 2), buffers[1], buffers[2], buffers[3]));
             Assert.That(second[0], Is.Not.EqualTo(first[0]), "the changed one");
-            Assert.That(second[1], Is.Not.EqualTo(first[1]), "its neighbour, mapped with it");
+            Assert.That(second[1], Is.Not.EqualTo(first[1]), "its neighbor, mapped with it");
             Assert.That(second[2], Is.EqualTo(first[2]), "the other group");
             Assert.That(second[3], Is.EqualTo(first[3]), "the other group");
             Assert.That(cache.Count(), Is.EqualTo(4));
@@ -191,7 +191,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void ABrushThatIsGone_LeavesNothingKept()
+        public void ABrushThatIsGone_LeavesNothingCached()
         {
             var squares = new[] { Square(-2), Square(0) };
             Run(true, squares);
@@ -201,7 +201,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public unsafe void ABrushThatIsNotCutAnyMore_LeavesNothingKept()
+        public unsafe void ABrushThatIsNotCutAnyMore_LeavesNothingCached()
         {
             Run(true, Square(-2), Square(0));
             Assert.That(cache.Count(), Is.EqualTo(2));
@@ -212,7 +212,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void KeptBuffers_AreNotAlsoHandedBackToBeFreed()
+        public void CachedBuffers_AreNotAlsoHandedBackToBeFreed()
         {
             using var brushes = Brushes(Square(-2), Square(0));
             using var patched = new NativeList<BlobAssetReference<ChiselBrushRenderBuffer>>(Allocator.Temp);

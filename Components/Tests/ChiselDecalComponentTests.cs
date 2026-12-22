@@ -746,7 +746,7 @@ namespace Chisel.Components.Tests
             Assert.That(model.Node.GetDecalCount(), Is.EqualTo(1));
             var (decal, other) = UpAreas(model);
             Assert.That(decal, Is.EqualTo(1.0).Within(kTolerance));
-            Assert.That(other, Is.EqualTo(1.0).Within(kTolerance), "the opaque decal replaces a square metre of the two floors");
+            Assert.That(other, Is.EqualTo(1.0).Within(kTolerance), "the opaque decal replaces a square meter of the two floors");
         }
 
         // Whether a decal replaces its surface or is drawn over it is its material's, read again when the material changes or
@@ -797,7 +797,7 @@ namespace Chisel.Components.Tests
             Assert.That(decal.ReplacesSurface, Is.False);
         }
 
-        // Skewed 45 degrees, the square metre leans into a parallelogram twice as wide, of the same area
+        // Skewed 45 degrees, the square meter leans into a parallelogram twice as wide, of the same area
         [Test]
         public void ASkewedDecal_IsAParallelogramOnTheFloors()
         {
@@ -853,7 +853,7 @@ namespace Chisel.Components.Tests
             return area;
         }
 
-        // An omni-directional decal reaching half a metre: just above the floors, its whole image is on them; raised out of
+        // An omni-directional decal reaching half a meter: just above the floors, its whole image is on them; raised out of
         // their reach, it is on the wall beside it instead
         [Test]
         public void AnOmniDecal_IsItsWholeImageOnEverySurfaceItReaches()

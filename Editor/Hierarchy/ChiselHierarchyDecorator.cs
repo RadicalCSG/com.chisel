@@ -19,6 +19,12 @@ namespace Chisel.Editors
         const string kWarningBadgeName = "chisel-warning-badge";
         const string kLockBadgeName    = "chisel-lock-badge";
 
+        // Unity's own warning icon, as its Console shows it; the editor picks the skin's file
+        const string kWarningIconName  = "console.warnicon.sml";
+
+        /// <summary>The badge a row with a warning is shown with</summary>
+        internal static Texture WarningIcon => EditorGUIUtility.IconContent(kWarningIconName).image;
+
         // OverlayIcon covers the full 16x16 icon; a warning and a lock sit in its corners as sub-icons.
         const float kBadgeSize = 10;
 
@@ -215,7 +221,7 @@ namespace Chisel.Editors
 
             if (state.hasWarning)
             {
-                s_WarningImage ??= ChiselEditorResources.GetIconContent(ChiselIcon.Warning)[0].image as Texture2D;
+                s_WarningImage ??= WarningIcon as Texture2D;
                 AddSubIcon(item, kWarningBadgeName, s_WarningImage, left: false, opacity);
             }
             if (state.isLocked)

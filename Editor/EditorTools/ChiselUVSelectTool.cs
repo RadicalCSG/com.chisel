@@ -20,7 +20,7 @@ namespace Chisel.Editors
             Dragged,
             Clicked,    // released without dragging
             Released,   // released after dragging
-            Cancelled
+            Canceled
         }
 
         static readonly int kSurfaceSelectHash = "SurfaceSelect".GetHashCode();
@@ -30,7 +30,7 @@ namespace Chisel.Editors
         static Vector2       s_Current;
         static bool          s_Dragged;
         static SelectionType s_PressType;
-        // the key up of an Escape that cancelled a drag, which would otherwise deselect everything
+        // the key up of an Escape that canceled a drag, which would otherwise deselect everything
         static bool          s_ConsumeEscape;
 
         static bool Holding => s_ControlID != 0 && GUIUtility.hotControl == s_ControlID;
@@ -95,7 +95,7 @@ namespace Chisel.Editors
                     Cancel();
                     s_ConsumeEscape = true;
                     evt.Use();
-                    return Step.Cancelled;
+                    return Step.Canceled;
                 }
                 case EventType.KeyUp:
                 {
@@ -141,7 +141,7 @@ namespace Chisel.Editors
                     ChiselSurfaceSelectionManager.SetHovering(SelectionType.Replace, null);
                     return true;
                 }
-                case Step.Cancelled:
+                case Step.Canceled:
                 {
                     ChiselSurfaceSelectionManager.SetHovering(SelectionType.Replace, null);
                     return true;

@@ -267,7 +267,7 @@ namespace Chisel.Core
                                 o1 = i1;
                             }
 
-                            // the pieces towards the middle meet at its center, or, with a wall around an open middle, just
+                            // the pieces toward the middle meet at its center, or, with a wall around an open middle, just
                             // inside the innermost ring so they stay inside that wall
                             var apex = new float2(origin.x, origin.z);
                             if (stepInnerRadius > 0)
@@ -1043,7 +1043,7 @@ namespace Chisel.Core
             return WithPlane(WithPlane(WithPlane(WithPlane(brushMesh, a), b), c), d);
         }
 
-        // The round faces of a column, the upright ones facing towards or away from the center, get the smoothing groups so
+        // The round faces of a column, the upright ones facing toward or away from the center, get the smoothing groups so
         // the light runs over them as over one curved surface; its top and bottom stay sharp
         static BlobAssetReference<BrushMeshBlob> SmoothRoundFaces(BlobAssetReference<BrushMeshBlob> brushMesh, uint smoothingGroup, float3 center)
         {
@@ -1151,9 +1151,9 @@ namespace Chisel.Core
                 var v = new float4(rv, bv - math.dot(rv, shift));
 
                 ref var uvs = ref polygon.surface.details.UV0;
-                float4 givenU = uvs.U, givenV = uvs.V;
-                uvs.U = givenU.x * u + givenU.y * v + new float4(0, 0, 0, givenU.w);
-                uvs.V = givenV.x * u + givenV.y * v + new float4(0, 0, 0, givenV.w);
+                float4 originalU = uvs.U, originalV = uvs.V;
+                uvs.U = originalU.x * u + originalU.y * v + new float4(0, 0, 0, originalU.w);
+                uvs.V = originalV.x * u + originalV.y * v + new float4(0, 0, 0, originalV.w);
             }
             return brushMesh;
         }
@@ -1208,9 +1208,9 @@ namespace Chisel.Core
                 var v = new float4(math.mul(rotation, upV),    atV - math.dot(math.mul(rotation, upV),    shift));
 
                 ref var uv0 = ref polygon.surface.details.UV0;
-                float4 givenU = uv0.U, givenV = uv0.V;
-                uv0.U = givenU.x * u + givenU.y * v + new float4(0, 0, 0, givenU.w);
-                uv0.V = givenV.x * u + givenV.y * v + new float4(0, 0, 0, givenV.w);
+                float4 originalU = uv0.U, originalV = uv0.V;
+                uv0.U = originalU.x * u + originalU.y * v + new float4(0, 0, 0, originalU.w);
+                uv0.V = originalV.x * u + originalV.y * v + new float4(0, 0, 0, originalV.w);
             }
             return brushMesh;
         }
@@ -1261,9 +1261,9 @@ namespace Chisel.Core
                 var v = new float4(math.mul(rotation, upV),    0 - math.dot(math.mul(rotation, upV),    shift));
 
                 ref var uv0 = ref polygon.surface.details.UV0;
-                float4 givenU = uv0.U, givenV = uv0.V;
-                uv0.U = givenU.x * u + givenU.y * v + new float4(0, 0, 0, givenU.w);
-                uv0.V = givenV.x * u + givenV.y * v + new float4(0, 0, 0, givenV.w);
+                float4 originalU = uv0.U, originalV = uv0.V;
+                uv0.U = originalU.x * u + originalU.y * v + new float4(0, 0, 0, originalU.w);
+                uv0.V = originalV.x * u + originalV.y * v + new float4(0, 0, 0, originalV.w);
             }
             return brushMesh;
         }
@@ -1375,9 +1375,9 @@ namespace Chisel.Core
                 var v = new float4(rv, -math.dot(v3, start) - math.dot(rv, shift));
 
                 ref var uv0 = ref polygon.surface.details.UV0;
-                float4 givenU = uv0.U, givenV = uv0.V;
-                uv0.U = givenU.x * u + givenU.y * v + new float4(0, 0, 0, givenU.w);
-                uv0.V = givenV.x * u + givenV.y * v + new float4(0, 0, 0, givenV.w);
+                float4 originalU = uv0.U, originalV = uv0.V;
+                uv0.U = originalU.x * u + originalU.y * v + new float4(0, 0, 0, originalU.w);
+                uv0.V = originalV.x * u + originalV.y * v + new float4(0, 0, 0, originalV.w);
             }
 
             if (!haveFront)
@@ -1476,9 +1476,9 @@ namespace Chisel.Core
                 var v = new float4(rv, -math.dot(v3, start) - math.dot(rv, shift));
 
                 ref var uv0 = ref polygon.surface.details.UV0;
-                float4 givenU = uv0.U, givenV = uv0.V;
-                uv0.U = givenU.x * u + givenU.y * v + new float4(0, 0, 0, givenU.w);
-                uv0.V = givenV.x * u + givenV.y * v + new float4(0, 0, 0, givenV.w);
+                float4 originalU = uv0.U, originalV = uv0.V;
+                uv0.U = originalU.x * u + originalU.y * v + new float4(0, 0, 0, originalU.w);
+                uv0.V = originalV.x * u + originalV.y * v + new float4(0, 0, 0, originalV.w);
             }
             return brushMesh;
         }
@@ -1542,9 +1542,9 @@ namespace Chisel.Core
                 var v = new float4(gradV.x, gradV.y, 0, t0.y - math.dot(gradV, q0));
 
                 ref var uv0 = ref polygon.surface.details.UV0;
-                float4 givenU = uv0.U, givenV = uv0.V;
-                uv0.U = givenU.x * u + givenU.y * v + new float4(0, 0, 0, givenU.w);
-                uv0.V = givenV.x * u + givenV.y * v + new float4(0, 0, 0, givenV.w);
+                float4 originalU = uv0.U, originalV = uv0.V;
+                uv0.U = originalU.x * u + originalU.y * v + new float4(0, 0, 0, originalU.w);
+                uv0.V = originalV.x * u + originalV.y * v + new float4(0, 0, 0, originalV.w);
             }
             return brushMesh;
         }

@@ -249,26 +249,17 @@ namespace Chisel.Editors.Tests
         public void TheOverlay_IsShownWithTheTool()
         {
             var overlay = new ChiselExtrudeOverlay();
-            var context = ToolManager.activeContextType;
-            var tool    = ToolManager.activeToolType;
-            try
-            {
-                ToolManager.SetActiveContext<GameObjectToolContext>();
-                ToolManager.SetActiveTool<ChiselMovePivotTool>();
-                Assert.That(overlay.visible, Is.False, "another tool");
-                ToolManager.SetActiveTool<ChiselExtrudeTool>();
-                Assert.That(overlay.visible, Is.True, "the Extrude tool");
-            }
-            finally
-            {
-                ToolManager.SetActiveContext(context);
-                ToolManager.SetActiveTool(tool);
-            }
+            using var activeTool = new TestActiveTool();
+            ToolManager.SetActiveContext<GameObjectToolContext>();
+            ToolManager.SetActiveTool<ChiselMovePivotTool>();
+            Assert.That(overlay.visible, Is.False, "another tool");
+            ToolManager.SetActiveTool<ChiselExtrudeTool>();
+            Assert.That(overlay.visible, Is.True, "the Extrude tool");
         }
 
-        // Let go on the surface, or cancelled: nothing is made
+        // Let go on the surface, or canceled: nothing is made
         [Test]
-        public void LetGoOnTheSurface_OrCancelled_MakesNothing()
+        public void LetGoOnTheSurface_OrCanceled_MakesNothing()
         {
             var box = Box();
             ChiselExtrudeTool.BeginDrag(new List<ChiselExtrudeTool.Face> { FaceFacing(box, Vector3.up) });
@@ -280,7 +271,7 @@ namespace Chisel.Editors.Tests
             ChiselExtrudeTool.BeginDrag(new List<ChiselExtrudeTool.Face> { FaceFacing(box, Vector3.up) });
             ChiselExtrudeTool.DragTo(0.5f);
             ChiselExtrudeTool.CancelDrag();
-            Assert.That(Extruded(), Is.Empty, "cancelled");
+            Assert.That(Extruded(), Is.Empty, "canceled");
         }
 
         // Pushed in it cuts; dragged back out through the surface it adds again

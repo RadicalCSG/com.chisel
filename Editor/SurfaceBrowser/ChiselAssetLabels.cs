@@ -86,13 +86,13 @@ namespace Chisel.Editors
                 return;
             var current = AssetDatabase.GetLabels(asset);
             // the internal labels it has are kept, whatever is asked
-            var kept = new List<string>(Array.FindAll(current, IsInternal));
+            var newLabels = new List<string>(Array.FindAll(current, IsInternal));
             foreach (var label in labels ?? Array.Empty<string>())
             {
                 if (!IsInternal(label))
-                    kept.Add(label);
+                    newLabels.Add(label);
             }
-            labels = kept.ToArray();
+            labels = newLabels.ToArray();
             if (Same(current, labels))
                 return;
             var meta = AssetDatabase.GetTextMetaFilePathFromAssetPath(AssetDatabase.GetAssetPath(asset));

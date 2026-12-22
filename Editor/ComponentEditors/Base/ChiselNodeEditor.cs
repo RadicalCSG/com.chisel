@@ -557,11 +557,16 @@ namespace Chisel.Editors
             }
         }
 
-		const string kConvertToBrushesTooltip = "Convert to Brushes\nTurn it into brushes of the same shape, to edit their faces, edges and points. It no longer has its settings then; undo brings them back";
-		const string kConvertToBrushTooltip   = "Convert to Brush\nTurn it into a brush of the same shape, to edit its faces, edges and points. It no longer has its settings then; undo brings them back";
+		// the tooltips start with the button's name, which the button shows where it has room
+		const string kConvertToBrushesName    = "Convert to Brushes";
+		const string kConvertToBrushName      = "Convert to Brush";
+		const string kConvertToBrushesTooltip = kConvertToBrushesName + "\nTurn it into brushes of the same shape, to edit their faces, edges and points. It no longer has its settings then; undo brings them back";
+		const string kConvertToBrushTooltip   = kConvertToBrushName + "\nTurn it into a brush of the same shape, to edit its faces, edges and points. It no longer has its settings then; undo brings them back";
+		static readonly GUIContent s_ConvertContent = new();
 
         
-        internal static void ConvertIntoBrushesButton(Rect rect, SerializedObject serializedObject)
+        // A button at the start of space, with its name next to its icon when that fits
+        internal static void ConvertIntoBrushesButton(Rect space, SerializedObject serializedObject)
         {
             bool singular = false;
             bool multiple = false;
@@ -579,8 +584,18 @@ namespace Chisel.Editors
             }
             if (!multiple && !singular)
                 return;
-            var icon = ChiselEditorResources.GetIconContent(ChiselIcon.ConvertToBrush, multiple ? kConvertToBrushesTooltip : kConvertToBrushTooltip);
-            if (!EnumToggleButtonsPropertyDrawer.IconToggle(rect, false, icon))
+            var tooltip = multiple ? kConvertToBrushesTooltip : kConvertToBrushTooltip;
+            var image   = ChiselEditorResources.GetIconContent(ChiselIcon.ConvertToBrush, tooltip)[0].image;
+            s_ConvertContent.text    = multiple ? kConvertToBrushesName : kConvertToBrushName;
+            s_ConvertContent.image   = image;
+            s_ConvertContent.tooltip = tooltip;
+            using var iconSize = new EditorGUIUtility.IconSizeScope(ToggleFlagsPropertyDrawer.Styles.kIconSize);
+            var widthWithName = GUI.skin.button.CalcSize(s_ConvertContent).x;
+            if (!ChiselCompositeGUI.TryFitButton(space, widthWithName, out var button, out var withName))
+                return;
+            if (!withName)
+                s_ConvertContent.text = null;
+            if (!GUI.Button(button, s_ConvertContent))
                 return;
 
             bool modified = false;
@@ -603,15 +618,16 @@ namespace Chisel.Editors
             const float kBottomPadding = 3;
             var rect = EditorGUILayout.GetControlRect(hasLabel: false, height: EditorGUIUtility.singleLineHeight + kBottomPadding);
             rect.yMax -= kBottomPadding;
+            ChiselCompositeGUI.ShowOperationChoicesInternal(rect, operationProp, showLabel: true);
             if (typeof(T) != typeof(ChiselBrushComponent))
             {
+                // in the field's space after the Operation label, before the operation choices
                 const float kGap = 8;
-                var buttonRect = rect;
-                buttonRect.width = ToggleFlagsPropertyDrawer.Styles.kButtonSize;
-                ConvertIntoBrushesButton(buttonRect, serializedObject);
-                rect.xMin = buttonRect.xMax + kGap;
+                var space = rect;
+                space.xMin += EditorGUIUtility.labelWidth;
+                space.xMax -= ChiselCompositeGUI.GetOperationChoicesInternalWidth(showAuto: false) + kGap;
+                ConvertIntoBrushesButton(space, serializedObject);
             }
-            ChiselCompositeGUI.ShowOperationChoicesInternal(rect, operationProp, showLabel: true);
         }
 
         ChiselNodeComponent[] targetNodes;

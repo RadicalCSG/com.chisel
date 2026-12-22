@@ -240,13 +240,13 @@ namespace Chisel.Core
         }
     }
 
-    // Coplanar neighbouring surfaces, of any brush in the model, with the same hotspot layout and frame are connected:
+    // Coplanar neighboring surfaces, of any brush in the model, with the same hotspot layout and frame are connected:
     // mapped as one surface on one tile, with the first one's settings, the border only along their outline together. By hand
     // (HotspotLink) two touching surfaces are connected whatever their frames, or kept apart; the newest link counts.
     // Connected surfaces that are not coplanar are unfolded about the edge they share into the first one's plane, so the
     // texture wraps round, each by a rigid map (unfoldOf). A link can also put a border along the edge two surfaces share,
     // or leave it out (Borders). A sliver, narrower than a texel of its layout, shows no tile: it is mapped with the
-    // neighbour it shares its longest edge with.
+    // neighbor it shares its longest edge with.
     internal static class HotspotGroups
     {
         // Normals and frames agree this closely (the cosine), and the surfaces share at least two corners
@@ -510,14 +510,14 @@ namespace Chisel.Core
             {
                 if (kinds.IsCreated)
                 {
-                    var kept = kinds.brushes[kinds.slotOfBrush[b]];
-                    if (kept.candidates == 0)
+                    var stageBrush = kinds.brushes[kinds.slotOfBrush[b]];
+                    if (stageBrush.candidates == 0)
                         continue;
-                    for (int s = 0; s < kept.kinds.Length; s++)
+                    for (int s = 0; s < stageBrush.kinds.Length; s++)
                     {
-                        if (kept.kinds[s] == kSliver)
+                        if (stageBrush.kinds[s] == kSliver)
                             slivers.Add(new int2(b, s));
-                        else if (kept.kinds[s] == kCandidate)
+                        else if (stageBrush.kinds[s] == kCandidate)
                             candidates.Add(new int2(b, s));
                     }
                     continue;
@@ -684,7 +684,7 @@ namespace Chisel.Core
             }
         }
 
-        // The dirty candidates (changed, their neighbours, their kept groups, the neighbours of their slivers) grouped
+        // The dirty candidates (changed, their neighbors, their kept groups, the neighbors of their slivers) grouped
         // again; the others as they were kept. False when that is not to be done (most of the model is dirty, or what is
         // kept does not hold together): everything is grouped again then.
         static bool Regroup(NativeList<BrushData> brushes, NativeArray<int2> candidates, int firstSliver, NativeArray<HotspotLink> links,
@@ -692,7 +692,7 @@ namespace Chisel.Core
                             NativeArray<bool> dirty, NativeArray<UnsafeList<float3>> newCorners, NativeArray<int> root, NativeArray<float4x4> unfold, ref HotspotGroupMemory memory)
         {
             var count  = candidates.Length;
-            var kept   = memory.candidates;
+            var stored   = memory.candidates;
             var index  = memory.cornerIndex;
             var groups = memory.members;
             var queue  = new NativeList<int>(64, Allocator.Temp);
@@ -714,7 +714,7 @@ namespace Chisel.Core
                 }
                 void MarkGroupOf(SurfaceKey key)
                 {
-                    if (!kept.TryGetValue(key, out var was))
+                    if (!stored.TryGetValue(key, out var was))
                         return;
                     MarkKey(was.lead);
                     if (groups.TryGetFirstValue(was.lead, out var member, out var it))
@@ -737,14 +737,14 @@ namespace Chisel.Core
                 {
                     if (unchangedBrushes.IsCreated && unchangedBrushes[candidates[c].x])
                         continue;
-                    if (!kept.TryGetValue(keys[c], out var was) || !was.hash.Equals(hashes[c]))
+                    if (!stored.TryGetValue(keys[c], out var was) || !was.hash.Equals(hashes[c]))
                         changed.Add(c);
                 }
                 if (changed.Length == 0 && gone.Length == 0)
                 {
                     for (int c = 0; c < count; c++)
                     {
-                        var was = kept[keys[c]];
+                        var was = stored[keys[c]];
                         if (!indexOf.TryGetValue(was.lead, out var lead))
                             return false;
                         root[c]   = lead;
@@ -755,13 +755,13 @@ namespace Chisel.Core
                     return true;
                 }
 
-                // their neighbours before, and their kept groups
+                // their neighbors before, and their kept groups
                 for (int i = 0; i < changed.Length; i++)
                 {
                     var c = changed[i];
                     Mark(c);
                     MarkGroupOf(keys[c]);
-                    if (kept.TryGetValue(keys[c], out var was))
+                    if (stored.TryGetValue(keys[c], out var was))
                     {
                         for (int k = 0; k < was.corners.Length; k++)
                             MarkAround(was.corners[k]);
@@ -770,7 +770,7 @@ namespace Chisel.Core
                 for (int i = 0; i < gone.Length; i++)
                 {
                     MarkGroupOf(gone[i]);
-                    var was = kept[gone[i]];
+                    var was = stored[gone[i]];
                     for (int k = 0; k < was.corners.Length; k++)
                         MarkAround(was.corners[k]);
                 }
@@ -779,7 +779,7 @@ namespace Chisel.Core
                 for (int i = 0; i < changed.Length; i++)
                 {
                     var c = changed[i];
-                    if (kept.TryGetValue(keys[c], out var was))
+                    if (stored.TryGetValue(keys[c], out var was))
                     {
                         for (int k = 0; k < was.corners.Length; k++)
                             index.Remove(was.corners[k], keys[c]);
@@ -787,7 +787,7 @@ namespace Chisel.Core
                 }
                 for (int i = 0; i < gone.Length; i++)
                 {
-                    var was = kept[gone[i]];
+                    var was = stored[gone[i]];
                     for (int k = 0; k < was.corners.Length; k++)
                         index.Remove(was.corners[k], gone[i]);
                 }
@@ -800,7 +800,7 @@ namespace Chisel.Core
                         index.Add(corners[k], keys[c]);
                 }
 
-                // their neighbours now
+                // their neighbors now
                 for (int i = 0; i < changed.Length; i++)
                 {
                     var corners = newCorners[changed[i]];
@@ -808,7 +808,7 @@ namespace Chisel.Core
                         MarkAround(corners[k]);
                 }
 
-                // every dirty candidate's kept group, and a dirty sliver's neighbours now, until nothing is added
+                // every dirty candidate's kept group, and a dirty sliver's neighbors now, until nothing is added
                 for (int q = 0; q < queue.Length; q++)
                 {
                     var c = queue[q];
@@ -822,7 +822,7 @@ namespace Chisel.Core
                             MarkAround(corners[k]);
                     } else
                     {
-                        var corners = kept[keys[c]].corners;
+                        var corners = stored[keys[c]].corners;
                         for (int k = 0; k < corners.Length; k++)
                             MarkAround(corners[k]);
                     }
@@ -864,7 +864,7 @@ namespace Chisel.Core
                 {
                     if (dirty[c])
                         continue;
-                    var was = kept[keys[c]];
+                    var was = stored[keys[c]];
                     if (!indexOf.TryGetValue(was.lead, out var lead) || dirty[lead])
                         return false;
                     root[c]   = lead;
@@ -1069,7 +1069,7 @@ namespace Chisel.Core
             }
             // (candidate, candidate, priority): the order of the link that connected them, or above every link by themselves
             var joined = new NativeList<int3>(candidates.Length, Allocator.Temp);
-            // each sliver's neighbour that shows a tile with the longest edge in common (candidate, the edge's length)
+            // each sliver's neighbor that shows a tile with the longest edge in common (candidate, the edge's length)
             var sliverTo = new NativeArray<float2>(candidates.Length - firstSliver, Allocator.Temp);
             for (int i = 0; i < sliverTo.Length; i++)
                 sliverTo[i] = new float2(-1, 0);
@@ -1112,7 +1112,7 @@ namespace Chisel.Core
             }
             shared.Dispose();
             linked.Dispose();
-            // the slivers no surface that shows a tile took in: mapped with their neighbour
+            // the slivers no surface that shows a tile took in: mapped with their neighbor
             for (int i = 0; i < sliverTo.Length; i++)
             {
                 var sliver = firstSliver + i;
@@ -1267,9 +1267,9 @@ namespace Chisel.Core
                 result.keyed = true;
                 if (cache.TryGetValue(result.key, out var entry))
                 {
-                    var kept = entry.match;
-                    kept.owned = false;
-                    return kept;
+                    var cached = entry.match;
+                    cached.owned = false;
+                    return cached;
                 }
             }
             result.owned = true;

@@ -26,7 +26,7 @@ namespace Chisel.Core
     static class ExactPlaneMerge
     {
         // How far apart (in grid steps, 1 / ExactPlane.kPointScale m) the boxes round two faces' snapped corners may be and
-        // the faces still touch: corners of different brushes meant to be one point can snap to neighbouring grid points
+        // the faces still touch: corners of different brushes meant to be one point can snap to neighboring grid points
         public const double kTouch = 4;
 
         public struct Face

@@ -5,7 +5,7 @@ namespace Chisel.Core
 {
     // Subdivides a painted surface at its paint's grid: every grid point inside it, and every place a grid line
     // crosses its outline, is inserted as in an incremental Delaunay triangulation. Cutting the outline leaves
-    // T-junctions with the neighbouring surfaces.
+    // T-junctions with the neighboring surfaces.
     internal static class PaintSubdivision
     {
         // Most points one surface gets; a grid of tiny cells on a big surface stops here

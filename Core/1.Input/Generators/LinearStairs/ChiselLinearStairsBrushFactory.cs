@@ -406,7 +406,7 @@ namespace Chisel.Core
 				root.localPlaneCount = polygons.Length;
 				var halfEdgePolygonIndices = builder.Allocate(ref root.halfEdgePolygonIndices, halfEdges.Length);
 				CalculatePlanes(localPlanes, in polygons, in halfEdges, in localVertices);
-				// the steps go down towards +z, so a step's front faces +z
+				// the steps go down toward +z, so a step's front faces +z
 				for (int p = 0; p < polygons.Length; p++)
 				{
 					var normal = localPlanes[p].xyz;
@@ -434,8 +434,8 @@ namespace Chisel.Core
 
         // A wall below smooth steps: a band under the slope their undersides make, as thick as the side's depth, from
         // the top step back to where it reaches the floor (or the stairs' front). It stays clear of the steps, so nothing
-        // of it shows at their risers. Seen from the side (z towards the front, y up), the slope goes through the back of
-        // the second step's bottom, rising a step per step's depth towards the back.
+        // of it shows at their risers. Seen from the side (z toward the front, y up), the slope goes through the back of
+        // the second step's bottom, rising a step per step's depth toward the back.
         static BlobAssetReference<BrushMeshBlob> BandUnderSlope(float minX, float maxX, in LinearStairsData description,
                                                                  ref InternalChiselSurfaceArray surfaceDefinition, Allocator allocator)
         {

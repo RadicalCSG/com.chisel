@@ -223,7 +223,7 @@ namespace Chisel.Editors.Tests
         public void ATrimRoundACorner_HasOneOutline()
         {
             var trim = TrimOnTopFront(ChiselTrimFill.Repeat);
-            ChiselDecalEditor.StartPickingEdge(trim, removeIfCancelled: false);
+            ChiselDecalEditor.StartPickingEdge(trim, removeIfCanceled: false);
             ChiselDecalEditor.ClickEdge(trim, EdgeAt(new Vector3(0.9f, 1, 0)), shift: true);
             ChiselDecalEditor.StopPickingEdge();
             var lines = OutlineOf(trim);
@@ -281,7 +281,7 @@ namespace Chisel.Editors.Tests
         public void ATrimsBounds_MeetAtTheCornerItGoesRound()
         {
             var trim = TrimOnTopFront(ChiselTrimFill.Repeat);
-            ChiselDecalEditor.StartPickingEdge(trim, removeIfCancelled: false);
+            ChiselDecalEditor.StartPickingEdge(trim, removeIfCanceled: false);
             ChiselDecalEditor.ClickEdge(trim, EdgeAt(new Vector3(0.9f, 1, 0)), shift: true);
             ChiselDecalEditor.StopPickingEdge();
             var lines = BoundsOf(trim);
@@ -472,8 +472,8 @@ namespace Chisel.Editors.Tests
                 AssertNear(turned[i], start[i], "back where it was");
         }
 
-        // How many images (along its u and v) a box decal shows per metre
-        static Vector2 ImagesPerMetre(ChiselDecalComponent decal)
+        // How many images (along its u and v) a box decal shows per meter
+        static Vector2 ImagesPerMeter(ChiselDecalComponent decal)
         {
             var settings = decal.Settings;
             var right = (Vector2)(ChiselDecalSettings.TurnImage(new Vector2(1, 0), settings.imageTurns) - ChiselDecalSettings.TurnImage(Vector2.zero, settings.imageTurns));
@@ -489,12 +489,12 @@ namespace Chisel.Editors.Tests
         {
             var decal = DecalOnFront();
             decal.UVScale = new Vector2(3, 1);
-            var before = ImagesPerMetre(decal);
+            var before = ImagesPerMeter(decal);
             using var serialized = new SerializedObject(decal);
             ChiselDecalEditor.TurnImage(serialized, turn, swapSize: true);
             Assert.That(decal.Settings.imageTurns, Is.EqualTo(turn));
             AssertNear(decal.Size, new Vector3(0.3f, 0.5f, 0.2f), "its width and height swapped");
-            AssertNear(ImagesPerMetre(decal), before, "images per metre");
+            AssertNear(ImagesPerMeter(decal), before, "images per meter");
         }
 
         // Which way the image's up points, with x to the right and y up as the surface is seen
@@ -591,11 +591,11 @@ namespace Chisel.Editors.Tests
         {
             var decal = DecalOnFront();
             var sides = new Vector3Int(x, y, 0);
-            var kept  = PartOf(decal, sides * -1);
+            var anchored  = PartOf(decal, sides * -1);
             ChiselDecalResizeHandle.Begin(decal, sides);
             ChiselDecalResizeHandle.To(new Vector3(x * 0.5f, y * 0.3f, 0), proportional: true);
             AssertNear(decal.Size, new Vector3(1, 0.6f, 0.2f), "twice as wide and high, as deep");
-            AssertNear(PartOf(decal, sides * -1), kept, "the opposite side or corner");
+            AssertNear(PartOf(decal, sides * -1), anchored, "the opposite side or corner");
 
             // let go of shift: only what is dragged
             ChiselDecalResizeHandle.To(new Vector3(x * 0.5f, 0, 0));
@@ -617,13 +617,13 @@ namespace Chisel.Editors.Tests
         public void ASideDraggedPastTheOther_KeepsASize([Values] bool proportional, [Values] bool bothSides)
         {
             var decal = DecalOnFront();
-            var kept  = PartOf(decal, new Vector3Int(-1, 0, 0));
+            var anchored  = PartOf(decal, new Vector3Int(-1, 0, 0));
             ChiselDecalResizeHandle.Begin(decal, new Vector3Int(1, 0, 0));
             ChiselDecalResizeHandle.To(new Vector3(-3, 0, 0), proportional: proportional, bothSides: bothSides);
             Assert.That(decal.Size.x, Is.InRange(0.005f, 0.05f));
             Assert.That(decal.Size.y, Is.InRange(0.005f, 0.31f));
             if (!bothSides)
-                AssertNear(PartOf(decal, new Vector3Int(-1, 0, 0)), kept, "the other side");
+                AssertNear(PartOf(decal, new Vector3Int(-1, 0, 0)), anchored, "the other side");
         }
 
         // On the front the sides are lines of x and of y, in the box's own space mirrored: its right is the world's -x
@@ -663,7 +663,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void CancelledResize_GivesItsSizeBack()
+        public void CanceledResize_GivesItsSizeBack()
         {
             var decal = DecalOnFront();
             ChiselDecalResizeHandle.Begin(decal, new Vector3Int(1, 0, 0));

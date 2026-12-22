@@ -49,35 +49,35 @@ namespace Chisel.Core.Tests
 			var data     = ChiselTreeLookup.Value[harness.Tree];
 			var registry = ChiselMeshLookup.Value.brushMeshBlobCache;
 			int count    = data.brushIDValues.Length;
-			Assert.That(data.brushMeshLookupCache.Length, Is.GreaterThanOrEqualTo(count), $"{what}: kept meshes");
-			Assert.That(data.exactBoundsCache.Length, Is.GreaterThanOrEqualTo(count), $"{what}: kept bounds");
+			Assert.That(data.brushMeshLookupCache.Length, Is.GreaterThanOrEqualTo(count), $"{what}: cached meshes");
+			Assert.That(data.exactBoundsCache.Length, Is.GreaterThanOrEqualTo(count), $"{what}: cached bounds");
 			for (int k = 0; k < count; k++)
 			{
 				var brushID = data.brushIDValues[k];
 				ref var hierarchy = ref CompactHierarchyManager.GetHierarchy(brushID);
 				var meshID = hierarchy.GetBrushMeshID(brushID);
 				var expected = registry.TryGetValue(meshID, out var registered) ? registered.brushMeshBlob : default;
-				var kept = data.brushMeshLookupCache[k];
-				Assert.That(kept.blob == expected, Is.True, $"{what}: brush {k} kept another mesh than its id {meshID} has");
-				Assert.That(kept.polygonCount, Is.EqualTo(expected.IsCreated ? expected.Value.polygons.Length : 0), $"{what}: brush {k}'s polygon count");
+				var cached = data.brushMeshLookupCache[k];
+				Assert.That(cached.blob == expected, Is.True, $"{what}: brush {k} cached another mesh than its id {meshID} has");
+				Assert.That(cached.polygonCount, Is.EqualTo(expected.IsCreated ? expected.Value.polygons.Length : 0), $"{what}: brush {k}'s polygon count");
 
 				var exact = data.exactBrushCache[k];
 				Assert.That(exact.IsCreated, Is.True, $"{what}: brush {k} has no exact brush");
 				var bounds = data.exactBoundsCache[k];
 				Assert.That(math.all(math.asint(bounds.Min) == math.asint(exact.Value.bounds.Min)) &&
 							math.all(math.asint(bounds.Max) == math.asint(exact.Value.bounds.Max)), Is.True,
-							$"{what}: brush {k} kept bounds {bounds.Min} {bounds.Max}, its exact brush has {exact.Value.bounds.Min} {exact.Value.bounds.Max}");
+							$"{what}: brush {k} cached bounds {bounds.Min} {bounds.Max}, its exact brush has {exact.Value.bounds.Min} {exact.Value.bounds.Max}");
 			}
 
 			// every brush's kept render buffer, with its surfaces' offset and count, is the one it has
-			Assert.That(data.brushRenderEntries.Length, Is.GreaterThanOrEqualTo(count), $"{what}: kept render buffers");
+			Assert.That(data.brushRenderEntries.Length, Is.GreaterThanOrEqualTo(count), $"{what}: cached render buffers");
 			for (int k = 0; k < count; k++)
 			{
 				var buffer = data.brushRenderBufferCache[k];
-				var kept   = data.brushRenderEntries[k];
-				Assert.That(kept.buffer == buffer, Is.True, $"{what}: brush {k} kept another render buffer than it has");
-				Assert.That(kept.surfaceCount, Is.EqualTo(buffer.IsCreated ? buffer.Value.surfaceCount : 0), $"{what}: brush {k}'s surface count");
-				Assert.That(kept.surfaceOffset, Is.EqualTo(buffer.IsCreated ? buffer.Value.surfaceOffset : 0), $"{what}: brush {k}'s surface offset");
+				var cached   = data.brushRenderEntries[k];
+				Assert.That(cached.buffer == buffer, Is.True, $"{what}: brush {k} cached another render buffer than it has");
+				Assert.That(cached.surfaceCount, Is.EqualTo(buffer.IsCreated ? buffer.Value.surfaceCount : 0), $"{what}: brush {k}'s surface count");
+				Assert.That(cached.surfaceOffset, Is.EqualTo(buffer.IsCreated ? buffer.Value.surfaceOffset : 0), $"{what}: brush {k}'s surface offset");
 			}
 
 			// the kept sweep is the one building it from every brush's bounds gives, entry by entry

@@ -339,9 +339,9 @@ namespace Chisel.Core.Tests
 				{
 					if (!ExactFloatLine.AsNeedle(t.a, t.b, t.c, out var u, out var m, out var w))
 						continue;
-					if (!byEdge.TryGetValue((u, w), out var neighbours))
+					if (!byEdge.TryGetValue((u, w), out var neighbors))
 						continue;
-					foreach (var n in neighbours)
+					foreach (var n in neighbors)
 					{
 						var d = !n.a.Equals(u) && !n.a.Equals(w) ? n.a : (!n.b.Equals(u) && !n.b.Equals(w) ? n.b : n.c);
 						if (!ExactFloatLine.OnOneLine(u, w, d))
@@ -358,7 +358,7 @@ namespace Chisel.Core.Tests
 			Assert.That(harness.Update(), Is.True, what + ": the CSG update did not run");
 			Assert.That(harness.Triangles.Count, Is.GreaterThan(0), what + " draws nothing: " + harness.LastUpdateReport);
 			var needles = FlippableNeedles(harness);
-			Assert.That(needles, Is.Empty, $"{what}: {needles.Count} needle(s) with a neighbour across their long edge on their own face, " +
+			Assert.That(needles, Is.Empty, $"{what}: {needles.Count} needle(s) with a neighbor across their long edge on their own face, " +
 										   "e.g. " + string.Join("; ", needles.Take(2)));
 		}
 

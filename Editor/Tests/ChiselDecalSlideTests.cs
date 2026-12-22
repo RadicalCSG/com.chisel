@@ -169,7 +169,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void ACancelledSlide_PutsItBack()
+        public void ACanceledSlide_PutsItBack()
         {
             var model = Model();
             var box   = Node<ChiselBoxComponent>(model, "Box");
@@ -230,7 +230,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void ACancelledCopySlide_LeavesNoCopy()
+        public void ACanceledCopySlide_LeavesNoCopy()
         {
             var model = Model();
             var box   = Node<ChiselBoxComponent>(model, "Box");

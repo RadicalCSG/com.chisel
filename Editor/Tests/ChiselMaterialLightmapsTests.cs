@@ -148,7 +148,7 @@ namespace Chisel.Editors.Tests
 
         // A material whose shader is swapped for one that samples a lightmap gives its surfaces lightmap texels again
         [Test]
-        public void AMaterialGivenALitShader_GivesItsSurfacesLightmapTexels()
+        public void AMaterialWithALitShader_GivesItsSurfacesLightmapTexels()
         {
             var material = MaterialWith(kUnlit);
             var model = LightmappedModel();

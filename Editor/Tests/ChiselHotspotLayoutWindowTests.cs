@@ -36,9 +36,9 @@ namespace Chisel.Editors.Tests
             created.Clear();
         }
 
-        // Each tile's kind, as the editing view colours it and the legend names it
+        // Each tile's kind, as the editing view colors it and the legend names it
         [Test]
-        public void TilesAreColouredByKind()
+        public void TilesAreColoredByKind()
         {
             Assert.That(HotspotTileKinds.KindOf(Rect(1, "A", 0, 0, 512, 512)), Is.EqualTo(HotspotTileKind.Square));
             Assert.That(HotspotTileKinds.KindOf(Rect(1, "A", 0, 0, 512, 256)), Is.EqualTo(HotspotTileKind.Wide));

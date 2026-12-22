@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace Chisel.Core
 {
     // A plane a x + b y + c z + w = 0 over points measured in grid steps of 1 / kPointScale m (ExactVertex keeps its
-    // points in metres: Intersect and Side take the difference into account)
+    // points in meters: Intersect and Side take the difference into account)
     struct ExactPlane
     {
         public const double kNormalScale  = 1048576.0;      // 2^20: a snapped plane's a, b, c are its unit normal times this
@@ -62,7 +62,7 @@ namespace Chisel.Core
             return plane;
         }
 
-        public static ExactPlane AsGiven(double nx, double ny, double nz, double d)
+        public static ExactPlane WithoutNormalizing(double nx, double ny, double nz, double d)
         {
             double largest = Math.Max(Math.Abs(nx), Math.Max(Math.Abs(ny), Math.Abs(nz)));
             if (!(largest > 0) || double.IsInfinity(largest) || double.IsNaN(d) || double.IsInfinity(d))
@@ -189,7 +189,7 @@ namespace Chisel.Core
             var determinant = Int192.Add(Int192.Add(Int192.Mul(c11, p1.a), Int192.Mul(c12, p1.b)), Int192.Mul(c13, p1.c));
             if (determinant.IsZero)
                 return default;
-            // the planes are over grid steps: X / det(N) is in grid steps, X / (det(N) kPointScale) in metres
+            // the planes are over grid steps: X / det(N) is in grid steps, X / (det(N) kPointScale) in meters
             var W = Int192.ShiftLeft(determinant, ExactPlane.kPointShift);
 
             // N x = -w  =>  x = -adj(N) w / det(N), adj(N) = transpose of the cofactor matrix
@@ -298,7 +298,7 @@ namespace Chisel.Core
         {
             // Each term carries at most three roundings (the conversion of X, of the coefficient, and the product) and the
             // sum two more; 10 u of the absolute sum covers all of it with room to spare.
-            // the plane is over grid steps and the point in metres: its normal times kPointScale (exact, a power of two)
+            // the plane is over grid steps and the point in meters: its normal times kPointScale (exact, a power of two)
             double t0 = (plane.a * ExactPlane.kPointScale) * vertex.Xd;
             double t1 = (plane.b * ExactPlane.kPointScale) * vertex.Yd;
             double t2 = (plane.c * ExactPlane.kPointScale) * vertex.Zd;
@@ -508,10 +508,10 @@ namespace Chisel.Core
             if (float.IsInfinity(nearest) || nearest == 0f)
                 return nearest;     // outside the range a tree ever uses; no exactness is claimed there
 
-            // The float interval rounding to `nearest` is bounded by the midpoints to its neighbours. When the estimate is
+            // The float interval rounding to `nearest` is bounded by the midpoints to its neighbors. When the estimate is
             // clearly inside it, the exact value is too.
-            double below = MidpointToNeighbour(nearest, false);
-            double above = MidpointToNeighbour(nearest, true);
+            double below = MidpointToNeighbor(nearest, false);
+            double above = MidpointToNeighbor(nearest, true);
             double slack = 4 * kUnitRoundoff * Math.Abs(estimate);
             if (estimate - below > slack && above - estimate > slack)
                 return nearest;
@@ -543,12 +543,12 @@ namespace Chisel.Core
             return side < 0 ? NextFloat(nearest, false) : nearest;
         }
 
-        // The midpoint between `value` and its neighbour towards +inf (up) or -inf (down), exactly representable as a
+        // The midpoint between `value` and its neighbor toward +inf (up) or -inf (down), exactly representable as a
         // double because floats carry 24 bits.
-        static double MidpointToNeighbour(float value, bool up)
+        static double MidpointToNeighbor(float value, bool up)
         {
-            float neighbour = NextFloat(value, up);
-            return ((double)value + (double)neighbour) * 0.5;
+            float neighbor = NextFloat(value, up);
+            return ((double)value + (double)neighbor) * 0.5;
         }
 
         static unsafe float NextFloat(float value, bool up)

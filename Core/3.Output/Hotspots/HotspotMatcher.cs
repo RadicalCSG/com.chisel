@@ -453,7 +453,7 @@ namespace Chisel.Core
             return either > 0 ? (float)both / either : 0;
         }
 
-        // Which cells of its bounds what a surface draws (triangles in its frame) covers, by their centres
+        // Which cells of its bounds what a surface draws (triangles in its frame) covers, by their centers
         public static void MaskOf(ref HotspotShape shape, NativeArray<float3> positions, NativeArray<int> indices, float3 right, float3 up)
         {
             shape.mask0 = shape.mask1 = uint4.zero;
@@ -490,7 +490,7 @@ namespace Chisel.Core
 
         static float Cross(float2 a, float2 b) => a.x * b.y - a.y * b.x;
 
-        // A shaped tile's mask: which cells of its bounds its outline (less its holes) covers, by their centres
+        // A shaped tile's mask: which cells of its bounds its outline (less its holes) covers, by their centers
         static void TileMask(ref HotspotTileData tile, NativeList<float2> loopPoints, NativeList<int2> loops)
         {
             tile.mask0 = tile.mask1 = uint4.zero;

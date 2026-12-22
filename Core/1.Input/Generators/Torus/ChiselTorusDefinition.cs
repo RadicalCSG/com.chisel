@@ -559,7 +559,7 @@ namespace Chisel.Core
         }
 
         // What its handles keep between edits. The curved pieces of its outside and of its hole, each a quarter around the
-        // middle of its quarter, from +z towards +x (in the handles' degrees): round, each dragged anywhere along it;
+        // middle of its quarter, from +z toward +x (in the handles' degrees): round, each dragged anywhere along it;
         // elliptical, each half of one drags the x or z diameter it is nearest to alone
         sealed class HandleState
         {
@@ -596,7 +596,7 @@ namespace Chisel.Core
             public void ResizeZ(ref ChiselTorus settings, float diameter) { preservedZ.Resize(ref settings.outerDiameterZ, ref settings.tubeWidthZ, diameter); }
         }
 
-        // the side seen from above, x and z, of the quarter a curved piece is in, from +z towards +x (in the handles' degrees)
+        // the side seen from above, x and z, of the quarter a curved piece is in, from +z toward +x (in the handles' degrees)
         static float2 QuarterSide(int quarter) => quarter switch { 0 => new float2(1, 1), 1 => new float2(1, -1), 2 => new float2(-1, -1), _ => new float2(-1, 1) };
 
         // Resizes the outside around a tube that stays as wide, or as wide as fits without a hole. One made narrower for that
@@ -667,7 +667,7 @@ namespace Chisel.Core
             return focus;
         }
 
-        // Each half of a curved piece, from +z towards +x (in the handles' degrees): those next to x drag the x diameter,
+        // Each half of a curved piece, from +z toward +x (in the handles' degrees): those next to x drag the x diameter,
         // those next to z the z one, from the middle of their quarter. While one has focus, its radius
         bool DragHalves(IChiselHandles handles, IChiselEllipsoidHandle[] halves, ref float2 diameters, Vector3 center)
         {

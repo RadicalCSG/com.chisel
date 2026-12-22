@@ -614,7 +614,7 @@ namespace Chisel.Editors
             {
                 var trim = ChiselSurfaceBrowserDecals.CreateTrim(image.material, image.tile);
                 if (trim != null)
-                    ChiselDecalEditor.StartPickingEdge(trim, removeIfCancelled: true);
+                    ChiselDecalEditor.StartPickingEdge(trim, removeIfCanceled: true);
                 return;
             }
             var placed = ChiselSurfaceBrowserDecals.PlaceOn(ChiselSurfaceSelectionManager.Selection, image.material, image.tile);

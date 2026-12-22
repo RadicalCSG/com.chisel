@@ -86,7 +86,7 @@ namespace Chisel.Core.Tests
             Assert.That(result.ok, Is.True, what + ": not decomposed");
             var n = points.Count;
             segments ??= Range(n);
-            var counterClockwise = TwiceArea(points).Sign > 0;
+            var counterclockwise = TwiceArea(points).Sign > 0;
             var index = new Dictionary<long, int>();
             for (int i = 0; i < n; i++)
                 index.Add(Key(points[i]), i);
@@ -95,7 +95,7 @@ namespace Chisel.Core.Tests
             for (int i = 0; i < n; i++)
             {
                 var j = (i + 1) % n;
-                if (counterClockwise) outlineSegment.Add((i, j), segments[i]);
+                if (counterclockwise) outlineSegment.Add((i, j), segments[i]);
                 else                  outlineSegment.Add((j, i), segments[i]);
             }
 

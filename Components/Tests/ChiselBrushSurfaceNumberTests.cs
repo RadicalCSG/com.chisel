@@ -102,7 +102,7 @@ namespace Chisel.Components.Tests
 
         // while an edge is dragged onto another a face can go and come back: its surface is kept
         [Test]
-        public void Validated_TheSurfaceOfAFaceThatWent_IsKept()
+        public void Validated_TheSurfaceOfAFaceThatWent_IsPreserved()
         {
             var brush  = BoxBrush(out var surfaces);
             var before = brush.definition.BrushOutline;

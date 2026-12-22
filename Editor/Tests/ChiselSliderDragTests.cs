@@ -28,7 +28,7 @@ namespace Chisel.Editors.Tests
 
         static readonly Quaternion kFromAbove = Quaternion.Euler(50, 20, 0);
 
-        // away from the view, towards it, beside it and up
+        // away from the view, toward it, beside it and up
         [TestCase(0, 0, 1,    1.5f, false)]
         [TestCase(0, 0, -1,   1.5f, false)]
         [TestCase(0, 0, 1,    -1,   false)]
@@ -82,7 +82,7 @@ namespace Chisel.Editors.Tests
             });
         }
 
-        // looking down, a height's line goes towards the middle of the view and ends there: one dragged by a point across
+        // looking down, a height's line goes toward the middle of the view and ends there: one dragged by a point across
         // the middle has no place on the line to begin at
         [Test]
         public void DraggedByAPointBesideTheLinesEnd_ItGoesAsFarAsFromItsStart()
@@ -130,13 +130,13 @@ namespace Chisel.Editors.Tests
             trim.Shape    = ChiselDecalShape.Trim;
             trim.Size     = new Vector3(0.5f, 0.2f, 1);
             trim.TrimFill = ChiselTrimFill.Single;
-            var towards = new Vector3(-0.5f, -1, -1).normalized;
-            var edge    = ChiselDecalEditor.FindEdge(new Ray(new Vector3(0, 1, 0.9f) - towards * 10, towards));
+            var toward = new Vector3(-0.5f, -1, -1).normalized;
+            var edge    = ChiselDecalEditor.FindEdge(new Ray(new Vector3(0, 1, 0.9f) - toward * 10, toward));
             Assert.That(edge.valid, Is.True);
             ChiselDecalEditor.SetEdge(trim, edge);
             trim.transform.position = new Vector3(0, 1, 1);
             UpdateModels();
-            view = new SceneViewMouse(() => ChiselTrimHandles.Handle(trim), new Vector3(0, 1, 1), Quaternion.LookRotation(towards), 1.5f);
+            view = new SceneViewMouse(() => ChiselTrimHandles.Handle(trim), new Vector3(0, 1, 1), Quaternion.LookRotation(toward), 1.5f);
             return trim;
         }
 

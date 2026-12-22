@@ -90,7 +90,7 @@ namespace Chisel.Core.Tests
 					} else
 					{
 						Assert.That(stats[(int)ExactCSGStat.FacesReplayed], Is.Zero, $"{what}: replayed while switched off");
-						Assert.That(stats[(int)ExactCSGStat.HiddenReused], Is.Zero, $"{what}: hidden faces kept while switched off");
+						Assert.That(stats[(int)ExactCSGStat.HiddenReused], Is.Zero, $"{what}: hidden faces reused while switched off");
 					}
 				}
 				finally
@@ -185,7 +185,7 @@ namespace Chisel.Core.Tests
 		}
 
 		[Test]
-		public void APostMovedThroughItsNeighbourAndBack_GivesWhatBuildingGives()
+		public void APostMovedThroughItsNeighborAndBack_GivesWhatBuildingGives()
 		{
 			using var pair = Start();
 			for (int step = 0; step < 8; step++)

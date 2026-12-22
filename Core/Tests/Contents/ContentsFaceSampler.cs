@@ -34,7 +34,7 @@ namespace Chisel.Core.Tests
 		}
 
 		// Sample points on the face, kept inset from its edges: the edges are where welding and
-		// neighbouring geometry decide what happens, and this suite is asking about contents.
+		// neighboring geometry decide what happens, and this suite is asking about contents.
 		public static List<float3> GridSamples(List<float3> polygon, float3 normal, float inset, float spacing)
 		{
 			var samples = new List<float3>();
@@ -67,7 +67,7 @@ namespace Chisel.Core.Tests
 				max = math.max(max, local);
 			}
 
-			// Always include the centre, so even a face smaller than the grid spacing is asked about.
+			// Always include the center, so even a face smaller than the grid spacing is asked about.
 			if (InsideConvex2D(flat, float2.zero))
 				samples.Add(centroid);
 

@@ -528,7 +528,7 @@ namespace Chisel.Core
         }
 
         // Bridge's tries in the same order, for many candidates: sorted once by approximate u (nodeBounds), largest first.
-        // Where neighbours in that order lie within the approximations' error of each other they may be in another order
+        // Where neighbors in that order lie within the approximations' error of each other they may be in another order
         // exactly: such a run is sorted exactly (by u, then the earliest found) when the tries reach it. A candidate after a
         // run lies further than the error below all of the run, so exactly below it.
         ExactTriangulationFailure BridgeSorted(ref ExactList<ExactOutputVertex> vertices, int hole, int from)

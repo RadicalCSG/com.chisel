@@ -34,7 +34,6 @@ namespace Chisel.Editors
         public static readonly ChiselIcon ConvertToBrush                = new("convert_to_brush");
         public static readonly ChiselIcon CenterPivotOnSelectionCenter  = new("center_pivot_on_selection_center");
         public static readonly ChiselIcon CenterPivotOnEach             = new("center_pivot_on_each");
-        public static readonly ChiselIcon Rebuild                       = new("rebuild");
 
         // How a generator's faces are shaded
         public static readonly ChiselIcon Smoothed          = new("smoothing_smooth");
@@ -73,7 +72,5 @@ namespace Chisel.Editors
 
         // Windows
         public static readonly ChiselIcon SurfaceBrowser    = new("box_surfaces");
-        public static readonly ChiselIcon Add               = new("add");
-        public static readonly ChiselIcon Warning           = new("warning");
     }
 }

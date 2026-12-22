@@ -308,8 +308,7 @@ namespace Chisel.Editors.Tests
         {
             var floor     = Floor();
             var selection = Selection.objects;
-            var context   = ToolManager.activeContextType;
-            var tool      = ToolManager.activeToolType;
+            using var activeTool = new TestActiveTool();
             try
             {
                 Selection.activeObject = null;
@@ -324,10 +323,6 @@ namespace Chisel.Editors.Tests
             finally
             {
                 Selection.objects = selection;
-                if (ToolManager.activeContextType != context)
-                    ToolManager.SetActiveContext(context);
-                if (ToolManager.activeToolType != tool && tool != null)
-                    ToolManager.SetActiveTool(tool);
             }
         }
 

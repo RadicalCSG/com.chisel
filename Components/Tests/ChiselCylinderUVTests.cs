@@ -119,7 +119,7 @@ namespace Chisel.Components.Tests
         }
 
         [Test]
-        public void ASurfacesOwnUVs_AreKeptWhenTheCylinderChanges()
+        public void ASurfacesOwnUVs_ArePreservedWhenTheCylinderChanges()
         {
             var cylinder = Cylinder();
             var own = UVMatrix.TRS(new Vector2(0.25f, 0), Vector3.up, 0, new Vector2(2, 2));

@@ -703,7 +703,7 @@ namespace Chisel.Components.Tests
             return text.ToString();
         }
 
-        // A dab over the box's edge, raising or lowering it there: the box is still closed, the tops of neighbouring
+        // A dab over the box's edge, raising or lowering it there: the box is still closed, the tops of neighboring
         // columns meeting a hair apart over a sliver of the wall between them
         [Test]
         public void ADabOverTheEdge_LeavesNoGap([Values(1.8f, 1.95f, 2.0f)] float x, [Values(1, -1)] int sign)
@@ -780,7 +780,7 @@ namespace Chisel.Components.Tests
             if (asLoaded)
             {
                 // as the scene has them when it is opened: the grids as they were saved, not grown over what their
-                // neighbours reach, which only painting does
+                // neighbors reach, which only painting does
                 var field = typeof(ChiselGeneratorComponent).GetField("surfaceDisplacement", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 var stored = (List<ChiselSurfacePaint>)field.GetValue(brush);
                 stored.Clear();

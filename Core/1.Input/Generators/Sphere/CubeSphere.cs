@@ -123,7 +123,7 @@ namespace Chisel.Core
 
         // A sphere, or a dome along y (downwards when its radius along y is negative), made as a cube. Its squares aren't
         // flat, and a brush's faces are, so each is two triangles, split the way that is convex
-        internal static bool GenerateCubeSphere(in CubeSphere cube, float3 centre, float3 radius, bool fitTexture,
+        internal static bool GenerateCubeSphere(in CubeSphere cube, float3 center, float3 radius, bool fitTexture,
                                        ref InternalChiselSurfaceArray surfaceDefinition,
                                        out BlobAssetReference<BrushMeshBlob> brushMesh, Allocator allocator)// Indirect
         {
@@ -199,7 +199,7 @@ namespace Chisel.Core
             }
 
             for (int v = 0; v < vertices.Length; v++)
-                vertices[v] = vertices[v] * radius + centre;
+                vertices[v] = vertices[v] * radius + center;
 
             var polygons  = builder.Allocate(ref root.polygons, faces.Length);
             var halfEdges = builder.Allocate(ref root.halfEdges, corners.Length);
@@ -259,7 +259,7 @@ namespace Chisel.Core
         }
 
         // The lines of its grid, as pairs of points
-        internal static void GetCubeSphereLines(in CubeSphere cube, float3 centre, float3 radius, System.Collections.Generic.List<Vector3> lines)
+        internal static void GetCubeSphereLines(in CubeSphere cube, float3 center, float3 radius, System.Collections.Generic.List<Vector3> lines)
         {
             lines.Clear();
             var segments = cube.segments;
@@ -270,17 +270,17 @@ namespace Chisel.Core
                 var firstRow = cube.FirstRow(side);
                 for (int column = 0; column < (capped ? segments + 1 : segments); column++)
                 for (int row = firstRow; row < segments; row++)
-                    AddLine(in cube, cube.Place(side, column, row), cube.Place(side, column, row + 1), centre, radius, lines);
+                    AddLine(in cube, cube.Place(side, column, row), cube.Place(side, column, row + 1), center, radius, lines);
                 for (int row = capped || cube.dome ? firstRow : 1; row < (capped ? segments + 1 : segments); row++)
                 for (int column = 0; column < segments; column++)
-                    AddLine(in cube, cube.Place(side, column, row), cube.Place(side, column + 1, row), centre, radius, lines);
+                    AddLine(in cube, cube.Place(side, column, row), cube.Place(side, column + 1, row), center, radius, lines);
             }
         }
 
-        static void AddLine(in CubeSphere cube, int3 from, int3 to, float3 centre, float3 radius, System.Collections.Generic.List<Vector3> lines)
+        static void AddLine(in CubeSphere cube, int3 from, int3 to, float3 center, float3 radius, System.Collections.Generic.List<Vector3> lines)
         {
-            lines.Add(cube.PositionOf(from) * radius + centre);
-            lines.Add(cube.PositionOf(to)   * radius + centre);
+            lines.Add(cube.PositionOf(from) * radius + center);
+            lines.Add(cube.PositionOf(to)   * radius + center);
         }
 
         // The uvs of a place on a side of a cube sphere, (0, 0) to (1, 1): fitted, all of the texture,

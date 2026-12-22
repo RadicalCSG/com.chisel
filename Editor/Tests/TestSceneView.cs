@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Chisel.Editors.Tests
 {
-    /// <summary>The tests' Scene view. Unity keeps every Scene view it ever opened in memory (its lighting colours stay
+    /// <summary>The tests' Scene view. Unity keeps every Scene view it ever opened in memory (its lighting colors stay
     /// subscribed to a static event when it closes), so the tests share one, kept open between them and set back to how
     /// it was made each time it is opened. It is closed when a test run ends and before the scripts reload.</summary>
 #if UNITY_6000_7_OR_NEWER

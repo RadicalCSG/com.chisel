@@ -65,7 +65,7 @@ namespace Chisel.Editors
             var loop = new Vector3[points.Length + 1];
             points.CopyTo(loop, 0);
             loop[points.Length] = points[0];
-            // a dark outline around it: around the fill, or around the coloured outline of one that isn't a favorite
+            // a dark outline around it: around the fill, or around the colored outline of one that isn't a favorite
             Handles.color = kOutline;
             Handles.DrawAAPolyLine(filled ? 1.5f : 3.5f, loop);
             if (!filled)

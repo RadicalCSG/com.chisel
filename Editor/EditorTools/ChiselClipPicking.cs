@@ -35,7 +35,7 @@ namespace Chisel.Editors
         public static bool TryPick(Ray ray, IReadOnlyList<Brush> brushes, Func<Vector3, Vector2> toGUI, Vector2 mouse, float snapDistance, out Pick pick)
         {
             pick = default;
-            var towardsCamera = -ray.direction.normalized;
+            var towardCamera = -ray.direction.normalized;
 
             // vertices
             var bestScreen = snapDistance;
@@ -55,7 +55,7 @@ namespace Chisel.Editors
                         !IsNearer(gui, world, ray, mouse, ref bestScreen, ref bestDepth))
                         continue;
                     found = true;
-                    pick  = new Pick { kind = Kind.Vertex, brush = b, point = world, normal = VertexNormal(brushes[b], v, towardsCamera) };
+                    pick  = new Pick { kind = Kind.Vertex, brush = b, point = world, normal = VertexNormal(brushes[b], v, towardCamera) };
                 }
             }
             if (found)
@@ -82,7 +82,7 @@ namespace Chisel.Editors
                         !IsNearer(gui, world, ray, mouse, ref bestScreen, ref bestDepth))
                         continue;
                     found = true;
-                    var normal = MostFacing(FaceNormal(brushes[b], mesh.halfEdgePolygonIndices[e]), FaceNormal(brushes[b], mesh.halfEdgePolygonIndices[twin]), towardsCamera);
+                    var normal = MostFacing(FaceNormal(brushes[b], mesh.halfEdgePolygonIndices[e]), FaceNormal(brushes[b], mesh.halfEdgePolygonIndices[twin]), towardCamera);
                     pick = new Pick { kind = Kind.Edge, brush = b, point = world, normal = normal, edgeStart = start, edgeEnd = end };
                 }
             }
@@ -199,13 +199,13 @@ namespace Chisel.Editors
 
         static Vector3 FaceNormal(Brush brush, int polygon) => WorldPlane(brush, polygon).normal;
 
-        static Vector3 MostFacing(Vector3 a, Vector3 b, Vector3 towardsCamera)
+        static Vector3 MostFacing(Vector3 a, Vector3 b, Vector3 towardCamera)
         {
-            return Vector3.Dot(a, towardsCamera) >= Vector3.Dot(b, towardsCamera) ? a : b;
+            return Vector3.Dot(a, towardCamera) >= Vector3.Dot(b, towardCamera) ? a : b;
         }
 
         // of the faces around the vertex, the one facing the camera most
-        static Vector3 VertexNormal(Brush brush, int vertex, Vector3 towardsCamera)
+        static Vector3 VertexNormal(Brush brush, int vertex, Vector3 towardCamera)
         {
             var mesh = brush.mesh;
             var best = Vector3.zero;
@@ -215,7 +215,7 @@ namespace Chisel.Editors
                 if (mesh.halfEdges[e].vertexIndex != vertex)
                     continue;
                 var normal = FaceNormal(brush, mesh.halfEdgePolygonIndices[e]);
-                var facing = Vector3.Dot(normal, towardsCamera);
+                var facing = Vector3.Dot(normal, towardCamera);
                 if (facing <= bestFacing)
                     continue;
                 bestFacing = facing;

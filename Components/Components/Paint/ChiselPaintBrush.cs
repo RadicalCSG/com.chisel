@@ -10,15 +10,15 @@ namespace Chisel.Components
     /// <summary>What a dab of the paint brush does to the paint under it</summary>
     public enum ChiselPaintOperation : byte
     {
-        /// <summary>Towards the brush's color or value</summary>
+        /// <summary>Toward the brush's color or value</summary>
         Paint    = 0,
         /// <summary>Up by the brush's value (a value mode)</summary>
         Add      = 1,
         /// <summary>Down by the brush's value (a value mode)</summary>
         Subtract = 2,
-        /// <summary>Towards the average of the neighbouring grid points</summary>
+        /// <summary>Toward the average of the neighboring grid points</summary>
         Smooth   = 3,
-        /// <summary>Back towards the mode's default</summary>
+        /// <summary>Back toward the mode's default</summary>
         Erase    = 4,
         /// <summary>The whole surface set to the brush's color or value</summary>
         Fill     = 5
@@ -546,17 +546,17 @@ namespace Chisel.Components
             return changed;
         }
 
-        // How close (a part of the mode's range) paint taken towards a value has to come to land on it: soft dabs only ever
+        // How close (a part of the mode's range) paint taken toward a value has to come to land on it: soft dabs only ever
         // come closer, so paint erased would never be back at the default, nor the surface uncut (ChiselSurfacePaint.IsUniform)
         const float kSnapTolerance = 1e-4f;
 
-        static Vector4 Snap(Vector4 result, Vector4 towards, in ChiselPaintMode mode)
+        static Vector4 Snap(Vector4 result, Vector4 toward, in ChiselPaintMode mode)
         {
             var tolerance = kSnapTolerance * (mode.kind == ChiselPaintKind.Value ? Mathf.Max(mode.range.y - mode.range.x, 0) : 1);
             for (int c = 0; c < 4; c++)
             {
-                if (Mathf.Abs(result[c] - towards[c]) <= tolerance)
-                    result[c] = towards[c];
+                if (Mathf.Abs(result[c] - toward[c]) <= tolerance)
+                    result[c] = toward[c];
             }
             return result;
         }
@@ -600,7 +600,7 @@ namespace Chisel.Components
             return value;
         }
 
-        // The average of a grid point and its neighbours
+        // The average of a grid point and its neighbors
         static Vector4 Average(Vector4[] values, Vector2Int resolution, int i, int j)
         {
             var sum = Vector4.zero;

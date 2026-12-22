@@ -45,7 +45,7 @@ namespace Chisel.Core.Tests
 
 		// Drawn without shadows, it lets light through in a bake as it does in the game, whatever it was saved as
 		[Test]
-		public void FlagsSavedBeforeTheFlagExisted_ThatCastNoShadows_AreKeptOutOfIt()
+		public void FlagsSavedBeforeTheFlagExisted_ThatCastNoShadows_AreLeftOutOfIt()
 		{
 			var sky = FlagsOf("{\"destinationFlags\":9}");
 			Assert.AreEqual(SurfaceDestinationFlags.Renderable | SurfaceDestinationFlags.Collidable, sky);

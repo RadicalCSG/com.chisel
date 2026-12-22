@@ -27,7 +27,7 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void AnIconThatIsThere_IsKept()
+        public void AnIconThatIsThere_IsCached()
         {
             ChiselEditorResources.ClearCache();
             var first = ChiselEditorResources.GetIconContent(ChiselIcon.Additive, "tip");

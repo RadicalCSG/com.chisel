@@ -376,7 +376,7 @@ namespace Chisel.Core.Tests
 				AssertStoredAsTheCSGStoresIt(model[b], "brush " + b);
 		}
 
-		// Two corners half a millimetre apart: the edge between them is shorter than kCollapseLength
+		// Two corners half a millimeter apart: the edge between them is shorter than kCollapseLength
 		static readonly float3 ShortB = new float3(1, 0, 0), ShortC = new float3(1, 0.0005f, 0);
 		static readonly float3 ShortD = new float3(0, 0, 1), ShortE = new float3(3, 2, 0), ShortF = new float3(2, 3, 0);
 
@@ -385,7 +385,7 @@ namespace Chisel.Core.Tests
 			buffer.Value.surfaces[surface].decalEntityID = 1;
 		}
 
-		// A corner where a side meets a top, and a point on the top half a millimetre off the side's plane, before the corner
+		// A corner where a side meets a top, and a point on the top half a millimeter off the side's plane, before the corner
 		// by x, y, z: the collapse keeps the corner, so the side stays where it is, and moves the point on the top onto it
 		[Test]
 		public void AShortEdgeFromACorner_KeepsTheCornerOnItsFaces()
@@ -546,7 +546,7 @@ namespace Chisel.Core.Tests
 				;
 		}
 
-		// A box and a tilted box crossing its edge, a kilometre and a half from the origin, where a corner of the exact CSG
+		// A box and a tilted box crossing its edge, a kilometer and a half from the origin, where a corner of the exact CSG
 		// rounds onto one line with two others: the weld flips the needle that leaves
 		internal static ContentsScene NeedleOnAnEdgeFarAway()
 		{
@@ -815,7 +815,7 @@ namespace Chisel.Core.Tests
 
 		// The hotspot cut writes each surface's group into the brush's buffer in place (OutputHotspotSections.StartCutKeys): a buffer the weld keeps carries it too
 		[Test]
-		public void AGroupWrittenIntoABrushsOwnBuffer_ReachesTheBufferTheWeldKept()
+		public void AGroupWrittenIntoABrushsOwnBuffer_ReachesTheBufferTheWeldStored()
 		{
 			using var weld = new Incremental();
 			var needle = weld.Own(Brush(kNeedleSurface));
@@ -839,8 +839,8 @@ namespace Chisel.Core.Tests
 			across.Value.serial = RenderBufferSerial.Next();
 			var model = new[] { (0, needle), (1, across), (2, far) };
 			weld.Weld("the first update", model);
-			ref var kept = ref weld.Memory.slots.ElementAt(BrushSlots.Of(Incremental.Id(1)));
-			Assert.That(kept.output.IsCreated, Is.True, "the split triangle's brush was stored again");
+			ref var stored = ref weld.Memory.slots.ElementAt(BrushSlots.Of(Incremental.Id(1)));
+			Assert.That(stored.output.IsCreated, Is.True, "the split triangle's brush was stored again");
 
 			across.Value.surfaces[0].hotspot.group = 7;
 			weld.Weld("the group written in place, the serial kept", false, model);
@@ -853,7 +853,7 @@ namespace Chisel.Core.Tests
 
 		// Planted: a brush's kept buffer forgotten; the verify has to see it
 		[Test]
-		public void AWrongKeptBuffer_IsReportedByTheVerify()
+		public void AWrongStoredBuffer_IsReportedByTheVerify()
 		{
 			var verify = OutputModelWeld.VerifyIncremental;
 			try
@@ -864,10 +864,10 @@ namespace Chisel.Core.Tests
 				var far = weld.Own(Brush(FarTriangle(1)));
 				weld.Weld("the first update", new[] { (0, needle), (1, across), (2, far) });
 				ref var memory = ref weld.Memory;
-				ref var kept = ref memory.slots.ElementAt(BrushSlots.Of(Incremental.Id(1)));
-				Assert.That(kept.output.IsCreated, Is.True, "the split triangle's brush was stored again");
-				kept.output.Dispose();
-				kept.output = default;
+				ref var stored = ref memory.slots.ElementAt(BrushSlots.Of(Incremental.Id(1)));
+				Assert.That(stored.output.IsCreated, Is.True, "the split triangle's brush was stored again");
+				stored.output.Dispose();
+				stored.output = default;
 				OutputModelWeld.VerifyIncremental = true;
 				LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("The incremental weld differs from the full weld: 1 of 3"));
 				var far2 = weld.Own(Brush(FarTriangle(2)));

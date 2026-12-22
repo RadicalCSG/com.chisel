@@ -30,7 +30,7 @@ namespace Chisel.Editors.Tests
         static string[] Rows(float width, params ChiselIconRows.Choice[] choices)
         {
             return ChiselIconRows.RowsOf(choices.ToList(), width, text => text.Length * 5)
-                                 .Select(row => (row.labelled ? ":" : "") + string.Join(" ", row.choices.Select(i => choices[i].label.text)))
+                                 .Select(row => (row.labeled ? ":" : "") + string.Join(" ", row.choices.Select(i => choices[i].label.text)))
                                  .ToArray();
         }
 

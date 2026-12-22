@@ -106,11 +106,11 @@ namespace Chisel.Core
 
         // An AutoSmooth point's tangents: along the line from the point before it to the one after it, a sixth of it each
         // way (as a Catmull-Rom curve through the points has them); at an end of an open path, a third of the way to its
-        // one neighbour
+        // one neighbor
         const float kAutoSmoothTension = 1f / 6f;
 
         /// <summary>The tangents the curve goes along at a point: a Linear point has none, an AutoSmooth one's are made
-        /// from its neighbours</summary>
+        /// from its neighbors</summary>
         public void GetTangents(int index, out Vector3 tangentIn, out Vector3 tangentOut)
         {
             var point = segments[index];
@@ -306,7 +306,7 @@ namespace Chisel.Core
         }
 
         /// <summary>Where an open path's point before its start (atStart) or after its end is: where it was put, or while
-        /// none was, straight on as far from the end as the neighbouring point is</summary>
+        /// none was, straight on as far from the end as the neighboring point is</summary>
         public Vector3 PointPastEnd(bool atStart)
         {
             var index  = atStart ? 0 : segments.Length - 1;
@@ -368,18 +368,18 @@ namespace Chisel.Core
             return Vector3.Dot(position - from, direction) < 0 ? from : position;
         }
 
-        // a point no further from its neighbour than this is on it: the smallest size, as far as one dropped on it is put
-        const float kOnNeighbourDistance = ChiselGeneratorLimits.kMinSize * 1.001f;
+        // a point no further from its neighbor than this is on it: the smallest size, as far as one dropped on it is put
+        const float kOnNeighborDistance = ChiselGeneratorLimits.kMinSize * 1.001f;
 
         /// <summary>A point taken out of the path when it's on a point next to it (as one added at an end and not dragged
         /// out from it is), when at least two are left</summary>
-        public bool RemoveIfOnNeighbour(int index)
+        public bool RemoveIfOnNeighbor(int index)
         {
             if (index < 0 || index >= segments.Length || segments.Length <= 2)
                 return false;
             var position = segments[index].position;
-            var onPrevious = HasSegmentIn(index)  && Vector3.Distance(position, segments[(index + segments.Length - 1) % segments.Length].position) <= kOnNeighbourDistance;
-            var onNext     = HasSegmentOut(index) && Vector3.Distance(position, segments[(index + 1) % segments.Length].position) <= kOnNeighbourDistance;
+            var onPrevious = HasSegmentIn(index)  && Vector3.Distance(position, segments[(index + segments.Length - 1) % segments.Length].position) <= kOnNeighborDistance;
+            var onNext     = HasSegmentOut(index) && Vector3.Distance(position, segments[(index + 1) % segments.Length].position) <= kOnNeighborDistance;
             return (onPrevious || onNext) && RemovePoint(index);
         }
 
@@ -453,8 +453,8 @@ namespace Chisel.Core
 		[PositionValue] public Vector3 position;
 		// how large the shape is here
 		[ScaleValue] public float scale;
-		// from the point towards the one before it and the one after it, as offsets; a segment is straight when the
-		// tangents of the points at either end of it towards each other are both none
+		// from the point toward the one before it and the one after it, as offsets; a segment is straight when the
+		// tangents of the points at either end of it toward each other are both none
 		[DistanceValue] public Vector3 tangentIn;
 		[DistanceValue] public Vector3 tangentOut;
 		public ChiselPathTangentMode tangentMode;

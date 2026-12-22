@@ -290,11 +290,14 @@ namespace Chisel.Editors
 
 
         const string kAddTooltip = "Add or remove generators";
+        // Unity's own Toolbar Plus; the editor picks the skin's file
+        const string kAddIconName = "Toolbar Plus";
         static GUIContent kAddButton;
+        internal static GUIContent AddButtonContent => kAddButton;
         [InitializeOnLoadMethod]
         internal static void InitializeIcons()
         {
-            kAddButton = ChiselEditorResources.GetIconContent(ChiselIcon.Add, kAddTooltip)[0];
+            kAddButton = new GUIContent(EditorGUIUtility.IconContent(kAddIconName).image, kAddTooltip);
         }
 
 

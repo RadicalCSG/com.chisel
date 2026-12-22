@@ -17,7 +17,7 @@ namespace Chisel.Core.Tests
 			return string.Join(", ", Enumerable.Range(0, stats.Length).Select(i => $"{(ExactCSGStat)i}={stats[i]}"));
 		}
 
-		// Boxes in a row, each overlapping the next, so every brush touches its neighbours
+		// Boxes in a row, each overlapping the next, so every brush touches its neighbors
 		static ContentsScene Row(int count)
 		{
 			var scene = new ContentsScene();

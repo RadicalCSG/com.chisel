@@ -155,7 +155,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void TheTiles_AreYUpAndCounterClockwise_WhicheverWayTheirCornersWereGiven()
+        public void TheTiles_AreYUpAndCounterclockwise_WhicheverOrderTheirCornersAreIn()
         {
             var layout = Layout(Rect(1, "clockwise", 0, 0, 512, 256),
                                 Triangle(2, "counter-clockwise on screen", new Vector2Int(0, 512), new Vector2Int(0, 768), new Vector2Int(256, 768)));
@@ -422,7 +422,7 @@ namespace Chisel.Core.Tests
         }
 
         [Test]
-        public void APinnedTile_IsKept_EvenWhenAnotherFitsBetter_AndADisabledOne()
+        public void APinnedTile_IsPreserved_EvenWhenAnotherFitsBetter_AndADisabledOne()
         {
             using var tiles = new Tiles(TestSheet());
             Assert.That(tiles.NameOf(HotspotMatcher.Choose(tiles.list.AsArray(), tiles.data, Wall(2, 2), 0, 4).tile), Is.EqualTo("C1"));

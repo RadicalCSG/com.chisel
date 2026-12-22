@@ -54,11 +54,11 @@ namespace Chisel.Core.Tests
 			try
 			{
 				var branch    = tree.CreateBranch();
-				var neighbour = tree.CreateBranch();
+				var neighbor = tree.CreateBranch();
 				var children  = new CSGTreeNode[kChildren];
 				var others    = new CSGTreeNode[kChildren];
 				for (int i = 0; i < kChildren; i++) branch   .Add(children[i] = CSGTreeBrush.Create());
-				for (int i = 0; i < kChildren; i++) neighbour.Add(others[i]   = CSGTreeBrush.Create());
+				for (int i = 0; i < kChildren; i++) neighbor.Add(others[i]   = CSGTreeBrush.Create());
 
 				Assert.That(branch.RemoveRange(kAt, count), Is.True);
 
@@ -68,7 +68,7 @@ namespace Chisel.Core.Tests
 					Assert.That(children[i].Valid, Is.True, $"child {i}");
 					Assert.That(children[i].Parent.NodeID, Is.EqualTo(taken ? NodeID.Invalid : branch.NodeID), $"the parent of child {i}");
 					Assert.That(others[i].Valid, Is.True, $"child {i} of the other branch");
-					Assert.That(neighbour[i], Is.EqualTo(others[i]), $"child {i} of the other branch");
+					Assert.That(neighbor[i], Is.EqualTo(others[i]), $"child {i} of the other branch");
 				}
 				Assert.That(branch.Count, Is.EqualTo(kChildren - count));
 				for (int i = 0; i < branch.Count; i++)

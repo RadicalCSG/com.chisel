@@ -501,8 +501,8 @@ namespace Chisel.Core
         {
             if (node < 0 || node >= cuts.Count || cuts[node].kind == HotspotCutKind.Tile)
                 return false;
-            var keep = -1;
-            var keepArea = -1L;
+            var largest = -1;
+            var largestArea = -1L;
             var stack = new Stack<int>();
             stack.Push(node);
             var removed = new HashSet<int>();
@@ -514,7 +514,7 @@ namespace Chisel.Core
                     removed.Add(cut.tile);
                     var index = IndexOfTile(cut.tile);
                     var area = index < 0 ? 0 : DoubledArea(tiles[index].points);
-                    if (area > keepArea) { keepArea = area; keep = cut.tile; }
+                    if (area > largestArea) { largestArea = area; largest = cut.tile; }
                     continue;
                 }
                 stack.Push(cut.first);
@@ -522,9 +522,9 @@ namespace Chisel.Core
                 if (cut.kind == HotspotCutKind.Apex)
                     stack.Push(cut.third);
             }
-            removed.Remove(keep);
+            removed.Remove(largest);
             tiles.RemoveAll(t => removed.Contains(t.id));
-            cuts[node] = new HotspotCut { kind = HotspotCutKind.Tile, tile = keep };
+            cuts[node] = new HotspotCut { kind = HotspotCutKind.Tile, tile = largest };
             Compact();
             UpdateTiles();
             return true;

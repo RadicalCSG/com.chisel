@@ -68,7 +68,7 @@ namespace Chisel.Core.Tests
             return new ChiselPath(new[] { start, end });
         }
 
-        // a 15 degree arc of a circle of radius 4 in the XY plane, from going up towards x: none of its steps turn far
+        // a 15 degree arc of a circle of radius 4 in the XY plane, from going up toward x: none of its steps turn far
         internal static ChiselPath GentleCurve()
         {
             const float kHandle = 4 * (4f / 3) * 0.0655435f;    // tan(15 / 4 degrees)
@@ -369,7 +369,7 @@ namespace Chisel.Core.Tests
         [Test]
         public void ASideCrossingTheLineAStepTurnsRound_IsFlat()
         {
-            // on a bend of radius 0.5 round (1, 1.75, 0), going clockwise in the XY plane, the shape's x towards the middle
+            // on a bend of radius 0.5 round (1, 1.75, 0), going clockwise in the XY plane, the shape's x toward the middle
             static float4x4 Ring(float degrees)
             {
                 var turn = quaternion.AxisAngle(new float3(0, 0, 1), math.radians(degrees));
@@ -501,7 +501,7 @@ namespace Chisel.Core.Tests
 
         // a point between two others, smooth on its own: its tangents go from the point before it to the one after it
         [Test]
-        public void AnAutoSmoothPoint_CurvesThroughItsNeighbours()
+        public void AnAutoSmoothPoint_CurvesThroughItsNeighbors()
         {
             var points = new[]
             {
@@ -514,7 +514,7 @@ namespace Chisel.Core.Tests
             var middle   = StepsOf(path, 0, 8);
             Assert.That(middle, Is.GreaterThanOrEqualTo(8), "curved");
             Assert.That(StepsOf(path, 1, 8), Is.GreaterThanOrEqualTo(8), "curved");
-            // at the middle point it goes along x, the way from its neighbour before to the one after
+            // at the middle point it goes along x, the way from its neighbor before to the one after
             Assert.That(math.distance(matrices[middle].c3.xyz, new float3(1, 1, 0)), Is.LessThan(kEpsilon));
             Assert.That(math.dot(math.normalize(matrices[middle].c2.xyz), new float3(1, 0, 0)), Is.GreaterThan(1 - kEpsilon));
         }
@@ -752,7 +752,7 @@ namespace Chisel.Core.Tests
             Assert.That(math.length(half.c1.xyz), Is.EqualTo(1.5f).Within(1e-3f));
         }
 
-        // its neighbours' tangents made from the points around them: the curve is kept, though they're now next to it
+        // its neighbors' tangents made from the points around them: the curve is kept, though they're now next to it
         [Test]
         public void APointInsertedNextToAutoSmoothPoints_KeepsTheCurve()
         {
@@ -843,18 +843,18 @@ namespace Chisel.Core.Tests
             var path = new ChiselPath(new[] { new ChiselPathPoint(Vector3.zero), new ChiselPathPoint(new Vector3(0, 2, 0)) });
 
             var added = path.Extend(atStart: false);
-            Assert.That(path.RemoveIfOnNeighbour(added), Is.True, "not dragged");
+            Assert.That(path.RemoveIfOnNeighbor(added), Is.True, "not dragged");
             Assert.That(path.segments.Length, Is.EqualTo(2));
 
-            // where a point dropped on its neighbour is put, the smallest size away
+            // where a point dropped on its neighbor is put, the smallest size away
             added = path.Extend(atStart: false);
             path.segments[added].position += Vector3.up * ChiselGeneratorLimits.kMinSize;
-            Assert.That(path.RemoveIfOnNeighbour(added), Is.True, "pushed off it as the smallest size");
+            Assert.That(path.RemoveIfOnNeighbor(added), Is.True, "pushed off it as the smallest size");
             Assert.That(path.segments.Length, Is.EqualTo(2));
 
             added = path.Extend(atStart: true);
             path.segments[added].position += Vector3.down;
-            Assert.That(path.RemoveIfOnNeighbour(added), Is.False, "dragged out");
+            Assert.That(path.RemoveIfOnNeighbor(added), Is.False, "dragged out");
             Assert.That(path.segments.Length, Is.EqualTo(3));
         }
 
@@ -881,7 +881,7 @@ namespace Chisel.Core.Tests
         }
 
         // an open path's points before its start and after its end: where they were put, moving with their ends, or
-        // straight on as far away as the neighbouring point while none was; put back on their end, none again
+        // straight on as far away as the neighboring point while none was; put back on their end, none again
         [Test]
         public void APathsPointsPastItsEnds_AreStraightOnUntilPut()
         {
@@ -899,7 +899,7 @@ namespace Chisel.Core.Tests
             Assert.That(path.afterEnd, Is.EqualTo(Vector3.zero), "on its end: none");
         }
 
-        // a straight end tilted by the point after it (mitred): the way its shape faces, which is where the brush's end
+        // a straight end tilted by the point after it (miterd): the way its shape faces, which is where the brush's end
         // face points
         [Test]
         public void ATiltedStraightEndsDirection_IsTheWayItsShapeFaces()
@@ -1698,15 +1698,15 @@ namespace Chisel.Core.Tests
                         float enter = 0, leave = float.MaxValue;
                         foreach (var plane in brushes[b].planes)
                         {
-                            var towards = math.dot(plane.xyz, normal);
+                            var toward = math.dot(plane.xyz, normal);
                             var from    = math.dot(plane.xyz, point) + plane.w;
-                            if (math.abs(towards) < 1e-9f)
+                            if (math.abs(toward) < 1e-9f)
                             {
                                 if (from > 0) { enter = float.MaxValue; break; }
                                 continue;
                             }
-                            var at = -from / towards;
-                            if (towards < 0) enter = math.max(enter, at);
+                            var at = -from / toward;
+                            if (toward < 0) enter = math.max(enter, at);
                             else             leave = math.min(leave, at);
                         }
                         if (enter <= leave && enter < nearest)
@@ -1729,13 +1729,13 @@ namespace Chisel.Core.Tests
                         if (corners.Count < 3)
                             continue;
                         faces++;
-                        var centre = float3.zero;
+                        var center = float3.zero;
                         foreach (var corner in corners)
-                            centre += corner;
-                        centre /= corners.Count;
-                        var points = new List<float3> { centre };
+                            center += corner;
+                        center /= corners.Count;
+                        var points = new List<float3> { center };
                         foreach (var corner in corners)
-                            points.Add(math.lerp(corner, centre, 0.1f));
+                            points.Add(math.lerp(corner, center, 0.1f));
                         var normal = math.normalize(plane.xyz);
                         foreach (var point in points)
                         {
@@ -1826,13 +1826,13 @@ namespace Chisel.Core.Tests
                     if (corners.Count < 3)
                         continue;
                     faces++;
-                    var centre = float3.zero;
+                    var center = float3.zero;
                     foreach (var corner in corners)
-                        centre += corner;
-                    centre /= corners.Count;
-                    var points = new List<float3> { centre };
+                        center += corner;
+                    center /= corners.Count;
+                    var points = new List<float3> { center };
                     foreach (var corner in corners)
-                        points.Add(math.lerp(corner, centre, 0.1f));
+                        points.Add(math.lerp(corner, center, 0.1f));
                     var found = false;
                     for (int other = 0; other < brushes.Count && !found; other++)
                     {
@@ -2117,14 +2117,14 @@ namespace Chisel.Core.Tests
         [Test]
         public void ATwistedPathsPointMoved_KeepsTheBrushesOfTheSegmentsItDoesntChange()
         {
-            const int kMoved = 3, kKept = 6;
+            const int kMoved = 3, kUnchanged = 6;
             var definition = ASquareRolledAlongAFlatPath();
             definition.path.curveSegments = 8;
             var (matricesBefore, starts, before) = SegmentsAndBrushes(definition);
             definition.path.segments[kMoved].position += new Vector3(0.5f, 0, 0);
             var (matricesAfter, startsAfter, after) = SegmentsAndBrushes(definition);
             Assert.That(startsAfter, Is.EqualTo(starts), "steps of each segment");
-            var keptChecked = false;
+            var unchangedChecked = false;
             for (int g = 0; g + 1 < starts.Length; g++)
             {
                 int first = starts[g], end = starts[g + 1];
@@ -2136,9 +2136,9 @@ namespace Chisel.Core.Tests
                     continue;
                 for (int s = first; s < end; s++)
                     AssertSameBrushes(before[s], after[s], s);
-                keptChecked |= g == kKept && end > first;
+                unchangedChecked |= g == kUnchanged && end > first;
             }
-            Assert.That(keptChecked, Is.True, $"segment {kKept} compared");
+            Assert.That(unchangedChecked, Is.True, $"segment {kUnchanged} compared");
         }
 
         // A twisted path's segment is built from the matrices of BuiltFrom alone: with the shape moved sideways at those
@@ -2296,7 +2296,7 @@ namespace Chisel.Core.Tests
             return brushes;
         }
 
-        // A straight path whose end is tilted far by the point after it, a mitred end: it is built, and right side out
+        // A straight path whose end is tilted far by the point after it, a miterd end: it is built, and right side out
         [Test]
         public void AStraightPathWithAFarTiltedEnd_IsBuilt([Values(30, 60, 75)] float degrees)
         {

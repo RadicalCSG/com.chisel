@@ -1066,7 +1066,7 @@ namespace Chisel.Editors
         }
 
         // Which faces, edges and vertices are shown, and so can be clicked or marquee selected: those of a face turned
-        // towards the camera; every one when back faces are selectable too (ChiselEditorSettings.SelectBackFaces), or
+        // toward the camera; every one when back faces are selectable too (ChiselEditorSettings.SelectBackFaces), or
         // when the camera is inside the brush, where it sees them all from behind
         bool[] polygonShown;
         bool[] edgeShown;

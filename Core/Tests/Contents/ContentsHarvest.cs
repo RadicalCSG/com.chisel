@@ -51,7 +51,7 @@ namespace Chisel.Core.Tests
 			public float        extent;
 			public int          brushesStart;
 			public int          brushesAfter;
-			public string       origin;                            // which neighbourhood it was shrunk from
+			public string       origin;                            // which neighborhood it was shrunk from
 			public bool         complete;                          // false when the time budget stopped the shrink
 			public int          runs;
 			public double       seconds;
@@ -146,7 +146,7 @@ namespace Chisel.Core.Tests
 
 		const float kClusterDistance = 1.6f;
 
-		// Neighbourhoods tried around a site's points before falling back to its whole face, then the whole scene.
+		// Neighborhoods tried around a site's points before falling back to its whole face, then the whole scene.
 		static readonly float[] kPointMargins = { 0.5f, 2f, 8f };
 		const float kFaceMargin = 1f;
 
@@ -246,19 +246,19 @@ namespace Chisel.Core.Tests
 			return any;
 		}
 
-		static ContentsScene Localise(ContentsScene scene, float3 min, float3 max, float extent, string keep,
+		static ContentsScene Localize(ContentsScene scene, float3 min, float3 max, float extent, string keep,
 									  Dictionary<ContentsSceneNode, (float3, float3)> bounds)
 		{
 			var result = scene.EmptyCopy();
 			foreach (var root in scene.roots)
 			{
-				var kept = LocaliseNode(root, min, max, extent, keep, bounds);
-				if (kept != null) result.Add(kept);
+				var localized = LocalizeNode(root, min, max, extent, keep, bounds);
+				if (localized != null) result.Add(localized);
 			}
 			return result;
 		}
 
-		static ContentsSceneNode LocaliseNode(ContentsSceneNode node, float3 min, float3 max, float extent, string keep,
+		static ContentsSceneNode LocalizeNode(ContentsSceneNode node, float3 min, float3 max, float extent, string keep,
 											  Dictionary<ContentsSceneNode, (float3, float3)> bounds)
 		{
 			if (node.IsBrush)
@@ -280,8 +280,8 @@ namespace Chisel.Core.Tests
 			{
 				foreach (var child in node.children)
 				{
-					var kept = LocaliseNode(child, min, max, extent, keep, bounds);
-					if (kept != null) copy.children.Add(kept);
+					var localized = LocalizeNode(child, min, max, extent, keep, bounds);
+					if (localized != null) copy.children.Add(localized);
 				}
 			}
 			return copy.children.Count == 0 ? null : copy;
@@ -376,8 +376,8 @@ namespace Chisel.Core.Tests
 			var result = scene.EmptyCopy();
 			foreach (var root in scene.roots)
 			{
-				var kept = WithoutNode(root, remove);
-				if (kept != null) result.Add(kept);
+				var remaining = WithoutNode(root, remove);
+				if (remaining != null) result.Add(remaining);
 			}
 			return result;
 		}
@@ -390,8 +390,8 @@ namespace Chisel.Core.Tests
 			copy.name = node.name;
 			foreach (var child in node.children)
 			{
-				var kept = WithoutNode(child, remove);
-				if (kept != null) copy.children.Add(kept);
+				var remaining = WithoutNode(child, remove);
+				if (remaining != null) copy.children.Add(remaining);
 			}
 			return copy.children.Count == 0 ? null : copy;
 		}
@@ -654,11 +654,11 @@ namespace Chisel.Core.Tests
 							$"sweep took {clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s");
 			emit(text.ToString());
 
-			// cheapest first: the size of each site's closest neighbourhood
+			// cheapest first: the size of each site's closest neighborhood
 			var bounds = new Dictionary<ContentsSceneNode, (float3, float3)>();
 			var cost   = new Dictionary<Site, int>();
 			foreach (var site in sites)
-				cost[site] = BrushCount(Localise(scene, site.min - kPointMargins[0], site.max + kPointMargins[0], extent, site.brushName, bounds));
+				cost[site] = BrushCount(Localize(scene, site.min - kPointMargins[0], site.max + kPointMargins[0], extent, site.brushName, bounds));
 			var ordered = new List<Site>(sites);
 			ordered.Sort((a, b) => cost[a] != cost[b] ? cost[a].CompareTo(cost[b]) : string.CompareOrdinal(a.Key, b.Key));
 
@@ -698,7 +698,7 @@ namespace Chisel.Core.Tests
 				string origin = null;
 				foreach (var margin in kPointMargins)
 				{
-					var local = Localise(scene, site.min - margin, site.max + margin, extent, site.brushName, bounds);
+					var local = Localize(scene, site.min - margin, site.max + margin, extent, site.brushName, bounds);
 					if (FailsAt(local, site, stats))
 					{
 						start  = local;
@@ -711,7 +711,7 @@ namespace Chisel.Core.Tests
 					var brush = FindBrush(scene, site.brushName);
 					if (FaceBounds(brush, site.face, extent, out var fmin, out var fmax))
 					{
-						var local = Localise(scene, fmin - kFaceMargin, fmax + kFaceMargin, extent, site.brushName, bounds);
+						var local = Localize(scene, fmin - kFaceMargin, fmax + kFaceMargin, extent, site.brushName, bounds);
 						if (FailsAt(local, site, stats))
 						{
 							start  = local;
@@ -725,7 +725,7 @@ namespace Chisel.Core.Tests
 				{
 					if (wholeSceneShrinks >= maxWholeSceneShrinks || clock.Elapsed.TotalSeconds > budgetSeconds * 0.5)
 					{
-						emit(prefix + "needs more than its neighbourhood; NOT SHRUNK (whole-scene shrinks are capped at " +
+						emit(prefix + "needs more than its neighborhood; NOT SHRUNK (whole-scene shrinks are capped at " +
 							 $"{maxWholeSceneShrinks} per scene and the first half of the budget)\n");
 						unreached++;
 						continue;

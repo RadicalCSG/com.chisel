@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Chisel.Editors
 {
-    // What kind of surface a tile is for, as the layout editor colours it, and the short tags its list shows
+    // What kind of surface a tile is for, as the layout editor colors it, and the short tags its list shows
     enum HotspotTileKind { Square, Wide, Wider, Tall, Repeats, Radial, Shape }
 
     static class HotspotTileKinds

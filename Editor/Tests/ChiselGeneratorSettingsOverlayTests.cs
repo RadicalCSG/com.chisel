@@ -20,7 +20,7 @@ namespace Chisel.Editors.Tests
     {
         readonly List<Object> created = new();
         Object[]             selection;
-        Type                 tool;
+        TestActiveTool       activeTool;
         int                  undoGroup;
         ChiselModelComponent model;
 
@@ -30,7 +30,7 @@ namespace Chisel.Editors.Tests
             Undo.IncrementCurrentGroup();
             undoGroup = Undo.GetCurrentGroup();
             selection = Selection.objects;
-            tool      = ToolManager.activeToolType;
+            activeTool = new TestActiveTool();
             Selection.objects = Array.Empty<Object>();
             model = new GameObject("Model").AddComponent<ChiselModelComponent>();
             created.Add(model.gameObject);
@@ -40,8 +40,7 @@ namespace Chisel.Editors.Tests
         public void TearDown()
         {
             Selection.objects = selection;
-            if (ToolManager.activeToolType != tool)
-                ToolManager.SetActiveTool(tool);
+            activeTool.Dispose();
             Undo.RevertAllDownToGroup(undoGroup);
             for (int i = created.Count - 1; i >= 0; i--)
             {
@@ -347,9 +346,10 @@ namespace Chisel.Editors.Tests
         sealed class SettingsWindow : EditorWindow
         {
             public Action draw;
+            const float kLabelWidth = 135;
             void OnGUI()
             {
-                EditorGUIUtility.labelWidth = 135;
+                EditorGUIUtility.labelWidth = kLabelWidth;
                 draw?.Invoke();
             }
 
@@ -365,8 +365,13 @@ namespace Chisel.Editors.Tests
                 ClickAt(new Vector2(x, kTop + 0.5f * kRow));
             }
 
-            // the row with the convert button at its left is the last one, under that many others
-            public void ClickConvert(int rowsAbove) { ClickAt(new Vector2(20, kTop + rowsAbove * kRow + 14)); }
+            // the row with the convert button is the last one, under that many others; the button is at the start of the
+            // row's field, after its Operation label
+            public void ClickConvert(int rowsAbove)
+            {
+                const float kMargin = 3, kHalfButton = 0.5f * ToggleFlagsPropertyDrawer.Styles.kButtonSize;
+                ClickAt(new Vector2(kMargin + kLabelWidth + kHalfButton, kTop + rowsAbove * kRow + 14));
+            }
 
             // the one at the left end of the row of icons
             public void ClickFirstIcon() { ClickAt(new Vector2(20, kTop + 0.5f * kRow)); }

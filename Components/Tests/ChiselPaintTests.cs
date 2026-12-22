@@ -193,7 +193,7 @@ namespace Chisel.Components.Tests
             AssertValuesAt(RenderMesh(model), VertexAttribute.TexCoord3, new Vector3(0, 1, 0), new Vector4(0, 0.25f, 0, 0), "changed");
         }
 
-        // A grid of quarter-metre cells on the top: all of its 25 points are vertices, the top is the grid's 32 half cells,
+        // A grid of quarter-meter cells on the top: all of its 25 points are vertices, the top is the grid's 32 half cells,
         // and the sides, which aren't painted, are only split where the top's grid points are on their edge
         [Test]
         public void APaintedSurface_IsSubdividedAtItsGridPointsInsideIt()
@@ -247,7 +247,7 @@ namespace Chisel.Components.Tests
             return count;
         }
 
-        // A grid of quarter-metre cells on the box's top, painted black in its middle only
+        // A grid of quarter-meter cells on the box's top, painted black in its middle only
         static ChiselSurfacePaint PaintMiddle(ChiselBoxComponent box, int top, ChiselPaintAttribute attribute, ChiselPaintComponents components)
         {
             var paint = ChiselSurfacePaint.Create(top, attribute, components, Vector4.one,
@@ -358,7 +358,7 @@ namespace Chisel.Components.Tests
         // Given a material whose shader takes no paint, as the surface browser or a drop gives it (the surface's material
         // set, the generator marked dirty), a painted surface is no longer cut by its paint
         [Test]
-        public void ASurfaceGivenAMaterialThatTakesNoPaint_IsNoLongerCut()
+        public void ASurfaceWithAMaterialThatSupportsNoPaint_IsNoLongerCut()
         {
             var model = Model();
             var box   = Box(model, Vector3.zero);
@@ -391,7 +391,7 @@ namespace Chisel.Components.Tests
             var mode  = ChiselPaintMode.Color("Color");
             var paint = ChiselPaintBrush.PaintFor(box, top, mode);
             Assert.That(paint, Is.Not.Null);
-            Assert.That(paint.resolution, Is.EqualTo(new Vector2Int(5, 5)), "a metre in quarters: 5 points along each side");
+            Assert.That(paint.resolution, Is.EqualTo(new Vector2Int(5, 5)), "a meter in quarters: 5 points along each side");
             Assert.That(paint.cellU.magnitude, Is.EqualTo(0.25f).Within(1e-5f));
             Assert.That(Mathf.Abs(Vector3.Dot(Vector3.Cross(paint.cellU, paint.cellV).normalized, Vector3.up)), Is.EqualTo(1).Within(1e-5f), "in the top's plane");
             Assert.That(box.GetSurfacePaint(top, ChiselPaintAttribute.Color), Is.SameAs(paint));
@@ -438,7 +438,7 @@ namespace Chisel.Components.Tests
             var paint = ChiselPaintBrush.PaintFor(box, top, mode);
             paint[2, 2] = new Vector4(1, 0, 0, 0);
             ChiselPaintBrush.Dab(paint, mode, ChiselPaintOperation.Smooth, Vector4.zero, new Vector3(0.5f, 1, 0.5f), 2, 1, 1);
-            Assert.That(paint[2, 2].x, Is.EqualTo(1f / 9).Within(1e-5f), "the average of it and its 8 neighbours");
+            Assert.That(paint[2, 2].x, Is.EqualTo(1f / 9).Within(1e-5f), "the average of it and its 8 neighbors");
             Assert.That(paint[1, 1].x, Is.EqualTo(1f / 9).Within(1e-5f));
         }
 
@@ -492,7 +492,7 @@ namespace Chisel.Components.Tests
         // Paint under a shader that doesn't take it (its profile gone, or another material) is kept, but neither drawn nor
         // subdividing the surface; it comes back with a shader that does
         [Test]
-        public void PaintUnderAShaderWithoutAProfile_IsKeptButNotDrawn()
+        public void PaintUnderAShaderWithoutAProfile_IsPreservedButNotDrawn()
         {
             var model = Model();
             var box   = Box(model, Vector3.zero);
@@ -919,7 +919,7 @@ namespace Chisel.Components.Tests
         // Painting with a profile from the project's paint settings, a dab at a time the way the paint tool does: every
         // dab is drawn, and a rebuild keeps what was painted
         [Test]
-        public void DabsWithTheProjectsProfile_AreDrawnOneAfterAnother_AndKeptByARebuild()
+        public void DabsWithTheProjectsProfile_AreDrawnOneAfterAnother_AndPreservedByARebuild()
         {
             ChiselPaintProfiles.Unregister(profile);
             var previous = ChiselPaintSettings.Project;

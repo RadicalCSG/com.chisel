@@ -129,7 +129,7 @@ namespace Chisel.Core
 		public HotspotSectionInput     sectionInput;
 		// What hotspot mapping chose for the surface (the diagnostic view)
 		public HotspotSurfaceInfo      hotspot;
-		// What matching it again together with its coplanar neighbours takes (HotspotGroups)
+		// What matching it again together with its coplanar neighbors takes (HotspotGroups)
 		public HotspotSurfaceSource    hotspotSource;
 
 		// What the surface is, as opposed to its triangles and vertices

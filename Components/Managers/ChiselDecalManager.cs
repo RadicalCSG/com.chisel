@@ -35,7 +35,7 @@ namespace Chisel.Components
         static readonly HashSet<ChiselDecalBaseComponent> s_ChangedDecals = new();
         // the states of the decals this update found changed or moved; one can be in it more than once
         static readonly List<DecalState> s_ChangedStates = new();
-        // an update that failed may have lost what it found changed: the next one gives all decals
+        // an update that failed may have lost what it found changed: the next one applies all decals
         static bool s_Unfinished;
         // how many times the last update described a decal, for the tests
         internal static int DescribedCount { get; private set; }
@@ -44,7 +44,7 @@ namespace Chisel.Components
         // the decals that draw nothing as they're set (ChiselDecalBaseComponent.DrawsNothing), found again whenever a
         // decal changes
         static readonly List<ChiselDecalBaseComponent> s_DrawingNothing = new();
-        // ChiselDecalStore.Version when the trees' decal counts were last compared with what was given them
+        // ChiselDecalStore.Version when the trees' decal counts were last compared with what was applied to them
         static int s_SeenDecalsVersion = -1;
 
         // The decal states split by how a move is found, made again whenever s_DecalStates changes (SplitStates):
@@ -129,13 +129,13 @@ namespace Chisel.Components
             // CSGTree.StructureVersion, and the tree's number of updates, when its brushes were last compared
             public ulong structureVersion;
             public int   updateCount;
-            // what the tree was given, when given is set
+            // what was applied to the tree, when applied is set
             public List<ChiselDecalInstance> decals = new();
             public List<ChiselDecalTarget>   targets = new();
             public List<float2>              outlines = new();
-            public bool given;
-            // whether it was given the lists before these
-            public bool previousGiven;
+            public bool applied;
+            // whether the lists before these were applied
+            public bool previousApplied;
             // the lists before these, to compare with while they are made again
             public List<ChiselDecalInstance> previous = new();
             public List<ChiselDecalTarget>   previousTargets = new();
@@ -151,8 +151,8 @@ namespace Chisel.Components
                 decals.Clear();
                 targets.Clear();
                 outlines.Clear();
-                previousGiven = given;
-                given = false;
+                previousApplied = applied;
+                applied = false;
             }
         }
 
@@ -356,7 +356,7 @@ namespace Chisel.Components
                     if (state.tree != model.Node || (countsMayDiffer && state.tree.GetDecalCount() != state.decals.Count))
                     {
                         state.tree = model.Node;
-                        state.given = false;
+                        state.applied = false;
                         s_Dirty = true;
                     }
                     var worldToLocal = model.transform.worldToLocalMatrix;
@@ -479,7 +479,7 @@ namespace Chisel.Components
             }
         }
 
-        // Every decal of every model described again, and given to the models' trees that don't have them like that
+        // Every decal of every model described again, and applied to the models' trees that don't have them like that
         static void ApplyAllDecals()
         {
             foreach (var model in s_ModelList)
@@ -515,10 +515,10 @@ namespace Chisel.Components
             foreach (var model in s_ModelList)
             {
                 var state = s_Models[model];
-                if (!s_Dirty && state.previousGiven && Same(state.decals, state.previous) &&
+                if (!s_Dirty && state.previousApplied && Same(state.decals, state.previous) &&
                     Same(state.targets, state.previousTargets) && Same(state.outlines, state.previousOutlines))
                 {
-                    state.given = true;
+                    state.applied = true;
                     continue;
                 }
                 var decals   = new NativeArray<ChiselDecalInstance>(state.decals.Count, Allocator.Temp);
@@ -543,18 +543,18 @@ namespace Chisel.Components
                     targets.Dispose();
                     outlines.Dispose();
                 }
-                state.given = true;
+                state.applied = true;
             }
         }
 
-        // Only the decals of s_ChangedStates described again, and given to the trees that have them. False when that isn't
-        // enough (a decal has more or fewer instances than it had, or is on other surfaces): then all have to be given
+        // Only the decals of s_ChangedStates described again, and applied to the trees that have them. False when that isn't
+        // enough (a decal has more or fewer instances than it had, or is on other surfaces): then all have to be applied
         static bool ApplyChangedDecals()
         {
             foreach (var model in s_ModelList)
             {
                 var state = s_Models[model];
-                if (!state.given)
+                if (!state.applied)
                     return false;
                 state.changed.Clear();
             }
@@ -595,7 +595,7 @@ namespace Chisel.Components
                     decals[i]    = decal;
                     sequences[i] = state.changed[i];
                 }
-                state.given = ChiselDecalStore.UpdateDecals(state.tree, sequences, decals, outlines);
+                state.applied = ChiselDecalStore.UpdateDecals(state.tree, sequences, decals, outlines);
             }
             finally
             {
@@ -603,7 +603,7 @@ namespace Chisel.Components
                 sequences.Dispose();
                 outlines.Dispose();
             }
-            return state.given;
+            return state.applied;
         }
 
         // A decal's instances replaced in the lists of the models that have it, and noted as changed there
@@ -649,14 +649,14 @@ namespace Chisel.Components
                         float2 point = decalState.corners[p];
                         if (math.all(point == state.outlines[decal.outlineStart + p]))
                             continue;
-                        state.given = false;
+                        state.applied = false;
                         state.outlines[decal.outlineStart + p] = point;
                         changed = true;
                     }
                     if (!changed)
                         continue;
                     // until its tree has them
-                    state.given = false;
+                    state.applied = false;
                     state.decals[index] = decal;
                     state.changed.Add(index);
                 }

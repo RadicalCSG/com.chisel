@@ -59,7 +59,7 @@ namespace Chisel.Components
         public bool NumberSurfacesByFaces(System.Func<ChiselSurface> newSurface)
         {
             var outline = definition.BrushOutline;
-            if (definition.IsGivenAsPlanes || outline?.polygons == null || surfaceArray == null)
+            if (definition.HasInputPlanes || outline?.polygons == null || surfaceArray == null)
                 return false;
             var surfaces = surfaceArray.surfaces ?? System.Array.Empty<ChiselSurface>();
             var polygons = outline.polygons;

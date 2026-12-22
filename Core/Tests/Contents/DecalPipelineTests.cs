@@ -394,8 +394,8 @@ namespace Chisel.Core.Tests
         {
             // A thin wall. The decal box reaches through it, and its center is in front of the wall.
             var scene = new ContentsScene().Add(Box("wall", new float3(-2, -2, -0.1f), new float3(2, 2, 0.1f)));
-            var towardsWall = quaternion.LookRotation(new float3(0, 0, -1), new float3(0, 1, 0));
-            using var harness = BuildAndUpdate(scene, Decal(1, new float3(0, 0, 0.3f), towardsWall, new float3(1, 1, 1), transparent: false, maxAngle: maxAngle));
+            var towardWall = quaternion.LookRotation(new float3(0, 0, -1), new float3(0, 1, 0));
+            using var harness = BuildAndUpdate(scene, Decal(1, new float3(0, 0, 0.3f), towardWall, new float3(1, 1, 1), transparent: false, maxAngle: maxAngle));
 
             var back = maxAngle > 90 ? 1.0 : 0.0;
             Assert.That(AreaOf(harness, kDecalMaterial, new float3(0, 0, 1)), Is.EqualTo(1.0).Within(kAreaTolerance), "the front takes the decal");
@@ -403,7 +403,7 @@ namespace Chisel.Core.Tests
             Assert.That(SurfaceArea(harness, new float3(0, 0, -1)), Is.EqualTo(16.0 - back).Within(kAreaTolerance), "what is left of the back");
         }
 
-        // A transparent decal on a floor up to a step: its corners at the step are a millimetre above the step's own
+        // A transparent decal on a floor up to a step: its corners at the step are a millimeter above the step's own
         // corners, and stay there (snapped onto them, it lies in the floor, which hides it)
         [Test]
         public void TransparentDecal_UpToAStep_StaysLifted()
@@ -494,7 +494,7 @@ namespace Chisel.Core.Tests
 
         // Of one order, the decal given last is on top, whatever their ids
         [Test]
-        public void OpaqueDecalsOfOneOrder_StackAsTheyAreGiven()
+        public void OpaqueDecalsOfOneOrder_StackInListOrder()
         {
             var scene = new ContentsScene().Add(Box("floor", new float3(-2, -1, -2), new float3(2, 0, 2)));
             var high = Decal(2, new float3(0, 0, 0), kDown, new float3(1, 1, 0.5f), transparent: false, material: kDecalMaterial);
@@ -744,7 +744,7 @@ namespace Chisel.Core.Tests
         [Test]
         public void TargetingOneSurface_LeavesTheBrushsOtherSurfacesAlone()
         {
-            // The decal box hangs over the block's top front edge, so it reaches a quarter of a square metre of both
+            // The decal box hangs over the block's top front edge, so it reaches a quarter of a square meter of both
             var scene = new ContentsScene().Add(Box("block", new float3(-1, -1, -1), new float3(1, 1, 1), 201));
             var decal = Decal(1, new float3(0, 1.25f, 1.25f), kDown, new float3(1, 1, 1), transparent: true);
 
