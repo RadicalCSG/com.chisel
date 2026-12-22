@@ -106,11 +106,12 @@ namespace Chisel.Editors
     {
         public const string id          = nameof(ChiselGlobalToolbar) + "/" + nameof(RebuildAllButton);
         public const string kTooltip    = "Rebuild everything: clears all of Chisel's caches and builds every model in the open scenes again";
-        
+        // Unity's own Refresh icon; the editor picks the skin's file
+        const string kIconName          = "Refresh";
 
-        public RebuildAllButton() 
+        public RebuildAllButton()
         {
-            ChiselToolbarUtility.SetupToolbarElement(this, ChiselIcon.Rebuild, kTooltip);
+            ChiselToolbarUtility.SetupToolbarElement(this, EditorGUIUtility.IconContent(kIconName).image as Texture2D, kTooltip);
             this.clicked += OnClicked;
         }
 
