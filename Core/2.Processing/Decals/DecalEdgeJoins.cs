@@ -239,24 +239,48 @@ namespace Chisel.Core
         }
 
         // Whether a transparent decal is drawn on both sides of a join
-        public static bool Crosses(in DecalVolume volume, NativeArray<DecalPlanes> parts, NativeArray<ChiselDecalTarget> targets, in DecalEdgeJoin join)
+        public static bool Crosses(in DecalVolume volume, NativeArray<DecalWall> walls, NativeArray<ChiselDecalTarget> targets, in DecalEdgeJoin join)
         {
             if (volume.GetDestinationFlags(join.flags) == SurfaceDestinationFlags.None || !volume.Accepts(join.normal, join.point) ||
                 !volume.Targets(targets, join.brushEntityID, join.surfaceIndex))
                 return false;
+            if (!Crosses(volume.planes, join, out var from, out var to))
+                return false;
             if (!volume.IsPolygon)
-                return Crosses(volume.planes, join);
-            for (int p = 0; p < volume.partCount; p++)
+                return true;
+
+            // a polygon covers the join between the places where it crosses the edges round its shape: one of those
+            // stretches has to be covered just inside the edge too
+            var shape  = walls.GetSubArray(volume.wallStart, volume.wallCount);
+            var places = new NativeList<double>(8, Allocator.Temp);
+            places.Add(from);
+            places.Add(to);
+            for (int w = 0; w < shape.Length; w++)
             {
-                if (Crosses(parts[volume.partStart + p], join))
-                    return true;
+                double a = shape[w].Distance(join.start), b = shape[w].Distance(join.end);
+                if ((a < 0) == (b < 0))
+                    continue;
+                var t     = a / (a - b);
+                var along = shape[w].Along(math.lerp(join.start, join.end, t));
+                if (t > from && t < to && along >= 0 && along <= shape[w].length)
+                    places.Add(t);
             }
-            return false;
+            places.Sort();
+            var crosses = false;
+            for (int i = 0; i + 1 < places.Length && !crosses; i++)
+            {
+                var middle = math.lerp(join.start, join.end, (places[i] + places[i + 1]) * 0.5);
+                crosses = DecalWalls.Cover(shape, volume.treeToDecal, middle) && DecalWalls.Cover(shape, volume.treeToDecal, middle + join.inward * kReach);
+            }
+            places.Dispose();
+            return crosses;
         }
 
-        static bool Crosses(in DecalPlanes planes, in DecalEdgeJoin join)
+        // from, to: the stretch of the join in the volume's box
+        static bool Crosses(in DecalPlanes planes, in DecalEdgeJoin join, out double from, out double to)
         {
-            double from = 0, to = 1;
+            from = 0;
+            to   = 1;
             for (int i = 0; i < DecalPlanes.kCount; i++)
             {
                 var plane = planes[i];

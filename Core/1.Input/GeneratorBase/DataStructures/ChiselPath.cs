@@ -352,14 +352,10 @@ namespace Chisel.Core
         public void CycleTangentMode(int index)
         {
             var isEnd = !HasSegmentIn(index) || !HasSegmentOut(index);
-            var mode = segments[index].tangentMode switch
-            {
-                ChiselPathTangentMode.Linear => isEnd ? ChiselPathTangentMode.Broken : ChiselPathTangentMode.Mirrored,
-                ChiselPathTangentMode.Broken => ChiselPathTangentMode.Linear,
-                _                            => isEnd ? ChiselPathTangentMode.Linear : ChiselPathTangentMode.Broken
-            };
-            SetTangentMode(index, mode);
+            SetTangentMode(index, ChiselPointTypeCycle.Next(segments[index].tangentMode, isEnd, ChiselPathTangentMode.Broken, kClickedModes));
         }
+
+        static readonly ChiselPathTangentMode[] kClickedModes = { ChiselPathTangentMode.Linear, ChiselPathTangentMode.Mirrored, ChiselPathTangentMode.Broken };
 
         /// <summary>Where a point added at an end (from), dragged to position, goes: only forward, the way the end faces
         /// (direction), so dragged back it stops on the end</summary>

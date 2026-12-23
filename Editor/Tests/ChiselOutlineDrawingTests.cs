@@ -65,6 +65,28 @@ namespace Chisel.Editors.Tests
             AssertFills(drawn, new Bounds(new Vector3(1, 2, 1.5f), new Vector3(2, 4, 3)));
         }
 
+        [Test]
+        public void AShapesHole_IsNotJoinedToItsOutside()
+        {
+            static CurveControlPoint2D[] Square(float half) => new[] { new CurveControlPoint2D(-half, -half), new CurveControlPoint2D(half, -half), new CurveControlPoint2D(half, half), new CurveControlPoint2D(-half, half) };
+            static float Out(Vector3 point) => Mathf.Max(Mathf.Abs(point.x), Mathf.Abs(point.z));
+            var shape = new Curve2D(Square(2)).WithOutline(Square(1), ShapeOperation.Subtractive);
+            var drawn = new FakeChiselHandles();
+            InASceneView(() => HandleRendering.RenderShape(drawn, shape, 4));
+            AssertIsOutline(drawn, 3 * 8);
+            Assert.That(drawn.outlines.FindAll(line => Out(line.from) != Out(line.to)), Is.Empty);
+        }
+
+        [Test]
+        public void ASymmetricShape_IsDrawnWithItsMirrorImage()
+        {
+            var shape = new Curve2D(new CurveControlPoint2D(1, 0), new CurveControlPoint2D(2, 0), new CurveControlPoint2D(2, 3)).WithSymmetry(0, ShapeSymmetry.Horizontal);
+            var drawn = new FakeChiselHandles();
+            InASceneView(() => HandleRendering.RenderShape(drawn, shape, 4));
+            AssertIsOutline(drawn, 2 * 3 * 3);
+            AssertFills(drawn, new Bounds(new Vector3(0, 2, 1.5f), new Vector3(4, 4, 3)));
+        }
+
         static FakeChiselHandles Draw(IChiselHandle handle)
         {
             var drawn = new FakeChiselHandles();

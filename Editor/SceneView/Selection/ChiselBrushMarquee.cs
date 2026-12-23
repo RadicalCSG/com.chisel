@@ -18,9 +18,6 @@ namespace Chisel.Editors
     {
         static readonly int kMarqueeHash = "ChiselBrushMarquee".GetHashCode();
 
-        // further than this from where the mouse was pressed, it is a drag rather than a click
-        internal const float kDragThreshold = 6;
-
         static int           s_ControlID;
         static Vector2       s_Start;
         static Vector2       s_Current;
@@ -118,7 +115,7 @@ namespace Chisel.Editors
                         break;
                     s_Current = evt.mousePosition;
                     evt.Use();
-                    if (s_Dragged || (s_Current - s_Start).magnitude <= kDragThreshold)
+                    if (s_Dragged || (s_Current - s_Start).magnitude <= SceneHandleUtility.kDragThreshold)
                         break;
                     s_Dragged = true;
                     return true;

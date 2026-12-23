@@ -223,6 +223,7 @@ namespace Chisel.Core
         public override bool Validate()
         {
             shape ??= DefaultShape;
+            shape.Validate();
             return base.Validate();
         }
 
@@ -230,14 +231,14 @@ namespace Chisel.Core
         public override bool IsSurfaceUsed(int index)
         {
             var closed = shape == null || shape.closed;
-            var points = shape?.controlPoints?.Length ?? 0;
+            var points = shape?.controlPoints == null ? 0 : shape.OutlineEnd(0);
             return settings.IsSurfaceUsed(index, closed, haveCorners: closed ? points >= 2 : points >= 3);
         }
 
         const Allocator defaultAllocator = Allocator.TempJob;
         public override ChiselPathedStairs GetBranchGenerator()
         {
-            settings.curveBlob = ChiselCurve2DBlob.Convert(shape, defaultAllocator);
+            settings.curveBlob = ChiselCurve2DBlob.Convert(shape, defaultAllocator, firstOutlineOnly: true);
             settings.closed = shape.closed;
             return base.GetBranchGenerator();
         }
@@ -269,7 +270,7 @@ namespace Chisel.Core
             {
                 this.floor = floor;
                 closed     = shape.closed;
-                using var curveBlob    = ChiselCurve2DBlob.Convert(shape, Allocator.Temp);
+                using var curveBlob    = ChiselCurve2DBlob.Convert(shape, Allocator.Temp, firstOutlineOnly: true);
                 using var pathVertices = ChiselPathedStairs.GetPathPoints(ref curveBlob.Value, Allocator.Temp);
                 points         = new Vector2[pathVertices.Length];
                 isControlPoint = new bool[pathVertices.Length];
@@ -517,8 +518,9 @@ namespace Chisel.Core
                 var center = new Vector3(0, math.min(bounds.Min.y, bounds.Max.y), 0);
                 if (shape == null || shape.controlPoints == null || shape.controlPoints.Length == 0)
                     return center;
-                foreach (var point in shape.controlPoints)
-                    center += new Vector3(point.position.x, 0, point.position.y) / shape.controlPoints.Length;
+                var count = shape.OutlineEnd(0);
+                for (int i = 0; i < count; i++)
+                    center += new Vector3(shape.controlPoints[i].position.x, 0, shape.controlPoints[i].position.y) / count;
                 return center;
             }
         }

@@ -174,10 +174,7 @@ namespace Chisel.Core.Tests
 			var decal = Decal(1, new float3(1, 1, 0));
 			decal.settings.projection = ChiselDecalProjection.Polygon;
 			decal.settings.surfaceUVs = surfaceUVs;
-			decal.outlineCount        = outline.Length;
-			using var decals   = new NativeArray<ChiselDecalInstance>(new[] { decal }, Allocator.Temp);
-			using var outlines = new NativeArray<float2>(outline, Allocator.Temp);
-			tree.SetDecals(decals, default, outlines);
+			DecalShapes.Set(tree, decal, DecalShapes.Shape(outline));
 		}
 
 		[Test]

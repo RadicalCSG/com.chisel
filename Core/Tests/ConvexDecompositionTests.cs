@@ -717,7 +717,8 @@ namespace Chisel.Core.Tests
             controlPoints[3].tangent2 = new UnityEngine.Vector2(1.5f, 0);
             using var curve = Curve(new Curve2D(controlPoints));
             using var outline = new NativeList<SegmentVertex>(Allocator.Temp);
-            curve.blob.Value.AddPathVertices(curveSegments, outline);
+            using var outlineEnds = new NativeList<int>(Allocator.Temp);
+            curve.blob.Value.AddPathVertices(curveSegments, outline, outlineEnds);
             Assert.That(curve.blob.Value.ConvexPartition(curveSegments, out var vertices, out var ends, Allocator.Temp), Is.True);
             try
             {

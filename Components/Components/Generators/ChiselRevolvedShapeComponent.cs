@@ -18,8 +18,17 @@ namespace Chisel.Components
         public Curve2D Shape
         {
             get { return definition.shape; }
-            set { if (value == definition.shape) return; definition.shape = value; OnValidateState(); }
+            set { if (value == definition.shape) return; ChiselSharedData.SetShape(this, value); OnValidateState(); }
         }
+
+        // a shared shape this one takes its shape from, null for its own
+        [SerializeField, HideInInspector] Object sharedShape;
+        public Object SharedShape
+        {
+            get { return sharedShape; }
+            set { var shared = value is IChiselSharedShape ? value : null; if (shared == sharedShape) return; sharedShape = shared; OnValidateState(); }
+        }
+        ref Curve2D IChiselUsesShape.ShapeStorage => ref definition.shape;
 
         // how many parts each curved span of its shape is made of
         public int CurveSegments
@@ -49,6 +58,9 @@ namespace Chisel.Components
 
         // after the two ends
         public int FirstSideSurface => 2;
+
+        [SerializeField, HideInInspector] int[] sideIDs;
+        int[] IChiselShapeSides.SideIDs { get => sideIDs; set => sideIDs = value; }
         #endregion
     }
 }

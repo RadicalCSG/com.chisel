@@ -164,16 +164,15 @@ namespace Chisel.Components
 
         /// <summary>
         /// A polygon decal as its surface has it now: its frame laid on the surface's plane (world space, Z into the surface
-        /// from the side the decal is on), and its corners in that frame's XY, the anchored ones where their edges are now.
-        /// False when it has no surface to be on: then it is where its transform and outline put it.
+        /// from the side the decal is on), and the points of its shape in that frame's XY, the anchored ones where their edges
+        /// are now. False when it has no surface to be on: then it is where its transform and shape put it.
         /// </summary>
         public static bool Resolve(ChiselPolygonDecalComponent decal, out Matrix4x4 frame, List<Vector2> corners)
         {
             frame = decal.transform.localToWorldMatrix;
             corners.Clear();
-            var polygon = decal.Polygon;
-            foreach (var corner in polygon)
-                corners.Add(corner);
+            foreach (var point in decal.StoredShape.controlPoints)
+                corners.Add(point.position);
             var outline = new List<Vector3>();
             if (!decal.TryGetSurface(out var surface) ||
                 !SurfaceOutline(surface.brush, surface.surfaceIndex, outline, out var plane))
@@ -196,6 +195,44 @@ namespace Chisel.Components
                 corners[i] = toFrame.MultiplyPoint3x4(PositionOf(outline, anchor));
             }
             return true;
+        }
+
+        static readonly List<Vector2> s_Corners = new();
+
+        /// <summary>A polygon decal's shape as its surface has it now, in the XY of its frame laid on the surface</summary>
+        public static bool Resolve(ChiselPolygonDecalComponent decal, out Matrix4x4 frame, out Curve2D shape)
+        {
+            var onSurface = Resolve(decal, out frame, s_Corners);
+            shape = WithPositions(decal.StoredShape, s_Corners);
+            return onSurface;
+        }
+
+        /// <summary>A polygon decal's shape in the XY plane of its own transform, where its surface has it now</summary>
+        internal static Curve2D ShapeOf(ChiselPolygonDecalComponent decal)
+        {
+            var stored = decal.StoredShape;
+            if (!Resolve(decal, out var frame, s_Corners))
+                return stored;
+            // only the points that are held on an edge can be elsewhere
+            var toDecal = decal.transform.worldToLocalMatrix * frame;
+            for (int i = 0; i < s_Corners.Count; i++)
+                s_Corners[i] = decal.AnchorOf(i).IsAnchored ? (Vector2)toDecal.MultiplyPoint3x4(s_Corners[i]) : stored.controlPoints[i].position;
+            return WithPositions(stored, s_Corners);
+        }
+
+        // Another place for each of its points, whose tangents go along: the same shape when they are all where they were
+        internal static Curve2D WithPositions(Curve2D shape, List<Vector2> positions)
+        {
+            CurveControlPoint2D[] points = null;
+            for (int i = 0; i < positions.Count; i++)
+            {
+                // not ==, which takes places near each other as the same
+                if (shape.controlPoints[i].position.Equals(positions[i]))
+                    continue;
+                points ??= (CurveControlPoint2D[])shape.controlPoints.Clone();
+                points[i].position = positions[i];
+            }
+            return points == null ? shape : shape.WithPoints(points);
         }
     }
 }

@@ -91,7 +91,7 @@ namespace Chisel.Editors
         {
             var count = values.Length;
             names ??= count == 3 ? kXYZ : kXY;
-            var numbers = NumbersRect(position, label, count);
+            var numbers = NumbersRect(position, label);
             var wasMixed = EditorGUI.showMixedValue;
             EditorGUI.showMixedValue = mixed;
             EditorGUI.BeginChangeCheck();
@@ -107,17 +107,38 @@ namespace Chisel.Editors
             return changed;
         }
 
-        /// <summary>The part of a vector's numbers rect that two numbers take, as wide as two of three, so a vector of
-        /// two lines up with the vectors of three on the rows around it</summary>
-        internal static Rect TwoOfThree(Rect numbers)
+        /// <summary>The numbers in values after label, as <see cref="Numbers(Rect, GUIContent, GUIContent[], float[], ChiselValueKind?, bool)"/>
+        /// draws them, each shown mixed by itself when mixed says so, as Unity shows a vector of several objects; changed
+        /// tells which were edited, true when one was</summary>
+        internal static bool Numbers(Rect position, GUIContent label, GUIContent[] names, float[] values, ChiselValueKind? kind, bool[] mixed, bool[] changed)
         {
-            numbers.xMax -= (numbers.width - 2 * kSpacing) / 3 + kSpacing;
-            return numbers;
+            var count   = values.Length;
+            var numbers = NumbersRect(position, label);
+            var width   = (numbers.width - (count - 1) * kSpacing) / count;
+            var any     = false;
+            // numbers has the indent already
+            var indent  = EditorGUI.indentLevel;
+            EditorGUI.indentLevel = 0;
+            for (int i = 0; i < count; i++)
+            {
+                s_OneName[0]  = (names ?? (count == 3 ? kXYZ : kXY))[i];
+                s_OneValue[0] = values[i];
+                changed[i]    = Numbers(new Rect(numbers.x + i * (width + kSpacing), numbers.y, width, numbers.height), GUIContent.none, s_OneName, s_OneValue, kind, mixed[i]);
+                if (!changed[i])
+                    continue;
+                values[i] = s_OneValue[0];
+                any       = true;
+            }
+            EditorGUI.indentLevel = indent;
+            return any;
         }
 
+        static readonly GUIContent[] s_OneName  = new GUIContent[1];
+        static readonly float[]      s_OneValue = new float[1];
+
         // Where the numbers go, laid out as Unity lays out its own vector fields: after the label in wide mode, otherwise
-        // on the line below it, indented; two numbers as wide as two of three, so they line up with vectors of three
-        static Rect NumbersRect(Rect position, GUIContent label, int count)
+        // on the line below it, indented. Two numbers fill the row as three do, with no empty space after them
+        static Rect NumbersRect(Rect position, GUIContent label)
         {
             Rect numbers;
             if (!ChiselGUIUtility.LabelHasContent(label))
@@ -129,8 +150,6 @@ namespace Chisel.Editors
                 if (EditorGUIUtility.wideMode)
                 {
                     numbers = EditorGUI.PrefixLabel(position, id, label);
-                    if (count == 2)
-                        numbers = TwoOfThree(numbers);
                 } else
                 {
                     var labelRect = EditorGUI.IndentedRect(new Rect(position.x, position.y, position.width, EditorGUIUtility.singleLineHeight));

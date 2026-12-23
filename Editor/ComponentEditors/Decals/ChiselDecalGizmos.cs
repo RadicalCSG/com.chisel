@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Chisel.Editors
 {
-    // A selected decal's gizmo, in the Decal Handles color: its volume, or for a polygon decal its outline where its
+    // A selected decal's gizmo, in the Decal Handles color: its volume, or for a polygon decal its shape where its
     // surface has it now. Only when selected: an imported map has thousands of decals. A trim decal's box means nothing:
     // its editor draws its outline instead
     static class ChiselDecalGizmos
@@ -22,19 +22,19 @@ namespace Chisel.Editors
         [DrawGizmo(GizmoType.Selected | GizmoType.Active)]
         static void DrawPolygon(ChiselPolygonDecalComponent decal, GizmoType gizmoType)
         {
-            var corners = new List<Vector2>(decal.Polygon.Count);
-            ChiselSurfaceShapes.Resolve(decal, out var frame, corners);
+            ChiselSurfaceShapes.Resolve(decal, out var frame, out var shape);
+            ChiselPolygonDecalLines.Get(shape, s_Lines);
             Gizmos.color  = ChiselColors.DecalHandles.Value;
             Gizmos.matrix = frame;
-            for (int i = 0; i < corners.Count; i++)
-                Gizmos.DrawLine(corners[i], corners[(i + 1) % corners.Count]);
+            foreach (var line in s_Lines)
+                Gizmos.DrawLineStrip(line, looped: false);
             Gizmos.matrix = Matrix4x4.identity;
         }
 
         // the smallest a decal without a size is drawn, so it can be found
         const float kMinimumDrawnSize = 0.1f;
 
-        static readonly List<Vector2> s_Corners = new();
+        static readonly List<Vector3[]> s_Lines = new();
         static readonly Vector3[]     s_VolumeCorners = new Vector3[8];
 
         // The decals that draw nothing (ChiselDecalManager.DecalsDrawingNothing), selected or not, in the Problem Outline
@@ -53,15 +53,19 @@ namespace Chisel.Editors
                 {
                     case ChiselPolygonDecalComponent polygonDecal:
                     {
-                        ChiselSurfaceShapes.Resolve(polygonDecal, out var frame, s_Corners);
+                        ChiselSurfaceShapes.Resolve(polygonDecal, out var frame, out var shape);
                         using var scope = new Handles.DrawingScope(color, frame);
-                        if (s_Corners.Count < 2)
+                        if (shape.controlPoints.Length < 2)
                         {
-                            Handles.DrawWireCube(s_Corners.Count == 1 ? s_Corners[0] : Vector2.zero, Vector3.one * kMinimumDrawnSize);
+                            Handles.DrawWireCube(shape.controlPoints.Length == 1 ? shape.controlPoints[0].position : Vector2.zero, Vector3.one * kMinimumDrawnSize);
                             break;
                         }
-                        for (int i = 0; i < s_Corners.Count; i++)
-                            Handles.DrawLine(s_Corners[i], s_Corners[(i + 1) % s_Corners.Count]);
+                        ChiselPolygonDecalLines.Get(shape, s_Lines);
+                        foreach (var line in s_Lines)
+                        {
+                            for (int i = 0; i + 1 < line.Length; i++)
+                                Handles.DrawLine(line[i], line[i + 1]);
+                        }
                         break;
                     }
                     case ChiselDecalComponent trim when trim.Shape == ChiselDecalShape.Trim:

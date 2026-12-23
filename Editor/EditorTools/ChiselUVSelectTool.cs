@@ -73,7 +73,7 @@ namespace Chisel.Editors
                         return Step.None;
                     s_Current = evt.mousePosition;
                     evt.Use();
-                    if (!s_Dragged && (s_Current - s_Start).magnitude <= ChiselBrushMarquee.kDragThreshold)
+                    if (!s_Dragged && (s_Current - s_Start).magnitude <= SceneHandleUtility.kDragThreshold)
                         return Step.None;
                     s_Dragged = true;
                     return Step.Dragged;

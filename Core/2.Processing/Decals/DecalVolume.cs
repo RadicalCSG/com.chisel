@@ -59,6 +59,47 @@ namespace Chisel.Core
         }
     }
 
+    // A side of what a polygon decal covers, in tree space: the strip through one of the edges round it (ChiselDecalOutline)
+    // along the decal's direction, between its near and far planes
+    internal struct DecalWall
+    {
+        // Through the edge, along the decal's direction; its unit normal points to what is covered
+        public double4 plane;
+        // How far along the edge a point is, from where the edge starts: dot(along.xyz, p) + along.w, measured across the
+        // decal's direction
+        public double4 along;
+        // How far along it the edge ends
+        public double  length;
+        // The edge in the decal's XY plane
+        public float2  from, to;
+        // Which of the decal's corners it starts and ends at: walls that meet do so at a corner both have
+        public int     fromCorner, toCorner;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly double Distance(double3 point) => math.dot(plane.xyz, point) + plane.w;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly double Along(double3 point) => math.dot(along.xyz, point) + along.w;
+    }
+
+    internal static class DecalWalls
+    {
+        /// <summary>Whether what a polygon decal covers is under a point, along the decal's direction: a line from it
+        /// crosses the edges round the shape an odd number of times. walls: the decal's own.</summary>
+        public static bool Cover(NativeArray<DecalWall> walls, in double4x4 treeToDecal, double3 point)
+        {
+            var at     = math.mul(treeToDecal, new double4(point, 1)).xy;
+            var inside = false;
+            for (int w = 0; w < walls.Length; w++)
+            {
+                double2 from = walls[w].from, to = walls[w].to;
+                if ((from.y > at.y) != (to.y > at.y) && at.x < from.x + (to.x - from.x) * ((at.y - from.y) / (to.y - from.y)))
+                    inside = !inside;
+            }
+            return inside;
+        }
+    }
+
     // A decal made ready for the update: its volume and projection in tree space. Built when the decal is given or
     // changes (ChiselDecalStore), read by GenerateSurfaceTrianglesJob.
     internal struct DecalVolume
@@ -113,14 +154,16 @@ namespace Chisel.Core
         public int                      targetStart;
         public int                      targetCount;
 
-        // A polygon decal's convex parts, in the update's part array; planes is then the box round its outline
-        public int                      partStart;
-        public int                      partCount;
+        // A polygon decal's walls, in the update's wall array, and how many corners they meet at; planes is then the box
+        // round them
+        public int                      wallStart;
+        public int                      wallCount;
+        public int                      cornerCount;
 
         public readonly bool IsPolygon
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get { return partCount > 0; }
+            get { return wallCount > 0; }
         }
 
         public readonly bool IsTransparent
@@ -175,8 +218,9 @@ namespace Chisel.Core
             return TryCreate(instance, default, default, out volume);
         }
 
-        // A polygon decal's outline is given separately, and its convex parts are added to parts (partStart, partCount)
-        public static bool TryCreate(in ChiselDecalInstance instance, NativeArray<float2> outline, NativeList<DecalPlanes> parts,
+        // The edges round what a polygon decal covers are given separately (ChiselDecalOutline), and their walls are added
+        // to walls (wallStart, wallCount)
+        public static bool TryCreate(in ChiselDecalInstance instance, NativeArray<float2x2> edges, NativeList<DecalWall> walls,
                                      out DecalVolume volume)
         {
             volume = default;
@@ -188,18 +232,23 @@ namespace Chisel.Core
             var size   = math.abs((double3)settings.size);
             var center = (double3)settings.center;
             var isPolygon = settings.projection == ChiselDecalProjection.Polygon;
-            using var convexParts = new NativeList<int4>(isPolygon ? 4 : 1, Allocator.Temp);
             if (isPolygon)
             {
-                // the box round the outline
-                if (!parts.IsCreated || !ChiselDecalOutline.ConvexParts(outline, convexParts))
+                // the box round its edges
+                if (!walls.IsCreated || !edges.IsCreated || edges.Length == 0)
                     return false;
-                var min = (double2)outline[0];
-                var max = min;
-                for (int i = 1; i < outline.Length; i++)
+                var min = new double2(double.PositiveInfinity);
+                var max = new double2(double.NegativeInfinity);
+                for (int e = 0; e < edges.Length; e++)
                 {
-                    min = math.min(min, outline[i]);
-                    max = math.max(max, outline[i]);
+                    for (int c = 0; c < 2; c++)
+                    {
+                        var corner = edges[e][c];
+                        if (!math.all(math.isfinite(corner)))
+                            return false;
+                        min = math.min(min, corner);
+                        max = math.max(max, corner);
+                    }
                 }
                 center.xy = (min + max) * 0.5;
                 size.xy   = max - min;
@@ -259,29 +308,13 @@ namespace Chisel.Core
             if (!ToTree(planeToTree, local, out var planes))
                 return false;
 
-            // A polygon is cut part by part: each part's sides, inside to the left of each edge (a triangle's fourth
-            // side repeats its third), between the box's near and far planes
-            var partStart = parts.IsCreated ? parts.Length : 0;
-            if (isPolygon)
+            // A polygon has a wall through each of its edges, what it covers to the left of the edge
+            var wallStart   = walls.IsCreated ? walls.Length : 0;
+            var cornerCount = 0;
+            if (isPolygon && !AddWalls(edges, decalToTree, planeToTree, walls, out cornerCount))
             {
-                for (int p = 0; p < convexParts.Length; p++)
-                {
-                    var corners = convexParts[p];
-                    var count   = corners.w < 0 ? 3 : 4;
-                    var side    = local;
-                    for (int c = 0; c < 4; c++)
-                    {
-                        var from = corners[math.min(c, count - 1)];
-                        var to   = corners[(math.min(c, count - 1) + 1) % count];
-                        side[c] = EdgePlane(outline[from], outline[to]);
-                    }
-                    if (!ToTree(planeToTree, side, out var partPlanes))
-                    {
-                        parts.ResizeUninitialized(partStart);
-                        return false;
-                    }
-                    parts.Add(partPlanes);
-                }
+                walls.ResizeUninitialized(wallStart);
+                return false;
             }
 
             // The corners of the near and far faces
@@ -346,12 +379,71 @@ namespace Chisel.Core
                 foldJoin        = JoinPlane(instance.decalToTree, instance.joins.fold,  double3.zero),
                 startJoin       = JoinPlane(instance.decalToTree, instance.joins.start, new double3(center.x - halfSize.x, 0, 0)),
                 endJoin         = JoinPlane(instance.decalToTree, instance.joins.end,   new double3(center.x + halfSize.x, 0, 0)),
-                boundsMin       = (float3)(boundsMin - kPlaneEpsilon),
-                boundsMax       = (float3)(boundsMax + kPlaneEpsilon),
-                partStart       = partStart,
-                partCount       = isPolygon ? convexParts.Length : 0
+                // a polygon takes what is this close to its corners for being on them (DecalShapeCutter)
+                boundsMin       = (float3)(boundsMin - (isPolygon ? OutputMeshCleanup.kJunctionDistance : kPlaneEpsilon)),
+                boundsMax       = (float3)(boundsMax + (isPolygon ? OutputMeshCleanup.kJunctionDistance : kPlaneEpsilon)),
+                wallStart       = wallStart,
+                wallCount       = isPolygon ? edges.Length : 0,
+                cornerCount     = cornerCount
             };
             return true;
+        }
+
+        // The walls of a polygon decal's edges. False when one of them has no length, or no plane in tree space
+        static bool AddWalls(NativeArray<float2x2> edges, double4x4 decalToTree, double4x4 planeToTree, NativeList<DecalWall> walls, out int cornerCount)
+        {
+            cornerCount = 0;
+            var axis = math.normalizesafe(math.mul(decalToTree, new double4(0, 0, 1, 0)).xyz);
+            if (math.all(axis == double3.zero))
+                return false;
+            var cornerOf = new NativeHashMap<float2, int>(edges.Length * 2, Allocator.Temp);
+            try
+            {
+                for (int e = 0; e < edges.Length; e++)
+                {
+                    // -0 is 0: one corner
+                    float2 from = edges[e].c0 + 0.0f, to = edges[e].c1 + 0.0f;
+                    if (math.all(from == to))
+                        return false;
+                    var plane  = math.mul(planeToTree, EdgePlane(from, to));
+                    var length = math.length(plane.xyz);
+                    if (!(length > 1e-12))
+                        return false;
+                    plane /= length;
+                    // along the edge, across the decal's direction
+                    var start     = math.mul(decalToTree, new double4(from, 0, 1)).xyz;
+                    var end       = math.mul(decalToTree, new double4(to, 0, 1)).xyz;
+                    var direction = math.normalizesafe(math.cross(plane.xyz, axis));
+                    var reach     = math.dot(direction, end - start);
+                    if (reach < 0)
+                    {
+                        direction = -direction;
+                        reach     = -reach;
+                    }
+                    if (!(reach > 1e-12))
+                        return false;
+                    if (!cornerOf.TryGetValue(from, out var fromCorner))
+                        cornerOf.Add(from, fromCorner = cornerOf.Count);
+                    if (!cornerOf.TryGetValue(to, out var toCorner))
+                        cornerOf.Add(to, toCorner = cornerOf.Count);
+                    walls.Add(new DecalWall
+                    {
+                        plane      = plane,
+                        along      = new double4(direction, -math.dot(direction, start)),
+                        length     = reach,
+                        from       = from,
+                        to         = to,
+                        fromCorner = fromCorner,
+                        toCorner   = toCorner
+                    });
+                }
+                cornerCount = cornerOf.Count;
+                return true;
+            }
+            finally
+            {
+                cornerOf.Dispose();
+            }
         }
 
         // The plane in tree space through a point of the decal

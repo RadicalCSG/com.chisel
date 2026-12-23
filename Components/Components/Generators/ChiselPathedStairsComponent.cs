@@ -6,7 +6,7 @@ namespace Chisel.Components
     [ExecuteInEditMode, HelpURL(kDocumentationBaseURL + kNodeTypeName + kDocumentationExtension)]
     [DisallowMultipleComponent, AddComponentMenu("Chisel/" + kNodeTypeName)]
     [Icon(kIconBasePath + "pathed_stairs" + kIconExtension)]
-    public sealed class ChiselPathedStairsComponent : ChiselBranchGeneratorComponent<Core.ChiselPathedStairs, ChiselPathedStairsDefinition>
+    public sealed class ChiselPathedStairsComponent : ChiselBranchGeneratorComponent<Core.ChiselPathedStairs, ChiselPathedStairsDefinition>, IChiselUsesShape
     {
         public const string kNodeTypeName = Core.ChiselPathedStairsDefinition.kNodeTypeName;
         public override string ChiselNodeTypeName { get { return kNodeTypeName; } }
@@ -15,8 +15,17 @@ namespace Chisel.Components
         public Curve2D Shape
         {
             get { return definition.shape; }
-            set { if (value == definition.shape) return; definition.shape = value; OnValidateState(); }
+            set { if (value == definition.shape) return; ChiselSharedData.SetShape(this, value); OnValidateState(); }
         }
+
+        // a shared shape this one takes its shape from, null for its own
+        [SerializeField, HideInInspector] Object sharedShape;
+        public Object SharedShape
+        {
+            get { return sharedShape; }
+            set { var shared = value is IChiselSharedShape ? value : null; if (shared == sharedShape) return; sharedShape = shared; OnValidateState(); }
+        }
+        ref Curve2D IChiselUsesShape.ShapeStorage => ref definition.shape;
 
         // how high the stairs are; how wide they are is the path's
         public float Height

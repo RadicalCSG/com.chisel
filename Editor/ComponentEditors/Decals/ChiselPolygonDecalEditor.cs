@@ -18,9 +18,7 @@ namespace Chisel.Editors
         static readonly GUIContent kTargetSurfaceContent = new GUIContent("Surface", "The brush's surface the shape is on, as its surface array numbers them.");
         static readonly GUIContent kDepthContent         = new GUIContent("Depth", "How far the shape reaches either side of its surface, together.");
         static readonly GUIContent kSurfaceUVsContent    = new GUIContent("Surface UVs", "The texture coordinates of the surface it is on instead of its own, so its material lines up with the surface's texturing.");
-        static readonly GUIContent kExtrudeHeightContent = new GUIContent("Extrude Height", "How far Extrude Out and Push In take the shape out of or into its surface.");
-        static readonly GUIContent kExtrudeOutContent    = new GUIContent("Extrude Out", "The shape becomes a brush on its surface, Extrude Height tall, that adds to its brush.");
-        static readonly GUIContent kPushInContent        = new GUIContent("Push In", "The shape becomes a brush, Extrude Height deep, that cuts into its brush.");
+        static readonly GUIContent kCurveSegmentsContent = new GUIContent("Curve Segments", "How many straight pieces each curve of the shape is made of.");
 
         /// <summary>Whether a polygon decal takes a material: a surface's, never a decal's</summary>
         internal static bool AcceptsMaterial(Material material) => ChiselMaterialField.Accepts(material, decals: false);
@@ -45,23 +43,32 @@ namespace Chisel.Editors
             var material = serializedObject.FindProperty(ChiselDecalBaseComponent.kMaterialName);
             ChiselDecalEditor.ShowMessages(targets);
             MaterialField(material);
-            ReplaceSurfaceField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.transparent)));
+            var replacing = ReplaceSurfaceField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.transparent)));
+            // how it lies over its surface; one that replaces its surface is the surface there
+            if (!replacing)
+                DepthFields(settings);
             ChiselDecalEditor.FadeAndBorderFields(settings, targets);
-            ChiselDecalEditor.StackingField(targets);
 
-            SurfaceFields(settings);
+            ChiselSharedDataGUI.EditIn2D(targets);
+            if (System.Array.Exists(targets, decal => ((ChiselPolygonDecalComponent)decal).Shape.HasCurves))
+                EditorGUILayout.PropertyField(serializedObject.FindProperty(ChiselPolygonDecalComponent.kCurveSegmentsName), kCurveSegmentsContent);
+            SurfaceFields();
 
-            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), ChiselDecalEditor.kUVScaleContent, ChiselVectorFields.kUV);
-            ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), ChiselDecalEditor.kUVOffsetContent, ChiselVectorFields.kUV);
-            ChiselDecalEditor.RotateButtons(serializedObject, swapSize: false);
-
-            ExtrudeButtons();
+            var surfaceUVs = settings.FindPropertyRelative(nameof(ChiselDecalSettings.surfaceUVs));
+            EditorGUILayout.PropertyField(surfaceUVs, kSurfaceUVsContent);
+            // its own texture coordinates aren't used with the surface's
+            if (!surfaceUVs.boolValue || surfaceUVs.hasMultipleDifferentValues)
+            {
+                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvScale)), ChiselDecalEditor.kUVScaleContent, ChiselVectorFields.kUV);
+                ChiselVectorFields.Layout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.uvOffset)), ChiselDecalEditor.kUVOffsetContent, ChiselVectorFields.kUV);
+                ChiselDecalEditor.RotateButtons(serializedObject, swapSize: false);
+            }
 
             ChiselEditability.TryApply(serializedObject);
         }
 
-        // A decal material says this for its decals; a surface's material has no such setting
-        static void ReplaceSurfaceField(SerializedProperty transparent)
+        // A decal material says this for its decals; a surface's material has no such setting. Whether all of them replace it
+        static bool ReplaceSurfaceField(SerializedProperty transparent)
         {
             var rect = EditorGUILayout.GetControlRect();
             using (new EditorGUI.PropertyScope(rect, kReplaceSurfaceContent, transparent))
@@ -73,10 +80,19 @@ namespace Chisel.Editors
                 if (EditorGUI.EndChangeCheck())
                     transparent.boolValue = !replaces;
             }
+            return !transparent.boolValue && !transparent.hasMultipleDifferentValues;
         }
 
-        // The surface it is drawn on, how deep it reaches, and its texturing
-        void SurfaceFields(SerializedProperty settings)
+        // which faces of a surface with several, such as a round side, it is drawn on
+        static void DepthFields(SerializedProperty settings)
+        {
+            var depth = settings.FindPropertyRelative(nameof(ChiselDecalSettings.size)).FindPropertyRelative("z");
+            ChiselValueFieldGUI.Layout(depth, kDepthContent, ChiselValueKind.Distance);
+            ChiselValueFieldGUI.AngleSliderLayout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.maxAngle)), 0, 180, ChiselDecalEditor.kMaxAngleContent);
+        }
+
+        // The surface it is drawn on
+        void SurfaceFields()
         {
             var targetList = serializedObject.FindProperty(ChiselDecalBaseComponent.kTargetsName);
             if (!serializedObject.isEditingMultipleObjects)
@@ -88,54 +104,16 @@ namespace Chisel.Editors
                 }
                 var first = targetList.GetArrayElementAtIndex(0);
                 var brush = first.FindPropertyRelative(nameof(ChiselDecalSurfaceTarget.brush));
+                EditorGUI.BeginChangeCheck();
                 EditorGUILayout.PropertyField(brush, kTargetBrushContent);
                 EditorGUILayout.PropertyField(first.FindPropertyRelative(nameof(ChiselDecalSurfaceTarget.surfaceIndex)), kTargetSurfaceContent);
+                // another surface than the side it followed
+                if (EditorGUI.EndChangeCheck())
+                {
+                    first.FindPropertyRelative(nameof(ChiselDecalSurfaceTarget.side)).intValue       = 0;
+                    first.FindPropertyRelative(nameof(ChiselDecalSurfaceTarget.sideBefore)).intValue = 0;
+                }
             }
-            var depth = settings.FindPropertyRelative(nameof(ChiselDecalSettings.size)).FindPropertyRelative("z");
-            ChiselValueFieldGUI.Layout(depth, kDepthContent, ChiselValueKind.Distance);
-            ChiselValueFieldGUI.AngleSliderLayout(settings.FindPropertyRelative(nameof(ChiselDecalSettings.maxAngle)), 0, 180, ChiselDecalEditor.kMaxAngleContent);
-            EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.surfaceUVs)), kSurfaceUVsContent);
-        }
-
-        void ExtrudeButtons()
-        {
-            if (serializedObject.isEditingMultipleObjects)
-                return;
-            s_ExtrudeHeight = Mathf.Max(0.001f, ChiselValueFieldGUI.Layout(kExtrudeHeightContent, s_ExtrudeHeight, ChiselValueKind.Distance));
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                EditorGUILayout.PrefixLabel(GUIContent.none);
-                var height = 0f;
-                if (GUILayout.Button(kExtrudeOutContent, EditorStyles.miniButtonLeft))
-                    height = s_ExtrudeHeight;
-                if (GUILayout.Button(kPushInContent, EditorStyles.miniButtonRight))
-                    height = -s_ExtrudeHeight;
-                // the decal is gone: nothing more of this inspector
-                if (height != 0 && ExtrudeIntoBrush((ChiselPolygonDecalComponent)target, height) != null)
-                    GUIUtility.ExitGUI();
-            }
-        }
-
-        static float s_ExtrudeHeight = 0.25f;
-
-        // The shape becomes a brush that adds to or cuts into its surface, in place of the decal: one undo
-        // Null, with nothing made, when the decal is locked: it would have to go
-        internal static ChiselExtrudedShapeComponent ExtrudeIntoBrush(ChiselPolygonDecalComponent decal, float height)
-        {
-            if (!ChiselEditability.TryMakeEditable(new Object[] { decal.gameObject }))
-            {
-                ChiselLockGUI.ShowRefused(ChiselEditability.LockReason(decal));
-                return null;
-            }
-            var group = Undo.GetCurrentGroup();
-            var extruded = decal.ExtrudeIntoBrush(height);
-            if (extruded == null)
-                return null;
-            ChiselEditability.TryDestroy(decal.gameObject);
-            Undo.CollapseUndoOperations(group);
-            Undo.SetCurrentGroupName(height > 0 ? "Extrude Polygon Decal" : "Push In Polygon Decal");
-            Selection.activeGameObject = extruded.gameObject;
-            return extruded;
         }
 
         void OnEnable()  => EditorApplication.modifierKeysChanged += RepaintSceneViews;
@@ -168,16 +146,18 @@ namespace Chisel.Editors
 
         // Its corners and edges, and an arrow out of the surface that extrudes the shape when let go, out of it or into it.
         // They snap as Chisel's handles do
-        static void ShapeHandles(ChiselPolygonDecalComponent decal, bool moveGizmo)
+        internal static void ShapeHandles(ChiselPolygonDecalComponent decal, bool moveGizmo)
         {
             var transform = decal.transform;
             var position  = transform.position;
             var normal    = -transform.forward;
             var size      = HandleUtility.GetHandleSize(position);
+            // before the controls whose number may change: a drag is lost when the id it started with changes
+            s_ShapeID     = GUIUtility.GetControlID(SceneHandles.kCurve2DDHash, FocusType.Keyboard);
 
             if (moveGizmo)
                 MoveHandles(decal);
-            CornerHandles(decal);
+            ShapeHandle(decal);
             ChiselDecalRotateHandle.Handle(decal, editing: true);
 
             var id = GUIUtility.GetControlID(kExtrudeHandleHash, FocusType.Passive);
@@ -252,217 +232,100 @@ namespace Chisel.Editors
             }
         }
 
-        static readonly int kCornerHandleHash = "ChiselDecalCorner".GetHashCode();
-        static readonly List<Vector2> s_Corners = new();
+        static int s_ShapeID;
         static readonly List<Vector3> s_Outline = new();
-        const float kCornerSize = 0.06f;
 
-        static readonly int kEdgeHandleHash = "ChiselDecalEdge".GetHashCode();
-        // Added to an edge's distance from the mouse, so a corner at its end is picked before it
-        const float kEdgePickBias = 1;
-        // The edge nearest the mouse, and the point on it there, in the surface's frame: where Shift-click adds a corner
-        static int     s_HoverEdge = -1;
-        static Vector2 s_HoverEdgePoint;
-        // The corners being dragged by the edges' control: an edge's two, or the one Shift-click added
-        static int s_DraggedCorner = -1, s_DraggedCount;
-        static readonly Vector3[] s_DragOne = new Vector3[1];
-        static readonly Vector3[] s_DragTwo = new Vector3[2];
-
-        /// <summary>Adds a corner after an edge's first one, at the point of the edge nearest to where it was clicked</summary>
-        internal static void AddCorner(List<Vector2> corners, int edge, Vector2 clicked)
+        // The shape where its surface has it, with the handle every 2D shape has: its points, sides, tangents and radiuses
+        // are dragged along the surface, a click on a point changes how its sides meet, and Shift on a side adds a point.
+        // When snapping, a point goes onto the surface's edges and corners, where it stays. Ctrl-click takes a point away
+        static void ShapeHandle(ChiselPolygonDecalComponent decal)
         {
-            corners.Insert(edge + 1, NearestOnEdge(corners, edge, clicked));
-        }
-
-        // The point of an edge nearest to a point, in the plane of the corners
-        static Vector2 NearestOnEdge(List<Vector2> corners, int edge, Vector2 point)
-        {
-            var a = corners[edge];
-            var b = corners[(edge + 1) % corners.Count];
-            var along = b - a;
-            var lengthSq = along.sqrMagnitude;
-            var t = lengthSq > 0 ? Mathf.Clamp01(Vector2.Dot(point - a, along) / lengthSq) : 0;
-            return a + along * t;
-        }
-
-        // Where the mouse points on the surface's plane, in the surface's frame
-        static bool MouseOnPlane(Matrix4x4 frame, Vector3 normal, Vector2 mousePosition, out Vector2 point)
-        {
-            point = default;
-            var ray = HandleUtility.GUIPointToWorldRay(mousePosition);
-            var plane = new Plane(normal, frame.MultiplyPoint3x4(Vector3.zero));
-            if (!plane.Raycast(ray, out var distance))
-                return false;
-            point = frame.inverse.MultiplyPoint3x4(ray.GetPoint(distance));
-            return true;
-        }
-
-        // A shape's corners where its surface has them: dragged along the surface (when snapping onto its edges and corners,
-        // where they stay), Ctrl-click takes one away; its edges dragged by their line, and with Shift held a dot on the edge under
-        // the mouse shows where a click adds a corner, which the drag then moves
-        static void CornerHandles(ChiselPolygonDecalComponent decal)
-        {
-            ChiselSurfaceShapes.Resolve(decal, out var frame, s_Corners);
-            var count = s_Corners.Count;
-            if (count < 3)
+            ChiselSurfaceShapes.Resolve(decal, out var frame, out var shape);
+            if (shape.controlPoints.Length < 3)
                 return;
-            var normal  = -(Vector3)frame.GetColumn(2).normalized;
-            var right   = ((Vector3)frame.GetColumn(0)).normalized;
-            var up      = ((Vector3)frame.GetColumn(1)).normalized;
-            var onSurface = decal.TryGetSurface(out var surface) &&
-                            ChiselSurfaceShapes.SurfaceOutline(surface.brush, surface.surfaceIndex, s_Outline, out _);
-            var evt  = Event.current;
-            // before the corners' controls, whose number changes when a corner is added: its id stays the same while the
-            // corner it added is dragged
-            var edgesID = GUIUtility.GetControlID(kEdgeHandleHash, FocusType.Passive);
-
-            for (int i = 0; i < count; i++)
+            var evt = Event.current;
+            // as the last layout found it, which the handle also goes by
+            var pressed = evt.type == EventType.MouseDown && evt.button == 0 && !evt.alt && GUIUtility.hotControl == 0;
+            if (pressed && (evt.control || evt.command) && SceneHandles.Curve2DHandleLogic.PointUnderMouse(s_ShapeID) is var point && point >= 0)
             {
-                var world = frame.MultiplyPoint3x4(s_Corners[i]);
-                var size  = HandleUtility.GetHandleSize(world);
-                var id    = GUIUtility.GetControlID(kCornerHandleHash, FocusType.Passive);
-                if (evt.type == EventType.MouseDown && evt.button == 0 && (evt.control || evt.command) &&
-                    HandleUtility.nearestControl == id && count > 3)
-                {
-                    evt.Use();
-                    s_Corners.RemoveAt(i);
-                    SetCorners(decal, frame, "Remove Polygon Decal Corner");
-                    GUIUtility.ExitGUI();
-                }
-                SceneHandles.Color = decal.AnchorOf(i).IsAnchored ? Handles.selectedColor : ChiselColors.DecalHandles.Value;
-                EditorGUI.BeginChangeCheck();
-                var moved = SceneHandles.Slider2DHandle(id, world, Vector3.zero, normal, right, up, size * kCornerSize, SceneHandles.DotHandleCap);
-                if (EditorGUI.EndChangeCheck())
-                {
-                    if (onSurface && ChiselPolygonDecalTool.TrySnapToOutline(s_Outline, moved, out var snapped))
-                        moved = snapped;
-                    s_Corners[i] = frame.inverse.MultiplyPoint3x4(moved);
-                    SetCorners(decal, frame, "Move Polygon Decal Corner");
-                }
-            }
-
-            EdgeHandles(decal, frame, normal, right, up, edgesID);
-        }
-
-        static void EdgeHandles(ChiselPolygonDecalComponent decal, Matrix4x4 frame, Vector3 normal, Vector3 right, Vector3 up, int id)
-        {
-            var evt   = Event.current;
-            var count = s_Corners.Count;
-            switch (evt.GetTypeForControl(id))
-            {
-                case EventType.Layout:
-                {
-                    s_HoverEdge = -1;
-                    if (SceneHandles.InCameraOrbitMode)
-                        break;
-                    var nearest = float.PositiveInfinity;
-                    for (int i = 0; i < count; i++)
-                    {
-                        var distance = HandleUtility.DistanceToLine(frame.MultiplyPoint3x4(s_Corners[i]), frame.MultiplyPoint3x4(s_Corners[(i + 1) % count]));
-                        if (distance < nearest)
-                        {
-                            nearest = distance;
-                            s_HoverEdge = i;
-                        }
-                    }
-                    if (s_HoverEdge < 0)
-                        break;
-                    HandleUtility.AddControl(id, nearest + kEdgePickBias);
-                    if (MouseOnPlane(frame, normal, evt.mousePosition, out var mouse))
-                        s_HoverEdgePoint = NearestOnEdge(s_Corners, s_HoverEdge, mouse);
-                    break;
-                }
-                case EventType.MouseMove:
-                    // the dot where a corner would be added follows the mouse
-                    if (evt.shift && HandleUtility.nearestControl == id)
-                        HandleUtility.Repaint();
-                    break;
-                case EventType.MouseDown:
-                {
-                    if (GUIUtility.hotControl != 0 || HandleUtility.nearestControl != id || evt.button != 0 || evt.alt ||
-                        s_HoverEdge < 0 || s_HoverEdge >= count)
-                        break;
-                    if (evt.shift)
-                    {
-                        AddCorner(s_Corners, s_HoverEdge, s_HoverEdgePoint);
-                        SetCorners(decal, frame, "Add Polygon Decal Corner");
-                        s_DraggedCorner = s_HoverEdge + 1;
-                        s_DraggedCount  = 1;
-                    } else
-                    {
-                        s_DraggedCorner = s_HoverEdge;
-                        s_DraggedCount  = 2;
-                    }
-                    break;
-                }
-                case EventType.Repaint:
-                {
-                    var hovered = GUIUtility.hotControl == 0 && HandleUtility.nearestControl == id ? s_HoverEdge : -1;
-                    var dragged = GUIUtility.hotControl == id && s_DraggedCount == 2 ? s_DraggedCorner : -1;
-                    for (int i = 0; i < count; i++)
-                    {
-                        var active = i == hovered || i == dragged;
-                        Handles.color = active ? SceneHandles.PreSelectionColor : ChiselColors.DecalHandles.Value;
-                        Handles.DrawAAPolyLine(active ? 4.0f : 2.0f, frame.MultiplyPoint3x4(s_Corners[i]), frame.MultiplyPoint3x4(s_Corners[(i + 1) % count]));
-                    }
-                    if (evt.shift && hovered >= 0 && hovered < count)
-                    {
-                        var at = frame.MultiplyPoint3x4(s_HoverEdgePoint);
-                        Handles.color = ChiselColors.DecalHandles.Value;
-                        SceneHandles.DotHandleCap(0, at, Quaternion.LookRotation(normal), HandleUtility.GetHandleSize(at) * kCornerSize, EventType.Repaint);
-                    }
-                    break;
-                }
-            }
-
-            // the drag itself, snapped as Chisel's handles are
-            if (s_DraggedCount == 0 || s_DraggedCorner < 0)
-                return;
-            if (GUIUtility.hotControl != id && evt.GetTypeForControl(id) != EventType.MouseDown)
-            {
-                s_DraggedCount = 0;
+                evt.Use();
+                // the last outline keeps three
+                if (shape.WithoutPoints(new[] { point }) is { } without)
+                    SetShape(decal, frame, without, "Remove Polygon Decal Corner");
                 return;
             }
-            var points = s_DraggedCount == 1 ? s_DragOne : s_DragTwo;
-            for (int j = 0; j < points.Length; j++)
-                points[j] = frame.MultiplyPoint3x4(s_Corners[(s_DraggedCorner + j) % count]);
-            var moved = SceneHandles.Slider2D.Do(id, points, points[0], Vector3.zero, normal, right, up, -1, null);
-            if (GUIUtility.hotControl != id)
-                s_DraggedCount = 0;
-            if (moved == points)
+            var side = pressed && evt.shift ? SceneHandles.Curve2DHandleLogic.SideUnderMouse(s_ShapeID) : -1;
+            SceneHandles.Color = ChiselColors.DecalHandles.Value;
+            var changed = SceneHandles.Curve2DHandle(s_ShapeID, frame, shape);
+            // the handle adds a point once it is dragged; a click adds it too, where the drag starts
+            if (side >= 0 && changed == shape && GUIUtility.hotControl == s_ShapeID &&
+                SceneHandles.Curve2DHandleLogic.TryGetAddedPointPlace(s_ShapeID, out var place))
+                changed = shape.WithPointOnSide(side, place, out _);
+            if (changed == shape)
                 return;
-            var toFrame = frame.inverse;
-            for (int j = 0; j < moved.Length; j++)
-                s_Corners[(s_DraggedCorner + j) % count] = toFrame.MultiplyPoint3x4(moved[j]);
-            SetCorners(decal, frame, points.Length == 1 ? "Add Polygon Decal Corner" : "Move Polygon Decal Edge");
+            SetShape(decal, frame, SnappedToOutline(decal, frame, shape, changed), "Edit Polygon Decal");
         }
 
-        // The corners, in the frame their surface has them in, as the decal's own: anchored again where they lie on edges
-        static void SetCorners(ChiselPolygonDecalComponent decal, Matrix4x4 frame, string undoName)
+        // The one point that was moved on the corner or edge of the surface it is near, when snapping
+        static Curve2D SnappedToOutline(ChiselPolygonDecalComponent decal, Matrix4x4 frame, Curve2D before, Curve2D after)
         {
-            var toDecal = decal.transform.worldToLocalMatrix * frame;
-            var corners = new List<Vector2>(s_Corners.Count);
-            foreach (var corner in s_Corners)
-                corners.Add(toDecal.MultiplyPoint3x4(corner));
+            var moved = MovedPoint(before, after);
+            if (moved < 0 || !decal.TryGetSurface(out var surface) ||
+                !ChiselSurfaceShapes.SurfaceOutline(surface.brush, surface.surfaceIndex, s_Outline, out _) ||
+                !ChiselPolygonDecalTool.TrySnapToOutline(s_Outline, frame.MultiplyPoint3x4(after.controlPoints[moved].position), out var snapped))
+                return after;
+            var points = (CurveControlPoint2D[])after.controlPoints.Clone();
+            points[moved].position = frame.inverse.MultiplyPoint3x4(snapped);
+            return after.WithPoints(points);
+        }
+
+        /// <summary>The only point of a shape that is elsewhere than before; -1 for none, or more than one</summary>
+        internal static int MovedPoint(Curve2D before, Curve2D after)
+        {
+            if (before.controlPoints.Length != after.controlPoints.Length)
+                return -1;
+            var moved = -1;
+            for (int i = 0; i < after.controlPoints.Length; i++)
+            {
+                if (before.controlPoints[i].position.Equals(after.controlPoints[i].position))
+                    continue;
+                if (moved >= 0)
+                    return -1;
+                moved = i;
+            }
+            return moved;
+        }
+
+        // A shape in the frame its surface has it in, as the decal's own: held again on the edges its points lie on
+        static void SetShape(ChiselPolygonDecalComponent decal, Matrix4x4 frame, Curve2D shape, string undoName)
+        {
             if (ChiselLockGUI.TryRecord(decal, undoName))
-                decal.SetPolygon(corners);
+                decal.Shape = shape.Transformed(decal.transform.worldToLocalMatrix * frame);
         }
 
         // The outline of the brush being dragged, over it
         static void DrawExtrusion(ChiselPolygonDecalComponent decal, Vector3 offset)
         {
-            var outline = decal.Polygon;
-            if (outline.Count < 3 || Event.current.type != EventType.Repaint)
+            if (Event.current.type != EventType.Repaint)
                 return;
-            Handles.color = ChiselColors.DecalHandles.Value;
-            for (int i = 0; i < outline.Count; i++)
+            var shape = decal.Shape;
+            ChiselPolygonDecalLines.Get(shape, s_Lines);
+            using var scope = new Handles.DrawingScope(ChiselColors.DecalHandles.Value, decal.transform.localToWorldMatrix);
+            offset = decal.transform.InverseTransformVector(offset);
+            foreach (var line in s_Lines)
             {
-                var a = decal.transform.TransformPoint(outline[i]);
-                var b = decal.transform.TransformPoint(outline[(i + 1) % outline.Count]);
-                Handles.DrawLine(a + offset, b + offset);
-                Handles.DrawLine(a, a + offset);
+                for (int i = 0; i + 1 < line.Length; i++)
+                    Handles.DrawLine(line[i] + offset, line[i + 1] + offset);
+            }
+            foreach (var point in shape.controlPoints)
+            {
+                // a rounded corner is no longer where its point is
+                if (!point.IsRounded)
+                    Handles.DrawLine(point.position, (Vector3)point.position + offset);
             }
         }
+
+        static readonly List<Vector3[]> s_Lines = new();
 
         // The brush being dragged out of or into the surface, from the undo group it began in
         static ChiselExtrudedShapeComponent s_Dragged;
@@ -471,8 +334,12 @@ namespace Chisel.Editors
         // The brush is made as soon as the arrow leaves the surface, and follows it
         static void DragExtrusion(ChiselPolygonDecalComponent decal, float height)
         {
-            if (Event.current.type == EventType.Layout || Event.current.type == EventType.Repaint)
-                return;
+            if (Event.current.type != EventType.Layout && Event.current.type != EventType.Repaint)
+                ExtrudeTo(decal, height);
+        }
+
+        internal static void ExtrudeTo(ChiselPolygonDecalComponent decal, float height)
+        {
             if (s_Dragged == null)
             {
                 if (!(Mathf.Abs(height) > 1e-3f))
@@ -488,7 +355,7 @@ namespace Chisel.Editors
         }
 
         // Let go: the brush in the shape's place, one undo; let go on the surface: no brush
-        static bool FinishExtrusion(ChiselPolygonDecalComponent decal)
+        internal static bool FinishExtrusion(ChiselPolygonDecalComponent decal)
         {
             var extruded = s_Dragged;
             var height   = extruded ? extruded.definition.path.segments[1].position.y : 0;

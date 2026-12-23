@@ -5,52 +5,45 @@ using UnityEngine;
 
 namespace Chisel.Components
 {
-    /// <summary>Whether a polygon decal's outline covers anything (<see cref="ChiselPolygonShapes.Check"/>)</summary>
+    /// <summary>Whether a polygon decal's shape covers anything (<see cref="ChiselPolygonShapes.Check"/>)</summary>
     public enum ChiselPolygonShape : byte
     {
         Valid,
-        /// <summary>fewer than three corners</summary>
+        /// <summary>fewer than three points</summary>
         TooFewCorners,
-        /// <summary>all its corners lie on one line</summary>
+        /// <summary>its outlines go round nothing, or what they go round is cut away again</summary>
         NoArea,
-        /// <summary>two of its edges that don't share a corner cross each other</summary>
-        CrossesItself,
     }
 
     public static class ChiselPolygonShapes
     {
-        /// <summary>
-        /// What is wrong with an outline, either way round. Decided exactly (ExactFloat2): two edges cross when each has
-        /// its ends strictly either side of the other's line, so edges that only touch don't count.
-        /// </summary>
-        public static ChiselPolygonShape Check(IReadOnlyList<Vector2> polygon)
+        static readonly List<float2x2> s_Edges = new();
+
+        /// <summary>What is wrong with a shape, and the box round what it covers, which is empty when that is nothing</summary>
+        public static ChiselPolygonShape Check(Curve2D shape, int curveSegments, out Rect bounds)
         {
-            var count = polygon.Count;
-            if (count < 3)
+            bounds = default;
+            if (shape?.controlPoints == null || shape.controlPoints.Length < 3)
                 return ChiselPolygonShape.TooFewCorners;
-
-            var first = (float2)polygon[0];
-            var hasArea = false;
-            for (int i = 1; i + 1 < count && !hasArea; i++)
-                hasArea = ExactFloat2.Orientation(first, polygon[i], polygon[i + 1]) != 0;
-            if (!hasArea)
+            if (!ChiselDecalOutline.GetEdges(shape, curveSegments, s_Edges))
                 return ChiselPolygonShape.NoArea;
-
-            // each pair of edges that don't share a corner: the first edge and the last share one
-            for (int a = 0; a < count; a++)
-            {
-                float2 a0 = polygon[a], a1 = polygon[(a + 1) % count];
-                for (int b = a + 2; b < count; b++)
-                {
-                    if (a == 0 && b == count - 1)
-                        continue;
-                    float2 b0 = polygon[b], b1 = polygon[(b + 1) % count];
-                    if (ExactFloat2.Orientation(a0, a1, b0) * ExactFloat2.Orientation(a0, a1, b1) < 0 &&
-                        ExactFloat2.Orientation(b0, b1, a0) * ExactFloat2.Orientation(b0, b1, a1) < 0)
-                        return ChiselPolygonShape.CrossesItself;
-                }
-            }
+            bounds = BoundsOf(s_Edges);
             return ChiselPolygonShape.Valid;
         }
+
+        /// <summary>The box round the edges of a shape (<see cref="ChiselDecalOutline"/>), of which there is at least one</summary>
+        public static Rect BoundsOf(IReadOnlyList<float2x2> edges)
+        {
+            float2 min = float.PositiveInfinity, max = float.NegativeInfinity;
+            for (int e = 0; e < edges.Count; e++)
+            {
+                min = math.min(min, math.min(edges[e].c0, edges[e].c1));
+                max = math.max(max, math.max(edges[e].c0, edges[e].c1));
+            }
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        }
+
+        /// <summary>Whether the edges of a shape go round a point</summary>
+        public static bool Covers(IReadOnlyList<float2x2> edges, float2 point) => ChiselDecalOutline.Covers(edges, point);
     }
 }

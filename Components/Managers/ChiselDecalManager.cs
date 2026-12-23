@@ -102,9 +102,13 @@ namespace Chisel.Components
             public ChiselModelComponent    trimModel;
             public readonly List<ChiselDecalInstance> trimPieces = new();
             public readonly List<ChiselDecalTarget[]> trimTargets = new();
-            // a polygon decal: where its surface has its corners now (ChiselSurfaceShapes.Resolve), in localToWorld's XY
+            // a polygon decal: where its surface has its points now (ChiselSurfaceShapes.Resolve), in localToWorld's XY, and
+            // the edges round the shape it had at shapeVersion
+            public bool                       hasSides;     // on a side of a 2D shape, which its points can renumber
             public ChiselPolygonDecalComponent polygonDecal;
-            public readonly List<Vector2> corners = new();
+            public readonly List<Vector2>  corners    = new();
+            public readonly List<float2x2> shapeEdges = new();
+            public int shapeVersion;
             // a box decal on every brush of a part: its first target, and where its copies were at the last update
             public ChiselDecalSurfaceTarget everyPart;
             public readonly List<float4x4> copies = new();
@@ -132,14 +136,14 @@ namespace Chisel.Components
             // what was applied to the tree, when applied is set
             public List<ChiselDecalInstance> decals = new();
             public List<ChiselDecalTarget>   targets = new();
-            public List<float2>              outlines = new();
+            public List<float2x2>            shapeEdges = new();
             public bool applied;
             // whether the lists before these were applied
             public bool previousApplied;
             // the lists before these, to compare with while they are made again
             public List<ChiselDecalInstance> previous = new();
             public List<ChiselDecalTarget>   previousTargets = new();
-            public List<float2>              previousOutlines = new();
+            public List<float2x2>            previousShapeEdges = new();
             // the decals that changed in this update, as indices into decals
             public readonly List<int> changed = new();
 
@@ -147,10 +151,10 @@ namespace Chisel.Components
             {
                 (decals, previous)          = (previous, decals);
                 (targets, previousTargets)  = (previousTargets, targets);
-                (outlines, previousOutlines) = (previousOutlines, outlines);
+                (shapeEdges, previousShapeEdges) = (previousShapeEdges, shapeEdges);
                 decals.Clear();
                 targets.Clear();
-                outlines.Clear();
+                shapeEdges.Clear();
                 previousApplied = applied;
                 applied = false;
             }
@@ -414,6 +418,15 @@ namespace Chisel.Components
                     FollowedCount++;
                     FindSources(decalState);
                     var changed = false;
+                    // the points of its brush's shape changed: its surface is still the same side
+                    if (decalState.hasSides && decalState.decal.FollowSides())
+                    {
+                        changed = true;
+                        if (decalState.targets != null)
+                            decalState.targets = new[] { new ChiselDecalTarget { brushEntityID = decalState.targets[0].brushEntityID, surfaceIndex = decalState.decal.Targets[0].surfaceIndex } };
+                        if (decalState.everyPart.brush != null)
+                            decalState.everyPart = decalState.decal.Targets[0];
+                    }
                     // a trim decal follows its surfaces, which nothing announces either
                     if (decalState.trimDecal != null && UpdateTrim(decalState))
                         changed = true;
@@ -431,16 +444,12 @@ namespace Chisel.Components
                     if (decalState.transform != null)
                     {
                         var localToWorld = decalState.transform.localToWorldMatrix;
-                        // a polygon decal follows its surface: its plane, and the edges its corners are on
+                        // a polygon decal follows its surface: its plane, and the edges its points are on
                         if (decalState.polygonDecal != null)
                         {
                             ChiselSurfaceShapes.Resolve(decalState.polygonDecal, out localToWorld, s_Corners);
-                            if (!SameCorners(s_Corners, decalState.corners))
-                            {
-                                decalState.corners.Clear();
-                                decalState.corners.AddRange(s_Corners);
+                            if (UpdateShapeParts(decalState))
                                 changed = true;
-                            }
                         }
                         if (!localToWorld.Equals(decalState.localToWorld))
                         {
@@ -516,14 +525,14 @@ namespace Chisel.Components
             {
                 var state = s_Models[model];
                 if (!s_Dirty && state.previousApplied && Same(state.decals, state.previous) &&
-                    Same(state.targets, state.previousTargets) && Same(state.outlines, state.previousOutlines))
+                    Same(state.targets, state.previousTargets) && Same(state.shapeEdges, state.previousShapeEdges))
                 {
                     state.applied = true;
                     continue;
                 }
                 var decals   = new NativeArray<ChiselDecalInstance>(state.decals.Count, Allocator.Temp);
                 var targets  = new NativeArray<ChiselDecalTarget>(state.targets.Count, Allocator.Temp);
-                var outlines = new NativeArray<float2>(state.outlines.Count, Allocator.Temp);
+                var edges    = new NativeArray<float2x2>(state.shapeEdges.Count, Allocator.Temp);
                 try
                 {
                     for (int i = 0; i < state.decals.Count; i++)
@@ -533,15 +542,15 @@ namespace Chisel.Components
                     }
                     for (int i = 0; i < state.targets.Count; i++)
                         targets[i] = state.targets[i];
-                    for (int i = 0; i < state.outlines.Count; i++)
-                        outlines[i] = state.outlines[i];
-                    state.tree.SetDecals(decals, targets, outlines);
+                    for (int i = 0; i < state.shapeEdges.Count; i++)
+                        edges[i] = state.shapeEdges[i];
+                    state.tree.SetDecals(decals, targets, edges);
                 }
                 finally
                 {
                     decals.Dispose();
                     targets.Dispose();
-                    outlines.Dispose();
+                    edges.Dispose();
                 }
                 state.applied = true;
             }
@@ -574,34 +583,34 @@ namespace Chisel.Components
 
         static bool ApplyChanged(ModelState state)
         {
-            var count      = state.changed.Count;
-            var pointCount = 0;
+            var count     = state.changed.Count;
+            var edgeCount = 0;
             foreach (var index in state.changed)
-                pointCount += state.decals[index].outlineCount;
+                edgeCount += state.decals[index].edgeCount;
             var decals    = new NativeArray<ChiselDecalInstance>(count, Allocator.Temp);
             var sequences = new NativeArray<int>(count, Allocator.Temp);
-            var outlines  = new NativeArray<float2>(pointCount, Allocator.Temp);
+            var edges     = new NativeArray<float2x2>(edgeCount, Allocator.Temp);
             try
             {
-                var points = 0;
+                var next = 0;
                 for (int i = 0; i < count; i++)
                 {
                     var decal = state.decals[state.changed[i]];
                     ChiselDecalFades.Register(decal);
-                    var start = decal.outlineStart;
-                    decal.outlineStart = points;
-                    for (int p = 0; p < decal.outlineCount; p++)
-                        outlines[points++] = state.outlines[start + p];
+                    var start = decal.edgeStart;
+                    decal.edgeStart = next;
+                    for (int p = 0; p < decal.edgeCount; p++)
+                        edges[next++] = state.shapeEdges[start + p];
                     decals[i]    = decal;
                     sequences[i] = state.changed[i];
                 }
-                state.applied = ChiselDecalStore.UpdateDecals(state.tree, sequences, decals, outlines);
+                state.applied = ChiselDecalStore.UpdateDecals(state.tree, sequences, decals, edges);
             }
             finally
             {
                 decals.Dispose();
                 sequences.Dispose();
-                outlines.Dispose();
+                edges.Dispose();
             }
             return state.applied;
         }
@@ -633,7 +642,7 @@ namespace Chisel.Components
                     var before  = state.decals[index];
                     var decal   = s_Tiles[t];
                     var targets = TargetsOf(decalState, t);
-                    if (decal.outlineCount != before.outlineCount || (targets != null ? targets.Length : 0) != before.targetCount)
+                    if (decal.edgeCount != before.edgeCount || (targets != null ? targets.Length : 0) != before.targetCount)
                         return false;
                     for (int i = 0; i < before.targetCount; i++)
                     {
@@ -642,15 +651,15 @@ namespace Chisel.Components
                     }
                     decal.targetStart  = before.targetStart;
                     decal.targetCount  = before.targetCount;
-                    decal.outlineStart = before.outlineStart;
+                    decal.edgeStart = before.edgeStart;
                     var changed = !decal.Equals(before);
-                    for (int p = 0; p < decal.outlineCount; p++)
+                    for (int p = 0; p < decal.edgeCount; p++)
                     {
-                        float2 point = decalState.corners[p];
-                        if (math.all(point == state.outlines[decal.outlineStart + p]))
+                        var edge = decalState.shapeEdges[p];
+                        if (edge.Equals(state.shapeEdges[decal.edgeStart + p]))
                             continue;
                         state.applied = false;
-                        state.outlines[decal.outlineStart + p] = point;
+                        state.shapeEdges[decal.edgeStart + p] = edge;
                         changed = true;
                     }
                     if (!changed)
@@ -683,6 +692,8 @@ namespace Chisel.Components
             state.targets          = null;
             state.trimDecal        = null;
             state.polygonDecal     = null;
+            decal.FollowSides();
+            state.hasSides         = decal.HasSides;
             state.everyPart        = default;
             if (boxDecal != null && boxDecal.Shape == ChiselDecalShape.Trim)
             {
@@ -743,7 +754,7 @@ namespace Chisel.Components
         }
 
         // Whether a decal follows its surfaces (s_FollowingStates)
-        static bool Follows(DecalState state) => state.trimDecal != null || state.polygonDecal != null || state.everyPart.part.all;
+        static bool Follows(DecalState state) => state.trimDecal != null || state.polygonDecal != null || state.everyPart.part.all || state.hasSides;
 
         static void SplitStates()
         {
@@ -1037,11 +1048,10 @@ namespace Chisel.Components
             for (int t = 0; t < s_Tiles.Count; t++)
             {
                 var decal = s_Tiles[t];
-                if (decal.outlineCount > 0)
+                if (decal.edgeCount > 0)
                 {
-                    decal.outlineStart = state.outlines.Count;
-                    foreach (var point in decalState.corners)
-                        state.outlines.Add(point);
+                    decal.edgeStart = state.shapeEdges.Count;
+                    state.shapeEdges.AddRange(decalState.shapeEdges);
                 }
                 var targets = TargetsOf(decalState, t);
                 if (targets != null)
@@ -1074,7 +1084,26 @@ namespace Chisel.Components
         static readonly List<ChiselDecalInstance> s_Tiles = new();
         static readonly List<Unity.Mathematics.float4x4> s_Copies = new();
 
-        static readonly List<Vector2> s_Corners = new();
+        static readonly List<Vector2>  s_Corners    = new();
+        static readonly List<float2x2> s_ShapeEdges = new();
+
+        // The edges round a polygon decal's shape with its points at s_Corners; whether they are others than before. They are
+        // only made again when its shape changed, or its surface has its points elsewhere
+        static bool UpdateShapeParts(DecalState decalState)
+        {
+            var decal = decalState.polygonDecal;
+            if (decalState.shapeVersion == decal.ShapeVersion && SameCorners(s_Corners, decalState.corners))
+                return false;
+            decalState.shapeVersion = decal.ShapeVersion;
+            decalState.corners.Clear();
+            decalState.corners.AddRange(s_Corners);
+            ChiselDecalOutline.GetEdges(ChiselSurfaceShapes.WithPositions(decal.StoredShape, s_Corners), decal.CurveSegments, s_ShapeEdges);
+            if (Same(s_ShapeEdges, decalState.shapeEdges))
+                return false;
+            decalState.shapeEdges.Clear();
+            decalState.shapeEdges.AddRange(s_ShapeEdges);
+            return true;
+        }
 
         static bool SameCorners(List<Vector2> a, List<Vector2> b)
         {
@@ -1088,7 +1117,7 @@ namespace Chisel.Components
             return true;
         }
 
-        // A decal's instances in a model, in s_Tiles, without where their targets and outlines are in the model's lists
+        // A decal's instances in a model, in s_Tiles, without where their targets and edges are in the model's lists
         static void DescribeIn(ModelState state, DecalState decalState)
         {
             DescribedCount++;
@@ -1153,11 +1182,11 @@ namespace Chisel.Components
                 renderMaterial   = decalState.renderMaterial,
                 destinationFlags = decalState.destinationFlags
             };
-            // a polygon decal is one decal, its outline added with it (AddBox)
+            // a polygon decal is one decal, the edges of its shape added with it (Place)
             if (decalState.polygonDecal != null)
             {
                 settings.projection = ChiselDecalProjection.Polygon;
-                instance.outlineCount = decalState.corners.Count;
+                instance.edgeCount  = decalState.shapeEdges.Count;
             }
 
             if (rect == ChiselDecalComponent.kWholeTexture)

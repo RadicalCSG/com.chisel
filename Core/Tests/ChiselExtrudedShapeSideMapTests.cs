@@ -121,6 +121,54 @@ namespace Chisel.Core.Tests
             return builder.CreateBlobAssetReference<InternalChiselSurfaceArray>(Allocator.TempJob);
         }
 
+        // The texture starts round each outline at a corner of it, whichever way the outline goes round (a mirror image goes
+        // the other way): not partway a curved side, where it would show
+        [Test]
+        public void TheTexture_StartsAtACorner_OfAnOutlineAndOfItsMirrorImage([Values] bool clockwise)
+        {
+            var points = new[]
+            {
+                new CurveControlPoint2D(1, 0) { constraint2 = ControlPointConstraint.Broken, tangent2 = new Vector2(0, 1) },
+                new CurveControlPoint2D(4, 0) { constraint1 = ControlPointConstraint.Broken, tangent1 = new Vector2(0, 1) },
+                new CurveControlPoint2D(4, 3), new CurveControlPoint2D(1, 3)
+            };
+            if (clockwise)
+            {
+                // the other way round from the same point, the curved side still the first
+                points = new[] { points[1], points[0], points[3], points[2] };
+                (points[0].constraint1, points[0].constraint2, points[0].tangent1, points[0].tangent2) = (points[0].constraint2, points[0].constraint1, points[0].tangent2, points[0].tangent1);
+                (points[1].constraint1, points[1].constraint2, points[1].tangent1, points[1].tangent2) = (points[1].constraint2, points[1].constraint1, points[1].tangent2, points[1].tangent1);
+            }
+            var curve    = ChiselCurve2DBlob.Convert(new Curve2D(points).WithSymmetry(0, ShapeSymmetry.Horizontal), Allocator.Temp);
+            var matrices = new UnsafeList<float4x4>(2, Allocator.Temp) { float4x4.identity, float4x4.Translate(new float3(0, 0, 2)) };
+            Assert.That(curve.Value.ConvexPartition(8, out var vertices, out var segments, Allocator.Temp), Is.True);
+            Assume.That(vertices.Length, Is.GreaterThan(16), "its curved sides are cut into parts");
+            var map = BrushMeshFactory.SideMap.Create(in vertices, in segments, in matrices, in curve, Allocator.Temp);
+            try
+            {
+                // the first place round each of the two outlines
+                var starts = new Dictionary<bool, (int place, Vector2 position)>();
+                for (int v = 0; v < vertices.Length; v++)
+                {
+                    var place = map.PlaceOf(v);
+                    var left  = vertices[v].position.x < 0;
+                    if (place >= 0 && (!starts.TryGetValue(left, out var first) || place < first.place))
+                        starts[left] = (place, vertices[v].position);
+                }
+                var corners = System.Array.ConvertAll(points, point => point.position);
+                foreach (var left in new[] { false, true })
+                    Assert.That(corners, Has.Member(new Vector2(Mathf.Abs(starts[left].position.x), starts[left].position.y)), left ? "the mirror image" : "the outline");
+            }
+            finally
+            {
+                map.Dispose();
+                vertices.Dispose();
+                segments.Dispose();
+                matrices.Dispose();
+                curve.Dispose();
+            }
+        }
+
         static string Describe(in Face face)
         {
             var text = new System.Text.StringBuilder();

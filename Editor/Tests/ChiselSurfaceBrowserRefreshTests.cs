@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using Chisel.Components;
 using Chisel.Core;
 using NUnit.Framework;
@@ -60,18 +59,9 @@ namespace Chisel.Editors.Tests
 
         static void Refresh(GenericMenu menu)
         {
-            // the editor keeps a menu's items in a field of its own
-            var items = (IList)typeof(GenericMenu).GetField("m_MenuItems", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(menu);
-            foreach (var item in items)
-            {
-                if (((GUIContent)item.GetType().GetField("content").GetValue(item)).text != "Refresh")
-                    continue;
-                var func = (GenericMenu.MenuFunction)item.GetType().GetField("func").GetValue(item);
-                Assert.That(func, Is.Not.Null, "Refresh can be picked");
-                func();
-                return;
-            }
-            Assert.Fail("the menu has no Refresh");
+            var refresh = ChiselMenuItems.Named(menu, "Refresh");
+            Assert.That(refresh.Enabled, Is.True, "Refresh can be picked");
+            refresh.func();
         }
 
         // a preview is rendered while the editor runs on; until then there is none, or one not finished

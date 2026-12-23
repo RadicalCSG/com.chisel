@@ -110,10 +110,11 @@ namespace Chisel.Editors
             PropertyField(EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight), property, label, kind);
         }
 
-        /// <summary>A float on its own line, shown in kind's unit; the value, changed or not</summary>
-        internal static float Layout(GUIContent label, float value, ChiselValueKind kind)
+        /// <summary>A float on its own line, shown in kind's unit; the value, changed or not. Delayed: changed only once
+        /// the typing is done (Enter, or the field losing focus)</summary>
+        internal static float Layout(GUIContent label, float value, ChiselValueKind kind, bool delayed = false)
         {
-            return FloatField(EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight), label, value, kind) ?? value;
+            return FloatField(EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight), label, value, kind, delayed) ?? value;
         }
 
         /// <summary>An angle property as a slider on its own line, the degree sign after its number</summary>
@@ -125,17 +126,21 @@ namespace Chisel.Editors
             DrawSuffix(rect, ChiselValueKind.Angle);
         }
 
+        /// <summary>A float in position, shown in kind's unit; the new value when it was changed. While
+        /// EditorGUI.showMixedValue any number typed is a change, also the one it hides</summary>
+        internal static float? Field(Rect position, GUIContent label, float value, ChiselValueKind kind) => FloatField(position, label, value, kind);
+
         // The new value when it was changed
-        static float? FloatField(Rect position, GUIContent label, float value, ChiselValueKind kind)
+        static float? FloatField(Rect position, GUIContent label, float value, ChiselValueKind kind, bool delayed = false)
         {
             var shown = ToShown(kind, value);
             EditorGUI.BeginChangeCheck();
-            var newShown = EditorGUI.FloatField(position, label, shown);
+            var newShown = delayed ? EditorGUI.DelayedFloatField(position, label, shown) : EditorGUI.FloatField(position, label, shown);
             var rect = position;
             if (ChiselGUIUtility.LabelHasContent(label))
                 rect.xMin += EditorGUIUtility.labelWidth;
             DrawSuffix(rect, kind);
-            if (!EditorGUI.EndChangeCheck() || newShown == shown)
+            if (!EditorGUI.EndChangeCheck() || (newShown == shown && !EditorGUI.showMixedValue))
                 return null;
             return FromShown(kind, newShown);
         }

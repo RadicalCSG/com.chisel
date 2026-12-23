@@ -46,8 +46,12 @@ namespace Chisel.Editors
             OnGroupedInspector(() =>
             {
                 ChiselLinearStairsDiagram.Draw();
-                DefinitionField(kClosed, kClosedContent);
-                DefinitionField(nameof(ChiselPathedStairsDefinition.shape) + "." + nameof(Curve2D.controlPoints), kControlPointsContent);
+                var ownShape = SharedField(nameof(ChiselPathedStairsDefinition.shape));
+                using (UnderSharedField(nameof(ChiselPathedStairsDefinition.shape)))
+                {
+                    DefinitionField(kClosed, kClosedContent, visible: ownShape);
+                    DefinitionField(nameof(ChiselPathedStairsDefinition.shape) + "." + nameof(Curve2D.controlPoints), kControlPointsContent, visible: ownShape);
+                }
                 // the stairs' height and depth, kept in their bounds; how wide they are is the path's
                 BoundsSizeField(kStairs + nameof(ChiselLinearStairs.bounds), 1, kHeightContent);
                 BoundsSizeField(kStairs + nameof(ChiselLinearStairs.bounds), 2, kDepthContent);

@@ -94,13 +94,20 @@ namespace Chisel.Core
                         if (!startingAt.TryGetValue(math.asint(vertices[next[side]].position), out side))
                             break;
                     }
-                    // from the side that starts at the first corner of the curve it has a part of
-                    var first = 0;
-                    for (int l = 1; l < loop.Length; l++)
+                    // from where a side meets the one before it, the first corner of the curve it has a part of: partway a
+                    // curved side it would show where the texture starts. Which part of a side is nearest its first corner
+                    // doesn't say where that is, as an outline that goes round clockwise, or a mirror image of one that
+                    // doesn't, has its sides the other way round here
+                    var first = -1;
+                    for (int l = 0; l < loop.Length; l++)
                     {
-                        if (StartsEarlier(in vertices, in curve, loop[l], loop[first]))
+                        var before = loop[l == 0 ? loop.Length - 1 : l - 1];
+                        if (vertices[before].segmentIndex != vertices[loop[l]].segmentIndex &&
+                            (first < 0 || StartsEarlier(in vertices, in curve, loop[l], loop[first])))
                             first = l;
                     }
+                    // all one side
+                    first = math.max(first, 0);
                     var placeStart = map.starts.Length;
                     for (int l = 0; l < loop.Length; l++)
                     {

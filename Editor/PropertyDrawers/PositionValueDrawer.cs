@@ -43,7 +43,8 @@ namespace Chisel.Editors
                     context.ShowAsContext ();
                 }
                 
-                EditorGUI.PropertyField(position, property, label);
+                // a position is a distance from the origin: shown in the same unit, and as wide, as the distances around it
+                ChiselValueFieldGUI.PropertyField(position, property, label, ChiselValueKind.Distance);
             }
             catch (ExitGUIException) { }
             catch (Exception ex) { Debug.LogException(ex); }

@@ -70,7 +70,20 @@ namespace Chisel.Editors
         public static readonly ChiselIcon UVScale           = new("surface_scale");
         public static readonly ChiselIcon UVConnect         = new("surface_connect");
 
+        // the 2D Shape window's tools that Unity has no icon for
+        public static readonly ChiselIcon ShapeSelect       = new("shape_select");
+        public static readonly ChiselIcon ShapeDraw         = new("shape_draw");
+        // and its toolbar's buttons
+        public static readonly ChiselIcon FlipHorizontal    = new("flip_horizontal");
+        public static readonly ChiselIcon FlipVertical      = new("flip_vertical");
+        public static readonly ChiselIcon SnapToGrid        = new("snap_to_grid");
+        public static readonly ChiselIcon FrameSelected     = new("frame_selected");
+        public static readonly ChiselIcon SymmetricHorizontally = new("symmetric_horizontally");
+        public static readonly ChiselIcon SymmetricVertically   = new("symmetric_vertically");
+        public static readonly ChiselIcon ApplySymmetry         = new("apply_symmetry");
+
         // Windows
         public static readonly ChiselIcon SurfaceBrowser    = new("box_surfaces");
+        public static readonly ChiselIcon ShapeWindow       = new("shared_shape");
     }
 }

@@ -710,6 +710,11 @@ namespace Chisel.Core
         bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null);
         bool DoShapeHandle(ref Curve2D shape, string undoMessage = null);
         bool DoShapeHandle(ref Curve2D shape, Matrix4x4 transformation, string undoMessage = null);
+        // Gives what is edited another shape, as dragging it with DoShapeHandle does; false when it can't be changed
+        bool DoShapeChange(ref Curve2D shape, Curve2D changed, string undoMessage = null);
+        // The handles for what changes the shape other than DoShapeHandle, followed by DoShapeChange: these, or ones that
+        // only show it when the shape is a shared one that can't be changed from here
+        IChiselHandles shapeHandles { get; }
         bool DoRadiusHandle(ref float outerRadius, Vector3 direction, Vector3 position, bool renderDisc = true, string undoMessage = null);
         bool DoRadius2DHandle(ref Vector3 radius1, ref Vector3 radius2, Vector3 center, Vector3 up, float minRadius1 = 0, float minRadius2 = 0, float maxRadius1 = float.PositiveInfinity, float maxRadius2 = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null);
         bool DoRadius2DHandle(ref Vector3 radius, Vector3 center, Vector3 up, float minRadius = 0, float maxRadius = float.PositiveInfinity, bool renderDisc = true, string undoMessage = null);

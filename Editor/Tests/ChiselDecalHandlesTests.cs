@@ -440,9 +440,7 @@ namespace Chisel.Editors.Tests
 
         static List<Vector3> CornersOf(ChiselPolygonDecalComponent decal)
         {
-            var shape = new List<Vector2>();
-            ChiselDecalSlide.ShapeOf(decal, shape);
-            return shape.Select(corner => decal.transform.TransformPoint(corner)).ToList();
+            return decal.Shape.controlPoints.Select(point => decal.transform.TransformPoint(point.position)).ToList();
         }
 
         [Test]

@@ -311,5 +311,94 @@ namespace Chisel.Core.Tests
             Assert.That(higher.shape.controlPoints.Select(point => point.position), Is.EqualTo(new[] { new Vector2(1, 2), new Vector2(3, 2), new Vector2(3, 10), new Vector2(1, 10) }), "its bottom stays");
             Assert.That(higher.shape.controlPoints[1].tangent1, Is.EqualTo(new Vector2(0.5f, 0.5f)));
         }
+
+        static CurveControlPoint2D[] Points(params Vector2[] positions) => positions.Select(position => new CurveControlPoint2D(position)).ToArray();
+
+        static CurveControlPoint2D[] Rectangle(float left, float bottom, float right, float top)
+        {
+            return Points(new(left, bottom), new(right, bottom), new(right, top), new(left, top));
+        }
+
+        // a vase with another outline, from its middle to its outside 1 to 3 wide, 2 to 6 high
+        static ChiselRevolvedShapeDefinition VaseWith(ShapeOperation operation, CurveControlPoint2D[] outline)
+        {
+            var definition = new ChiselRevolvedShapeDefinition();
+            definition.Reset();
+            definition.shape = new Curve2D(Rectangle(1, 2, 3, 6)).WithOutline(outline, operation);
+            definition.Validate();
+            return definition;
+        }
+
+        static bool HasLevel(List<(Vector3 from, Vector3 to)> lines, float height)
+        {
+            return lines.Exists(line => Mathf.Abs(line.from.y - height) < kEpsilon && Mathf.Abs(line.to.y - height) < kEpsilon);
+        }
+
+        // seen from above, what faces up is drawn: the top of the vase and of an outline added to it, but of a hole its bottom
+        [Test]
+        public void AHoleInARevolvedShape_FacesIntoIt([Values] ShapeOperation operation, [Values] bool otherWayRound)
+        {
+            var outline = Rectangle(1.5f, 3, 2.5f, 5);
+            if (otherWayRound)
+                Array.Reverse(outline);
+            var drawn = Edited(VaseWith(operation, outline));
+            var isHole = operation == ShapeOperation.Subtractive;
+            Assert.That(HasLevel(drawn.flatLines, 6), Is.True,    "the vase's top");
+            Assert.That(HasLevel(drawn.flatLines, 2), Is.False,   "the vase's bottom");
+            Assert.That(HasLevel(drawn.flatLines, 3), Is.EqualTo(isHole),  "the outline's bottom");
+            Assert.That(HasLevel(drawn.flatLines, 5), Is.EqualTo(!isHole), "the outline's top");
+        }
+
+        // what goes round at a point halfway a straight side is no edge, also where its outline starts
+        [Test]
+        public void AHoleThatStartsHalfwayASide_HasNoEdgeThere()
+        {
+            var drawn = Edited(VaseWith(ShapeOperation.Subtractive, Points(new(2.5f, 4), new(2.5f, 5), new(1.5f, 5), new(1.5f, 3), new(2.5f, 3))));
+            Assert.That(HasLevel(drawn.outlines, 5), Is.True,  "its corners");
+            Assert.That(HasLevel(drawn.outlines, 4), Is.False, "halfway its side");
+        }
+
+        // the sizes are of what is left, whatever the outline cut out of it reaches over
+        [Test]
+        public void ASizeTyped_IsThatOfWhatIsLeftOfARevolvedShape()
+        {
+            var vase = VaseWith(ShapeOperation.Subtractive, Rectangle(2, 1, 5, 8));
+            Edited(vase, ("Diameter", 8));
+            Assert.That(vase.shape.controlPoints.Select(point => point.position),
+                        Is.EqualTo(Rectangle(2, 2, 6, 6).Concat(Rectangle(4, 1, 10, 8)).Select(point => point.position)));
+            Assert.That(vase.shape.OutlineCount, Is.EqualTo(2));
+        }
+
+        // the shape is changed by the handles, which know whether it may be
+        [Test]
+        public void ASizeTyped_IsRefusedWhenItsShapeMayNotChange()
+        {
+            var vase    = Vase();
+            var before  = vase.shape;
+            var handles = new FakeChiselHandles { measurementToType = ("Diameter", 12), shapeLocked = true };
+            Seen(() => vase.OnEdit(handles));
+            Assert.That(vase.shape, Is.SameAs(before));
+        }
+
+        [Test]
+        public void NothingLeftOfARevolvedShape_HasNoSizes()
+        {
+            var vase = VaseWith(ShapeOperation.Subtractive, Rectangle(0, 1, 5, 8));
+            AssertSizes(Edited(vase, ("Diameter", 8)));
+            Assert.That(vase.shape.controlPoints[0].position, Is.EqualTo(new Vector2(1, 2)));
+        }
+
+        [Test]
+        public void AnExtrudedShapesHole_IsNotJoinedToItsOutside()
+        {
+            var definition = new ChiselExtrudedShapeDefinition();
+            definition.Reset();
+            definition.shape = new Curve2D(Rectangle(-2, -2, 2, 2)).WithOutline(Rectangle(-1, -1, 1, 1), ShapeOperation.Subtractive);
+            definition.Validate();
+            static float Out(Vector3 point) => Mathf.Max(Mathf.Abs(point.x), Mathf.Abs(point.y));
+            var across = Edited(definition).outlines;
+            Assert.That(across.Exists(line => Mathf.Abs(Out(line.from) - 1) < kEpsilon), Is.True, "the hole is drawn");
+            Assert.That(across.FindAll(line => Mathf.Abs(Out(line.from) - Out(line.to)) > kEpsilon), Is.Empty);
+        }
     }
 }

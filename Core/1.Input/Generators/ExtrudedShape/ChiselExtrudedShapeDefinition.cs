@@ -217,6 +217,7 @@ namespace Chisel.Core
             path  ??= new ChiselPath(ChiselPath.Default);
             // its sides go all the way round, as its handles show them
             shape.closed = true;
+            shape.Validate();
             // below nothing the shape would be turned inside out
             for (int i = 0; path.segments != null && i < path.segments.Length; i++)
                 path.segments[i].scale = Mathf.Max(0, path.segments[i].scale);
@@ -319,11 +320,13 @@ namespace Chisel.Core
 
             // the shape as it is built, its curves and arcs cut into parts
             using var shapeVertices = new NativeList<SegmentVertex>(Allocator.Temp);
+            using var shapeEnds     = new NativeList<int>(Allocator.Temp);
             using var cornerPoints  = new NativeList<float2>(Allocator.Temp);
+            using var cornerEnds    = new NativeList<int>(Allocator.Temp);
             using (var curveBlob = ChiselCurve2DBlob.Convert(shape, Allocator.Temp))
             {
-                curveBlob.Value.AddPathVertices(settings.curveSegments, shapeVertices);
-                curveBlob.Value.AddCornerPoints(cornerPoints);
+                curveBlob.Value.AddPathVertices(settings.curveSegments, shapeVertices, shapeEnds);
+                curveBlob.Value.AddCornerPoints(cornerPoints, cornerEnds);
             }
 
             // the shape's corners along every step of the path
@@ -336,15 +339,18 @@ namespace Chisel.Core
                 renderer.RenderLines(cornerLine, 0, cornerLine.Length);
             }
 
-            // the shape's outline at every step, where one ends and the next starts
-            var outline = new Vector3[shapeVertices.Length];
-            for (int n = 0; n < matrices.Length; n++)
+            // the shape's outlines at every step, where one ends and the next starts
+            for (int o = 0, start = 0; o < shapeEnds.Length; start = shapeEnds[o], o++)
             {
-                var atEnd = !path.closed && (n == 0 || n == matrices.Length - 1);
-                for (int c = 0; c < outline.Length; c++)
-                    outline[c] = math.transform(matrices[n], new float3(shapeVertices[c].position, 0));
-                renderer.color = atEnd ? edgeColor : segmentColor;
-                renderer.RenderOutline(outline, 0, outline.Length);
+                var outline = new Vector3[shapeEnds[o] - start];
+                for (int n = 0; n < matrices.Length; n++)
+                {
+                    var atEnd = !path.closed && (n == 0 || n == matrices.Length - 1);
+                    for (int c = 0; c < outline.Length; c++)
+                        outline[c] = math.transform(matrices[n], new float3(shapeVertices[start + c].position, 0));
+                    renderer.color = atEnd ? edgeColor : segmentColor;
+                    renderer.RenderOutline(outline, 0, outline.Length);
+                }
             }
             renderer.color = edgeColor;
         }

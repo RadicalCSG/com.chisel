@@ -35,7 +35,7 @@ namespace Chisel.Editors
         static readonly GUIContent kTrimShapeContent     = new GUIContent("Trim", "The image lies on the edge between two surfaces, its lower half on the first, its upper half on the second.");
         internal static readonly GUIContent[] kShapeOptions       = { kBoxShapeContent, kTrimShapeContent };
         internal static readonly GUIContent[] kProjectionOptions  = { new GUIContent("Orthographic"), new GUIContent("Perspective"), new GUIContent("Omni") };
-        static readonly GUIContent kHotspotBorderContent = new GUIContent("Hotspot Border", "On a hotspot mapped surface: its border runs round the decal too, as round a hole in it. Off, the mapping goes on under the decal as if it weren't there.");
+        static readonly GUIContent kHotspotBorderContent = new GUIContent("Border Around Decal", "For a surface below that is hotspot mapped, whose image has a border along its edges: that border also runs round the decal, as round a hole. Off: the surface's image goes on as if the decal weren't there.");
         static readonly GUIContent[] kTrimFillOptions    =
         {
             new GUIContent("Stretch", "One image over the whole edge."),
@@ -246,7 +246,6 @@ namespace Chisel.Editors
             MaterialFields(material, serializedObject.FindProperty(ChiselDecalComponent.kImageTileName),
                            isTrim ? serializedObject.FindProperty(ChiselDecalComponent.kTrimMirrorName) : null);
             FadeAndBorderFields(settings, targets);
-            StackingField(targets);
 
             var shape    = serializedObject.FindProperty(ChiselDecalComponent.kShapeName);
             EnumToggles(shape, kShapeContent, kShapeOptions, kShapeOptions.Length);
@@ -377,14 +376,20 @@ namespace Chisel.Editors
                 if (!cutsSurface.boolValue || cutsSurface.hasMultipleDifferentValues)
                     SurfaceOffsetField(settings);
             }
-            if (System.Array.Exists(decals, decal => decal is ChiselDecalBaseComponent { ReplacesSurface: true }))
+            if (System.Array.Exists(decals, decal => decal is ChiselDecalBaseComponent { ReplacesSurface: true } replacing && MayHaveHotspotBorder(replacing)))
                 EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(ChiselDecalSettings.hotspotBorder)), kHotspotBorderContent);
         }
 
-        internal static void StackingField(Object[] decals)
+        // only a hotspot mapped surface has a border; which surfaces a decal without a target covers isn't known here
+        internal static bool MayHaveHotspotBorder(ChiselDecalBaseComponent decal)
         {
-            if (decals.Length == 1 && decals[0] is ChiselDecalBaseComponent decal)
-                ChiselDecalStacking.Field(decal);
+            if (decal.Targets.Count == 0 || decal.Targets[0].brush is not ChiselGeneratorComponent generator ||
+                decal.Targets[0].surfaceIndex == ChiselDecalSurfaceTarget.kAllSurfaces)
+                return true;
+            var surface  = generator.GetSurface(decal.Targets[0].surfaceIndex);
+            var material = surface?.RenderMaterial;
+            var metadata = material ? material.GetMetadataOfType<ChiselSurfaceMetadata>() : null;
+            return metadata != null && metadata.hotspotLayout != null;
         }
 
         static void SurfaceOffsetField(SerializedProperty settings)

@@ -41,9 +41,9 @@ namespace Chisel.Editors
         static Ring                     s_StartRing;
         static Vector3                  s_StartPosition;
         static Quaternion               s_StartRotation;
-        static readonly List<Vector2>   s_StartShape = new();
+        static Curve2D                  s_StartShape;
 
-        static readonly List<Vector2> s_Shape = new();
+        static readonly List<Unity.Mathematics.float2x2> s_ShapeEdges = new();
 
         /// <summary>Whether the handle is shown: not beside Unity's own rotate handle, unless the decal is being edited</summary>
         internal static bool Shown(Tool tool, bool editing) => editing || (tool != Tool.Rotate && tool != Tool.View);
@@ -59,15 +59,12 @@ namespace Chisel.Editors
             {
                 case ChiselPolygonDecalComponent polygon:
                 {
-                    ChiselDecalSlide.ShapeOf(polygon, s_Shape);
-                    if (s_Shape.Count == 0)
+                    // round what it covers, its curves and mirror images too
+                    if (!ChiselDecalOutline.GetEdges(polygon.Shape, polygon.CurveSegments, s_ShapeEdges))
                         return false;
-                    var middle = Vector2.zero;
-                    foreach (var corner in s_Shape)
-                        middle += corner;
-                    ring.center = toWorld.MultiplyPoint3x4(middle / s_Shape.Count);
-                    foreach (var corner in s_Shape)
-                        ring.radius = Mathf.Max(ring.radius, Vector3.Distance(ring.center, toWorld.MultiplyPoint3x4(corner)));
+                    ring.center = toWorld.MultiplyPoint3x4(ChiselPolygonShapes.BoundsOf(s_ShapeEdges).center);
+                    foreach (var edge in s_ShapeEdges)
+                        ring.radius = Mathf.Max(ring.radius, Vector3.Distance(ring.center, toWorld.MultiplyPoint3x4((Vector2)edge.c0)));
                     break;
                 }
                 case ChiselDecalComponent { Shape: ChiselDecalShape.Box }:
@@ -93,9 +90,7 @@ namespace Chisel.Editors
             s_Decal = null;
             if (decal == null || ChiselEditability.IsLocked(decal) || !TryGetRing(decal, out s_StartRing))
                 return false;
-            s_StartShape.Clear();
-            if (decal is ChiselPolygonDecalComponent polygon)
-                ChiselDecalSlide.ShapeOf(polygon, s_StartShape);
+            s_StartShape    = decal is ChiselPolygonDecalComponent polygon ? polygon.Shape : null;
             s_StartPosition = decal.transform.position;
             s_StartRotation = decal.transform.rotation;
             s_Decal = decal;
@@ -111,7 +106,7 @@ namespace Chisel.Editors
             s_Decal.transform.SetPositionAndRotation(s_StartRing.center + turn * (s_StartPosition - s_StartRing.center), turn * s_StartRotation);
             // its corners on the surface's edges let go of them, and those that come to lie on one stay there
             if (s_Decal is ChiselPolygonDecalComponent polygon)
-                polygon.SetPolygon(s_StartShape);
+                polygon.Shape = s_StartShape;
             Undo.FlushUndoRecordObjects();
             EditorUtility.SetDirty(s_Decal);
             ChiselDecalManager.SetDirty(s_Decal);

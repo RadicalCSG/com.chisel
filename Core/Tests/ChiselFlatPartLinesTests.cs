@@ -132,6 +132,59 @@ namespace Chisel.Core.Tests
             Assert.That(handles.flatLines.TrueForAll(line => Mathf.Abs(line.from.y - Mathf.Sign(y)) < kEpsilon), Is.True);
         }
 
+        // a groove above and one below, mirror images: drawn as two outlines of their own are
+        [Test]
+        public void MirrorImages_HaveTheLinesOutlinesOfTheirOwnHave([Values(20, -20)] float y)
+        {
+            static CurveControlPoint2D[] Box(float left, float right, float bottom, float top) =>
+                new[] { new CurveControlPoint2D(left, bottom), new CurveControlPoint2D(left, top), new CurveControlPoint2D(right, top), new CurveControlPoint2D(right, bottom) };
+            static List<string> Lines(FakeChiselHandles handles)
+            {
+                var lines = handles.strokes.ConvertAll(stroke => stroke.ToString());
+                lines.Sort();
+                return lines;
+            }
+            var definition   = RevolvedShape(270);
+            definition.shape = new Curve2D(Box(0, 2, -3, 3)).WithOutline(Box(1, 2.5f, 1, 2), ShapeOperation.Subtractive, ShapeSymmetry.Vertical);
+            var symmetric    = Lines(Edited(definition, new Vector3(3, y, -5)));
+            definition.shape = definition.shape.WithSymmetryApplied(new[] { 1 });
+            Assert.That(symmetric, Is.Not.Empty);
+            Assert.That(symmetric, Is.EqualTo(Lines(Edited(definition, new Vector3(3, y, -5)))));
+        }
+
+        // a groove made by an outline that fills, in a group that is cut out: its sides face as a hole's do
+        [Test]
+        public void AnOutlineCutOutByItsGroup_HasTheLinesOfAHole([Values(20, -20)] float y)
+        {
+            static CurveControlPoint2D[] Box(float left, float right, float bottom, float top) =>
+                new[] { new CurveControlPoint2D(left, bottom), new CurveControlPoint2D(left, top), new CurveControlPoint2D(right, top), new CurveControlPoint2D(right, bottom) };
+            static List<string> Lines(FakeChiselHandles handles)
+            {
+                var lines = handles.strokes.ConvertAll(stroke => stroke.ToString());
+                lines.Sort();
+                return lines;
+            }
+            var definition   = RevolvedShape(270);
+            definition.shape = new Curve2D(Box(0, 2, -3, 3)).WithOutline(Box(1, 2.5f, 1, 2), ShapeOperation.Subtractive);
+            var hole         = Lines(Edited(definition, new Vector3(3, y, -5)));
+            definition.shape = new Curve2D(Box(0, 2, -3, 3)).WithOutline(Box(1, 2.5f, 1, 2), ShapeOperation.Additive);
+            definition.shape.groups = new[] { new ShapeGroup { parent = -1, firstOutline = 1, outlineCount = 1, operation = ShapeOperation.Subtractive } };
+            Assert.That(hole, Is.Not.Empty);
+            Assert.That(Lines(Edited(definition, new Vector3(3, y, -5))), Is.EqualTo(hole));
+        }
+
+        // made higher, its bottom stays; mirrored up and down it grows both ways, its mirror image still fitting it
+        [Test]
+        public void ARevolvedShapeScaled_StaysWhereItsBottomOrItsMiddleIs()
+        {
+            var shape  = new Curve2D(new[] { new CurveControlPoint2D(0, 1), new CurveControlPoint2D(0, 3), new CurveControlPoint2D(2, 1) });
+            static Vector2[] Positions(Curve2D shape) => System.Array.ConvertAll(shape.controlPoints, point => point.position);
+            Assert.That(Positions(ChiselRevolvedShapeDefinition.Scaled(shape, new Vector2(0.5f, 2), 1)), Is.EqualTo(new Vector2[] { new(0, 1), new(0, 5), new(1, 1) }));
+            shape = shape.WithSymmetry(0, ShapeSymmetry.Vertical);
+            // from -3 to 3, twice as high
+            Assert.That(Positions(ChiselRevolvedShapeDefinition.Scaled(shape, new Vector2(0.5f, 2), -3)), Is.EqualTo(new Vector2[] { new(0, 2), new(0, 6), new(1, 2) }));
+        }
+
         // a hole's side faces in: those on the far side are seen
         [TestCase(2, -1)]
         [TestCase(1, 1)]

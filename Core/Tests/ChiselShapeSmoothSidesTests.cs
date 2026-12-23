@@ -236,10 +236,10 @@ namespace Chisel.Core.Tests
             points[side].smoothSide = true;
             var position = Vector2.Lerp(points[side].position, points[(side + 1) % points.Length].position, 0.5f);
 
-            var inserted = CurveControlPoint2D.InsertedOnSide(points, side, position);
+            var inserted = new Curve2D(points).WithPointOnSide(side, position, out var at).controlPoints;
 
             Assert.That(inserted.Length, Is.EqualTo(5));
-            var at = (side + 1) % points.Length;
+            Assert.That(at, Is.EqualTo((side + 1) % points.Length));
             Assert.That(inserted[at].position, Is.EqualTo(position), "the new point, after the side's first");
             for (int i = 0; i < inserted.Length; i++)
             {

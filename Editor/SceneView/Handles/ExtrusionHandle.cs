@@ -78,8 +78,8 @@ namespace Chisel.Editors
             var type            = evt.GetTypeForControl(id);
             switch (type)
             {
-                case EventType.ValidateCommand: { if (evt.commandName == PointDrawing.kSoftDeleteCommand) { evt.Use(); break; } break; }
-                case EventType.ExecuteCommand:	{ if (evt.commandName == PointDrawing.kSoftDeleteCommand) { state = Cancel(evt); break; } break; }
+                case EventType.ValidateCommand: { if (evt.commandName == ChiselUnityCommands.kSoftDelete) { evt.Use(); break; } break; }
+                case EventType.ExecuteCommand:	{ if (evt.commandName == ChiselUnityCommands.kSoftDelete) { state = Cancel(evt); break; } break; }
                 case EventType.KeyDown:			{ if (evt.keyCode == PointDrawing.kCancelKey || 
                                                       PointDrawing.IsCommitKey(evt)) { evt.Use(); break; } break; }
                 case EventType.KeyUp:			{ if (evt.keyCode == PointDrawing.kCancelKey) { state = Cancel(evt); break; } else

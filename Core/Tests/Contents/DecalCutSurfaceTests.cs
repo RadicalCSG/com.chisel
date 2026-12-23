@@ -201,11 +201,8 @@ namespace Chisel.Core.Tests
             // an L, so it is cut in parts
             var outline = new[] { new float2(-0.9f, -1.1f), new float2(1.1f, -1.1f), new float2(1.1f, -0.1f), new float2(0.1f, -0.1f), new float2(0.1f, 0.9f), new float2(-0.9f, 0.9f) };
             var decal   = Decal(kFirst, float3.zero, kDown, new float3(1, 1, 0.5f), ChiselDecalProjection.Polygon);
-            decal.outlineCount = outline.Length;
-            using var harness  = ContentsTreeHarness.Build(Floor());
-            using var decals   = new NativeArray<ChiselDecalInstance>(new[] { decal }, Allocator.Temp);
-            using var outlines = new NativeArray<float2>(outline, Allocator.Temp);
-            harness.Tree.SetDecals(decals, default, outlines);
+            using var harness = ContentsTreeHarness.Build(Floor());
+            DecalShapes.Set(harness.Tree, decal, DecalShapes.Shape(outline));
             Update(harness);
             AssertOnTheSurfacesTriangles(harness);
             AssertNoCracks(harness);

@@ -2201,7 +2201,7 @@ namespace Chisel.Core
                         decalVolumes              = chiselLookupValues.decalVolumes.AsArray(),
                         decalVolumeBounds         = chiselLookupValues.decalVolumeBounds.AsArray(),
                         decalTargets              = chiselLookupValues.decalVolumeTargets.AsArray(),
-                        decalParts                = chiselLookupValues.decalVolumeParts.AsArray(),
+                        decalWalls                = chiselLookupValues.decalVolumeWalls.AsArray(),
                         hotspotTiles              = Temporaries.hotspotTiles,
                         hotspotLayouts            = Temporaries.hotspotLayouts,
                         hotspotVariants           = Temporaries.hotspotVariants,

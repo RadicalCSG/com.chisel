@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.6-preview
+- A 2D shape can have several outlines, each additive, subtractive or intersecting, in groups that combine like Chisel's composites: Extruded Shapes and Revolved Shapes can have holes, whose sides have their own surfaces and materials
+- 2D shapes and paths can be shared: an asset (Assets > Create > Chisel) or a component in the scene that several generators use. Share makes one out of a generator's own, Unlink gives the generator a copy, and Editable From locks a shared one against the handles of the generators using it
+- 2D shape window (Window > Chisel > 2D Shape): edits a generator's or a shared shape flat, with several points at once, and draws outlines and holes. Clicking a point, a side or an outline's surface selects it, Shift adds it and Ctrl (Command on macOS) takes it out; dragging moves it. Clicking the only point selected changes how its sides meet. An outline's context menu sets what it does. The values of the selected points are shown over the canvas, mixed where they differ, and are changed for all of them at once. It shows the shape selected, or keeps its own while it is locked, as the Inspector does
+- The 2D shape window has Unity's Move, Rotate, Scale and Rect tools, a hierarchy of the groups, outlines and points beside it that shows what is selected and under the mouse, and sets the order of the outlines and groups them by dragging, grid buttons like the Scene view's, copy, paste and duplicate, flipping, snapping points to the grid, an outline through selected points, a small library of outlines to add (square, circle, triangle, hexagon, octagon, L shape, cross, star), splitting an outline by dragging from point to point, and an image behind the grid to trace. Each of its buttons and menu items has a shortcut, Escape cancels a drag, and a selection rectangle shows which points it will select before it is let go
+- An outline of a 2D shape can be symmetric: its mirror images are part of the shape and follow it, until Apply Symmetry makes them outlines of their own
+- Right-clicking a point of a 2D shape or a path in the Scene view shows its types in the context menu, as the 2D shape window does
+- The sides of a shape keep their materials when points are added or removed
+- Polygon decals are 2D shapes: they can have holes, several outlines, curves and symmetry, are edited in the 2D Shape window (Edit in 2D) or on their surface in the Scene view, and are extruded into a brush with all of it
+- A decal on a side of an Extruded Shape or Revolved Shape stays on that side when points are added to or removed from the shape
+- The polygon decal's inspector only shows what applies: Depth and Max Angle without Replace Surface, the UV fields without Surface UVs, Border Around Decal (was Hotspot Border) on a hotspot mapped surface. Its extrude buttons are gone: drag its arrow in the Scene view
+- The place where the selected points of the 2D shape window are turned and sized round stays where it is while they turn, and can be dragged elsewhere
+
 ## 0.9.3-preview
 - Paint displacement: the paint tool raises and lowers a box's or brush's surfaces, and the brush follows as columns that add to it or cut into it, with smooth normals and the surface's texture coordinates
 - Painting a displaced surface rebuilds only what the dab changed

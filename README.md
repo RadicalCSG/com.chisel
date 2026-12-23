@@ -81,7 +81,7 @@ Every feature is documented in the [wiki](https://github.com/RadicalCSG/com.chis
   <tr>
     <td><b><a href="https://github.com/RadicalCSG/com.chisel/wiki/Grid">Rotatable grid</a></b><br>Move and rotate the grid to work at any angle.</td>
     <td><b><a href="https://github.com/RadicalCSG/com.chisel/wiki/Debug-Visualizations">Debug visualizations</a></b><br>See hidden, shadow-only, collider and CSG-discarded surfaces.</td>
-    <td></td>
+    <td><b>2D shape window</b><br>Edit shapes flat, with holes, and share one shape or path between generators.</td>
   </tr>
 </table>
 
@@ -129,6 +129,10 @@ The core algorithm is explained in the GDC 2020 talk *Geometry in Milliseconds: 
 ## Reporting problems
 
 Found a case where Chisel fails? [Open an issue](https://github.com/RadicalCSG/com.chisel/issues/new/choose) — a scene that reproduces it helps a lot.
+
+## Credits
+
+- The 2D shape window is inspired by [ShapeEditor](https://github.com/Henry00IS/ShapeEditor) by [Henry00IS](https://github.com/Henry00IS) (MIT license)
 
 ## License
 

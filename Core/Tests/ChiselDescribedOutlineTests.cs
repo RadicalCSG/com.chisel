@@ -113,6 +113,41 @@ namespace Chisel.Core.Tests
             Assert.That(Mathf.Max(bounds.size.y, bounds.size.z), Is.GreaterThan(0.1f), "along its path");
         }
 
+        static CurveControlPoint2D[] Square(float left, float right) => new CurveControlPoint2D[] { new(left, left), new(right, left), new(right, right), new(left, right) };
+
+        static List<Vector3> LinesWith(IChiselNodeGenerator definition, Curve2D shape)
+        {
+            switch (definition)
+            {
+                case ChiselExtrudedShapeDefinition extruded: extruded.shape = shape; break;
+                case ChiselRevolvedShapeDefinition revolved: revolved.shape = shape; break;
+                case ChiselPathedStairsDefinition  stairs:   stairs.shape   = shape; break;
+            }
+            return Lines(definition);
+        }
+
+        // each outline has its own lines, none go from one to the other
+        [TestCase(typeof(ChiselExtrudedShapeDefinition))]
+        [TestCase(typeof(ChiselRevolvedShapeDefinition))]
+        public void AHole_HasItsOwnLines(Type type)
+        {
+            var definition = (IChiselNodeGenerator)Activator.CreateInstance(type);
+            definition.Reset();
+            var expected = LinesWith(definition, new Curve2D(Square(1, 5)));
+            expected.AddRange(LinesWith(definition, new Curve2D(Square(2, 4))));
+            var lines = LinesWith(definition, new Curve2D(Square(1, 5)).WithOutline(Square(2, 4), ShapeOperation.Subtractive));
+            Assert.That(lines, Is.EquivalentTo(expected));
+        }
+
+        // they are built along that one only
+        [Test]
+        public void PathedStairs_AreTheLinesAlongTheFirstOutline()
+        {
+            var stairs   = Create<ChiselPathedStairsDefinition>();
+            var expected = LinesWith(stairs, new Curve2D(Square(1, 5)));
+            Assert.That(LinesWith(stairs, new Curve2D(Square(1, 5)).WithOutline(Square(2, 4), ShapeOperation.Subtractive)), Is.EqualTo(expected));
+        }
+
         [Test]
         public void AnExtrudedShapeThatCrossesItself_IsItsLines()
         {

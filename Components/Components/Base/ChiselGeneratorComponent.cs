@@ -147,12 +147,14 @@ namespace Chisel.Components
             bool success = true;
             try
             {
+                ChiselSharedData.Take(this);
                 success = definition.Validate();
 				if (surfaceArray == null)
                 {
                     surfaceArray = new ChiselSurfaceArray();
                     surfaceArray.Reset();
                 }
+                KeepSurfacesOfSides();
                 var prevLength = surfaceArray.surfaces?.Length ?? 0;
                 if (surfaceArray.EnsureSize(SurfacesNeeded()))
                 {
@@ -303,23 +305,35 @@ namespace Chisel.Components
             new() { chiselMaterial = surface.chiselMaterial, surfaceDetails = surface.surfaceDetails, paintSpacing = surface.paintSpacing };
 
         /// <summary>
-        /// After a point was put on a side of the 2D shape this generator's sides are made of (side i drawn with surface
-        /// firstSide + i), from the points before to those after: every side keeps its surface, and the two halves of the
-        /// side split both have its surface, one a copy. To be called before the generator is validated. True when the
-        /// surfaces were moved.
+        /// The side surfaces of a generator with a side for each side of its 2D shape, put in the order its sides have now:
+        /// each side keeps its surface by its point's id, points having been put on sides and taken out since, here or
+        /// while the generator wasn't loaded. The halves of a side a point split both have its surface, one a copy.
         /// </summary>
-        public bool KeepSurfacesOfSides(CurveControlPoint2D[] before, CurveControlPoint2D[] after, int firstSide)
+        private protected void KeepSurfacesOfSides()
         {
-            var sides = CurveControlPoint2D.SidesAfterInserting(before, after);
-            if (sides == null || (SurfaceDefinition?.surfaces?.Length ?? 0) != firstSide + before.Length)
-                return false;
-            var from = new int[firstSide + sides.Length];
+            if (this is not IChiselShapeSides shaped || shaped.Shape == null)
+                return;
+            var ids = shaped.Shape.IDsUnlessEqualTo(shaped.SideIDs);
+            if (ids == null)
+                return;
+            var idsBefore  = shaped.SideIDs;
+            shaped.SideIDs = ids;
+            var firstSide  = shaped.FirstSideSurface;
+            // a generator that is new, or whose surfaces were made for other sides already, has none to keep
+            if (idsBefore == null || idsBefore.Length == 0 || (SurfaceDefinition?.surfaces?.Length ?? 0) != firstSide + idsBefore.Length)
+                return;
+            var sides = shaped.Shape.SidesFrom(idsBefore);
+            var from  = new int[firstSide + sides.Length];
             for (int s = 0; s < firstSide; s++)
                 from[s] = s;
             for (int t = 0; t < sides.Length; t++)
-                from[firstSide + t] = firstSide + sides[t];
-            ReorderSurfaces(from, ChiselSurfaceArray.CreateNewSurface);
-            return true;
+                from[firstSide + t] = sides[t] < 0 ? -1 : firstSide + sides[t];
+            ReorderSurfaces(from, () =>
+            {
+                var surface = ChiselSurfaceArray.CreateNewSurface();
+                surface.SetMaterial(ChiselProjectSettings.DefaultWallMaterial);
+                return surface;
+            });
         }
 
         // After the surfaces were put in a new order: the paint and displacement of surface s go to newIndex[s], and go
@@ -1459,6 +1473,7 @@ namespace Chisel.Components
 
         protected override void OnEnable()
         {
+            ChiselSharedData.Register(this);
             base.OnEnable();
             ChiselPaintManager.SetDirty(this);
         }
@@ -1485,6 +1500,7 @@ namespace Chisel.Components
 
         protected override void OnDisable()
         {
+            ChiselSharedData.Unregister(this);
             base.OnDisable();
             DestroyChildTreeNodes();
             ChiselPaintManager.SetDirty(this);

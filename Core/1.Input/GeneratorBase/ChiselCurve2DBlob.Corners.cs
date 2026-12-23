@@ -117,9 +117,8 @@ namespace Chisel.Core
 
         internal Side GetSide(int index)
         {
-            var count = controlPoints.Length;
             var a = controlPoints[index];
-            var b = controlPoints[(index + 1) % count];
+            var b = controlPoints[a.next];
             var leaves  = CurveControlPoint2D.HasTangent(a.constraint2);
             var arrives = CurveControlPoint2D.HasTangent(b.constraint1);
             return new Side
@@ -135,13 +134,15 @@ namespace Chisel.Core
         // Whether a point is a corner that can be rounded: it has a side on either side of it
         bool CanRound(int index)
         {
-            var count = controlPoints.Length;
             var point = controlPoints[index];
-            if (count < 3 || !(point.radius > 0) ||
+            if (!HasTwoSides(index) || !(point.radius > 0) ||
                 (point.constraint1 != ControlPointConstraint.Rounded && point.constraint2 != ControlPointConstraint.Rounded))
                 return false;
-            return closed || (index > 0 && index < count - 1);
+            return closed || (index > 0 && index < controlPoints.Length - 1);
         }
+
+        // whether the side coming into a point and the one going out are two: its outline has three points or more
+        bool HasTwoSides(int index) => controlPoints[index].previous != controlPoints[index].next;
 
         // The arc of a radius that meets both sides along them. Its ends may lie past the far ends of straight sides
         // (tIn below 0, tOut above 1), which is for the caller to find too big; false when a curved side has no place
@@ -231,8 +232,7 @@ namespace Chisel.Core
         // the other ends of its sides do
         float RadiusThatFits(NativeArray<Side> sides, int index)
         {
-            var count    = controlPoints.Length;
-            var incoming = sides[(index + count - 1) % count];
+            var incoming = sides[controlPoints[index].previous];
             var outgoing = sides[index];
             var radius   = controlPoints[index].radius;
             if (Fillet(incoming, outgoing, radius, out _))
@@ -254,12 +254,11 @@ namespace Chisel.Core
         // its radius, an unsettled one at factor
         bool FitsOnSide(NativeArray<Side> sides, int side, float factor, NativeArray<float> radii, NativeArray<float> cornerFactors, NativeArray<bool> settled)
         {
-            var count = controlPoints.Length;
             var first = side;
-            var last  = (side + 1) % count;
+            var last  = controlPoints[side].next;
             var atStart = Corner.Sharp;
             var atEnd   = Corner.Sharp;
-            if (CanRound(first) && !Fillet(sides[(first + count - 1) % count], sides[side], radii[first] * (settled[first] ? cornerFactors[first] : factor), out atStart))
+            if (CanRound(first) && !Fillet(sides[controlPoints[first].previous], sides[side], radii[first] * (settled[first] ? cornerFactors[first] : factor), out atStart))
                 return false;
             if (CanRound(last) && !Fillet(sides[side], sides[last], radii[last] * (settled[last] ? cornerFactors[last] : factor), out atEnd))
                 return false;
@@ -318,7 +317,7 @@ namespace Chisel.Core
                 var tightest = -1;
                 for (int s = 0; s < sideCount; s++)
                 {
-                    if (settled[s] && settled[(s + 1) % count])
+                    if (settled[s] && settled[controlPoints[s].next])
                         continue;
                     if (tightest < 0 || sideFactors[s] < sideFactors[tightest])
                         tightest = s;
@@ -333,14 +332,14 @@ namespace Chisel.Core
 
                 for (int end = 0; end < 2; end++)
                 {
-                    var corner = (tightest + end) % count;
+                    var corner = end == 0 ? tightest : controlPoints[tightest].next;
                     if (settled[corner])
                         continue;
                     cornerFactors[corner] = factor;
                     settled[corner]       = true;
                     // the corner's other side, measured again with it as it now is
-                    var other = end == 0 ? (corner + count - 1) % count : corner;
-                    if (other < sideCount && !(settled[other] && settled[(other + 1) % count]))
+                    var other = end == 0 ? controlPoints[corner].previous : corner;
+                    if (other < sideCount && !(settled[other] && settled[controlPoints[other].next]))
                         sideFactors[other] = SideFactor(sides, other, radii, cornerFactors, settled);
                 }
             }
@@ -348,14 +347,14 @@ namespace Chisel.Core
             for (int i = 0; i < count; i++)
             {
                 var corner = Corner.Sharp;
-                if (CanRound(i) && !Fillet(sides[(i + count - 1) % count], sides[i], radii[i] * cornerFactors[i], out corner))
+                if (CanRound(i) && !Fillet(sides[controlPoints[i].previous], sides[i], radii[i] * cornerFactors[i], out corner))
                     corner = Corner.Sharp;
                 corners[i] = corner;
             }
 
             for (int s = 0; s < count; s++)
             {
-                var next = (s + 1) % count;
+                var next = controlPoints[s].next;
                 var used = false;
                 if (s < sideCount && (corners[s].rounded || corners[next].rounded))
                 {
@@ -389,10 +388,9 @@ namespace Chisel.Core
         // curved side reaches it, the biggest that does
         internal float RadiusAt(int index, float2 position)
         {
-            var count = controlPoints.Length;
-            if (count < 3)
+            if (!HasTwoSides(index))
                 return 0;
-            var incoming = GetSide((index + count - 1) % count);
+            var incoming = GetSide(controlPoints[index].previous);
             var outgoing = GetSide(index);
             var dirIn  = incoming.DirectionAt(1);
             var dirOut = outgoing.DirectionAt(0);
@@ -453,10 +451,9 @@ namespace Chisel.Core
         // touching the side there reaches the other one
         internal float RadiusMeeting(int index, bool incoming, float t)
         {
-            var count = controlPoints.Length;
-            if (count < 3)
+            if (!HasTwoSides(index))
                 return 0;
-            var sideIn  = GetSide((index + count - 1) % count);
+            var sideIn  = GetSide(controlPoints[index].previous);
             var sideOut = GetSide(index);
             var dirIn   = sideIn.DirectionAt(1);
             var dirOut  = sideOut.DirectionAt(0);
@@ -573,11 +570,12 @@ namespace Chisel.Core
                 vertices.Add(new SegmentVertex { position = corner.end, segmentIndex = sideOut });
         }
     
-        // The outline: each corner (its point, or its arc), then the side from it to the next. A rounded corner's arc is
+        // The outlines, one after the other, where each ends added to vertexEnds: each corner (its point, or its arc), then
+        // the side from it to the next. A rounded corner's arc is
         // cut into an even number of parts, none turning more than maxTurn (radians), or by its size for curveSegments
         // without maxTurn (SizedPartTurn). A curved side is cut likewise (AddCurve). Without either nothing is curved or
-        // rounded
-        void AddOutline(int curveSegments, float maxTurn, ref UnsafeList<SegmentVertex> vertices)
+        // rounded. The mirror images of an outline, when they are asked for, come right after it
+        void AddOutlines(int curveSegments, float maxTurn, bool withMirrorImages, NativeList<int> vertexEnds, ref UnsafeList<SegmentVertex> vertices)
         {
             var count = controlPoints.Length;
             var byTurn = maxTurn > 0;
@@ -585,8 +583,13 @@ namespace Chisel.Core
                 return;
             if (!byTurn && curveSegments <= 0)
             {
-                for (int i = 0; i < count; i++)
-                    vertices.Add(new SegmentVertex { position = controlPoints[i].position, segmentIndex = i });
+                for (int o = 0, i = 0; o < outlineEnds.Length; o++)
+                {
+                    var start = vertices.Length;
+                    for (; i < outlineEnds[o]; i++)
+                        vertices.Add(new SegmentVertex { position = controlPoints[i].position, segmentIndex = i });
+                    EndOutline(o, start, withMirrorImages, vertexEnds, ref vertices);
+                }
                 return;
             }
 
@@ -596,10 +599,17 @@ namespace Chisel.Core
             GetSidesAndCorners(sides, corners, usedUp);
 
             var partsSoFar = new NativeArray<float>(kTurnSamples + 1, Allocator.Temp);
-            for (int i = 0; i < count; i++)
+            var outlineStart = 0;
+            for (int i = 0, outline = 0; i < count; i++)
             {
+                if (i == outlineEnds[outline])
+                {
+                    EndOutline(outline, outlineStart, withMirrorImages, vertexEnds, ref vertices);
+                    outlineStart = vertices.Length;
+                    outline++;
+                }
                 var corner = corners[i];
-                var sideIn = (i + count - 1) % count;
+                var sideIn = controlPoints[i].previous;
                 if (corner.rounded)
                 {
                     var parts = byTurn ? ArcParts(corner, maxTurn) : SizedArcParts(corner, curveSegments);
@@ -612,10 +622,19 @@ namespace Chisel.Core
                 if (!side.curved || usedUp[i])
                     continue;
                 var from = corner.tOut;
-                var to   = corners[(i + 1) % count].tIn;
+                var to   = corners[controlPoints[i].next].tIn;
                 AddCurve(side, from, to, maxTurn, curveSegments, i, partsSoFar, ref vertices);
             }
+            EndOutline(outlineEnds.Length - 1, outlineStart, withMirrorImages, vertexEnds, ref vertices);
             partsSoFar.Dispose();
+        }
+
+        // an outline's vertices are there, from start to the last
+        void EndOutline(int outline, int start, bool withMirrorImages, NativeList<int> vertexEnds, ref UnsafeList<SegmentVertex> vertices)
+        {
+            vertexEnds.Add(vertices.Length);
+            if (withMirrorImages)
+                AddMirrorImages(outline, start, vertexEnds, ref vertices);
         }
 
         // The part of a curved side from t = from to t = to, without its ends. By turn (maxTurn above 0) it is cut into as

@@ -17,17 +17,28 @@ namespace Chisel.Editors
             } 
         }
 
+        /// <summary>Where a cursor set by a handle applies when handles are drawn in a window other than the Scene view, in
+        /// the coordinates of the GUI drawing them; none: handles set cursors only in the Scene view</summary>
+        public static Rect? CursorArea { get; set; }
+
         public static void SetArrowCursor(MouseCursor cursor)
         {
-            if (InCameraOrbitMode)
-                return;
-
+            Rect rect;
             var sceneView = SceneView.currentDrawingSceneView;
-            if (!sceneView)
+            if (sceneView)
+            {
+                if (InCameraOrbitMode)
+                    return;
+                rect = sceneView.position;
+                rect.min = Vector2.zero;
+            } else if (CursorArea is { } area)
+            {
+                // Alt drags the view there too
+                if (Event.current.alt)
+                    return;
+                rect = area;
+            } else
                 return;
-            
-            var rect = sceneView.position;
-            rect.min = Vector2.zero;
             EditorGUIUtility.AddCursorRect(rect, cursor);
         }
 
