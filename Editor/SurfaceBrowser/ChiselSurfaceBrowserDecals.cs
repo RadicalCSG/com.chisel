@@ -295,6 +295,7 @@ namespace Chisel.Editors
             var brush   = hit.brushIntersection.brush;
             var target  = ChiselGeneratorParts.TargetOfPolygon(generator, brush, hit.brushIntersection.surfaceIndex);
             target.part.all = every && target.part.valid;
+            target.FollowSide();
             if (decal.Targets.Count == 1 && decal.Targets[0].Equals(target))
                 return;
             decal.SetTargets(new[] { target });

@@ -20,7 +20,8 @@ namespace Chisel.Core.Tests
         {
             using var blob = ChiselCurve2DBlob.Convert(curve, Allocator.Temp);
             using var vertices = new NativeList<SegmentVertex>(Allocator.Temp);
-            blob.Value.AddPathVertices(curveSegments, vertices);
+            using var ends = new NativeList<int>(Allocator.Temp);
+            blob.Value.AddPathVertices(curveSegments, vertices, ends);
             return vertices.AsArray().ToArray();
         }
 

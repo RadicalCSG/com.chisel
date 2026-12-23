@@ -1,162 +1,92 @@
+using System.Collections.Generic;
+using Unity.Burst;
 using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
 
 namespace Chisel.Core
 {
-    /// <summary>The outline of a <see cref="ChiselDecalProjection.Polygon"/> decal: a polygon that doesn't cross itself, without holes.</summary>
+    /// <summary>
+    /// What a <see cref="ChiselDecalProjection.Polygon"/> decal covers, as the edges round it: each from one corner to the
+    /// next (c0 to c1) with what is covered on its left, so round a hole they run the other way. Edges only meet at their
+    /// ends.
+    /// </summary>
+    [BurstCompile]
     public static class ChiselDecalOutline
     {
-        // Corners closer to a line than this turn neither way
-        const double kTurnEpsilon = 1e-12;
-
         /// <summary>
-        /// Splits an outline (either way round) into counter-clockwise triangles: three indices into it each. False when it
-        /// can't, for an outline that crosses itself or has fewer than three corners.
+        /// The edges round what a 2D shape fills: its outlines, holes, mirror images and groups put together, with each
+        /// curved side and rounded corner cut into curveSegments. Where outlines cross or overlap, only what is round all
+        /// of them is left. An open shape is taken as closed. False, without edges, when it fills nothing.
         /// </summary>
-        public static bool Triangulate(NativeArray<float2> outline, NativeList<int> triangles)
+        public static bool GetEdges(Curve2D shape, int curveSegments, List<float2x2> edges)
         {
-            triangles.Clear();
-            var count = outline.IsCreated ? outline.Length : 0;
-            if (count < 3)
+            edges.Clear();
+            if (shape?.controlPoints == null || shape.controlPoints.Length < 3)
                 return false;
-            for (int i = 0; i < count; i++)
+            foreach (var point in shape.controlPoints)
             {
-                if (!math.all(math.isfinite(outline[i])))
+                if (!math.all(math.isfinite(new float4(point.position, point.tangent1))) || !math.all(math.isfinite(new float3(point.tangent2, point.radius))))
                     return false;
             }
-
-            var twiceArea = 0.0;
-            for (int i = 0; i < count; i++)
+            if (!shape.closed)
+                shape = new Curve2D(shape) { closed = true };
+            using var blob = ChiselCurve2DBlob.Convert(shape, Allocator.Temp);
+            var found = new NativeList<float2x2>(shape.controlPoints.Length, Allocator.Temp);
+            unsafe
             {
-                var a = (double2)outline[i];
-                var b = (double2)outline[(i + 1) % count];
-                twiceArea += a.x * b.y - b.x * a.y;
+                FindEdges((ChiselCurve2DBlob*)blob.GetUnsafePtr(), math.max(1, curveSegments), &found);
             }
-            if (!(math.abs(twiceArea) > kTurnEpsilon))
-                return false;
-
-            using var remaining = new NativeList<int>(count, Allocator.Temp);
-            for (int i = 0; i < count; i++)
-                remaining.Add(twiceArea > 0 ? i : count - 1 - i);
-
-            while (remaining.Length > 3)
-            {
-                var clipped = false;
-                for (int i = 0; i < remaining.Length; i++)
-                {
-                    var prev = remaining[(i + remaining.Length - 1) % remaining.Length];
-                    var curr = remaining[i];
-                    var next = remaining[(i + 1) % remaining.Length];
-                    if (!IsEar(outline, remaining, prev, curr, next))
-                        continue;
-                    triangles.Add(prev);
-                    triangles.Add(curr);
-                    triangles.Add(next);
-                    remaining.RemoveAt(i);
-                    clipped = true;
-                    break;
-                }
-                if (!clipped)
-                {
-                    triangles.Clear();
-                    return false;
-                }
-            }
-            if (Cross(outline[remaining[0]], outline[remaining[1]], outline[remaining[2]]) > kTurnEpsilon)
-            {
-                triangles.Add(remaining[0]);
-                triangles.Add(remaining[1]);
-                triangles.Add(remaining[2]);
-            }
-            return triangles.Length > 0;
+            foreach (var edge in found)
+                edges.Add(edge);
+            found.Dispose();
+            return edges.Count > 0;
         }
 
-        /// <summary>
-        /// Splits an outline into convex counter-clockwise parts of three or four corners (w is -1 for three): its
-        /// triangles, joined where two make a convex part. False when it can't be triangulated.
-        /// </summary>
-        public static bool ConvexParts(NativeArray<float2> outline, NativeList<int4> parts)
+        /// <summary>Whether what the edges go round covers a point: a line from it crosses them an odd number of times</summary>
+        public static bool Covers(IReadOnlyList<float2x2> edges, float2 point)
         {
-            parts.Clear();
-            using var triangles = new NativeList<int>(math.max(3, outline.Length * 3), Allocator.Temp);
-            if (!Triangulate(outline, triangles))
-                return false;
-            for (int t = 0; t + 2 < triangles.Length; t += 3)
-                parts.Add(new int4(triangles[t], triangles[t + 1], triangles[t + 2], -1));
-
-            var joined = true;
-            while (joined)
+            var inside = false;
+            for (int e = 0; e < edges.Count; e++)
             {
-                joined = false;
-                for (int i = 0; i < parts.Length && !joined; i++)
-                {
-                    for (int j = i + 1; j < parts.Length && !joined; j++)
-                    {
-                        if (!TryJoin(outline, parts[i], parts[j], out var part))
-                            continue;
-                        parts[i] = part;
-                        parts.RemoveAtSwapBack(j);
-                        joined = true;
-                    }
-                }
+                double2 from = edges[e].c0, to = edges[e].c1;
+                if ((from.y > point.y) != (to.y > point.y) && point.x < from.x + (to.x - from.x) * ((point.y - from.y) / (to.y - from.y)))
+                    inside = !inside;
             }
-            return true;
+            return inside;
         }
 
-        static int CornerCount(int4 part) => part.w < 0 ? 3 : 4;
-
-        // Two triangles sharing an edge, as one convex part of four corners
-        static bool TryJoin(NativeArray<float2> outline, int4 a, int4 b, out int4 joined)
+        // Run by Burst: a shape's edges are found again at every step of dragging one of its points
+        [BurstCompile]
+        internal static unsafe void FindEdges(ChiselCurve2DBlob* shape, int curveSegments, NativeList<float2x2>* edges)
         {
-            joined = default;
-            if (CornerCount(a) != 3 || CornerCount(b) != 3)
-                return false;
-            for (int i = 0; i < 3; i++)
+            using var shapeVertices = new NativeList<SegmentVertex>(Allocator.Temp);
+            using var shapeEnds     = new NativeList<int>(Allocator.Temp);
+            shape->AddPathVertices(curveSegments, shapeVertices, shapeEnds);
+
+            // an outline that crosses itself is split where it crosses, into loops that don't: it goes round what they do
+            using var loopVertices  = new NativeList<SegmentVertex>(Allocator.Temp);
+            using var loopEnds      = new NativeList<int>(Allocator.Temp);
+            using var loopOutlines  = new NativeList<int>(Allocator.Temp);
+            using var loop          = new NativeList<SegmentVertex>(Allocator.Temp);
+            using var copiesProgram = new NativeList<ShapeInstruction>(shape->program.Length + shapeEnds.Length, Allocator.Temp);
+            shape->AddCopiesProgram(copiesProgram);
+            for (int o = 0, start = 0; o < shapeEnds.Length; start = shapeEnds[o], o++)
             {
-                var from = a[i];
-                var to   = a[(i + 1) % 3];
-                for (int k = 0; k < 3; k++)
-                {
-                    if (b[k] != to || b[(k + 1) % 3] != from)
-                        continue;
-                    // a from 'to' round to 'from', then b's corner opposite the edge
-                    joined = new int4(to, a[(i + 2) % 3], from, b[(k + 2) % 3]);
-                    for (int c = 0; c < 4; c++)
-                    {
-                        if (Cross(outline[joined[c]], outline[joined[(c + 1) % 4]], outline[joined[(c + 2) % 4]]) <= kTurnEpsilon)
-                            return false;
-                    }
-                    return true;
-                }
+                loop.Clear();
+                for (int n = start; n < shapeEnds[o]; n++)
+                    loop.Add(shapeVertices[n]);
+                ChiselCurve2DBlob.SplitAtCrossings(loop, loopVertices, loopEnds);
+                while (loopOutlines.Length < loopEnds.Length)
+                    loopOutlines.Add(o);
             }
-            return false;
-        }
 
-        static double Cross(float2 a, float2 b, float2 c)
-        {
-            return ((double)b.x - a.x) * ((double)c.y - a.y) - ((double)b.y - a.y) * ((double)c.x - a.x);
-        }
-
-        // A corner that turns left, with no other corner inside or on its triangle
-        static bool IsEar(NativeArray<float2> outline, NativeList<int> remaining, int prev, int curr, int next)
-        {
-            var a = outline[prev];
-            var b = outline[curr];
-            var c = outline[next];
-            if (Cross(a, b, c) <= kTurnEpsilon)
-                return false;
-            for (int r = 0; r < remaining.Length; r++)
-            {
-                var index = remaining[r];
-                if (index == prev || index == curr || index == next)
-                    continue;
-                var p = outline[index];
-                if (math.all(p == a) || math.all(p == b) || math.all(p == c))
-                    continue;
-                if (Cross(a, b, p) >= 0 && Cross(b, c, p) >= 0 && Cross(c, a, p) >= 0)
-                    return false;
-            }
-            return true;
+            using var corners  = new NativeList<float2>(loopVertices.Length, Allocator.Temp);
+            using var boundary = new NativeList<ShapeRegion.Edge>(loopVertices.Length, Allocator.Temp);
+            if (!ShapeRegion.Outline(loopVertices, loopEnds, loopOutlines, copiesProgram.AsArray(), shapeEnds.Length, corners, boundary))
+                return;
+            for (int e = 0; e < boundary.Length; e++)
+                edges->Add(new float2x2(corners[boundary[e].from], corners[boundary[e].to]));
         }
     }
 }

@@ -56,6 +56,14 @@ namespace Chisel.Editors
         public static Color Canvas => CanvasFor(ProSkin);
         internal static Color CanvasFor(bool proSkin) => proSkin ? new Color(0.16f, 0.16f, 0.16f, 1) : new Color(0.6f, 0.6f, 0.6f, 1);
 
+        /// <summary>A canvas's grid lines, drawn over it</summary>
+        public static Color GridLine => GridLineFor(ProSkin);
+        internal static Color GridLineFor(bool proSkin) => proSkin ? new Color(1, 1, 1, 0.06f) : new Color(0, 0, 0, 0.08f);
+
+        /// <summary>The lines through a canvas's origin, drawn over it; clearer than its grid lines</summary>
+        public static Color GridAxis => GridAxisFor(ProSkin);
+        internal static Color GridAxisFor(bool proSkin) => proSkin ? new Color(1, 1, 1, 0.3f) : new Color(0, 0, 0, 0.35f);
+
         /// <summary>Where a texture sheet would be when it has no texture; dark enough for the tiles' light lines on it</summary>
         public static Color NoTexture => NoTextureFor(ProSkin);
         internal static Color NoTextureFor(bool proSkin) => proSkin ? new Color(0.3f, 0.3f, 0.3f, 1) : new Color(0.45f, 0.45f, 0.45f, 1);

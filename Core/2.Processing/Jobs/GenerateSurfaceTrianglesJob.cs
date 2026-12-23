@@ -33,8 +33,8 @@ namespace Chisel.Core
 		[NoAlias, ReadOnly] public NativeArray<MinMaxAABB>  decalVolumeBounds;
 		// The surfaces decals are limited to (DecalVolume.targetStart/targetCount)
 		[NoAlias, ReadOnly] public NativeArray<ChiselDecalTarget> decalTargets;
-		// The polygon decals' convex parts (DecalVolume.partStart/partCount)
-		[NoAlias, ReadOnly] public NativeArray<DecalPlanes> decalParts;
+		// The polygon decals' walls (DecalVolume.wallStart/wallCount)
+		[NoAlias, ReadOnly] public NativeArray<DecalWall> decalWalls;
 		// Hotspot layouts (ChiselHotspotStore.Gather): every layout's tiles, and where a layout's are (by id - 1)
 		[NoAlias, ReadOnly] public NativeArray<HotspotTileData>   hotspotTiles;
 		[NoAlias, ReadOnly] public NativeArray<HotspotLayoutData> hotspotLayouts;
@@ -245,7 +245,7 @@ namespace Chisel.Core
 					candidates = onSurfaceIndices;
 				}
 				decalCut = decalBuilder.Build(surfaceIndexList, uniqueVertexMapper.surfaceRenderVertices,
-											  uniqueVertexMapper.surfaceSelectVertices, volumes, decalParts, candidates, targeted, flags, decalJoins, decalJoinStart, regionsOf);
+											  uniqueVertexMapper.surfaceSelectVertices, volumes, decalWalls, candidates, targeted, flags, decalJoins, decalJoinStart, regionsOf);
 				if (decalJoinStart.IsCreated)
 				{
 					decalJoins.Dispose();
@@ -1213,7 +1213,7 @@ namespace Chisel.Core
 						continue;
 					for (int j = 0; j < found.Length; j++)
 					{
-						if (DecalEdgeJoins.Crosses(volume, decalParts, decalTargets, found[j]))
+						if (DecalEdgeJoins.Crosses(volume, decalWalls, decalTargets, found[j]))
 							joins.Add(found[j]);
 					}
 				}

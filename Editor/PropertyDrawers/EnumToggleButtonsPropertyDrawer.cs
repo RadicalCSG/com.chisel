@@ -48,7 +48,12 @@ namespace Chisel.Editors
                 });
                 return;
             }
+            Buttons(position, property, label, enumType);
+        }
 
+        /// <summary>The label and the row of buttons in position, never collected into a group's row of icons</summary>
+        internal static void Buttons(Rect position, SerializedProperty property, GUIContent label, System.Type enumType)
+        {
             using var scope = new EditorGUI.PropertyScope(position, label, property);
             position = EditorGUI.PrefixLabel(position, scope.content);
             if (property.propertyType != SerializedPropertyType.Enum)

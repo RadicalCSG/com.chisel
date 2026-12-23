@@ -25,6 +25,53 @@ namespace Chisel.Components
         /// same surface (a rail's inside and outside); 0: the first that has it</summary>
         public int polygon;
 
+        /// <summary>For a side of a generator with a side for each side of its 2D shape: the id of the point that side starts
+        /// at, by which it is found when points are added or taken out; 0: not one, or not looked up yet</summary>
+        [HideInInspector] public int side;
+
+        /// <summary>The id of the point before <see cref="side"/>, whose side takes its place once that point is gone</summary>
+        [HideInInspector] public int sideBefore;
+
+        /// <summary>Finds the surface again when it is a side of a 2D shape whose points changed. Whether it has another
+        /// number now</summary>
+        public bool FollowSide()
+        {
+            if (surfaceIndex == kAllSurfaces || brush is not IChiselShapeSides shaped || shaped.SideIDs is not { Length: > 0 } sides)
+                return false;
+            var firstSide = shaped.FirstSideSurface;
+            if (side == 0)
+            {
+                var place = surfaceIndex - firstSide;
+                if (place >= 0 && place < sides.Length)
+                    Remember(shaped.Shape, sides[place]);
+                return false;
+            }
+            var now = Array.IndexOf(sides, side);
+            if (now >= 0)
+                Remember(shaped.Shape, side);
+            else
+                // still known by its own point, which undo can bring back
+                now = Array.IndexOf(sides, sideBefore);
+            if (now < 0 || firstSide + now == surfaceIndex)
+                return false;
+            surfaceIndex = firstSide + now;
+            // its polygons are other ones too
+            polygon      = 0;
+            return true;
+        }
+
+        void Remember(Curve2D shape, int id)
+        {
+            side = id;
+            var points = shape?.controlPoints;
+            var point  = points == null ? -1 : Array.FindIndex(points, p => p.id == id);
+            if (point < 0)
+                return;
+            var outline = shape.OutlineOf(point);
+            var start   = shape.OutlineStart(outline);
+            sideBefore  = points[point > start ? point - 1 : shape.OutlineEnd(outline) - 1].id;
+        }
+
         /// <summary>The polygon it was given, when the brush has it with the surface; otherwise -1</summary>
         public readonly int PolygonIn(ref BrushMeshBlob mesh)
         {

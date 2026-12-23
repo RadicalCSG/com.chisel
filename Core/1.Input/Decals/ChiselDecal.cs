@@ -19,8 +19,8 @@ namespace Chisel.Core
         /// does; on the others as if folded round from there.</summary>
         Omni         = 2,
 
-        /// <summary>Like <see cref="Orthographic"/>, but only within an outline in the decal's XY plane (see
-        /// <see cref="ChiselDecalInstance.outlineStart"/>) instead of the whole box. Its image spans the outline's bounds.</summary>
+        /// <summary>Like <see cref="Orthographic"/>, but only within a 2D shape in the decal's XY plane (see
+        /// <see cref="ChiselDecalInstance.edgeStart"/>) instead of the whole box. Its image spans the shape's bounds.</summary>
         Polygon      = 3
     }
 
@@ -372,12 +372,12 @@ namespace Chisel.Core
         public int targetCount;
 
         /// <summary>
-        /// A <see cref="ChiselDecalProjection.Polygon"/> decal's outline: <c>outlines[outlineStart .. outlineStart + outlineCount - 1]</c>
-        /// of the outlines handed to <see cref="CSGTreeDecalExtensions.SetDecals(CSGTree, NativeArray{ChiselDecalInstance}, NativeArray{ChiselDecalTarget}, NativeArray{float2})"/>,
-        /// in the decal's XY plane, either way round. It must not cross itself, and has no holes.
+        /// What a <see cref="ChiselDecalProjection.Polygon"/> decal covers: <c>edges[edgeStart .. edgeStart + edgeCount - 1]</c>
+        /// of the edges handed to <see cref="CSGTreeDecalExtensions.SetDecals(CSGTree, NativeArray{ChiselDecalInstance}, NativeArray{ChiselDecalTarget}, NativeArray{float2x2})"/>,
+        /// in the decal's XY plane (see <see cref="ChiselDecalOutline"/>).
         /// </summary>
-        public int outlineStart;
-        public int outlineCount;
+        public int edgeStart;
+        public int edgeCount;
 
         public readonly bool Equals(ChiselDecalInstance other)
         {
@@ -389,8 +389,8 @@ namespace Chisel.Core
                    destinationFlags == other.destinationFlags &&
                    targetStart == other.targetStart &&
                    targetCount == other.targetCount &&
-                   outlineStart == other.outlineStart &&
-                   outlineCount == other.outlineCount;
+                   edgeStart == other.edgeStart &&
+                   edgeCount == other.edgeCount;
         }
 
         public override readonly bool Equals(object obj) => obj is ChiselDecalInstance other && Equals(other);
@@ -402,7 +402,7 @@ namespace Chisel.Core
             hash = math.hash(new uint3(hash, (uint)settings.GetHashCode(), (uint)joins.GetHashCode()));
             hash = math.hash(new uint4(hash, (uint)renderMaterial, (uint)(renderMaterial >> 32), (uint)destinationFlags));
             hash = math.hash(new uint3(hash, (uint)targetStart, (uint)targetCount));
-            hash = math.hash(new uint3(hash, (uint)outlineStart, (uint)outlineCount));
+            hash = math.hash(new uint3(hash, (uint)edgeStart, (uint)edgeCount));
             return (int)hash;
         }
     }
@@ -444,13 +444,13 @@ namespace Chisel.Core
         }
 
         /// <summary>
-        /// Replaces all decals of the tree at once, with the surfaces some of them are limited to and the outlines of the
-        /// polygon decals (see <see cref="ChiselDecalInstance.outlineStart"/>).
+        /// Replaces all decals of the tree at once, with the surfaces some of them are limited to and the edges of the
+        /// polygon decals (see <see cref="ChiselDecalInstance.edgeStart"/>).
         /// </summary>
         public static void SetDecals(this CSGTree tree, NativeArray<ChiselDecalInstance> decals, NativeArray<ChiselDecalTarget> targets,
-                                     NativeArray<float2> outlines)
+                                     NativeArray<float2x2> edges)
         {
-            ChiselDecalStore.SetDecals(tree, decals, targets, outlines);
+            ChiselDecalStore.SetDecals(tree, decals, targets, edges);
         }
 
         /// <summary>Removes all decals from the tree.</summary>

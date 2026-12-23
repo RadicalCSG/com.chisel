@@ -25,6 +25,15 @@ namespace Chisel.Components.Tests
         ChiselDecalComponent        box, targeted, tiled, trim, onEveryStep, outside;
         ChiselPolygonDecalComponent polygon;
 
+        // its first side bulging out by a tangent
+        static Curve2D Curved(Curve2D shape, float tangent)
+        {
+            var points = (CurveControlPoint2D[])shape.controlPoints.Clone();
+            points[0].constraint2 = ControlPointConstraint.Broken;
+            points[0].tangent2    = new Vector2(0, tangent);
+            return shape.WithPoints(points);
+        }
+
         static readonly Vector2[] kTriangle = { new(-0.4f, -0.4f), new(0.4f, -0.4f), new(0, 0.4f) };
 
         [SetUp]
@@ -134,12 +143,12 @@ namespace Chisel.Components.Tests
             return decal;
         }
 
-        static (ChiselDecalInstance[] decals, int[] sequences, ChiselDecalTarget[] targets, float2[] outlines) DecalsOf(ChiselModelComponent model)
+        static (ChiselDecalInstance[] decals, int[] sequences, ChiselDecalTarget[] targets, float2x2[] shapeEdges) DecalsOf(ChiselModelComponent model)
         {
             var data = ChiselTreeLookup.Value[model.Node];
             data.lastJobHandle.Complete();
             return (data.decalInstances.AsArray().ToArray(), data.decalSequences.AsArray().ToArray(), data.decalTargets.AsArray().ToArray(),
-                    data.decalOutlines.AsArray().ToArray());
+                    data.decalShapeEdges.AsArray().ToArray());
         }
 
         void AssertAsLookedAtAgain(string what)
@@ -154,7 +163,7 @@ namespace Chisel.Components.Tests
                 Assert.That(decalsBefore[i].decals, Is.EqualTo(again.decals), $"{what}: the decals of {models[i].name}");
                 Assert.That(decalsBefore[i].sequences, Is.EqualTo(again.sequences), $"{what}: how they stack");
                 Assert.That(decalsBefore[i].targets, Is.EqualTo(again.targets), $"{what}: what they are limited to");
-                Assert.That(decalsBefore[i].outlines, Is.EqualTo(again.outlines), $"{what}: their outlines");
+                Assert.That(decalsBefore[i].shapeEdges, Is.EqualTo(again.shapeEdges), $"{what}: their shapes");
             }
         }
 
@@ -208,6 +217,9 @@ namespace Chisel.Components.Tests
             ["limited no more"]      = t => t.targeted.SetTargets(null),
             ["limited elsewhere"]    = t => t.targeted.SetTargets(new[] { new ChiselDecalSurfaceTarget { brush = t.step, surfaceIndex = 1 } }),
             ["more corners"]         = t => t.polygon.SetPolygon(new[] { kTriangle[0], kTriangle[1], new Vector2(0.4f, 0.4f), kTriangle[2] }),
+            ["with a hole"]          = t => t.polygon.Shape = t.polygon.Shape.WithOutline(new CurveControlPoint2D[] { new(-0.1f, -0.2f), new(0.1f, -0.2f), new(0, 0) }, ShapeOperation.Subtractive),
+            ["curved"]               = t => t.polygon.Shape = Curved(t.polygon.Shape, 0.2f),
+            ["finer curves"]         = t => { t.polygon.Shape = Curved(t.polygon.Shape, 0.2f); t.polygon.CurveSegments = 16; },
             ["disabled"]             = t => t.targeted.enabled = false,
             ["hidden"]               = t => t.polygon.gameObject.SetActive(false),
             ["removed"]              = t => Object.DestroyImmediate(t.tiled.gameObject),

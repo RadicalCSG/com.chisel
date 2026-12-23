@@ -10,21 +10,20 @@ namespace Chisel.Core.Tests
     [TestFixture]
     public class ChiselDecalStoreUpdateTests
     {
-        static readonly float2[] kSquare = { new(-0.5f, -0.5f), new(0.5f, -0.5f), new(0.5f, 0.5f), new(-0.5f, 0.5f) };
-        // concave: more than one convex part
-        static readonly float2[] kArrow  = { new(-0.5f, -0.5f), new(0, 0), new(0.5f, -0.5f), new(0, 0.5f) };
+        static readonly float2x2[] kSquare = DecalShapes.Edges(new float2(-0.5f, -0.5f), new float2(0.5f, -0.5f), new float2(0.5f, 0.5f), new float2(-0.5f, 0.5f));
+        static readonly float2x2[] kArrow  = DecalShapes.Edges(new float2(-0.5f, -0.5f), new float2(0, 0), new float2(0.5f, -0.5f), new float2(0, 0.5f));
 
         sealed class DecalLists
         {
             public ChiselDecalInstance[] decals;
             public ChiselDecalTarget[]   targets;
-            public float2[]              outlines;
+            public float2x2[]            edges;
 
             public DecalLists Copy() => new()
             {
                 decals   = (ChiselDecalInstance[])decals.Clone(),
                 targets  = (ChiselDecalTarget[])targets.Clone(),
-                outlines = (float2[])outlines.Clone()
+                edges    = (float2x2[])edges.Clone()
             };
         }
 
@@ -44,21 +43,21 @@ namespace Chisel.Core.Tests
             decals[kTransparentCut].targetStart = 2;
             decals[kTransparentCut].targetCount = 1;
             decals[kSquareDecal].settings.projection = ChiselDecalProjection.Polygon;
-            decals[kSquareDecal].outlineCount        = kSquare.Length;
+            decals[kSquareDecal].edgeCount        = kSquare.Length;
             decals[kArrowDecal].settings.projection  = ChiselDecalProjection.Polygon;
-            decals[kArrowDecal].outlineStart         = kSquare.Length;
-            decals[kArrowDecal].outlineCount         = kArrow.Length;
+            decals[kArrowDecal].edgeStart         = kSquare.Length;
+            decals[kArrowDecal].edgeCount         = kArrow.Length;
             decals[kFlat].settings.size              = float3.zero;
             decals[kTransparentCut].settings.transparent   = true;
             decals[kTransparentCut].settings.cutsSurface   = true;
-            var outlines = new List<float2>(kSquare);
-            outlines.AddRange(kArrow);
+            var edges = new List<float2x2>(kSquare);
+            edges.AddRange(kArrow);
             return new DecalLists
             {
                 decals   = decals,
                 targets  = new[] { new ChiselDecalTarget { brushEntityID = 7, surfaceIndex = 1 }, new ChiselDecalTarget { brushEntityID = 8, surfaceIndex = 2 },
                                    new ChiselDecalTarget { brushEntityID = 9, surfaceIndex = 3 } },
-                outlines = outlines.ToArray()
+                edges    = edges.ToArray()
             };
         }
 
@@ -66,16 +65,16 @@ namespace Chisel.Core.Tests
         {
             using var decals   = new NativeArray<ChiselDecalInstance>(lists.decals, Allocator.Temp);
             using var targets  = new NativeArray<ChiselDecalTarget>(lists.targets, Allocator.Temp);
-            using var outlines = new NativeArray<float2>(lists.outlines, Allocator.Temp);
-            tree.SetDecals(decals, targets, outlines);
+            using var edges    = new NativeArray<float2x2>(lists.edges, Allocator.Temp);
+            tree.SetDecals(decals, targets, edges);
         }
 
         static bool UpdateSome(CSGTree tree, DecalLists lists, params int[] changed)
         {
             using var decals    = new NativeArray<ChiselDecalInstance>(Array.ConvertAll(changed, index => lists.decals[index]), Allocator.Temp);
             using var sequences = new NativeArray<int>(changed, Allocator.Temp);
-            using var outlines  = new NativeArray<float2>(lists.outlines, Allocator.Temp);
-            return ChiselDecalStore.UpdateDecals(tree, sequences, decals, outlines);
+            using var edges     = new NativeArray<float2x2>(lists.edges, Allocator.Temp);
+            return ChiselDecalStore.UpdateDecals(tree, sequences, decals, edges);
         }
 
         static List<string> ChangedBounds(CSGTree tree)
@@ -114,9 +113,9 @@ namespace Chisel.Core.Tests
             ["nothing"]          = (new[] { kPlain, kArrowDecal }, _ => { }),
             ["resized"]          = (new[] { kTargeted }, lists => lists.decals[kTargeted].settings.size = new float3(2, 3, 1)),
             ["other material"]   = (new[] { kSquareDecal }, lists => lists.decals[kSquareDecal].renderMaterial = 123),
-            ["outline"]          = (new[] { kSquareDecal }, lists => lists.outlines[2] = new float2(0.7f, 0.6f)),
+            ["shape"]            = (new[] { kSquareDecal }, lists => { for (int e = 0; e < kSquare.Length; e++) lists.edges[e] *= 1.2f; }),
             ["concave moved"]    = (new[] { kArrowDecal }, lists => lists.decals[kArrowDecal].decalToTree.c3.y -= 1),
-            ["concave outline"]  = (new[] { kArrowDecal }, lists => lists.outlines[kSquare.Length + 1] = new float2(0.1f, -0.1f)),
+            ["concave shape"]    = (new[] { kArrowDecal }, lists => { for (int e = 0; e < kArrow.Length; e++) lists.edges[kSquare.Length + e] *= 0.9f; }),
             ["still flat"]       = (new[] { kFlat }, lists => lists.decals[kFlat].decalToTree.c3.y += 1),
             ["cuts no more"]     = (new[] { kTransparentCut }, lists => lists.decals[kTransparentCut].settings.cutsSurface = false),
             ["cuts too"]         = (new[] { kPlain }, lists => lists.decals[kPlain].settings.cutsSurface = lists.decals[kPlain].settings.transparent = true)
@@ -146,8 +145,8 @@ namespace Chisel.Core.Tests
             ["unknown"]             = (new[] { kPlain }, lists => lists.decals[kPlain].entityID = 51),
             ["stacks elsewhere"]    = (new[] { kPlain, kTargeted }, lists => (lists.decals[kPlain], lists.decals[kTargeted]) = (lists.decals[kTargeted], lists.decals[kPlain])),
             ["no longer targeted"]  = (new[] { kPlain, kTargeted }, lists => { lists.decals[kPlain].decalToTree.c3.y = 4; lists.decals[kTargeted].targetCount = 0; }),
-            ["fewer points"]        = (new[] { kSquareDecal }, lists => lists.decals[kSquareDecal].outlineCount = 3),
-            ["more convex parts"]   = (new[] { kSquareDecal }, lists => lists.outlines[1] = new float2(-0.2f, 0.1f)),
+            ["fewer edges"]         = (new[] { kArrowDecal }, lists => lists.decals[kArrowDecal].edgeCount = 3),
+            ["more edges"]          = (new[] { kSquareDecal }, lists => { lists.decals[kSquareDecal].edgeStart = 0; lists.decals[kSquareDecal].edgeCount = kSquare.Length + 1; }),
             ["flat now"]            = (new[] { kPlain }, lists => lists.decals[kPlain].settings.size = float3.zero),
             ["no longer flat"]      = (new[] { kPlain, kFlat }, lists => { lists.decals[kPlain].decalToTree.c3.y = 4; lists.decals[kFlat].settings.size = new float3(1); })
         };

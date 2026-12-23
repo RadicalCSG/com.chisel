@@ -16,11 +16,11 @@ namespace Chisel.Core.Tests
             Add(text, "sequences", data.decalSequences);
             Add(text, "bounds", data.decalBounds);
             Add(text, "targets", data.decalTargets);
-            Add(text, "outlines", data.decalOutlines);
+            Add(text, "shape edges", data.decalShapeEdges);
             Add(text, "volumes", data.decalVolumes);
             Add(text, "volume bounds", data.decalVolumeBounds);
             Add(text, "volume targets", data.decalVolumeTargets);
-            Add(text, "volume parts", data.decalVolumeParts);
+            Add(text, "volume walls", data.decalVolumeWalls);
             text.Append("transparent cuts ").Append(data.transparentCutDecals);
             return text.ToString();
         }

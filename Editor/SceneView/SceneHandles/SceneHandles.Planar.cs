@@ -46,8 +46,8 @@ namespace Chisel.Editors
             var prevColor = SceneHandles.Color;
 
             var handleTransform = Matrix4x4.TRS(position, rotation, Vector3.one);
-            var sceneView = SceneView.currentDrawingSceneView;
-            var cameraToTransformToolVector = handleTransform.inverse.MultiplyPoint(sceneView.camera.transform.position).normalized;
+            // the camera the handle is drawn for, a Scene view's or another window's
+            var cameraToTransformToolVector = handleTransform.inverse.MultiplyPoint(Camera.current.transform.position).normalized;
             /*
             if (Mathf.Abs (cameraToTransformToolVector[axisNormalIndex]) < 0.05f && GUIUtility.hotControl != id)
             {

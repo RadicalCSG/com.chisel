@@ -48,16 +48,13 @@ namespace Chisel.Components.Tests
             return generator;
         }
 
-        // What the curve handle does: a new shape with a point on the side, the generator told of the edit, then validated
+        // What the curve handle does: a new shape with a point on the side, the generator validated
         static void PutAPointOnSide(ChiselGeneratorComponent generator, int side)
         {
             var shaped = (IChiselShapeSides)generator;
-            var before = shaped.Shape.controlPoints;
-            var middle = Vector2.Lerp(before[side].position, before[(side + 1) % before.Length].position, 0.5f);
-            var after  = CurveControlPoint2D.InsertedOnSide(before, side, middle);
-            shaped.Shape.controlPoints = after;
-            generator.KeepSurfacesOfSides(before, after, shaped.FirstSideSurface);
-            generator.OnValidate();
+            var shape  = shaped.Shape;
+            var middle = Vector2.Lerp(shape.controlPoints[side].position, shape.controlPoints[shape.NextPoint(side)].position, 0.5f);
+            shaped.Shape = shape.WithPointOnSide(side, middle, out _);
         }
 
         static IEnumerable<TestCaseData> Cases()
@@ -139,6 +136,97 @@ namespace Chisel.Components.Tests
                 Assert.That(surfaces[s].RenderMaterial, Is.SameAs(materials[s]), $"surface {s}");
                 Assert.That(generator.GetSurfacePaint(s, ChiselPaintAttribute.Color)?.defaultValue.x, Is.EqualTo(s), $"surface {s}'s paint");
             }
+        }
+
+        static CurveControlPoint2D[] Hole()
+        {
+            return new[] { new CurveControlPoint2D(-0.5f, -0.5f), new CurveControlPoint2D(0.5f, -0.5f), new CurveControlPoint2D(0.5f, 0.5f), new CurveControlPoint2D(-0.5f, 0.5f) };
+        }
+
+        static System.Type[] Generators() => new[] { typeof(ChiselExtrudedShapeComponent), typeof(ChiselRevolvedShapeComponent) };
+
+        [Test]
+        public void AHole_GetsSurfacesOfItsOwn_TheOtherSidesKeepTheirs([ValueSource(nameof(Generators))] System.Type type)
+        {
+            var generator = Shaped(type, out var materials);
+            var shaped    = (IChiselShapeSides)generator;
+            shaped.Shape  = shaped.Shape.WithOutline(Hole(), ShapeOperation.Subtractive);
+
+            var surfaces = generator.SurfaceDefinition.surfaces;
+            Assert.That(surfaces.Length, Is.EqualTo(shaped.FirstSideSurface + kPoints * 2));
+            for (int s = 0; s < materials.Length; s++)
+                Assert.That(surfaces[s].RenderMaterial, Is.SameAs(materials[s]), $"surface {s}");
+            for (int s = materials.Length; s < surfaces.Length; s++)
+                Assert.That(surfaces[s].RenderMaterial, Is.SameAs(ChiselProjectSettings.DefaultWallMaterial), $"surface {s}, a side of the hole");
+
+            // the second half of a side of the hole split has that side's
+            var material = new Material(Shader.Find("Hidden/InternalErrorShader"));
+            created.Add(material);
+            var last = shaped.Shape.controlPoints.Length - 1;
+            surfaces[shaped.FirstSideSurface + last].SetMaterial(material);
+            shaped.Shape = shaped.Shape.WithPointOnSide(last, new Vector2(-0.5f, 0), out var added);
+            surfaces = generator.SurfaceDefinition.surfaces;
+            Assert.That(surfaces[shaped.FirstSideSurface + added].RenderMaterial, Is.SameAs(material));
+            Assert.That(surfaces[shaped.FirstSideSurface + last + 1].RenderMaterial, Is.SameAs(material));
+            for (int s = 0; s < materials.Length; s++)
+                Assert.That(surfaces[s].RenderMaterial, Is.SameAs(materials[s]), $"surface {s}");
+        }
+
+        // the sides of a mirror image made an outline look as they did as a part of the outline it was of
+        [Test]
+        public void SymmetryApplied_TheNewSidesHaveTheSurfacesOfThoseTheyMirror([ValueSource(nameof(Generators))] System.Type type)
+        {
+            var generator = Shaped(type, out var materials);
+            var shaped    = (IChiselShapeSides)generator;
+            var first     = shaped.FirstSideSurface;
+            shaped.Shape  = shaped.Shape.WithSymmetry(0, ShapeSymmetry.Horizontal);
+            Assert.That(generator.SurfaceDefinition.surfaces.Length, Is.EqualTo(first + kPoints), "a mirror image has no surfaces of its own");
+            shaped.Shape  = shaped.Shape.WithSymmetryApplied(new[] { 0 });
+
+            var surfaces = generator.SurfaceDefinition.surfaces;
+            Assert.That(surfaces.Length, Is.EqualTo(first + kPoints * 2));
+            for (int s = 0; s < kPoints; s++)
+            {
+                Assert.That(surfaces[first + s].RenderMaterial, Is.SameAs(materials[first + s]), $"side {s}");
+                Assert.That(surfaces[first + kPoints + s].RenderMaterial, Is.SameAs(materials[first + s]), $"the mirror image of side {s}");
+            }
+        }
+
+        // changed more than once since the generator was last validated, as a shape it shares is while its scene isn't open
+        [Test]
+        public void PointsPutOnAndTakenOut_EverySideLeftKeepsItsSurface([ValueSource(nameof(Generators))] System.Type type)
+        {
+            var generator = Shaped(type, out var materials);
+            var shaped    = (IChiselShapeSides)generator;
+            var first     = shaped.FirstSideSurface;
+            // the points are now: a new one on side 3, then 0, 2, a new one on side 2, and 3
+            var shape = shaped.Shape.WithPointOnSide(2, new Vector2(0, 1), out _).WithPointOnSide(4, new Vector2(-1, 0), out _);
+            shaped.Shape = shape.WithoutPoints(new[] { 2 });
+
+            var surfaces = generator.SurfaceDefinition.surfaces;
+            var expected = new[] { 3, 0, 2, 2, 3 };
+            Assert.That(surfaces.Length, Is.EqualTo(first + expected.Length));
+            for (int s = 0; s < expected.Length; s++)
+                Assert.That(surfaces[first + s].RenderMaterial, Is.SameAs(materials[first + expected[s]]), $"side {s}");
+        }
+
+        // a point put where one was taken out is another point
+        [Test]
+        public void ThePointsOfAShape_EachKeepTheirOwnID()
+        {
+            var shape = new Curve2D(Hole());
+            var ids   = System.Array.ConvertAll(shape.controlPoints, point => point.id);
+            Assert.That(ids, Is.Unique.And.None.Zero);
+            var after = shape.WithoutPoints(new[] { 3 }).WithPointOnSide(2, new Vector2(-0.5f, 0.5f), out var added);
+            Assert.That(System.Array.IndexOf(ids, after.controlPoints[added].id), Is.EqualTo(-1), "a new id");
+
+            // as the inspector adds one: a copy of the last
+            System.Array.Resize(ref shape.controlPoints, 5);
+            shape.controlPoints[4] = shape.controlPoints[3];
+            shape.Validate();
+            Assert.That(System.Array.ConvertAll(shape.controlPoints, point => point.id), Is.Unique);
+            for (int i = 0; i < 4; i++)
+                Assert.That(shape.controlPoints[i].id, Is.EqualTo(ids[i]), "the points that were there keep theirs");
         }
     }
 }

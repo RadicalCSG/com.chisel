@@ -97,7 +97,6 @@ namespace Chisel.Editors
 
         public const KeyCode    kCancelKey			= KeyCode.Escape;
         public const KeyCode    kCommitKey			= KeyCode.Return;
-        public const string		kSoftDeleteCommand	= "SoftDelete";
 
         /// <summary>Enter, the main one or the numeric keypad's</summary>
         internal static bool IsCommitKey(Event evt) => evt.keyCode == kCommitKey || evt.keyCode == KeyCode.KeypadEnter;
@@ -238,8 +237,8 @@ namespace Chisel.Editors
             var type = evt.GetTypeForControl(id);
             switch (type)
             {
-                case EventType.ValidateCommand: { if (evt.commandName == kSoftDeleteCommand) { evt.Use(); break; } break; }
-                case EventType.ExecuteCommand:	{ if (evt.commandName == kSoftDeleteCommand) { Cancel(evt, ref points); break; } break; }
+                case EventType.ValidateCommand: { if (evt.commandName == ChiselUnityCommands.kSoftDelete) { evt.Use(); break; } break; }
+                case EventType.ExecuteCommand:	{ if (evt.commandName == ChiselUnityCommands.kSoftDelete) { Cancel(evt, ref points); break; } break; }
 
                 case EventType.KeyDown:
                 {

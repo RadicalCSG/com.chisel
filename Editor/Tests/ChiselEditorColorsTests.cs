@@ -34,6 +34,29 @@ namespace Chisel.Editors.Tests
             Assert.That(Contrast(ChiselEditorColors.MeasurementFor(proSkin), window), Is.GreaterThanOrEqualTo(kLeastContrast), "measurement");
         }
 
+        // A canvas's grid lines show on it, its origin's lines more than the others
+        [TestCase(true), TestCase(false)]
+        public void TheGrid_ShowsOnTheCanvas_ItsOriginMost(bool proSkin)
+        {
+            var canvas = ChiselEditorColors.CanvasFor(proSkin);
+            static Color Over(Color under, Color over) => Color.Lerp(under, new Color(over.r, over.g, over.b, 1), over.a);
+            var line = Contrast(Over(canvas, ChiselEditorColors.GridLineFor(proSkin)), canvas);
+            var axis = Contrast(Over(canvas, ChiselEditorColors.GridAxisFor(proSkin)), canvas);
+            Assert.That(line, Is.GreaterThan(1.05f), "grid line");
+            Assert.That(axis, Is.GreaterThan(line * 1.5f), "origin's lines");
+        }
+
+        // A 2D shape's fill shows on the canvas of the skin in use, gray so it isn't mistaken for a color with a meaning
+        [Test]
+        public void AShapesFill_ShowsOnTheCanvas_WithoutAHue()
+        {
+            var fill   = ChiselColors.ShapeFill.Default;
+            var canvas = ChiselEditorColors.Canvas;
+            var over   = Color.Lerp(canvas, new Color(fill.r, fill.g, fill.b, 1), fill.a);
+            Assert.That(Contrast(over, canvas), Is.GreaterThan(1.05f));
+            Assert.That(fill.r, Is.EqualTo(fill.g).And.EqualTo(fill.b));
+        }
+
         // The skin's labels are light in the dark skin and dark in the light one: a chosen row keeps them readable
         [TestCase(true), TestCase(false)]
         public void TextOnAChosenRow_IsReadable(bool proSkin)

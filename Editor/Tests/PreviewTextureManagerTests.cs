@@ -1,3 +1,4 @@
+using Chisel.Components.Tests;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -14,6 +15,7 @@ namespace Chisel.Editors.Tests
         [SetUp]
         public void SetUp()
         {
+            ChiselRenderPipelineTests.AssertURP();
             PreviewTextureManager.Clear();
             material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { color = Color.red };
         }

@@ -107,8 +107,7 @@ namespace Chisel.Editors
                 return null;
             // a polygon decal's shape where its surface has it now, in its own space, to keep as it moves
             var polygon = decal as ChiselPolygonDecalComponent;
-            if (polygon != null)
-                ShapeOf(polygon, s_Shape);
+            var shape   = polygon != null ? polygon.Shape : null;
             // a decal projects along its Z, into its surface
             var rotation = Quaternion.FromToRotation(transform.forward, -normal.normalized) * transform.rotation;
             transform.SetPositionAndRotation(point, rotation);
@@ -117,7 +116,7 @@ namespace Chisel.Editors
             else if (polygon != null)
             {
                 polygon.SetTargets(new[] { ChiselGeneratorParts.TargetOfPolygon(hit.treeNode, hit.brushIntersection.brush, hit.brushIntersection.surfaceIndex) });
-                polygon.SetPolygon(s_Shape);
+                polygon.Shape = shape;
             }
             Undo.FlushUndoRecordObjects();
             EditorUtility.SetDirty(decal);
@@ -253,23 +252,7 @@ namespace Chisel.Editors
             return from + direction * Mathf.Clamp(at, half, length - half);
         }
 
-        static readonly List<Vector2> s_Shape = new();
-        static readonly List<Vector2> s_Corners = new();
-
-        // A polygon decal's corners in its own space, where its surface has them (its corners on the surface's edges
-        // follow them)
-        internal static void ShapeOf(ChiselPolygonDecalComponent decal, List<Vector2> shape)
-        {
-            shape.Clear();
-            if (!ChiselSurfaceShapes.Resolve(decal, out var frame, s_Corners) || s_Corners.Count < 3)
-            {
-                shape.AddRange(decal.Polygon);
-                return;
-            }
-            var toDecal = decal.transform.worldToLocalMatrix * frame;
-            foreach (var corner in s_Corners)
-                shape.Add(toDecal.MultiplyPoint3x4(corner));
-        }
+        static readonly List<Unity.Mathematics.float2x2> s_ShapeEdges = new();
 
         // A copy of a decal, right after it among its siblings so it stacks on it, undoably; null when nothing may be
         // added there
@@ -374,7 +357,6 @@ namespace Chisel.Editors
         // Whether a ray goes through a polygon decal's shape, where its surface has it
         static bool IsUnder(ChiselPolygonDecalComponent decal, Ray ray)
         {
-            ShapeOf(decal, s_Shape);
             var toLocal   = decal.transform.worldToLocalMatrix;
             var origin    = toLocal.MultiplyPoint3x4(ray.origin);
             var direction = toLocal.MultiplyVector(ray.direction);
@@ -384,17 +366,7 @@ namespace Chisel.Editors
             if (distance < 0)
                 return false;
             var at = (Vector2)(origin + direction * distance);
-            // even-odd: inside when a line from the point crosses the outline an odd number of times
-            var inside = false;
-            for (int i = 0, j = s_Shape.Count - 1; i < s_Shape.Count; j = i++)
-            {
-                var a = s_Shape[i];
-                var b = s_Shape[j];
-                if ((a.y > at.y) != (b.y > at.y) &&
-                    at.x < a.x + (at.y - a.y) * (b.x - a.x) / (b.y - a.y))
-                    inside = !inside;
-            }
-            return inside;
+            return ChiselDecalOutline.GetEdges(decal.Shape, decal.CurveSegments, s_ShapeEdges) && ChiselPolygonShapes.Covers(s_ShapeEdges, at);
         }
 
         /// <summary>The scene view side of a slide, for a selected decal: a left drag on it slides it, with shift a copy

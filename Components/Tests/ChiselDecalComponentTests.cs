@@ -175,6 +175,81 @@ namespace Chisel.Components.Tests
             Assert.That(otherArea, Is.EqualTo(kFloors - kLShapeArea).Within(1e-4), "and the floors under it are gone");
         }
 
+        static CurveControlPoint2D[] Points(params Vector2[] corners) => System.Array.ConvertAll(corners, corner => new CurveControlPoint2D(corner));
+
+        [Test]
+        public void PolygonDecal_WithAHoleAndASecondOutline_CoversWhatTheyMake()
+        {
+            var model = PolygonFloors(out _, out _, out var decal);
+            decal.Shape = new Curve2D(Points(new(-0.8f, -0.4f), new(0, -0.4f), new(0, 0.4f), new(-0.8f, 0.4f)))
+                .WithOutline(Points(new(-0.6f, -0.2f), new(-0.2f, -0.2f), new(-0.2f, 0.2f), new(-0.6f, 0.2f)), ShapeOperation.Subtractive)
+                .WithOutline(Points(new(0.2f, -0.2f), new(0.6f, -0.2f), new(0.6f, 0.2f)), ShapeOperation.Additive);
+            Update();
+            const double kArea = 0.64 - 0.16 + 0.08;
+            var (decalArea, otherArea) = UpAreas(model);
+            Assert.That(decalArea, Is.EqualTo(kArea).Within(1e-4));
+            Assert.That(otherArea, Is.EqualTo(2 - kArea).Within(1e-4), "the floor stays in the hole");
+        }
+
+        [Test]
+        public void PolygonDecal_FollowsItsCurves_AsFinelyAsAsked()
+        {
+            var model  = PolygonFloors(out _, out _, out var decal);
+            var points = Points(new(-0.4f, -0.2f), new(0.4f, -0.2f), new(0.4f, 0.2f), new(-0.4f, 0.2f));
+            // its top bulges out
+            points[2].constraint2 = points[3].constraint1 = ControlPointConstraint.Broken;
+            points[2].tangent2    = points[3].tangent1    = new Vector2(0, -0.2f);
+            decal.Shape = new Curve2D(points);
+            var areas = new List<double>();
+            foreach (var segments in new[] { 1, 4, 16 })
+            {
+                decal.CurveSegments = segments;
+                Update();
+                areas.Add(UpAreas(model).decal);
+            }
+            // the most it can be: what is under the whole curve
+            const double kArea = 0.32 + 0.8 * 0.2 * 0.6;
+            Assert.That(areas[0], Is.GreaterThan(0.32 + 1e-3), "it bulges");
+            Assert.That(areas[1], Is.GreaterThan(areas[0] + 1e-3));
+            Assert.That(areas[2], Is.GreaterThan(areas[1] + 1e-4));
+            Assert.That(areas[2], Is.EqualTo(kArea).Within(1e-3));
+        }
+
+        // made into a brush, every outline of it is where it was on the surface
+        [Test]
+        public void APolygonDecalMadeIntoABrush_HasItsShape_WhereItWas()
+        {
+            PolygonFloors(out var a, out _, out _);
+            var decal = ChiselPolygonDecalComponent.CreateOnSurface(a, 0, decalMaterial, Vector3.up, new List<Vector3> { new(-0.9f, 0, -0.4f), new(-0.2f, 0, -0.4f), new(-0.9f, 0, 0.3f) });
+            var middle = (Vector2)decal.transform.InverseTransformPoint(new Vector3(-0.8f, 0, -0.3f));
+            decal.Shape = decal.Shape.WithOutline(Points(middle, middle + new Vector2(0.2f, 0), middle + new Vector2(0, 0.1f)), ShapeOperation.Subtractive);
+            decal.CurveSegments = 5;
+            Update();
+            var expected = System.Array.ConvertAll(decal.Shape.controlPoints, point => decal.transform.TransformPoint(point.position));
+
+            var extruded = decal.ExtrudeIntoBrush(0.5f);
+            Update();
+            Assert.That(extruded.definition.settings.curveSegments, Is.EqualTo(5));
+            Assert.That(extruded.definition.shape.GetOperation(1), Is.EqualTo(ShapeOperation.Subtractive));
+            var brushes = new HashSet<CSGTreeBrush>();
+            ChiselModelManager.Instance.GetAllTreeBrushes(extruded, brushes);
+            var vertices = new List<Vector3>();
+            foreach (var brush in brushes)
+            {
+                ref var mesh = ref BrushMeshManager.GetBrushMeshBlob(brush.BrushMesh).Value;
+                for (int v = 0; v < mesh.localVertices.Length; v++)
+                    vertices.Add(((Matrix4x4)brush.NodeToTreeSpaceMatrix).MultiplyPoint3x4(mesh.localVertices[v]));
+            }
+            foreach (var corner in expected)
+            {
+                foreach (var height in new[] { 0, 0.5f })
+                {
+                    var place = corner + Vector3.up * height;
+                    Assert.That(vertices.Exists(vertex => Vector3.Distance(vertex, place) < 1e-3f), Is.True, $"no vertex at {place}: {string.Join(" ", vertices)}");
+                }
+            }
+        }
+
         [Test]
         public void PolygonDecal_OnABrush_MovesWithIt()
         {

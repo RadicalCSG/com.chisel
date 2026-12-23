@@ -219,13 +219,15 @@ namespace Chisel.Core.Tests
         // A polygon decal projecting down: its outline is world (x, z)
         static ContentsTreeHarness BuildWithPolygon(ContentsScene scene, float2[] outline, bool transparent, bool surfaceUVs)
         {
+            return BuildWithShape(scene, DecalShapes.Shape(outline), transparent, surfaceUVs);
+        }
+
+        static ContentsTreeHarness BuildWithShape(ContentsScene scene, Curve2D shape, bool transparent, bool surfaceUVs = false)
+        {
             var decal = Decal(1, float3.zero, kDown, new float3(1, 1, 0.5f), transparent, projection: ChiselDecalProjection.Polygon);
             decal.settings.surfaceUVs = surfaceUVs;
-            decal.outlineCount        = outline.Length;
             var harness = ContentsTreeHarness.Build(scene);
-            using var decals   = new NativeArray<ChiselDecalInstance>(new[] { decal }, Allocator.Temp);
-            using var outlines = new NativeArray<float2>(outline, Allocator.Temp);
-            harness.Tree.SetDecals(decals, default, outlines);
+            DecalShapes.Set(harness.Tree, decal, shape);
             Assert.That(harness.Update(), Is.True, "the CSG update did not run");
             Assert.That(harness.Delivered, Is.True, "no meshes were delivered: " + harness.LastUpdateReport);
             return harness;
@@ -290,6 +292,57 @@ namespace Chisel.Core.Tests
                 Assert.That(decal, Is.EqualTo(inDecal ? 1 : 0), $"decal at {point}");
                 Assert.That(CountOf(coverage) - decal, Is.EqualTo(transparent || !inDecal ? 1 : 0), $"floor at {point}");
             }
+        }
+
+        static Dictionary<string, (Curve2D shape, Func<double2, bool> isInside, double area)> ShapesOfMoreThanOneOutline()
+        {
+            var square = new[] { new float2(-1.1f, -1.1f), new float2(0.9f, -1.1f), new float2(0.9f, 0.9f), new float2(-1.1f, 0.9f) };
+            var small  = new[] { new float2(-0.6f, -0.6f), new float2(0.4f, -0.6f), new float2(0.4f, 0.4f), new float2(-0.6f, 0.4f) };
+            var beside = new[] { new float2( 0.4f, -0.6f), new float2(1.4f, -0.6f), new float2(1.4f, 0.4f), new float2( 0.4f, 0.4f) };
+            return new()
+            {
+                ["hole"]        = (DecalShapes.Shape(square).WithOutline(DecalShapes.Points(small), ShapeOperation.Subtractive),
+                                   point => InsideOutline(square, point) && !InsideOutline(small, point), 3),
+                ["overlapping"] = (DecalShapes.Shape(square).WithOutline(DecalShapes.Points(beside), ShapeOperation.Additive),
+                                   point => InsideOutline(square, point) || InsideOutline(beside, point), 4.5),
+                ["apart"]       = (DecalShapes.Shape(small).WithOutline(DecalShapes.Points(new float2(1.1f, 1.1f), new float2(1.6f, 1.1f), new float2(1.6f, 1.6f), new float2(1.1f, 1.6f)), ShapeOperation.Additive),
+                                   point => InsideOutline(small, point) || (math.all(point > 1.1) && math.all(point < 1.6)), 1.25)
+            };
+        }
+
+        static IEnumerable<string> ShapeNames => ShapesOfMoreThanOneOutline().Keys;
+
+        // Its holes are left open, and where its outlines overlap it is drawn once
+        [Test]
+        public void PolygonDecal_CoversAllItsOutlinesMake_Once([ValueSource(nameof(ShapeNames))] string name, [Values(false, true)] bool transparent)
+        {
+            var (shape, isInside, area) = ShapesOfMoreThanOneOutline()[name];
+            var scene = new ContentsScene().Add(Box("floor", new float3(-2, -1, -2), new float3(2, 0, 2)));
+            using var harness = BuildWithShape(scene, shape, transparent);
+
+            Assert.That(AreaOfMaterial(harness, kDecalMaterial), Is.EqualTo(area).Within(kAreaTolerance));
+            Assert.That(SurfaceArea(harness, new float3(0, 1, 0)), Is.EqualTo(transparent ? 16.0 : 16.0 - area).Within(kAreaTolerance));
+            foreach (var point in FloorSamples(-2, 2))
+            {
+                var coverage = CoverageAt(harness, point.x, point.y, 0);
+                var inDecal  = isInside(point);
+                coverage.TryGetValue(kDecalMaterial, out var decal);
+                Assert.That(decal, Is.EqualTo(inDecal ? 1 : 0), $"decal at {point}");
+                Assert.That(CountOf(coverage) - decal, Is.EqualTo(transparent || !inDecal ? 1 : 0), $"floor at {point}");
+            }
+        }
+
+        [Test]
+        public void PolygonDecal_FollowsCurvedSides([Values(false, true)] bool transparent)
+        {
+            var scene = new ContentsScene().Add(Box("floor", new float3(-2, -1, -2), new float3(2, 0, 2)));
+            using var harness = BuildWithShape(scene, new Curve2D(DecalShapes.Round(new float2(0.1f, 0.05f), 1.2f)), transparent);
+
+            // each quarter is cut in as many segments, with corners on the circle
+            var corners = 4 * DecalShapes.kCurveSegments;
+            var area    = 1.2 * 1.2 * corners * 0.5 * math.sin(2 * math.PI_DBL / corners);
+            Assert.That(AreaOfMaterial(harness, kDecalMaterial), Is.EqualTo(area).Within(0.02));
+            Assert.That(SurfaceArea(harness, new float3(0, 1, 0)), Is.EqualTo(transparent ? 16.0 : 16.0 - area).Within(0.02));
         }
 
         static bool IsOutlineCorner(float2[] outline, float2 point)

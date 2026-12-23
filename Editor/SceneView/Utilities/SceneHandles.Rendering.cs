@@ -316,18 +316,23 @@ namespace Chisel.Editors
                 shape.controlPoints.Length == 1)
                 return;
 
-            for (int j = shape.controlPoints.Length - 1, i = 0; i < shape.controlPoints.Length; j = i, i++)
+            for (int i = 0; i < shape.controlPoints.Length; i++)
             {
-                var controlPointJ = shape.controlPoints[j].position;
-                var controlPointI = shape.controlPoints[i].position;
-                var pointJ0 = new Vector3(controlPointJ.x, 0, controlPointJ.y);
-                var pointI0 = new Vector3(controlPointI.x, 0, controlPointI.y);
-                var pointJ1 = new Vector3(controlPointJ.x, height, controlPointJ.y);
-                var pointI1 = new Vector3(controlPointI.x, height, controlPointI.y);
+                var symmetry = shape.closed ? shape.GetSymmetry(shape.OutlineOf(i)) : ShapeSymmetry.None;
+                var copies   = ShapeSymmetries.CopyCount(symmetry);
+                for (int copy = 0; copy < copies; copy++)
+                {
+                    var controlPointJ = ShapeSymmetries.Mirrored(shape.controlPoints[shape.PreviousPoint(i)].position, symmetry, copy);
+                    var controlPointI = ShapeSymmetries.Mirrored(shape.controlPoints[i].position, symmetry, copy);
+                    var pointJ0 = new Vector3(controlPointJ.x, 0, controlPointJ.y);
+                    var pointI0 = new Vector3(controlPointI.x, 0, controlPointI.y);
+                    var pointJ1 = new Vector3(controlPointJ.x, height, controlPointJ.y);
+                    var pointI1 = new Vector3(controlPointI.x, height, controlPointI.y);
 
-                renderer.RenderLine(pointJ0, pointI0);
-                renderer.RenderLine(pointJ1, pointI1);
-                renderer.RenderLine(pointI0, pointI1);
+                    renderer.RenderLine(pointJ0, pointI0);
+                    renderer.RenderLine(pointJ1, pointI1);
+                    renderer.RenderLine(pointI0, pointI1);
+                }
             }
         }
         

@@ -248,7 +248,7 @@ namespace Chisel.Editors
 
         static bool TryGetMousePosition(Vector3 center, Vector3 axis, Vector3 zeroDirection, in RingOutline outline, Vector2 mousePosition, out float position)
         {
-            var worldRay = UnityEditor.HandleUtility.GUIPointToWorldRay(mousePosition);
+            var worldRay = SceneHandleUtility.GUIPointToWorldRay(mousePosition);
             return TryGetRayPosition(Handles.inverseMatrix, worldRay, center, axis, zeroDirection, in outline, out position);
         }
 

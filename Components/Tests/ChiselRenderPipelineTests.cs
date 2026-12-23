@@ -11,7 +11,10 @@ namespace Chisel.Components.Tests
     public sealed class ChiselRenderPipelineTests
     {
         [Test]
-        public void TheTestsRunOnURP()
+        public void TheTestsRunOnURP() => AssertURP();
+
+        /// <summary>Fails when the project doesn't render with URP: for the SetUp of tests that look at what is rendered</summary>
+        public static void AssertURP()
         {
             Assert.That(GraphicsSettings.currentRenderPipeline, Is.InstanceOf<UniversalRenderPipelineAsset>(),
                         "the project doesn't render with URP (Project Settings > Graphics, and Quality)");

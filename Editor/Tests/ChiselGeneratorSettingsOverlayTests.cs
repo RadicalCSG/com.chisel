@@ -274,6 +274,52 @@ namespace Chisel.Editors.Tests
             return settings;
         }
 
+        T Shared<T>() where T : ScriptableObject
+        {
+            var shared = ScriptableObject.CreateInstance<T>();
+            created.Add(shared);
+            return shared;
+        }
+
+        // what a generator takes from a shared path or shape isn't changed on the generator
+        [Test]
+        public void WhatASharedOneHas_IsNotShown([Values] bool path)
+        {
+            ChiselGeneratorComponent generator = path ? Add<ChiselExtrudedShapeComponent>(e => e.definition.path = ThreePointPath())
+                                                      : Add<ChiselPathedStairsComponent>(p => p.definition.shape = OpenPath());
+            var editor   = (ChiselNodeEditorBase)Editor.CreateEditor(generator);
+            created.Add(editor);
+            var settings = path ? new[] { "path.closed", "path.curveSegments", "path.smoothCurves", "path.stepDegrees" } : new[] { "shape.closed" };
+            foreach (var setting in settings)
+                Assert.That(editor.ShowsInScene(setting), Is.True, $"{setting}, its own");
+
+            if (path)
+            {
+                var shared = Shared<ChiselPathAsset>();
+                shared.Path = ThreePointPath();
+                ((IChiselUsesPath)generator).SharedPath = shared;
+            } else
+            {
+                var shared = Shared<ChiselShapeAsset>();
+                shared.Shape = OpenPath();
+                ((IChiselUsesShape)generator).SharedShape = shared;
+            }
+            foreach (var setting in settings)
+                Assert.That(editor.ShowsInScene(setting), Is.False, $"{setting}, shared");
+            Assert.That(editor.ShowsInScene(path ? nameof(ChiselExtrudedShape.twistedSidePieces) : "stairs.stepHeight"), Is.True, "a setting that isn't in it");
+        }
+
+        // it has all there is to set of a path: a way round, a curve and a straight part that rolls
+        static ChiselPath ThreePointPath()
+        {
+            var path = new ChiselPath(new[] { new ChiselPathPoint(Vector3.zero), new ChiselPathPoint(new Vector3(0.5f, 0, 1)), new ChiselPathPoint(new Vector3(0.5f, 0, 4)) });
+            path.segments[0].SetTangent(1, new Vector3(0, 0, 0.5f));
+            path.segments[2].roll = 120;
+            path.curveSegments = 12;
+            path.stepDegrees   = 30;
+            return path;
+        }
+
         static bool HasHandle(ChiselNodeEditorBase editor, string setting) => editor.HasHandle(setting);
 
         // not left out by the editor, nor by the attributes of the setting itself. The pathed stairs' guard rails are drawn

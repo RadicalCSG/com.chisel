@@ -115,9 +115,9 @@ namespace Chisel.Core.Tests
             }
         }
 
-        // its curved side and rounded corner as they are built, not straight across them
+        // its curved side and rounded corner as they are built, not straight across them, and a hole's sides likewise
         [Test]
-        public void AnExtrudedShapesOutline_IsWhereItsSidesAre()
+        public void AnExtrudedShapesOutline_IsWhereItsSidesAre([Values] bool withHole)
         {
             var definition = new ChiselExtrudedShapeDefinition();
             definition.Reset();
@@ -128,11 +128,14 @@ namespace Chisel.Core.Tests
                 new CurveControlPoint2D(4, 4) { constraint2 = ControlPointConstraint.Broken, tangent2 = new Vector2(0, 2) },
                 new CurveControlPoint2D(0, 4) { constraint1 = ControlPointConstraint.Broken, tangent1 = new Vector2(0, 2) }
             });
+            if (withHole)
+                definition.shape = definition.shape.WithOutline(new[] { new CurveControlPoint2D(1, 1), new CurveControlPoint2D(2, 1), new CurveControlPoint2D(1, 2) }, ShapeOperation.Subtractive);
             definition.Validate();
 
             using var built = new NativeList<SegmentVertex>(Allocator.Temp);
+            using var ends  = new NativeList<int>(Allocator.Temp);
             using (var blob = ChiselCurve2DBlob.Convert(definition.shape, Allocator.Temp))
-                blob.Value.AddPathVertices(definition.settings.curveSegments, built);
+                blob.Value.AddPathVertices(definition.settings.curveSegments, built, ends);
             Assume.That(built.Length, Is.GreaterThan(8));
             int IndexOf(Vector3 point)
             {
@@ -143,6 +146,8 @@ namespace Chisel.Core.Tests
                 }
                 return -1;
             }
+
+            int After(int index) => index + 1 == ends[0] ? 0 : index + 1 == built.Length ? ends[0] : index + 1;
 
             var handles = new FakeChiselHandles();
             definition.OnEdit(handles);
@@ -162,13 +167,13 @@ namespace Chisel.Core.Tests
                     lengthways++;
                 else
                 {
-                    Assert.That((a + 1) % built.Length, Is.EqualTo(b), $"{from} - {to} goes across its outline");
+                    Assert.That(After(a), Is.EqualTo(b), $"{from} - {to} goes across its outline");
                     sides.Add(a);
                 }
             }
             Assert.That(sides, Has.Count.EqualTo(built.Length), "all the way round");
-            // three points, and where the rounded one's arc meets its sides
-            Assert.That(lengthways, Is.EqualTo(5));
+            // three points, where the rounded one's arc meets its sides, and the points of the hole
+            Assert.That(lengthways, Is.EqualTo(withHole ? 8 : 5));
         }
     }
 }

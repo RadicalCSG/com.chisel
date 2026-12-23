@@ -6,6 +6,9 @@ namespace Chisel.Editors
     public class ChiselKeyboardDefaults
     {
         public const KeyCode kCancelKey = KeyCode.Escape;
+        // Enter, as Return and on the keypad; Unity refuses both as shortcut keys
+        public const KeyCode kFinishKey       = KeyCode.Return;
+        public const KeyCode kFinishKeypadKey = KeyCode.KeypadEnter;
 
         public const string     ShortCutCreateBase      = "Chisel/Create/";
         public const string     ShortCutEditModeBase    = "Chisel/Edit Mode/";
@@ -46,6 +49,21 @@ namespace Chisel.Editors
         public const KeyCode UVMoveModeKey              = KeyCode.W;
         public const KeyCode UVRotateModeKey            = KeyCode.E;
         public const KeyCode UVScaleModeKey             = KeyCode.R;
+
+        // in the 2D Shape window, its tools; Unity's View, Move, Rotate, Scale and Rect keys
+        public const KeyCode ShapeSelectKey             = KeyCode.Q;
+        public const KeyCode ShapeMoveKey               = KeyCode.W;
+        public const KeyCode ShapeRotateKey             = KeyCode.E;
+        public const KeyCode ShapeScaleKey              = KeyCode.R;
+        public const KeyCode ShapeRectKey               = KeyCode.T;
+        public const KeyCode ShapeDrawKey               = KeyCode.D;
+        public const KeyCode ShapeTakeBackPointKey      = KeyCode.Backspace;
+        public const KeyCode ShapeTogglePivotKey        = KeyCode.Z;    // Unity's Pivot/Center key
+        // Unity's Create Empty and Create Empty Parent keys, for an empty group and for a group of what is selected
+        public const KeyCode            ShapeCreateGroupKey             = KeyCode.N;
+        public const ShortcutModifiers  ShapeCreateGroupModifiers       = ShortcutModifiers.Action | ShortcutModifiers.Shift;
+        public const KeyCode            ShapeGroupSelectionKey          = KeyCode.G;
+        public const ShortcutModifiers  ShapeGroupSelectionModifiers    = ShortcutModifiers.Action | ShortcutModifiers.Shift;
 
         // on the selected surfaces, in the UV tool
         public const KeyCode UVLeftKey                  = KeyCode.LeftArrow;

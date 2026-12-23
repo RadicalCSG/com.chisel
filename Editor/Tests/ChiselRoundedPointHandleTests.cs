@@ -138,7 +138,7 @@ namespace Chisel.Editors.Tests
         {
             var curve  = WithRoundedCorner(Square(4), 1, 1);
             var middle = new Vector2(4 - radius, radius) + new Vector2(Mathf.Sqrt(0.5f), -Mathf.Sqrt(0.5f)) * radius;
-            var result = Utility.SetRadiusAt(curve, curve.controlPoints, 1, middle);
+            var result = Utility.SetRadiusAt(curve, 1, middle);
             Assert.That(result.controlPoints[1].radius, Is.EqualTo(radius).Within(kTolerance));
             Assert.That(curve.controlPoints[1].radius, Is.EqualTo(1), "a new curve, for undo");
         }
@@ -150,7 +150,7 @@ namespace Chisel.Editors.Tests
             var curve = WithRoundedCorner(Square(4), 1, 1);
             // a point of the arc of radius 1.5 round (2.5, 1.5), from (2.5, 0) to (4, 1.5)
             var onArc  = new Vector2(2.5f, 1.5f) + new Vector2(Mathf.Sin(degrees * Mathf.Deg2Rad), -Mathf.Cos(degrees * Mathf.Deg2Rad)) * 1.5f;
-            var result = Utility.SetRadiusAt(curve, curve.controlPoints, 1, onArc);
+            var result = Utility.SetRadiusAt(curve, 1, onArc);
             Assert.That(result.controlPoints[1].radius, Is.EqualTo(1.5f).Within(kTolerance));
             var outline = Utility.GetOutline(result, 8);
             Assert.That(Vector3.Distance(outline.radiusHandles[1], onArc), Is.LessThan(kTolerance));
@@ -186,7 +186,7 @@ namespace Chisel.Editors.Tests
         public void TheRadiusHandleOnASide_StartsTheArcThere([Values(0.25f, 0.5f, 0.75f)] float t, [Values(true, false)] bool incoming)
         {
             var curve = WithRoundedCorner(Square(4), 1, 1);
-            var result = Utility.SetRadiusOnSide(curve, curve.controlPoints, 1, incoming, t);
+            var result = Utility.SetRadiusOnSide(curve, 1, incoming, t);
             var expected = incoming ? new Vector3(4 * t, 0, 0) : new Vector3(4, 4 * t, 0);
             var outline = Utility.GetOutline(result, 8);
             Assert.That(Vector3.Distance(incoming ? outline.arcStarts[1] : outline.arcEnds[1], expected), Is.LessThan(1e-6f));
@@ -198,7 +198,7 @@ namespace Chisel.Editors.Tests
         public void DraggingTheRadiusHandle_OutOfTheCorner_SetsNoRadius()
         {
             var curve  = WithRoundedCorner(Square(4), 1, 1);
-            var result = Utility.SetRadiusAt(curve, curve.controlPoints, 1, new Vector2(5, -1));
+            var result = Utility.SetRadiusAt(curve, 1, new Vector2(5, -1));
             Assert.That(result.controlPoints[1].radius, Is.EqualTo(0));
         }
     }

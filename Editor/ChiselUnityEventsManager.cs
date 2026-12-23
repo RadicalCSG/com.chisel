@@ -153,6 +153,7 @@ namespace Chisel.Editors
             ChiselDrawModes.HandleDrawMode(sceneView);
             // before Unity's rect selection sees the drag
             ChiselBrushMarquee.OnBeforeSceneGUI(sceneView);
+            ChiselPointTypeMenu.BeforeSceneGUI(sceneView);
             Profiler.EndSample();
         }
 
@@ -183,6 +184,8 @@ namespace Chisel.Editors
             {
                 GUI.skin = prevSkin;
             }
+            // after the handles above, which can be nearer the mouse than a point
+            ChiselPointTypeMenu.DuringSceneGUI(sceneView);
             Profiler.EndSample();
         }
 

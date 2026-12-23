@@ -216,7 +216,7 @@ namespace Chisel.Editors.Tests
             var decal = DecalOf(floor);
             Assert.That(decal, Is.Not.Null, "a decal is made");
 
-            Assert.That(decal.Polygon.Count, Is.EqualTo(kSquare.Length));
+            Assert.That(decal.Shape.controlPoints.Length, Is.EqualTo(kSquare.Length));
         }
 
         // with snapping off the corners are where they're clicked, and near the first corner is still on it
@@ -231,7 +231,7 @@ namespace Chisel.Editors.Tests
 
             var decal = DecalOf(floor);
             Assert.That(decal, Is.Not.Null, "a decal is made");
-            Assert.That(decal.Polygon.Count, Is.EqualTo(kSquare.Length));
+            Assert.That(decal.Shape.controlPoints.Length, Is.EqualTo(kSquare.Length));
             var corners = new List<Vector2>();
             ChiselSurfaceShapes.Resolve(decal, out var frame, corners);
             for (int i = 0; i < kSquare.Length; i++)

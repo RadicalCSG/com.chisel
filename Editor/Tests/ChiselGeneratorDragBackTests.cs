@@ -10,6 +10,7 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using DropdownMenu = UnityEngine.UIElements.DropdownMenu;
 
 namespace Chisel.Editors.Tests
 {
@@ -234,18 +235,138 @@ namespace Chisel.Editors.Tests
             Assert.That(cylinder.definition.settings.topDiameterX, Is.EqualTo(1).Within(kEpsilon));
         }
 
-        // a point of its path dragged onto the next one, which is pushed away from it, and back
+        // a point of its path dragged onto the next one, which is pushed away from it, and back; a shared path is as the
+        // generator's all the way
         [Test]
-        public void AnExtrudedShape_KeepsTheOtherPointsOfItsPath()
+        public void AnExtrudedShape_KeepsTheOtherPointsOfItsPath([Values] bool sharedPath)
         {
-            Create<ChiselExtrudedShapeComponent>(extruded =>
+            var extruded = Create<ChiselExtrudedShapeComponent>(extruded =>
             {
                 extruded.definition.path = new ChiselPath(new[]
                 {
                     new ChiselPathPoint(new Vector3(0, 0, 0)), new ChiselPathPoint(new Vector3(0, 0, 4)), new ChiselPathPoint(new Vector3(2, 0, 4)),
                 });
             }, pivot: new Vector3(1, 0, 3));
-            DragThereAndBack(new Vector3(0, 0, 4), new Vector3(2, 0, 4), new Vector3(3, 0, 4));
+            var shared = sharedPath ? (ChiselPathComponent)ChiselSharedDataGUI.Path.ShareInScene(extruded) : null;
+            try
+            {
+                DragThereAndBack(new Vector3(0, 0, 4), new Vector3(2, 0, 4), new Vector3(3, 0, 4));
+                if (sharedPath)
+                {
+                    AssertSame(JsonUtility.ToJson(extruded.Path), JsonUtility.ToJson(shared.Path), "the shared path");
+                    Assert.That(extruded.SharedPath, Is.SameAs(shared));
+                }
+            }
+            finally
+            {
+                if (shared)
+                    Object.DestroyImmediate(shared.gameObject);
+            }
+        }
+
+        // pressed and let go of without moving: no drag, so only what a click does. As with a 2D shape's points, that is
+        // only done to the point clicked, however many are selected, and not with a modifier key
+        [Test]
+        public void APathPointClicked_WithOthersSelected_ChangesOnlyItsOwnTangentMode()
+        {
+            var points = new[] { new Vector3(0, 0, 0), new Vector3(0, 0, 3), new Vector3(2, 0, 4), new Vector3(4, 0, 4) };
+            var extruded = Create<ChiselExtrudedShapeComponent>(extruded =>
+            {
+                extruded.definition.path = new ChiselPath(Array.ConvertAll(points, point => new ChiselPathPoint(point)));
+            }, pivot: new Vector3(2, 0, 3));
+            ChiselPathTangentMode[] Modes() => Array.ConvertAll(extruded.Path.segments, segment => segment.tangentMode);
+            void Click(Vector3 point, EventModifiers modifiers = EventModifiers.None)
+            {
+                var mouse = OnScreen(point);
+                Send(EventType.MouseMove, mouse, modifiers: modifiers);
+                Send(EventType.MouseDown, mouse, modifiers: modifiers);
+                Assert.That(GUIUtility.hotControl, Is.Not.Zero, "a handle is pressed");
+                Send(EventType.MouseUp, mouse, modifiers: modifiers);
+            }
+
+            const ChiselPathTangentMode kLinear = ChiselPathTangentMode.Linear;
+            Click(points[1], EventModifiers.Shift);
+            Click(points[2], EventModifiers.Shift);
+            Assert.That(Modes(), Is.EqualTo(new[] { kLinear, kLinear, kLinear, kLinear }), "only selected");
+            Click(points[1]);
+            Assert.That(Modes(), Is.EqualTo(new[] { kLinear, ChiselPathTangentMode.Mirrored, kLinear, kLinear }));
+            Click(points[1]);
+            Assert.That(Modes(), Is.EqualTo(new[] { kLinear, ChiselPathTangentMode.Broken, kLinear, kLinear }));
+        }
+
+        // The Scene view's context menu as Chisel's tools fill it, with the mouse there
+        DropdownMenu ContextMenuAt(Vector2 mouse)
+        {
+            Send(EventType.MouseMove, mouse);
+            var menu    = new DropdownMenu();
+            var context = ScriptableObject.CreateInstance<ChiselToolsContext>();
+            try     { context.PopulateMenu(menu); }
+            finally { Object.DestroyImmediate(context); }
+            menu.PrepareForDisplay(null);
+            return menu;
+        }
+
+        static List<UnityEngine.UIElements.DropdownMenuAction> Actions(DropdownMenu menu)
+        {
+            var actions = new List<UnityEngine.UIElements.DropdownMenuAction>();
+            foreach (var item in menu.MenuItems())
+            {
+                if (item is UnityEngine.UIElements.DropdownMenuAction action)
+                    actions.Add(action);
+            }
+            return actions;
+        }
+
+        static string[] Names(DropdownMenu menu) => Actions(menu).ConvertAll(action => action.name).ToArray();
+
+        static string[] Checked(DropdownMenu menu) =>
+            Actions(menu).FindAll(action => (action.status & UnityEngine.UIElements.DropdownMenuAction.Status.Checked) != 0).ConvertAll(action => action.name).ToArray();
+
+        static void Choose(DropdownMenu menu, string name) => Actions(menu).Find(action => action.name == name).Execute();
+
+        // right-clicked, a point of the path has its tangent modes in the context menu, as the inspector has them; the one
+        // chosen is set on that point only, as a click's change is. Away from the points the menu has none
+        [Test]
+        public void APathPointRightClicked_TheContextMenuSetsItsTangentMode()
+        {
+            var points = new[] { new Vector3(0, 0, 0), new Vector3(0, 0, 3), new Vector3(2, 0, 4), new Vector3(4, 0, 4) };
+            var extruded = Create<ChiselExtrudedShapeComponent>(extruded =>
+            {
+                extruded.definition.path = new ChiselPath(Array.ConvertAll(points, point => new ChiselPathPoint(point)));
+            }, pivot: new Vector3(2, 0, 3));
+            ChiselPathTangentMode[] Modes() => Array.ConvertAll(extruded.Path.segments, segment => segment.tangentMode);
+            const ChiselPathTangentMode kLinear = ChiselPathTangentMode.Linear;
+
+            Assert.That(Names(ContextMenuAt(new Vector2(5, 5))), Is.Empty, "nothing under the mouse");
+            var menu = ContextMenuAt(OnScreen(points[1]));
+            Assert.That(Names(menu),   Is.EqualTo(new[] { "Linear", "Auto Smooth", "Mirrored", "Continuous", "Broken" }));
+            Assert.That(Checked(menu), Is.EqualTo(new[] { "Linear" }));
+            Choose(menu, "Continuous");
+            Assert.That(Modes(), Is.EqualTo(new[] { kLinear, ChiselPathTangentMode.Continuous, kLinear, kLinear }));
+            // what was recorded becomes an undo step at the end of the frame, or now
+            Undo.FlushUndoRecordObjects();
+            Assert.That(Undo.GetCurrentGroupName(), Is.EqualTo("Change Path Point Type"));
+            Assert.That(Checked(ContextMenuAt(OnScreen(points[1]))), Is.EqualTo(new[] { "Continuous" }));
+        }
+
+        // right-clicked, a point of a 2D shape has its types in the context menu, as the 2D shape window has them
+        [Test]
+        public void AShapePointRightClicked_TheContextMenuSetsItsType()
+        {
+            var revolved = Create<ChiselRevolvedShapeComponent>(revolved =>
+            {
+                revolved.definition.settings.startAngle = 0;
+                revolved.definition.shape = new Curve2D(new CurveControlPoint2D(1, 0), new CurveControlPoint2D(3, 0), new CurveControlPoint2D(3, 2), new CurveControlPoint2D(1, 2));
+            }, pivot: new Vector3(2, 1, 0));
+            ControlPointConstraint[] Types() => Array.ConvertAll(revolved.definition.shape.controlPoints, point => point.constraint1);
+            const ControlPointConstraint kStraight = ControlPointConstraint.Straight;
+
+            var menu = ContextMenuAt(OnScreen(new Vector3(3, 2, 0)));
+            Assert.That(Names(menu),   Is.EqualTo(new[] { "Straight", "Smooth", "Broken", "Rounded" }));
+            Assert.That(Checked(menu), Is.EqualTo(new[] { "Straight" }));
+            Choose(menu, "Rounded");
+            Assert.That(Types(), Is.EqualTo(new[] { kStraight, kStraight, ControlPointConstraint.Rounded, kStraight }));
+            Assert.That(revolved.definition.shape.controlPoints[2].radius, Is.GreaterThan(0), "rounded off as much as a click does");
         }
 
         // the edge of a box's bounds moves two sides at once

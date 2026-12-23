@@ -43,6 +43,16 @@ namespace Chisel.Editors.Tests
             return new SerializedObject(generator);
         }
 
+        // a type is called the same in the inspector as in the menus that set it
+        [Test]
+        public void APointsTypes_AreNamedAsInTheMenus()
+        {
+            var type = Generator<ChiselExtrudedShapeComponent>().FindProperty("definition.shape.controlPoints.Array.data[0]")
+                                                                .FindPropertyRelative(nameof(CurveControlPoint2D.constraint1));
+            foreach (var (constraint, name, _) in ChiselPointTypeMenu.kShapeTypes)
+                Assert.That(type.enumDisplayNames[(int)constraint], Is.EqualTo(name));
+        }
+
         // the height of the first point of the component's shape, unfolded
         float PointHeight<T>(bool rounded = false) where T : Component
         {
@@ -83,6 +93,8 @@ namespace Chisel.Editors.Tests
             Assert.That(shape, Is.Not.Null, typeof(T).Name);
             shape.isExpanded = true;
             var points = shape.FindPropertyRelative("controlPoints");
+            // unfolded, the points have the button that adds an outline under them
+            points.isExpanded = false;
             return Mathf.Abs(EditorGUI.GetPropertyHeight(shape, true) - EditorGUI.GetPropertyHeight(points, true)) < 1e-3f;
         }
 

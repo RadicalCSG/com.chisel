@@ -41,7 +41,7 @@ namespace Chisel.Editors
             s_HighlightHandles.Clear();
             s_EditorHandlesToDraw.Clear();
             if (Event.current != null)
-                s_InternalMouseRay = UnityEditor.HandleUtility.GUIPointToWorldRay(Event.current.mousePosition);
+                s_InternalMouseRay = SceneHandleUtility.GUIPointToWorldRay(Event.current.mousePosition);
         }
 
         // While a handle of a generator is dragged: which one, the generator, and the generator's definition as it was when the
@@ -67,10 +67,6 @@ namespace Chisel.Editors
                 dragStart     = null;
             }
 
-            // a point put on a side of its shape: the sides keep their surfaces, before validating grows them
-            var shaped       = generator as IChiselShapeSides;
-            var pointsBefore = shaped?.Shape?.controlPoints;
-
             // only one generator has the handle that is dragged: once known, the others have nothing to start from
             if (Event.current.type == EventType.MouseDrag && dragControl != 0 && (dragGenerator == null || dragGenerator == generator))
             {
@@ -78,10 +74,7 @@ namespace Chisel.Editors
                 // recorded as the last step left it, as that is what this step changes
                 var fromStart = dragStart != null && dragStart != before && RecordUndo(Undo.GetCurrentGroupName(), generator);
                 if (fromStart)
-                {
-                    pointsBefore = pointsBefore?.Clone() as CurveControlPoint2D[];
                     JsonUtility.FromJsonOverwrite(dragStart, generator.definition);
-                }
 
                 changeRefused = false;
                 EditorGUI.BeginChangeCheck();
@@ -96,10 +89,13 @@ namespace Chisel.Editors
                     JsonUtility.FromJsonOverwrite(before, generator.definition);
             } else
                 generator.definition.OnEdit(this);
+        }
 
-            var pointsAfter = shaped?.Shape?.controlPoints;
-            if (!ReferenceEquals(pointsBefore, pointsAfter))
-                generator.KeepSurfacesOfSides(pointsBefore, pointsAfter, shaped.FirstSideSurface);
+        // For a shared shape or path by itself, which no generator is needed to change
+        internal void StartShared(Component shared, SceneView sceneView)
+        {
+            Start(null, sceneView);
+            sharedEdited = shared;
         }
 
         public void End()
@@ -123,6 +119,7 @@ namespace Chisel.Editors
             this.focusControl = 0;
             this.disabled = true;
             this.generator = null;
+            this.sharedEdited = null;
             this.modified = false;
             this.lastHandleHadFocus = false;
             this.generatorTransform = null;
@@ -164,6 +161,8 @@ namespace Chisel.Editors
 
         ChiselNodeComponent generator;
         Transform generatorTransform;
+        // the shared shape or path the handles change now, null when what they change is the generator's
+        UnityEngine.Object sharedEdited;
         public bool modified { get; private set; }
 
         public MouseCursor? mouseCursor { get; set; }
@@ -1237,9 +1236,14 @@ namespace Chisel.Editors
         }
 
         // without a generator (a placement tool's preview) there is nothing to record or lock
-        bool RecordUndo(string undoMessage)
+        bool RecordUndo(string undoMessage) => RecordShared(undoMessage, sharedEdited);
+
+        // what the handle changes is the generator's, or a shared object's
+        bool RecordShared(string undoMessage, UnityEngine.Object shared)
         {
-            return !generator || RecordUndo(undoMessage ?? $"Modified {generator.ChiselNodeTypeName}", generator);
+            if (shared)
+                return ChiselSharedData.TryRecord(shared, generator as ChiselGeneratorComponent, undoMessage ?? $"Modified {shared.name}");
+            return !generator || RecordUndo(undoMessage ?? $"Modified {generator.ChiselNodeTypeName}", new UnityEngine.Object[] { generator });
         }
 
         public bool DoBoundsHandle(ref Bounds bounds, Vector3? snappingSteps = null, string undoMessage = null)
@@ -1258,31 +1262,39 @@ namespace Chisel.Editors
 
         public bool DoShapeHandle(ref Curve2D shape, string undoMessage = null)
         {
-            EditorGUI.BeginChangeCheck();
-            var newShape = Chisel.Editors.SceneHandles.Curve2DHandle(Matrix4x4.TRS(Vector3.zero, Quaternion.AngleAxis(90, Vector3.right), Vector3.one), shape);
-            if (!EditorGUI.EndChangeCheck())
-                return false;
-
-            if (!RecordUndo(undoMessage))
-                return false;
-            shape = newShape;
-            this.modified = true;
-            return true;
+            return DoShapeHandle(ref shape, Matrix4x4.TRS(Vector3.zero, Quaternion.AngleAxis(90, Vector3.right), Vector3.one), undoMessage);
         }
 
         public bool DoShapeHandle(ref Curve2D shape, Matrix4x4 transformation, string undoMessage = null)
         {
-            EditorGUI.BeginChangeCheck();
-            var newShape = Chisel.Editors.SceneHandles.Curve2DHandle(transformation, shape);
-            if (!EditorGUI.EndChangeCheck())
+            if (IsShapeLocked)
                 return false;
 
-            if (!RecordUndo(undoMessage))
+            EditorGUI.BeginChangeCheck();
+            var newShape = Chisel.Editors.SceneHandles.Curve2DHandle(transformation, shape);
+            return EditorGUI.EndChangeCheck() && DoShapeChange(ref shape, newShape, undoMessage);
+        }
+
+        // a shared shape is changed for every generator using it, unless it can only be changed by itself
+        public bool DoShapeChange(ref Curve2D shape, Curve2D changed, string undoMessage = null)
+        {
+            if (IsShapeLocked)
                 return false;
-            shape = newShape;
+            var usesShape   = generator as IChiselUsesShape;
+            var sharedShape = usesShape?.SharedShape;
+            if (!RecordShared(undoMessage, sharedShape ? sharedShape : sharedEdited))
+                return false;
+            shape = changed;
+            if (sharedShape)
+                ChiselSharedData.SetShape(usesShape, changed);
             this.modified = true;
             return true;
         }
+
+        bool IsShapeLocked => ChiselSharedData.IsLockedForUsers((generator as IChiselUsesShape)?.SharedShape);
+
+        ChiselLockedHandles lockedHandles;
+        public IChiselHandles shapeHandles => IsShapeLocked ? lockedHandles ??= new ChiselLockedHandles(this) : this;
 
         public bool DoRadiusHandle(ref float outerRadius, Vector3 normal, Vector3 position, bool renderDisc = true, string undoMessage = null)
         {
@@ -1588,8 +1600,8 @@ namespace Chisel.Editors
         // in pixels: the mouse over an end's shape picks it, unless a point or a side of that shape is closer than this
         const float kPathCapInsideDistance   = 4.0f;
 
-        // the path being edited: the generator it belongs to, its selected points, and what a press on it started
-        ChiselNodeComponent pathOwner;
+        // the path being edited: the generator or shared path it belongs to, its selected points, and what a press on it started
+        UnityEngine.Object pathOwner;
         bool[]      pathSelection = Array.Empty<bool>();
         int[]       pathPointIds  = Array.Empty<int>();
         int[]       pathTangentIds = Array.Empty<int>();
@@ -1612,12 +1624,33 @@ namespace Chisel.Editors
 
         public bool DoPathHandle(ref ChiselPath path, Curve2D endShape = null, string undoMessage = null)
         {
+            // a shared path is changed for every generator using it, unless it can only be changed by itself
+            var usesPath   = generator as IChiselUsesPath;
+            var sharedPath = usesPath?.SharedPath;
+            if (!sharedPath)
+                return EditPath(ref path, endShape, undoMessage);
+            if (ChiselSharedData.IsLockedForUsers(sharedPath))
+                return false;
+            sharedEdited = sharedPath;
+            try
+            {
+                if (!EditPath(ref path, endShape, undoMessage))
+                    return false;
+            }
+            finally { sharedEdited = null; }
+            ChiselSharedData.SetPath(usesPath, path);
+            return true;
+        }
+
+        bool EditPath(ref ChiselPath path, Curve2D endShape, string undoMessage)
+        {
             if (path?.segments == null || path.segments.Length < 2)
                 return false;
             var count = path.segments.Length;
-            if (pathOwner != generator || pathSelection.Length != count)
+            var owner = generator ? generator : sharedEdited;
+            if (pathOwner != owner || pathSelection.Length != count)
             {
-                pathOwner     = generator;
+                pathOwner     = owner;
                 pathSelection = new bool[count];
             }
             if (pathPointIds.Length != count)
@@ -1646,6 +1679,18 @@ namespace Chisel.Editors
                 SamplePath(path);
 
             var changed = false;
+            // the tangent mode chosen in the Scene view's context menu for a point of this path
+            if (ChiselPointTypeMenu.TryGetChosen(ChiselPointTypeMenu.Kind.Path, out var chosenControl, out var chosenPoint, out var chosenMode) &&
+                chosenPoint < count && pathPointIds[chosenPoint] == chosenControl)
+            {
+                ChiselPointTypeMenu.Taken();
+                if (RecordUndo(undoMessage ?? "Change Path Point Type"))
+                {
+                    path = new ChiselPath(path);
+                    path.SetTangentMode(chosenPoint, (ChiselPathTangentMode)chosenMode);
+                    changed = true;
+                }
+            }
             switch (evt.type)
             {
                 case EventType.Layout:
@@ -1709,7 +1754,7 @@ namespace Chisel.Editors
                     {
                         Array.Clear(pathSelection, 0, pathSelection.Length);
                         pathSelection[pathPressedPoint] = true;
-                        if (evt.modifiers == EventModifiers.None && RecordUndo(undoMessage ?? "Changed a path point's tangent mode"))
+                        if (SceneHandleUtility.ClickChangesPointType(evt, pathPressMoved) && RecordUndo(undoMessage ?? "Change Path Point Type"))
                         {
                             path = new ChiselPath(path);
                             path.CycleTangentMode(pathPressedPoint);
@@ -1722,7 +1767,7 @@ namespace Chisel.Editors
                 case EventType.ExecuteCommand:
                 {
                     // Delete removes the selected points, while two are left
-                    if (evt.commandName != PointDrawing.kSoftDeleteCommand || !CanRemoveSelectedPoints(count))
+                    if (evt.commandName != ChiselUnityCommands.kSoftDelete || !CanRemoveSelectedPoints(count))
                         break;
                     if (evt.type == EventType.ExecuteCommand && RecordUndo(undoMessage ?? "Removed path points"))
                     {
@@ -1752,6 +1797,7 @@ namespace Chisel.Editors
                 {
                     var position = path.segments[i].position;
                     UnityEditor.HandleUtility.AddControl(pathPointIds[i], UnityEditor.HandleUtility.DistanceToCircle(position, UnityEditor.HandleUtility.GetHandleSize(position) * kPathPointSize));
+                    ChiselPointTypeMenu.PathPointInLayout(pathPointIds[i], i, path.segments[i].tangentMode);
                 }
             }
 
@@ -2112,15 +2158,14 @@ namespace Chisel.Editors
         float CapDistance(Curve2D shape, Matrix4x4 matrix, ref bool overCap)
         {
             var controlPoints = shape.controlPoints;
-            if (pathCapOutline == null || pathCapOutline.Length < controlPoints.Length + 1)
-                pathCapOutline = new Vector3[controlPoints.Length + 1];
+            if (pathCapOutline == null || pathCapOutline.Length < controlPoints.Length)
+                pathCapOutline = new Vector3[controlPoints.Length];
             for (int c = 0; c < controlPoints.Length; c++)
                 pathCapOutline[c] = matrix.MultiplyPoint(controlPoints[c].position);
-            pathCapOutline[controlPoints.Length] = pathCapOutline[0];
 
             var closest = float.PositiveInfinity;
             for (int c = 0; c < controlPoints.Length; c++)
-                closest = Mathf.Min(closest, UnityEditor.HandleUtility.DistanceToLine(pathCapOutline[c], pathCapOutline[c + 1]));
+                closest = Mathf.Min(closest, UnityEditor.HandleUtility.DistanceToLine(pathCapOutline[c], pathCapOutline[shape.NextPoint(c)]));
 
             var ray   = mouseRay;
             var plane = new Plane(matrix.MultiplyVector(Vector3.forward), matrix.MultiplyPoint(Vector3.zero));
@@ -2128,10 +2173,10 @@ namespace Chisel.Editors
                 return closest;
             Vector2 local = matrix.inverse.MultiplyPoint(ray.GetPoint(enter));
             var inside = false;
-            for (int c = 0, p = controlPoints.Length - 1; c < controlPoints.Length; p = c, c++)
+            for (int c = 0; c < controlPoints.Length; c++)
             {
                 var a = controlPoints[c].position;
-                var b = controlPoints[p].position;
+                var b = controlPoints[shape.PreviousPoint(c)].position;
                 if ((a.y > local.y) != (b.y > local.y) &&
                     local.x < (b.x - a.x) * (local.y - a.y) / (b.y - a.y) + a.x)
                     inside = !inside;
@@ -2190,13 +2235,21 @@ namespace Chisel.Editors
                     if (!Focused(end == 0 ? startCapId : endCapId))
                         continue;
                     var matrix = end == 0 ? pathStartMatrix : pathEndMatrix;
-                    var controlPoints = endShape.controlPoints;
-                    var outline = new Vector3[controlPoints.Length + 1];
-                    for (int c = 0; c < controlPoints.Length; c++)
-                        outline[c] = matrix.MultiplyPoint(controlPoints[c].position);
-                    outline[controlPoints.Length] = outline[0];
                     SceneHandles.Color = SceneHandles.StateColor(baseColor, disabled, false, true);
-                    SceneHandles.DrawAAPolyLine(kPathHoverThickness, outline);
+                    for (int o = 0; o < endShape.OutlineCount; o++)
+                    {
+                        var start    = endShape.OutlineStart(o);
+                        var outline  = new Vector3[endShape.OutlineEnd(o) - start + 1];
+                        var symmetry = endShape.GetSymmetry(o);
+                        var copies   = ShapeSymmetries.CopyCount(symmetry);
+                        for (int copy = 0; copy < copies; copy++)
+                        {
+                            for (int c = 0; c < outline.Length - 1; c++)
+                                outline[c] = matrix.MultiplyPoint((Vector2)ShapeSymmetries.Mirrored(endShape.controlPoints[start + c].position, symmetry, copy));
+                            outline[^1] = outline[0];
+                            SceneHandles.DrawAAPolyLine(kPathHoverThickness, outline);
+                        }
+                    }
                 }
             }
 

@@ -80,9 +80,28 @@ namespace Chisel.Components
             targets.Clear();
             if (newTargets != null)
                 targets.AddRange(newTargets);
+            // saved with the side they are on now
+            FollowSides();
             OnTargetsSet();
             ChiselDecalManager.SetDirty(this);
         }
+
+        /// <summary>Finds the surfaces again that are sides of a 2D shape whose points changed. Whether any has another
+        /// number now</summary>
+        internal bool FollowSides()
+        {
+            var changed = false;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var target = targets[i];
+                changed   |= target.FollowSide();
+                targets[i] = target;
+            }
+            return changed;
+        }
+
+        /// <summary>Whether a surface it is limited to is found by its side</summary>
+        internal bool HasSides => targets.Exists(target => target.brush is IChiselShapeSides);
 
         /// <summary>The targets were replaced: what was found from the old ones is forgotten</summary>
         protected virtual void OnTargetsSet() { }

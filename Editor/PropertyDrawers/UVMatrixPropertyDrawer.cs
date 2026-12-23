@@ -147,7 +147,7 @@ namespace Chisel.Editors
                 ShowResetMenu(position, property, UVPart.Translation, kResetTranslationContent);
                 var fieldRect = EditorGUI.PrefixLabel(position, translationID, !hasLabel ? GUIContent.none : translationContent);
                 EditorGUI.indentLevel = 0;
-                state.translation = UVField(ChiselVectorFields.TwoOfThree(fieldRect), state.translation);
+                state.translation = UVField(fieldRect, state.translation);
                 EditorGUI.indentLevel = prevIndenLevel;
                 position.y += position.height + kSpacing;
 
@@ -155,7 +155,7 @@ namespace Chisel.Editors
                 ShowResetMenu(position, property, UVPart.Scale, kResetScaleContent);
                 fieldRect = EditorGUI.PrefixLabel(position, scaleID, !hasLabel ? GUIContent.none : scaleContent);
                 EditorGUI.indentLevel = 0;
-                state.scale = UVField(ChiselVectorFields.TwoOfThree(fieldRect), state.scale);
+                state.scale = UVField(fieldRect, state.scale);
 
                 EditorGUI.indentLevel = prevIndenLevel;
                 position.y += position.height + kSpacing;

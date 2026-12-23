@@ -409,7 +409,7 @@ namespace Chisel.Editors
                 }
                 case EventType.ValidateCommand:
                 {
-                    if (Event.current.commandName != "SelectAll")
+                    if (Event.current.commandName != ChiselUnityCommands.kSelectAll)
                         break;
                     
                     Event.current.Use();
@@ -417,7 +417,7 @@ namespace Chisel.Editors
                 }
                 case EventType.ExecuteCommand:
                 {
-                    if (Event.current.commandName != "SelectAll")
+                    if (Event.current.commandName != ChiselUnityCommands.kSelectAll)
                         break;
                     
                     var transforms = new List<Object>();

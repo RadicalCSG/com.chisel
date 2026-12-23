@@ -24,6 +24,32 @@ namespace Chisel.Editors
             }
         }
         
+        /// <summary>The ray through a GUI point: the exact inverse of HandleUtility.WorldToGUIPoint, which handles are picked
+        /// with, so what is seen at the point lies on it. HandleUtility.GUIPointToWorldRay counts from the bottom of the whole
+        /// window rather than of the camera's view, and is off where something is below that view, such as a window's
+        /// status bar. Without a current camera it is Unity's ray, from the last active Scene view</summary>
+        public static Ray GUIPointToWorldRay(Vector2 position)
+        {
+            var camera = Camera.current;
+            if (!camera)
+                return UnityEditor.HandleUtility.GUIPointToWorldRay(position);
+            var pixels = EditorGUIUtility.PointsToPixels(position);
+            return camera.ScreenPointToRay(new Vector3(pixels.x, camera.pixelHeight - pixels.y, 0));
+        }
+
+        /// <summary>In pixels: once the mouse has moved further than this from where it was pressed, the press is a drag;
+        /// let go before that, it is a click</summary>
+        public const float kDragThreshold = 6;
+
+        const EventModifiers kModifierKeys = EventModifiers.Shift | EventModifiers.Control | EventModifiers.Alt | EventModifiers.Command;
+
+        /// <summary>Whether the mouse up on a point, a 2D shape's or a path's, is the click that changes its type: the left
+        /// button let go without a drag or a modifier key. Only the clicked point changes, however many are selected</summary>
+        public static bool ClickChangesPointType(Event mouseUp, bool dragged)
+        {
+            return mouseUp.button == 0 && !dragged && (mouseUp.modifiers & kModifierKeys) == 0;
+        }
+
         public static float DistanceToRectangle  (Vector3 position, Quaternion rotation, float size)
         {
             return DistanceToRectangle(position, rotation, new Vector2(size, size));
@@ -108,7 +134,7 @@ namespace Chisel.Editors
 
         public static MouseCursor GetCursorForEdge(Vector3 from, Vector3 to)
         {
-            var camera = SceneView.currentDrawingSceneView.camera;
+            var camera = Camera.current;
             if (!camera)
                 return MouseCursor.Arrow;
 
@@ -126,13 +152,13 @@ namespace Chisel.Editors
 
         public static MouseCursor GetCursorForCircleTangent(Vector3 center, Vector3 up)
         {
-            var camera = SceneView.currentDrawingSceneView.camera;
+            var camera = Camera.current;
             if (!camera)
                 return MouseCursor.Arrow;
 
             var matrix = SceneHandles.Matrix;
             SceneHandles.Matrix = Matrix4x4.identity;
-            var mouseRay = UnityEditor.HandleUtility.GUIPointToWorldRay(Event.current.mousePosition);
+            var mouseRay = GUIPointToWorldRay(Event.current.mousePosition);
             SceneHandles.Matrix = matrix;
             mouseRay.origin = matrix.MultiplyPoint(mouseRay.origin);
             mouseRay.direction = matrix.MultiplyVector(mouseRay.direction);
@@ -158,7 +184,7 @@ namespace Chisel.Editors
 
         public static MouseCursor GetCursorForDirection(Vector3 position, Vector3 direction)
         {
-            var camera = SceneView.currentDrawingSceneView.camera;
+            var camera = Camera.current;
             if (!camera)
                 return MouseCursor.Arrow;
                     
@@ -203,7 +229,7 @@ namespace Chisel.Editors
         {
             distance = 0;
             var camera   = Camera.current;
-            var startRay = HandleUtility.GUIPointToWorldRay(start);
+            var startRay = GUIPointToWorldRay(start);
             var normal   = Vector3.Cross(direction, across).normalized;
             if (Mathf.Abs(Vector3.Dot(normal, startRay.direction)) < kFlatView)
             {
@@ -224,7 +250,7 @@ namespace Chisel.Editors
                 end += originOnScreen - start;
                 from = origin;
             }
-            if (!TryHit(plane, HandleUtility.GUIPointToWorldRay(end), camera, out var to))
+            if (!TryHit(plane, GUIPointToWorldRay(end), camera, out var to))
                 return false;
             var alongOnly = Vector3.Cross(across, normal);
             distance = Vector3.Dot(alongOnly, to - from) / Vector3.Dot(alongOnly, direction);

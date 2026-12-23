@@ -45,19 +45,6 @@ namespace Chisel.Editors.Tests
             Assert.That((shown & ChiselPolygonDecalEditor.ShownHandles.MoveGizmo) != 0, Is.EqualTo(moveGizmo));
         }
 
-        // Shift-clicking an edge adds a corner where it was clicked, on the edge
-        [TestCase(0.25f, 0.1f,  0.25f, 0f)]
-        [TestCase(-1f,   0f,    0f,    0f)]
-        [TestCase(2f,    -1f,   1f,    0f)]
-        public void ShiftClickingAnEdge_AddsACornerOnIt(float x, float y, float expectedX, float expectedY)
-        {
-            var corners = new List<Vector2> { new(0, 0), new(1, 0), new(1, 1) };
-            ChiselPolygonDecalEditor.AddCorner(corners, 0, new Vector2(x, y));
-            Assert.That(corners.Count, Is.EqualTo(4));
-            Assert.That(corners[1], Is.EqualTo(new Vector2(expectedX, expectedY)));
-            Assert.That(corners[2], Is.EqualTo(new Vector2(1, 0)));
-        }
-
         // Slid onto another brush's side, a polygon decal lies on that side, facing into it, with the same shape, and
         // takes that surface as its own
         [Test]
@@ -72,7 +59,7 @@ namespace Chisel.Editors.Tests
             var brushes = new List<CSGTreeBrush>();
             ChiselGeneratorParts.BrushesOf(wall, brushes);
             Assume.That(brushes.Count, Is.EqualTo(1));
-            var before = new List<Vector2>(decal.Polygon);
+            var before = decal.Shape.controlPoints;
 
             Assert.That(ChiselDecalSlide.Begin(decal, floor), Is.True);
             ChiselDecalSlide.To(new ChiselIntersection
@@ -91,9 +78,9 @@ namespace Chisel.Editors.Tests
             Assert.That(decal.TryGetSurface(out var surface), Is.True);
             Assert.That(surface.brush, Is.EqualTo(wall), "the brush it is on");
             Assert.That((surface.surfaceIndex, surface.polygon), Is.EqualTo((side.surfaceIndex, side.polygon)), "the side it is on");
-            Assert.That(decal.Polygon.Count, Is.EqualTo(before.Count));
-            for (int i = 0; i < before.Count; i++)
-                Assert.That(Vector2.Distance(decal.Polygon[i], before[i]), Is.LessThan(1e-4f), "the same shape");
+            Assert.That(decal.Shape.controlPoints.Length, Is.EqualTo(before.Length));
+            for (int i = 0; i < before.Length; i++)
+                Assert.That(Vector2.Distance(decal.Shape.controlPoints[i].position, before[i].position), Is.LessThan(1e-4f), "the same shape");
         }
 
         // A ray grabs a polygon decal through its shape, not through the corners of the square round it
@@ -127,8 +114,11 @@ namespace Chisel.Editors.Tests
             var decal = ChiselPolygonDecalTool.Create(floor, 0, null, Vector3.up, kSquare);
             Assume.That(decal, Is.Not.Null);
             decal.gameObject.hideFlags = HideFlags.NotEditable;
+            // as a press on the arrow does
+            Undo.IncrementCurrentGroup();
 
-            Assert.That(ChiselPolygonDecalEditor.ExtrudeIntoBrush(decal, 0.5f), Is.Null);
+            ChiselPolygonDecalEditor.ExtrudeTo(decal, 0.5f);
+            ChiselPolygonDecalEditor.FinishExtrusion(decal);
             Assert.That(DecalOf(floor), Is.SameAs(decal), "the shape stays");
             Assert.That(root.GetComponentsInChildren<ChiselExtrudedShapeComponent>(true), Is.Empty);
 
@@ -267,9 +257,11 @@ namespace Chisel.Editors.Tests
             var selection = Selection.objects;
             try
             {
-                var extruded = ChiselPolygonDecalEditor.ExtrudeIntoBrush(decal, 0.5f);
+                ChiselPolygonDecalEditor.ExtrudeTo(decal, 0.25f);
+                ChiselPolygonDecalEditor.ExtrudeTo(decal, 0.5f);
+                Assert.That(ChiselPolygonDecalEditor.FinishExtrusion(decal), Is.True);
                 Undo.IncrementCurrentGroup();
-                Assert.That(extruded, Is.Not.Null);
+                Assert.That(root.GetComponentInChildren<ChiselExtrudedShapeComponent>(true), Is.Not.Null);
                 Assert.That(DecalOf(floor), Is.Null, "the shape is the brush now");
 
                 Undo.PerformUndo();
@@ -298,7 +290,7 @@ namespace Chisel.Editors.Tests
             var decal = DecalOf(floor);
             Assert.That(decal, Is.Not.Null, "redo brings it back");
             Assert.That(decal.Targets[0].brush, Is.EqualTo(floor), "with its target");
-            Assert.That(decal.Polygon.Count, Is.EqualTo(kSquare.Count), "and its outline");
+            Assert.That(decal.Shape.controlPoints.Length, Is.EqualTo(kSquare.Count), "and its outline");
         }
 
         // A drawn shape is selected, so it can be seen even with the material of the surface under it, and edited as a

@@ -18,7 +18,7 @@ namespace Chisel.Editors
     //	- we should have the ability to select multiple points
     public sealed partial class SceneHandles
     {
-        const int kCurveEdges = 16;
+        internal const int kCurveEdges = 16;
         const float kMinimumEdgeDistance = 6.0f;
         internal readonly static int kCurve2DDHash = "Curve2DHash".GetHashCode();
 
@@ -64,6 +64,10 @@ namespace Chisel.Editors
         public static Curve2D Curve2DHandle(int id, Curve2D curve, ref Curve2DSelection curveSelection, int defaultControlID = 0) { return Curve2DHandle(id, Matrix4x4.identity, curve, ref curveSelection, defaultControlID); }
 
 
+        /// <summary>The handle, dragged on a grid of its own instead of the scene's; the lines of hoveredOutlines are drawn
+        /// in the color of what is hovered</summary>
+        internal static Curve2D Curve2DHandle(int id, Curve2D curve, ref Curve2DSelection curveSelection, Grid grid, System.Collections.Generic.List<int> hoveredOutlines = null) { return Curve2DHandleLogic.Do(id, curve, ref curveSelection, grid: grid, hoveredOutlines: hoveredOutlines); }
+
         internal class Curve2DHandleUtility
         {
             public const float kCurvePointSize      = 0.05f;
@@ -107,7 +111,8 @@ namespace Chisel.Editors
 
                 using var blob     = ChiselCurve2DBlob.Convert(curve, Unity.Collections.Allocator.Temp);
                 using var vertices = new Unity.Collections.NativeList<SegmentVertex>(Unity.Collections.Allocator.Temp);
-                blob.Value.AddPathVertices(curveSides, vertices);
+                using var vertexEnds = new Unity.Collections.NativeList<int>(Unity.Collections.Allocator.Temp);
+                blob.Value.AddPathVertices(curveSides, vertices, vertexEnds, withMirrorImages: false);
                 using (var corners = new Unity.Collections.NativeArray<ChiselCurve2DBlob.Corner>(count, Unity.Collections.Allocator.Temp))
                 {
                     blob.Value.GetCorners(corners);
@@ -126,27 +131,31 @@ namespace Chisel.Editors
                     }
                 }
 
-                // side 0 starts past the first half of point 0's arc, which is the last side's
-                var n     = vertices.Length;
-                var first = 0;
-                for (int k = 0; k < n; k++)
+                var points = new System.Collections.Generic.List<Vector3>(vertices.Length + count);
+                for (int o = 0, side = 0, start = 0; o < vertexEnds.Length; start = vertexEnds[o], o++)
                 {
-                    if (vertices[k].segmentIndex == 0 && vertices[(k + n - 1) % n].segmentIndex != 0)
+                    // its first side starts past the first half of its first point's arc, which is its last side's
+                    var n       = vertexEnds[o] - start;
+                    var first   = 0;
+                    var sideEnd = blob.Value.outlineEnds[o];
+                    for (int k = 0; k < n; k++)
                     {
-                        first = k;
-                        break;
+                        if (vertices[start + k].segmentIndex == side && vertices[start + (k + n - 1) % n].segmentIndex != side)
+                        {
+                            first = k;
+                            break;
+                        }
                     }
-                }
-                var points = new System.Collections.Generic.List<Vector3>(n + count);
-                for (int side = 0, v = 0; side < count; side++)
-                {
-                    outline.sideStarts[side] = points.Count;
-                    var start = v;
-                    for (; v < n && vertices[(first + v) % n].segmentIndex == side; v++)
-                        points.Add((Vector2)vertices[(first + v) % n].position);
-                    // up to where the next side starts
-                    if (v > start)
-                        points.Add((Vector2)vertices[(first + v) % n].position);
+                    for (int v = 0; side < sideEnd; side++)
+                    {
+                        outline.sideStarts[side] = points.Count;
+                        var sideStart = v;
+                        for (; v < n && vertices[start + (first + v) % n].segmentIndex == side; v++)
+                            points.Add((Vector2)vertices[start + (first + v) % n].position);
+                        // up to where the next side starts
+                        if (v > sideStart)
+                            points.Add((Vector2)vertices[start + (first + v) % n].position);
+                    }
                 }
                 outline.sideStarts[count] = points.Count;
                 outline.points = points.ToArray();
@@ -164,10 +173,8 @@ namespace Chisel.Editors
 
             public static void SetPointConstraint(Curve2D curve, int pointIndex, ControlPointConstraint state)
             {
-                SetPointConstraintSide(curve, pointIndex, 0, state);
-                SetPointConstraintSide(curve, pointIndex, 1, state);
-                if (state == ControlPointConstraint.Rounded && !(curve.controlPoints[pointIndex].radius > 0))
-                    curve.controlPoints[pointIndex].radius = DefaultRadius(curve, pointIndex);
+                SetPointConstraintSide  (curve, pointIndex, 0, state);
+                SetPointConstraintOfSide(curve, pointIndex, 1, state);
             }
 
             const float kDefaultRadiusOfSide = 0.25f;
@@ -175,11 +182,18 @@ namespace Chisel.Editors
             // A new rounded point's radius: a part of its shorter side, so its arc shows without taking the sides over
             internal static float DefaultRadius(Curve2D curve, int pointIndex)
             {
-                var count    = curve.controlPoints.Length;
                 var position = curve.controlPoints[pointIndex].position;
-                var prev     = curve.controlPoints[(pointIndex + count - 1) % count].position;
-                var next     = curve.controlPoints[(pointIndex + 1) % count].position;
+                var prev     = curve.controlPoints[curve.PreviousPoint(pointIndex)].position;
+                var next     = curve.controlPoints[curve.NextPoint(pointIndex)].position;
                 return Mathf.Min(Vector2.Distance(prev, position), Vector2.Distance(position, next)) * kDefaultRadiusOfSide;
+            }
+
+            /// <summary>Sets the type of one side of a point; rounded, it gets a radius when it has none</summary>
+            public static void SetPointConstraintOfSide(Curve2D curve, int pointIndex, int side, ControlPointConstraint state)
+            {
+                SetPointConstraintSide(curve, pointIndex, side, state);
+                if (state == ControlPointConstraint.Rounded && !(curve.controlPoints[pointIndex].radius > 0))
+                    curve.controlPoints[pointIndex].radius = DefaultRadius(curve, pointIndex);
             }
 
             public static void SetPointConstraintSide(Curve2D curve, int pointIndex, int side, ControlPointConstraint state)
@@ -204,10 +218,9 @@ namespace Chisel.Editors
                     case ControlPointConstraint.Broken:
                     case ControlPointConstraint.Mirrored:
                     {
-                        var count       = curve.controlPoints.Length;
-                        var prev        = (pointIndex + count - 1) % count;
+                        var prev        = curve.PreviousPoint(pointIndex);
                         var curr        = pointIndex;
-                        var next        = (pointIndex + count + 1) % count;
+                        var next        = curve.NextPoint(pointIndex);
 
                         Vector3 tangentA;
 
@@ -243,6 +256,8 @@ namespace Chisel.Editors
                 }
             }
 
+            static readonly ControlPointConstraint[] kClickedTypes = { ControlPointConstraint.Straight, ControlPointConstraint.Mirrored, ControlPointConstraint.Broken, ControlPointConstraint.Rounded };
+
             public static Curve2D ToggleConstraint(Curve2D curve, int index)
             {
                 int length = curve.controlPoints.Length;
@@ -253,58 +268,34 @@ namespace Chisel.Editors
 
                 // need to create a new curve, otherwise we'd be modifying the original and 
                 // this will make it hard to interact with Undo
-                var newCurve            = new Curve2D() { closed = curve.closed };
-                var newControlPoints    = new CurveControlPoint2D[curve.controlPoints.Length];
-                curve.controlPoints.CopyTo(newControlPoints, 0);
-                newCurve.controlPoints = newControlPoints;
-                
-                if (newCurve.closed || (index > 0 && index < newCurve.controlPoints.Length - 1))
-                { 
-                    switch (newCurve.controlPoints[index].GetConstraint(0))
-                    {
-                        case ControlPointConstraint.Straight: SetPointConstraint(newCurve, index, ControlPointConstraint.Mirrored); break;
-                        case ControlPointConstraint.Mirrored: SetPointConstraint(newCurve, index, ControlPointConstraint.Broken); break;
-                        case ControlPointConstraint.Broken:   SetPointConstraint(newCurve, index, ControlPointConstraint.Rounded); break;
-                        case ControlPointConstraint.Rounded:  SetPointConstraint(newCurve, index, ControlPointConstraint.Straight); break;
-                    }
-                } else
-                {
-                    switch (newCurve.controlPoints[index].GetConstraint(0))
-                    {
-                        case ControlPointConstraint.Straight: SetPointConstraint(newCurve, index, ControlPointConstraint.Broken); break;
-                        case ControlPointConstraint.Mirrored: 
-                        case ControlPointConstraint.Broken:
-                        case ControlPointConstraint.Rounded:  SetPointConstraint(newCurve, index, ControlPointConstraint.Straight); break;
-                    }
-                }
+                var newCurve = new Curve2D(curve);
+
+                var isEnd = !newCurve.closed && (index == 0 || index == newCurve.controlPoints.Length - 1);
+                SetPointConstraint(newCurve, index, ChiselPointTypeCycle.Next(newCurve.controlPoints[index].GetConstraint(0), isEnd, ControlPointConstraint.Broken, kClickedTypes));
 
                 return newCurve;
             }
 
-            public static Curve2D MoveCurveTangent(Curve2D curve, CurveControlPoint2D[] localControlPoints, int tangentIndex, Vector2 localDelta)
+            public static Curve2D MoveCurveTangent(Curve2D curve, int tangentIndex, Vector2 localDelta)
             {
                 var pointIndex  = tangentIndex / 2;
                 tangentIndex    = tangentIndex & 1;
                 
                 // need to create a new curve, otherwise we'd be modifying the original and 
                 // this will make it hard to interact with Undo
-                var newCurve			= new Curve2D() { closed = curve.closed };
-                var newLocalControlPoints	= new CurveControlPoint2D[localControlPoints.Length];
-                localControlPoints.CopyTo(newLocalControlPoints, 0);
-
-                newLocalControlPoints[pointIndex].SetTangentPosition(tangentIndex, newLocalControlPoints[pointIndex].GetTangentPosition(tangentIndex) + localDelta);
-
-                newCurve.controlPoints = newLocalControlPoints;
+                var newCurve = new Curve2D(curve);
+                ref var point = ref newCurve.controlPoints[pointIndex];
+                point.SetTangentPosition(tangentIndex, point.GetTangentPosition(tangentIndex) + localDelta);
                 return newCurve;
             }
 
             // A rounded point with the radius whose arc goes through localPosition, its radius handle on that arc where it is
             // closest to localPosition
-            public static Curve2D SetRadiusAt(Curve2D curve, CurveControlPoint2D[] localControlPoints, int pointIndex, Vector2 localPosition)
+            public static Curve2D SetRadiusAt(Curve2D curve, int pointIndex, Vector2 localPosition)
             {
                 // need to create a new curve, otherwise we'd be modifying the original and
                 // this will make it hard to interact with Undo
-                var newCurve = new Curve2D() { closed = curve.closed, controlPoints = localControlPoints.ToArray() };
+                var newCurve = new Curve2D(curve);
                 using (var blob = ChiselCurve2DBlob.Convert(newCurve, Unity.Collections.Allocator.Temp))
                     newCurve.controlPoints[pointIndex].radius = SnappingUtility.Quantize(blob.Value.RadiusAt(pointIndex, localPosition));
 
@@ -320,6 +311,27 @@ namespace Chisel.Editors
 
             // The point of the two sides of a rounded point's corner closest to localPosition: on the side coming in
             // (incoming) or going out, at t along it
+            // Where on a line the mouse is, seen in perspective too: halfway on the screen is then nearer the end closest to
+            // the camera, which HandleUtility.ClosestPointToPolyLine doesn't look at
+            static Vector3 PointUnderMouse(Vector3 from, Vector3 to)
+            {
+                var a     = UnityEditor.HandleUtility.WorldToGUIPoint(from);
+                var along = UnityEditor.HandleUtility.WorldToGUIPoint(to) - a;
+                if (along.sqrMagnitude < 1e-6f)
+                    return from;
+                var t      = Mathf.Clamp01(Vector2.Dot(Event.current.mousePosition - a, along) / along.sqrMagnitude);
+                var camera = Camera.current;
+                if (camera && !camera.orthographic)
+                {
+                    var fromDepth = camera.WorldToScreenPoint(Handles.matrix.MultiplyPoint(from)).z;
+                    var toDepth   = camera.WorldToScreenPoint(Handles.matrix.MultiplyPoint(to)).z;
+                    // behind the camera neither end is where the screen says
+                    if (fromDepth > 0 && toDepth > 0)
+                        t = t * fromDepth / Mathf.Lerp(toDepth, fromDepth, t);
+                }
+                return Vector3.LerpUnclamped(from, to, t);
+            }
+
             internal static Vector2 ClosestPointOnCornerSides(Curve2D curve, int pointIndex, Vector2 localPosition, out bool incoming, out float t)
             {
                 var pointIn  = ClosestPointOnCornerSide(curve, pointIndex, true,  localPosition, out var tIn);
@@ -333,9 +345,8 @@ namespace Chisel.Editors
             // going out, at t along it
             internal static Vector2 ClosestPointOnCornerSide(Curve2D curve, int pointIndex, bool incoming, Vector2 localPosition, out float t)
             {
-                var count = curve.controlPoints.Length;
                 using var blob = ChiselCurve2DBlob.Convert(curve, Unity.Collections.Allocator.Temp);
-                var side = blob.Value.GetSide(incoming ? (pointIndex + count - 1) % count : pointIndex);
+                var side = blob.Value.GetSide(incoming ? curve.PreviousPoint(pointIndex) : pointIndex);
                 side.Distance(localPosition, out t);
                 return side.PointAt(t);
             }
@@ -348,11 +359,11 @@ namespace Chisel.Editors
 
             // A rounded point with the radius whose arc meets a side of its corner at t: the side coming in (incoming), or
             // going out. Its radius handle at that end of the arc
-            public static Curve2D SetRadiusOnSide(Curve2D curve, CurveControlPoint2D[] localControlPoints, int pointIndex, bool incoming, float t)
+            public static Curve2D SetRadiusOnSide(Curve2D curve, int pointIndex, bool incoming, float t)
             {
                 // need to create a new curve, otherwise we'd be modifying the original and
                 // this will make it hard to interact with Undo
-                var newCurve = new Curve2D() { closed = curve.closed, controlPoints = localControlPoints.ToArray() };
+                var newCurve = new Curve2D(curve);
                 // not quantized, which would move the arc off the point
                 using (var blob = ChiselCurve2DBlob.Convert(newCurve, Unity.Collections.Allocator.Temp))
                     newCurve.controlPoints[pointIndex].radius = blob.Value.RadiusMeeting(pointIndex, incoming, t);
@@ -360,53 +371,28 @@ namespace Chisel.Editors
                 return newCurve;
             }
 
-            public static Curve2D MoveCurvePoint(Curve2D curve, Curve2DSelection curveSelection, CurveControlPoint2D[] localControlPoints, int pointIndex, Vector2 localDelta)
+            // The curve with the selected points moved, or without a selection the ones given
+            static Curve2D MovePoints(Curve2D curve, Curve2DSelection curveSelection, int pointIndex1, int pointIndex2, Vector2 localDelta)
             {
-                // need to create a new curve, otherwise we'd be modifying the original and 
+                // need to create a new curve, otherwise we'd be modifying the original and
                 // this will make it hard to interact with Undo
-                var newCurve = new Curve2D() { closed = curve.closed };
-                var newLocalControlPoints = new CurveControlPoint2D[localControlPoints.Length];
-                localControlPoints.CopyTo(newLocalControlPoints, 0);
-
-                if (curveSelection != null)
+                var newCurve = new Curve2D(curve);
+                for (int i = 0; i < newCurve.controlPoints.Length; i++)
                 {
-                    for (int i = 0; i < curveSelection.selectedPoints.Length; i++)
-                    {
-                        if (!curveSelection.selectedPoints[i])
-                            continue;
-                        newLocalControlPoints[i].position += localDelta;
-                    }
-                } else
-                    newLocalControlPoints[pointIndex].position += localDelta;
-
-                newCurve.controlPoints = newLocalControlPoints;
+                    if (curveSelection != null ? curveSelection.selectedPoints[i] : (i == pointIndex1 || i == pointIndex2))
+                        newCurve.controlPoints[i].position += localDelta;
+                }
                 return newCurve;
             }
 
-            public static Curve2D MoveCurveEdge(Curve2D curve, Curve2DSelection curveSelection, CurveControlPoint2D[] localControlPoints, int edgeIndex, Vector2 localDelta)
+            public static Curve2D MoveCurvePoint(Curve2D curve, Curve2DSelection curveSelection, int pointIndex, Vector2 localDelta)
             {
-                // need to create a new curve, otherwise we'd be modifying the original and 
-                // this will make it hard to interact with Undo
-                var newCurve				= new Curve2D() { closed = curve.closed };
-                var newLocalControlPoints	= new CurveControlPoint2D[localControlPoints.Length];
-                localControlPoints.CopyTo(newLocalControlPoints, 0);
+                return MovePoints(curve, curveSelection, pointIndex, pointIndex, localDelta);
+            }
 
-                if (curveSelection != null)
-                {
-                    for (int i = 0; i < curveSelection.selectedPoints.Length; i++)
-                    {
-                        if (!curveSelection.selectedPoints[i])
-                            continue;
-                        newLocalControlPoints[i].position += localDelta;
-                    }
-                } else
-                {
-                    newLocalControlPoints[edgeIndex].position += localDelta;
-                    newLocalControlPoints[(edgeIndex + 1) % localControlPoints.Length].position += localDelta;
-                }
-
-                newCurve.controlPoints = newLocalControlPoints;
-                return newCurve;
+            public static Curve2D MoveCurveEdge(Curve2D curve, Curve2DSelection curveSelection, int edgeIndex, Vector2 localDelta)
+            {
+                return MovePoints(curve, curveSelection, edgeIndex, curve.NextPoint(edgeIndex), localDelta);
             }
 
             internal static void PaintConstraintHandles(Curve2D curve, bool haveFocus, int hoverOverPointID, int hoverOverTangentID)
@@ -466,10 +452,9 @@ namespace Chisel.Editors
                     var prevConstraint	= controlPoints[i].constraint2;
                     var point           = controlPoints[i].position;
 
-                    var isSelected		= (curveSelection == null || curveSelection.selectedPoints == null || curveSelection.selectedPoints.Length <= i) ? false : curveSelection.selectedPoints[i];
                     var showPointFocus	= haveFocus && (hoverOverPointID == i && hoverOverTangentID == -1);
 
-                    color = SceneHandles.StateColor(color, false, isSelected, showPointFocus);
+                    SceneHandles.Color = SceneHandles.StateColor(color, false, IsSelected(curveSelection, i), showPointFocus);
 
                     //var dotConstraint	= (prevConstraint == nextConstraint) ? prevConstraint : ControlPointConstraint.Broken;
                     var size = UnityEditor.HandleUtility.GetHandleSize(point) * kCurvePointSize;
@@ -481,9 +466,50 @@ namespace Chisel.Editors
                         case ControlPointConstraint.Rounded:	SceneHandles.RenderBorderedSquare(point, size); break;
                     }
                 }
+                SceneHandles.Color = color;
             }
 
-            internal static void PaintCurveOutline(Curve2D curve, Outline outline, bool haveFocus, int hoverOverPointID, int hoverOverTangentID, int hoverOverEdgeID, int hoverOverRadiusID)
+            // how much of the handle's color the mirror images of its outlines are drawn with: only the outlines are edited
+            const float kMirrorImageAlpha = 0.4f;
+
+            /// <summary>Adds the mirror images of the outlines of a shape to lines, each closed. outline is the shape's</summary>
+            internal static void GetMirrorImages(Curve2D curve, Outline outline, System.Collections.Generic.List<Vector3[]> lines)
+            {
+                for (int o = 0; curve.closed && o < curve.OutlineCount; o++)
+                {
+                    var symmetry = curve.GetSymmetry(o);
+                    var copies   = ShapeSymmetries.CopyCount(symmetry);
+                    var start    = outline.sideStarts[curve.OutlineStart(o)];
+                    var length   = outline.sideStarts[curve.OutlineEnd(o)] - start;
+                    for (int copy = 1; copy < copies; copy++)
+                    {
+                        var line = new Vector3[length];
+                        for (int i = 0; i < length; i++)
+                            line[i] = (Vector2)ShapeSymmetries.Mirrored((Vector2)outline.points[start + i], symmetry, copy);
+                        lines.Add(line);
+                    }
+                }
+            }
+
+            static void PaintMirrorImages(Curve2D curve, Outline outline)
+            {
+                var lines = new System.Collections.Generic.List<Vector3[]>();
+                GetMirrorImages(curve, outline, lines);
+                if (lines.Count == 0)
+                    return;
+                var color = SceneHandles.Color;
+                SceneHandles.Color = SceneHandles.MultiplyTransparency(SceneHandles.StateColor(color, SceneHandles.Disabled, false, false), kMirrorImageAlpha);
+                foreach (var line in lines)
+                    SceneHandles.DrawAAPolyLine(line);
+                SceneHandles.Color = color;
+            }
+
+            static bool IsSelected(Curve2DSelection curveSelection, int point)
+            {
+                return curveSelection?.selectedPoints != null && point < curveSelection.selectedPoints.Length && curveSelection.selectedPoints[point];
+            }
+
+            internal static void PaintCurveOutline(Curve2D curve, Outline outline, Curve2DSelection curveSelection, bool haveFocus, int hoverOverPointID, int hoverOverTangentID, int hoverOverEdgeID, int hoverOverRadiusID, System.Collections.Generic.List<int> hoveredOutlines = null)
             {
                 var color = SceneHandles.Color;
                 var controlPoints = curve.controlPoints;
@@ -495,8 +521,9 @@ namespace Chisel.Editors
                 var pointIndex   = (hoverOverPointID   != -1) ? hoverOverPointID : (hoverOverTangentID / 2);
                 var tangentIndex = (hoverOverTangentID != -1) ? (hoverOverTangentID & 1) : -1;
 
-                for (int j = controlPoints.Length - 2, i = controlPoints.Length - 1, k = 0; k < controlPoints.Length; j = i, i = k, k++)
+                for (int j = 0; j < controlPoints.Length; j++)
                 {
+                    var i = curve.NextPoint(j);
                     if (!curve.closed)
                     {
                         if (i == 0)
@@ -541,7 +568,9 @@ namespace Chisel.Editors
 
                     SceneHandles.Color = SceneHandles.StateColor(outlineColor);
                     SceneHandles.DrawAAPolyLine(3.0f, length, points);
-                    SceneHandles.Color = SceneHandles.StateColor(color, isSelected: false);
+                    // hovered shows over selected, or a selected outline wouldn't show it is hovered
+                    var hovered = hoveredOutlines != null && hoveredOutlines.Contains(curve.OutlineOf(j));
+                    SceneHandles.Color = SceneHandles.StateColor(color, isSelected: !hovered && IsSelected(curveSelection, j) && IsSelected(curveSelection, i), isPreSelected: hovered);
                     SceneHandles.DrawAAPolyLine(2.0f, length, points);
                 }
 
@@ -578,7 +607,7 @@ namespace Chisel.Editors
                 }
                 for (int i = 0; i < sideCount; i++)
                 {
-                    var next = (i + 1) % count;
+                    var next = curve.NextPoint(i);
                     if (!outline.rounded[i] && !outline.rounded[next])
                         continue;
                     SceneHandles.DrawDottedLine(controlPoints[i].position, controlPoints[next].position, 4.0f);
@@ -608,7 +637,7 @@ namespace Chisel.Editors
                 SceneHandles.Color = color;
             }
 
-            public static void PaintCurve(Curve2D curve, int id, Curve2DSelection curveSelection, int hoverOverPointID, int hoverOverTangentID, int hoverOverEdgeID, int hoverOverRadiusID, int draggedRadiusID = -1, Vector3 draggedRadiusPosition = default)
+            public static void PaintCurve(Curve2D curve, int id, Curve2DSelection curveSelection, int hoverOverPointID, int hoverOverTangentID, int hoverOverEdgeID, int hoverOverRadiusID, int draggedRadiusID = -1, Vector3 draggedRadiusPosition = default, System.Collections.Generic.List<int> hoveredOutlines = null)
             {
                 var originalDisabled    = SceneHandles.Disabled;
                 var originalColor       = SceneHandles.Color;
@@ -621,7 +650,8 @@ namespace Chisel.Editors
 
                 var outline = GetOutline(curve, kCurveEdges);
                 PaintShapeLines(curve, outline, (hotControl == id) ? hoverOverRadiusID : -1);
-                PaintCurveOutline(curve, outline, haveFocus, hoverOverPointID, hoverOverTangentID, hoverOverEdgeID, hoverOverRadiusID);
+                PaintMirrorImages(curve, outline);
+                PaintCurveOutline(curve, outline, curveSelection, haveFocus, hoverOverPointID, hoverOverTangentID, hoverOverEdgeID, hoverOverRadiusID, hoveredOutlines);
                 if (!SceneHandles.Disabled)
                 {
                     PaintConstraintHandles(curve, haveFocus, hoverOverPointID, hoverOverTangentID);
@@ -722,7 +752,7 @@ namespace Chisel.Editors
                             var distance = UnityEditor.HandleUtility.DistanceToLine(point1, point2);
                             if (closestDistance > distance && distance < kMinimumEdgeDistance)
                             {
-                                pointOnEdge = UnityEditor.HandleUtility.ClosestPointToPolyLine(point1, point2);
+                                pointOnEdge = PointUnderMouse(point1, point2);
 
                                 closestDistance = distance;
                                 closestEdge		= i;
@@ -746,6 +776,12 @@ namespace Chisel.Editors
                 public Snapping2D   s_Snapping2D = new Snapping2D();
 
                 public bool         s_PointHasMoved         = false;
+                // whether a click on the point pressed changes its type: where points are selected, only when it was the
+                // only one that is, and otherwise the click selects it
+                public bool         s_ClickChangesType      = false;
+                // a side pressed to add a point on it, which it does once it is dragged
+                public bool         s_AddsPointOnDrag       = false;
+                public Vector2      s_DraggedBeforeAdding;
                 public Vector2      s_CurrentMousePosition;
                 public Vector3      s_LocalStartPosition;
 
@@ -766,15 +802,70 @@ namespace Chisel.Editors
                 public Vector3		s_ClosestEdgePoint      = Vector3.zero;
                 //public Plane		s_CurvePlane;
 
-                public CurveControlPoint2D[]	s_ControlPoints;
+                // the curve as it was when it was clicked on, with the point that put on it
+                public Curve2D					s_StartCurve;
                 public Curve2DSelection			s_NewCurveSelection;
             }
             
             
             
+            /// <summary>The point that the last layout found under the mouse, -1 without one</summary>
+            internal static int PointUnderMouse(int id)
+            {
+                var state = (State)GUIUtility.GetStateObject(typeof(State), id);
+                return UnityEditor.HandleUtility.nearestControl == id ? state.s_ClosestPoint : -1;
+            }
+
+            /// <summary>Where the point is that is held or under the mouse, or the one a press on the side there would add</summary>
+            internal static bool TryGetPointPlace(int id, Curve2D curve, out Vector2 place)
+            {
+                place = default;
+                var state = (State)GUIUtility.GetStateObject(typeof(State), id);
+                var held  = GUIUtility.hotControl == id;
+                if (!held && (GUIUtility.hotControl != 0 || UnityEditor.HandleUtility.nearestControl != id))
+                    return false;
+                var point = held ? state.s_HoverOverPoint : state.s_ClosestPoint;
+                if (point >= 0 && point < curve.controlPoints.Length)
+                {
+                    place = curve.controlPoints[point].position;
+                    return true;
+                }
+                if (held ? !state.s_AddsPointOnDrag : state.s_ClosestEdge < 0 || !InCreateVertexMode())
+                    return false;
+                place = held ? state.s_HoverEdgePoint : state.s_ClosestEdgePoint;
+                return true;
+            }
+
+            /// <summary>Where the point is that was pressed on a side to be added there</summary>
+            internal static bool TryGetAddedPointPlace(int id, out Vector2 place)
+            {
+                var state = (State)GUIUtility.GetStateObject(typeof(State), id);
+                place = state.s_HoverEdgePoint;
+                return GUIUtility.hotControl == id && state.s_HoverOverEdge >= 0 && state.s_HoverOverPoint >= 0;
+            }
+
+            /// <summary>The side that the last layout found under the mouse, -1 without one</summary>
+            internal static int SideUnderMouse(int id)
+            {
+                var state = (State)GUIUtility.GetStateObject(typeof(State), id);
+                return UnityEditor.HandleUtility.nearestControl == id ? state.s_ClosestEdge : -1;
+            }
+
             static bool InCreateVertexMode()
             {
                 return Event.current.shift;
+            }
+
+            static bool IsOnlySelected(Curve2DSelection selection, int point)
+            {
+                if (point < 0 || !selection.selectedPoints[point])
+                    return false;
+                for (int p = 0; p < selection.selectedPoints.Length; p++)
+                {
+                    if (p != point && selection.selectedPoints[p])
+                        return false;
+                }
+                return true;
             }
 
             static void ClickSelect(State state, SelectionType selectionType, bool forceClear = false)
@@ -786,7 +877,7 @@ namespace Chisel.Editors
                             (
                                 (state.s_HoverOverPoint == -1 || !state.s_NewCurveSelection.selectedPoints[state.s_HoverOverPoint]) &&
                                 (state.s_HoverOverRadius == -1 || !state.s_NewCurveSelection.selectedPoints[state.s_HoverOverRadius]) &&
-                                (state.s_HoverOverEdge  == -1 || !(state.s_NewCurveSelection.selectedPoints[state.s_HoverOverEdge] && state.s_NewCurveSelection.selectedPoints[(state.s_HoverOverEdge + 1) % state.s_ControlPoints.Length]))
+                                (state.s_HoverOverEdge  == -1 || !(state.s_NewCurveSelection.selectedPoints[state.s_HoverOverEdge] && state.s_NewCurveSelection.selectedPoints[state.s_StartCurve.NextPoint(state.s_HoverOverEdge)]))
                             )
                         ))
                     {
@@ -812,7 +903,7 @@ namespace Chisel.Editors
                     {
                         state.s_NewCurveSelection.selectedPoints[pointIndex] = (selectionType == SelectionType.Subtractive) ? false : true;
                     }
-                    state.s_LocalStartPosition = state.s_ControlPoints[pointIndex].GetTangentPosition(tangentIndex);
+                    state.s_LocalStartPosition = state.s_StartCurve.controlPoints[pointIndex].GetTangentPosition(tangentIndex);
                 } else
                 if (state.s_HoverOverPoint != -1)
                 {
@@ -820,23 +911,24 @@ namespace Chisel.Editors
                     {
                         state.s_NewCurveSelection.selectedPoints[state.s_HoverOverPoint] = (selectionType == SelectionType.Subtractive) ? false : true;
                     }
-                    state.s_LocalStartPosition = state.s_ControlPoints[state.s_HoverOverPoint].position;
+                    state.s_LocalStartPosition = state.s_StartCurve.controlPoints[state.s_HoverOverPoint].position;
                 } else
                 //if (s_HoverOverEdge != -1)
                 {
                     var pointIndex1 = state.s_HoverOverEdge;
-                    var pointIndex2 = (state.s_HoverOverEdge + 1) % state.s_ControlPoints.Length;
+                    var pointIndex2 = state.s_StartCurve.NextPoint(state.s_HoverOverEdge);
                     if (state.s_NewCurveSelection != null)
                     {
                         state.s_NewCurveSelection.selectedPoints[pointIndex1] =
                         state.s_NewCurveSelection.selectedPoints[pointIndex2] = (selectionType == SelectionType.Subtractive) ? false : true;
                     }
-                    state.s_LocalStartPosition = state.s_ControlPoints[state.s_HoverOverEdge].position;
+                    state.s_LocalStartPosition = state.s_StartCurve.controlPoints[state.s_HoverOverEdge].position;
                 }
             }
 
-            public static Curve2D Do(int id, Curve2D curve, ref Curve2DSelection curveSelection, int defaultControlID = 0)
+            public static Curve2D Do(int id, Curve2D curve, ref Curve2DSelection curveSelection, int defaultControlID = 0, Grid grid = null, System.Collections.Generic.List<int> hoveredOutlines = null)
             {
+                grid ??= Grid.ActiveGrid;
                 if (curve == null ||
                     curve.controlPoints == null)
                     return curve;
@@ -849,6 +941,22 @@ namespace Chisel.Editors
                     case EventType.Layout:
                     {
                         Curve2DHandleUtility.LayoutCurve(curve, id, out state.s_ClosestPoint, out state.s_ClosestTangent, out state.s_ClosestEdge, out state.s_ClosestEdgePoint, out state.s_ClosestRadius);
+                        if (state.s_ClosestPoint >= 0)
+                            ChiselPointTypeMenu.ShapePointInLayout(id, state.s_ClosestPoint, curve.controlPoints[state.s_ClosestPoint].constraint1);
+                        break;
+                    }
+                    // the type chosen in the Scene view's context menu for a point of this handle
+                    case EventType.ExecuteCommand:
+                    {
+                        if (SceneHandles.Disabled ||
+                            !ChiselPointTypeMenu.TryGetChosen(ChiselPointTypeMenu.Kind.Shape, out var control, out var chosenPoint, out var chosenType) ||
+                            control != id || chosenPoint >= curve.controlPoints.Length)
+                            break;
+                        ChiselPointTypeMenu.Taken();
+                        // a new curve, so the one given stays as it was for undo
+                        curve = new Curve2D(curve);
+                        Curve2DHandleUtility.SetPointConstraint(curve, chosenPoint, (ControlPointConstraint)chosenType);
+                        GUI.changed = true;
                         break;
                     }
                     case EventType.Repaint:
@@ -865,7 +973,7 @@ namespace Chisel.Editors
                         state.s_HoverShown = hovering;
 
                         var dragged  = (held && state.s_PointHasMoved) ? radius : -1;
-                        Curve2DHandleUtility.PaintCurve(curve, id, curveSelection, point, tangent, edge, radius, dragged, state.s_RadiusDragPosition);
+                        Curve2DHandleUtility.PaintCurve(curve, id, curveSelection, point, tangent, edge, radius, dragged, state.s_RadiusDragPosition, hoveredOutlines);
                         if (edge != -1 && InCreateVertexMode() && !state.s_PointHasMoved)
                         {
                             var size = UnityEditor.HandleUtility.GetHandleSize(edgePoint) * Curve2DHandleUtility.kCurvePointSize;
@@ -958,21 +1066,19 @@ namespace Chisel.Editors
                             }
 
 
+                            state.s_ClickChangesType = curveSelection == null || IsOnlySelected(curveSelection, state.s_HoverOverPoint);
                             var selectionType = SelectionUtility.GetCurrentSelectionType(evt);
-                            if (state.s_HoverOverEdge != -1 && InCreateVertexMode())
+                            // where points are selected, a click on a side selects its points, also to add them to the
+                            // others: only a drag puts a point on it
+                            state.s_AddsPointOnDrag = curveSelection != null && state.s_HoverOverEdge != -1 && InCreateVertexMode();
+                            if (state.s_HoverOverEdge != -1 && InCreateVertexMode() && !state.s_AddsPointOnDrag)
                             {
-                                // a new array, so the undo system keeps the old one
-                                state.s_HoverOverPoint = (state.s_HoverOverEdge + 1) % curve.controlPoints.Length;
-                                state.s_ControlPoints = CurveControlPoint2D.InsertedOnSide(curve.controlPoints, state.s_HoverOverEdge, state.s_HoverEdgePoint);
+                                // a new curve, so the undo system keeps the old one
+                                state.s_StartCurve = curve.WithPointOnSide(state.s_HoverOverEdge, state.s_HoverEdgePoint, out state.s_HoverOverPoint);
                                     
-                                if (state.s_NewCurveSelection != null)
-                                {
-                                    ArrayUtility.Insert(ref state.s_NewCurveSelection.selectedPoints, state.s_HoverOverPoint, false);
-                                    selectionType = SelectionType.Replace;
-                                }
                                 state.s_PointHasMoved = true;
                             } else
-                                state.s_ControlPoints = curve.controlPoints;
+                                state.s_StartCurve = curve;
 
                             ClickSelect(state, selectionType);
                             
@@ -985,11 +1091,16 @@ namespace Chisel.Editors
 
                                 if (selectedCount == 0)
                                 {
+                                    // the last points were taken out of the selection: there is nothing to drag
+                                    curveSelection.selectedPoints = state.s_NewCurveSelection.selectedPoints;
+                                    state.s_NewCurveSelection = null;
+                                    state.s_AddsPointOnDrag = false;
+                                    GUI.changed = true;
                                     state.s_PointHasMoved = false;
                                     GUIUtility.hotControl = 0;
                                     GUIUtility.keyboardControl = 0;
                                     EditorGUIUtility.editingTextField = false;
-                                    state.s_ControlPoints = null;
+                                    state.s_StartCurve = null;
                                     evt.Use();
                                     EditorGUIUtility.SetWantsMouseJumping(0);
                                     break;
@@ -1000,7 +1111,7 @@ namespace Chisel.Editors
                                 {
                                     if (!state.s_NewCurveSelection.selectedPoints[i])
                                         continue;
-                                    localExtentsPoints[n] = state.s_ControlPoints[i].position;
+                                    localExtentsPoints[n] = state.s_StartCurve.controlPoints[i].position;
                                     n++;
                                 }
                                 
@@ -1019,9 +1130,10 @@ namespace Chisel.Editors
                             EditorGUIUtility.SetWantsMouseJumping(1); 
                                 
                             state.s_CurrentMousePosition = evt.mousePosition;
+                            state.s_DraggedBeforeAdding  = Vector2.zero;
                             
                             var localToWorldMatrix	= SceneHandles.Matrix;
-                            state.s_Snapping2D.Initialize(SlideGrid(Grid.ActiveGrid, localToWorldMatrix), state.s_CurrentMousePosition, state.s_LocalStartPosition, localToWorldMatrix);
+                            state.s_Snapping2D.Initialize(SlideGrid(grid, localToWorldMatrix), state.s_CurrentMousePosition, state.s_LocalStartPosition, localToWorldMatrix);
                             state.s_Snapping2D.CalculateExtents(localExtentsPoints);
                         }
                         break;
@@ -1031,10 +1143,29 @@ namespace Chisel.Editors
                         if (GUIUtility.hotControl != id)
                             break;
 
-                        if (!state.s_PointHasMoved)
+                        if (state.s_AddsPointOnDrag)
                         {
+                            evt.Use();
+                            state.s_DraggedBeforeAdding += evt.delta;
+                            if (state.s_DraggedBeforeAdding.magnitude <= SceneHandleUtility.kDragThreshold)
+                                break;
+                            state.s_AddsPointOnDrag = false;
+                            // dragged from where the side was pressed, with only the new point selected. A new curve, so the
+                            // undo system keeps the old one
+                            state.s_StartCurve = curve.WithPointOnSide(state.s_HoverOverEdge, state.s_HoverEdgePoint, out state.s_HoverOverPoint);
+                            state.s_LocalStartPosition = state.s_StartCurve.controlPoints[state.s_HoverOverPoint].position;
+                            curveSelection.selectedPoints = new bool[state.s_StartCurve.controlPoints.Length];
+                            curveSelection.selectedPoints[state.s_HoverOverPoint] = true;
+                            state.s_NewCurveSelection = null;
+                            var toWorld = SceneHandles.Matrix;
+                            state.s_Snapping2D.Initialize(SlideGrid(grid, toWorld), state.s_CurrentMousePosition, state.s_LocalStartPosition, toWorld);
+                            state.s_Snapping2D.CalculateExtents(new[] { state.s_LocalStartPosition });
+                            // with what the mouse went before
+                            state.s_CurrentMousePosition += state.s_DraggedBeforeAdding - evt.delta;
+                            curve = state.s_StartCurve;
+                            GUI.changed = true;
                         }
-                        
+
                         state.s_PointHasMoved = true;
                         evt.Use();
                         if (state.s_HoverOverPoint == -1 && state.s_HoverOverTangent == -1 && state.s_HoverOverEdge == -1 && state.s_HoverOverRadius == -1)
@@ -1044,7 +1175,7 @@ namespace Chisel.Editors
                         state.s_CurrentMousePosition += evt.delta;
 
                         // the grid size can change while the handle is held, so snap at the spacing of the moment
-                        FollowGridSize(state.s_Snapping2D.WorldSlideGrid, Grid.ActiveGrid, SceneHandles.Matrix);
+                        FollowGridSize(state.s_Snapping2D.WorldSlideGrid, grid, SceneHandles.Matrix);
 
                         // a radius handle starts on its arc, not on the grid: it snaps to the grid only. Its snapped
                         // position not changing, it may still come onto or leave a side, which only the mouse says
@@ -1065,7 +1196,7 @@ namespace Chisel.Editors
                         {
                             // as quantized, not start + (quantized - start), which rounds it off a grid line it is on
                             state.s_RadiusDragPosition = SnappingUtility.Quantize(state.s_LocalStartPosition + localSnappedDelta);
-                            var corner   = new Curve2D { closed = curve.closed, controlPoints = state.s_ControlPoints };
+                            var corner   = state.s_StartCurve;
                             var mouse    = (Vector2)worldToLocalMatrix.MultiplyPoint(state.s_Snapping2D.WorldPosition);
                             var onSide   = Curve2DHandleUtility.ClosestPointOnCornerSides(corner, state.s_HoverOverRadius, mouse, out var incoming, out _);
                             var matrix   = SceneHandles.Matrix;
@@ -1074,13 +1205,13 @@ namespace Chisel.Editors
                             if (Curve2DHandleUtility.SnapsOntoSide(pixels))
                             {
                                 state.s_RadiusDragPosition = Curve2DHandleUtility.ClosestPointOnCornerSide(corner, state.s_HoverOverRadius, incoming, state.s_RadiusDragPosition, out var t);
-                                curve = Curve2DHandleUtility.SetRadiusOnSide(curve, state.s_ControlPoints, state.s_HoverOverRadius, incoming, t);
+                                curve = Curve2DHandleUtility.SetRadiusOnSide(corner, state.s_HoverOverRadius, incoming, t);
                             } else
-                                curve = Curve2DHandleUtility.SetRadiusAt(curve, state.s_ControlPoints, state.s_HoverOverRadius, state.s_RadiusDragPosition);
+                                curve = Curve2DHandleUtility.SetRadiusAt(corner, state.s_HoverOverRadius, state.s_RadiusDragPosition);
                         }
-                        else if (state.s_HoverOverTangent != -1) curve = Curve2DHandleUtility.MoveCurveTangent(curve,                 state.s_ControlPoints, state.s_HoverOverTangent, localQuantizedDelta);
-                        else if (state.s_HoverOverPoint   != -1) curve = Curve2DHandleUtility.MoveCurvePoint  (curve, curveSelection, state.s_ControlPoints, state.s_HoverOverPoint,   localQuantizedDelta);
-                        else if (state.s_HoverOverEdge    != -1) curve = Curve2DHandleUtility.MoveCurveEdge   (curve, curveSelection, state.s_ControlPoints, state.s_HoverOverEdge,    localQuantizedDelta);
+                        else if (state.s_HoverOverTangent != -1) curve = Curve2DHandleUtility.MoveCurveTangent(state.s_StartCurve,                 state.s_HoverOverTangent, localQuantizedDelta);
+                        else if (state.s_HoverOverPoint   != -1) curve = Curve2DHandleUtility.MoveCurvePoint  (state.s_StartCurve, curveSelection, state.s_HoverOverPoint,   localQuantizedDelta);
+                        else if (state.s_HoverOverEdge    != -1) curve = Curve2DHandleUtility.MoveCurveEdge   (state.s_StartCurve, curveSelection, state.s_HoverOverEdge,    localQuantizedDelta);
                         GUI.changed = GUI.changed || (prevCurve != curve);
                         break;
                     }
@@ -1122,14 +1253,8 @@ namespace Chisel.Editors
                             }
                             if (state.s_HoverOverPoint != -1)
                             { 
-                                int selectedCount = 0;
-                                bool pointSelected = true;
-
                                 if (curveSelection != null)
                                 {
-                                    for (int i = 0; i < curveSelection.selectedPoints.Length; i++)
-                                        selectedCount += (curveSelection.selectedPoints[i] ? 1 : 0);
-                                    
                                     var selectionType = SelectionUtility.GetCurrentSelectionType(evt);
                                     if (selectionType == SelectionType.Replace)
                                     {
@@ -1141,11 +1266,9 @@ namespace Chisel.Editors
                                         ClickSelect(state, selectionType, forceClear: true);
                                         curveSelection.selectedPoints = state.s_NewCurveSelection.selectedPoints;
                                     }
-
-                                    pointSelected = curveSelection.selectedPoints[state.s_HoverOverPoint];
                                 }
 
-                                if (selectedCount <= 1 && pointSelected && evt.modifiers == EventModifiers.None)
+                                if (state.s_ClickChangesType && SceneHandleUtility.ClickChangesPointType(evt, state.s_PointHasMoved))
                                 {
                                     curve = Curve2DHandleUtility.ToggleConstraint(curve, state.s_HoverOverPoint);
                                     GUI.changed = true;
@@ -1157,7 +1280,7 @@ namespace Chisel.Editors
                         GUIUtility.hotControl = 0;
                         GUIUtility.keyboardControl = 0;
                         EditorGUIUtility.editingTextField = false;
-                        state.s_ControlPoints = null;
+                        state.s_StartCurve = null;
                         evt.Use();
                         EditorGUIUtility.SetWantsMouseJumping(0);
                         break;

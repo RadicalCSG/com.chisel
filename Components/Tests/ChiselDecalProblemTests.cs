@@ -34,21 +34,36 @@ namespace Chisel.Components.Tests
         static readonly Vector2[] kBowTie   = { new(0, 0), new(1, 1), new(1, 0), new(0, 1) };
         static readonly Vector2[] kOnALine  = { new(0, 0), new(1, 0), new(3, 0), new(2, 0) };
         static readonly Vector2[] kConcave  = { new(0, 0), new(2, 0), new(2, 2), new(1, 0.5f), new(0, 2) };
-        // a corner on another edge: touching, not crossing
+        // a corner on another edge
         static readonly Vector2[] kTouching = { new(0, 0), new(2, 0), new(1, 2), new(1, 0), new(0, 2) };
         // the same, from another corner: the edge with the touching corner comes before the edge it touches
         static readonly Vector2[] kTouchingTurned = { new(1, 0), new(0, 2), new(0, 0), new(2, 0), new(1, 2) };
 
+        static Curve2D ShapeOf(Vector2[] corners) => new(System.Array.ConvertAll(corners, corner => new CurveControlPoint2D(corner)));
+
+        static ChiselPolygonShape Check(Vector2[] corners) => ChiselPolygonShapes.Check(ShapeOf(corners), 8, out _);
+
         [Test]
-        public void AnOutline_IsCheckedExactly()
+        public void AShape_IsCheckedForCoveringAnything()
         {
-            Assert.That(ChiselPolygonShapes.Check(kSquare),   Is.EqualTo(ChiselPolygonShape.Valid));
-            Assert.That(ChiselPolygonShapes.Check(kConcave),  Is.EqualTo(ChiselPolygonShape.Valid));
-            Assert.That(ChiselPolygonShapes.Check(kTouching), Is.EqualTo(ChiselPolygonShape.Valid), "touching isn't crossing");
-            Assert.That(ChiselPolygonShapes.Check(kTouchingTurned), Is.EqualTo(ChiselPolygonShape.Valid), "touching isn't crossing, turned");
-            Assert.That(ChiselPolygonShapes.Check(new[] { new Vector2(0, 0), new Vector2(1, 0) }), Is.EqualTo(ChiselPolygonShape.TooFewCorners));
-            Assert.That(ChiselPolygonShapes.Check(kOnALine),  Is.EqualTo(ChiselPolygonShape.NoArea));
-            Assert.That(ChiselPolygonShapes.Check(kBowTie),   Is.EqualTo(ChiselPolygonShape.CrossesItself));
+            Assert.That(Check(kSquare),         Is.EqualTo(ChiselPolygonShape.Valid));
+            Assert.That(Check(kConcave),        Is.EqualTo(ChiselPolygonShape.Valid));
+            Assert.That(Check(kTouching),       Is.EqualTo(ChiselPolygonShape.Valid), "touching itself");
+            Assert.That(Check(kTouchingTurned), Is.EqualTo(ChiselPolygonShape.Valid), "touching itself, turned");
+            Assert.That(Check(kBowTie),         Is.EqualTo(ChiselPolygonShape.Valid), "crossing itself, it covers both loops");
+            Assert.That(Check(new[] { new Vector2(0, 0), new Vector2(1, 0) }), Is.EqualTo(ChiselPolygonShape.TooFewCorners));
+            Assert.That(Check(kOnALine),        Is.EqualTo(ChiselPolygonShape.NoArea));
+            var cutAway = ShapeOf(kSquare).WithOutline(ShapeOf(kSquare).controlPoints, ShapeOperation.Subtractive);
+            Assert.That(ChiselPolygonShapes.Check(cutAway, 8, out _), Is.EqualTo(ChiselPolygonShape.NoArea), "all of it cut away");
+        }
+
+        // its box is round its curves too, not only its points
+        [Test]
+        public void AShapesBounds_AreRoundWhatItCovers()
+        {
+            var shape = ShapeOf(kSquare).WithOutline(ShapeOf(new Vector2[] { new(3, 1), new(4, 1), new(4, 3) }).controlPoints, ShapeOperation.Additive, ShapeSymmetry.Horizontal);
+            ChiselPolygonShapes.Check(shape, 8, out var bounds);
+            Assert.That(bounds, Is.EqualTo(Rect.MinMaxRect(-4, 0, 4, 3)));
         }
 
         sealed class Warnings : IChiselMessageHandler
@@ -166,8 +181,8 @@ namespace Chisel.Components.Tests
             Assert.That(WarningsOf(decal), Is.Empty);
 
             decal.SetPolygon(kBowTie);
-            AssertDrawsNothing(decal, true, "a bow tie");
-            Assert.That(WarningsOf(decal), Is.EqualTo(new[] { ChiselPolygonDecalComponent.kCrossesItselfMessage }));
+            AssertDrawsNothing(decal, false, "a bow tie");
+            Assert.That(WarningsOf(decal), Is.Empty);
 
             decal.SetPolygon(kOnALine);
             AssertDrawsNothing(decal, true, "on a line");
@@ -293,23 +308,22 @@ namespace Chisel.Components.Tests
             AssertDrawsNothing(trim, true, "no length");
         }
 
-        // the polygon changed in the inspector or by an undo, which goes through OnValidate, is checked again
+        // the shape changed in the inspector or by an undo, which goes through OnValidate, is checked again
         [Test]
         public void APolygonChangedInPlace_IsCheckedAgain()
         {
             var decal = Decal<ChiselPolygonDecalComponent>("Polygon Decal");
             decal.SetPolygon(kSquare);
-            Assert.That(decal.Shape, Is.EqualTo(ChiselPolygonShape.Valid));
+            Assert.That(decal.Validity, Is.EqualTo(ChiselPolygonShape.Valid));
 
             using (var serialized = new UnityEditor.SerializedObject(decal))
             {
-                var polygon = serialized.FindProperty(ChiselPolygonDecalComponent.kPolygonName);
-                polygon.GetArrayElementAtIndex(1).vector2Value = kBowTie[1];
-                polygon.GetArrayElementAtIndex(2).vector2Value = kBowTie[2];
-                polygon.GetArrayElementAtIndex(3).vector2Value = kBowTie[3];
+                var points = serialized.FindProperty(ChiselPolygonDecalComponent.kShapeName).FindPropertyRelative(nameof(Curve2D.controlPoints));
+                for (int i = 0; i < kOnALine.Length; i++)
+                    points.GetArrayElementAtIndex(i).FindPropertyRelative(nameof(CurveControlPoint2D.position)).vector2Value = kOnALine[i];
                 serialized.ApplyModifiedPropertiesWithoutUndo();
             }
-            Assert.That(decal.Shape, Is.EqualTo(ChiselPolygonShape.CrossesItself));
+            Assert.That(decal.Validity, Is.EqualTo(ChiselPolygonShape.NoArea));
         }
     }
 }

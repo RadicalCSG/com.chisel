@@ -814,7 +814,7 @@ namespace Chisel.Editors
 
             var camera      = Camera.current;
             var forward     = camera.transform.forward;
-            var worldRay    = UnityEditor.HandleUtility.GUIPointToWorldRay(guiPosition);
+            var worldRay    = SceneHandleUtility.GUIPointToWorldRay(guiPosition);
             var maxDistance = kFarthestDrag * Vector3.Distance(camera.transform.position, worldSlideOrigin);
             var normal      = worldSlidePlane.normal;
             var edgeOn      = Mathf.Abs(Vector3.Dot(normal, forward)) < 0.125f;

@@ -67,9 +67,9 @@ namespace Chisel.Core
             // how many of decalVolumes keep what they cut (DecalVolume.IsTransparentCut)
             public int                                                          transparentCutDecals;
             public NativeList<ChiselDecalTarget>                                decalVolumeTargets;
-            // the polygon decals' outlines (ChiselDecalInstance.outlineStart), and their convex parts (DecalVolume.partStart)
-            public NativeList<float2>                                           decalOutlines;
-            public NativeList<DecalPlanes>                                      decalVolumeParts;
+            // the edges round what the polygon decals cover (ChiselDecalInstance.edgeStart), and their walls (DecalVolume.wallStart)
+            public NativeList<float2x2>                                         decalShapeEdges;
+            public NativeList<DecalWall>                                        decalVolumeWalls;
             public NativeList<MinMaxAABB>                                       changedDecalBounds;
             // The surfaces connected or disconnected by hand (ChiselHotspotLinkStore)
             public NativeList<HotspotLink>                                      hotspotLinks;
@@ -174,8 +174,8 @@ namespace Chisel.Core
 				renderMeshHashes            = new NativeParallelHashMap<RenderMeshKey, uint4>(16, Allocator.Persistent);
 				decalTargets                = new NativeList<ChiselDecalTarget>(16, Allocator.Persistent);
 				decalVolumeTargets          = new NativeList<ChiselDecalTarget>(16, Allocator.Persistent);
-				decalOutlines               = new NativeList<float2>(16, Allocator.Persistent);
-				decalVolumeParts            = new NativeList<DecalPlanes>(16, Allocator.Persistent);
+				decalShapeEdges             = new NativeList<float2x2>(16, Allocator.Persistent);
+				decalVolumeWalls            = new NativeList<DecalWall>(16, Allocator.Persistent);
 				changedDecalBounds          = new NativeList<MinMaxAABB>(16, Allocator.Persistent);
             }
 
@@ -366,10 +366,10 @@ namespace Chisel.Core
                 if (decalVolumeTargets.IsCreated) decalVolumeTargets.Dispose();
                 decalTargets = default;
                 decalVolumeTargets = default;
-                if (decalOutlines.IsCreated)      decalOutlines.Dispose();
-                if (decalVolumeParts.IsCreated)   decalVolumeParts.Dispose();
-                decalOutlines = default;
-                decalVolumeParts = default;
+                if (decalShapeEdges.IsCreated)      decalShapeEdges.Dispose();
+                if (decalVolumeWalls.IsCreated)   decalVolumeWalls.Dispose();
+                decalShapeEdges = default;
+                decalVolumeWalls = default;
                 if (changedDecalBounds.IsCreated) changedDecalBounds.Dispose();
                 if (hotspotLinks.IsCreated)       hotspotLinks.Dispose();
                 hotspotLinks = default;

@@ -40,6 +40,12 @@ namespace Chisel.Editors
         public override void OnToolGUI(EditorWindow window)
         {
         }
+
+        // the Scene view's context menu, opened with a right click
+        public override void PopulateMenu(DropdownMenu menu)
+        {
+            ChiselPointTypeMenu.Populate(menu);
+        }
     }
 
 

@@ -251,7 +251,7 @@ namespace Chisel.Core
             var data    = ChiselTreeLookup.Value[tree];
             var decals  = data.decalInstances;
             var targets = data.decalTargets;
-            var outlines = data.decalOutlines;
+            var shapeEdges = data.decalShapeEdges;
             if (!decals.IsCreated || decals.Length == 0)
             {
                 buffer.Add(0);
@@ -285,9 +285,9 @@ namespace Chisel.Core
                     decalBuffer.Add(settings.fadeDistance);
                     decalBuffer.Add(settings.surfaceUVs ? 1 : 0);
                     decalBuffer.Add(settings.hotspotBorder ? 1 : 0);
-                    decalBuffer.Add(decal.outlineCount);
-                    for (int p = 0; p < decal.outlineCount; p++)
-                        decalBuffer.Add(outlines[decal.outlineStart + p]);
+                    decalBuffer.Add(decal.edgeCount);
+                    for (int p = 0; p < decal.edgeCount; p++)
+                        decalBuffer.Add(shapeEdges[decal.edgeStart + p]);
                     decalBuffer.Add(GetIdentity(identities, surfaceParameterIdentity, decal.renderMaterial));
                     decalBuffer.Add((int)decal.destinationFlags);
                     decalBuffer.Add(decal.targetCount);

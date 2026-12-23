@@ -871,7 +871,7 @@ namespace Chisel.Editors
             {
                 for (int i = 0; i < children.Count; i++)
                 {
-                    EditorGUILayout.PropertyField(children[i], true);
+                    DefinitionChild(children[i]);
                     if (children[i].name == kSettingsName)
                         AfterSettings();
                 }
@@ -880,6 +880,48 @@ namespace Chisel.Editors
             {
                 OnTargetModifiedInInspector();
             }
+        }
+
+        // A part of the definition. A shape or path has the shared one it is taken from above it; taken from that, it isn't
+        // changed here
+        void DefinitionChild(SerializedProperty child)
+        {
+            if (!SharedField(child.name))
+                return;
+            using (UnderSharedField(child.name))
+                EditorGUILayout.PropertyField(child, true);
+        }
+
+        /// <summary>Indents what is drawn in it one level when the part of the definition has its shared field above it,
+        /// so it reads as what that field holds</summary>
+        protected EditorGUI.IndentLevelScope UnderSharedField(string definitionField) =>
+            new(SharedGUI(definitionField) is { } sharedGUI && sharedGUI.CanUse(targets) ? 1 : 0);
+
+        /// <summary>The shared shape or path that a part of the definition is taken from, when it can be. Whether the part
+        /// is the generators' own, to be shown</summary>
+        protected bool SharedField(string definitionField)
+        {
+            var sharedGUI = SharedGUI(definitionField);
+            if (sharedGUI == null || !sharedGUI.CanUse(targets))
+                return true;
+            // it changes the generators themselves: what was changed before it in this event goes to them first
+            var changed = GUI.changed;
+            ChiselEditability.TryApply(serializedObject);
+            sharedGUI.Field(targets);
+            serializedObject.Update();
+            GUI.changed = changed;
+            return !sharedGUI.IsShared(targets);
+        }
+
+        static ChiselSharedDataGUI SharedGUI(string definitionField) =>
+            definitionField == nameof(ChiselExtrudedShapeDefinition.shape) ? ChiselSharedDataGUI.Shape :
+            definitionField == nameof(ChiselExtrudedShapeDefinition.path)  ? ChiselSharedDataGUI.Path  : null;
+
+        // Whether a setting ("path.closed") is part of a shape or path that is taken from a shared one
+        bool IsTakenFromShared(string setting)
+        {
+            var dot = setting.IndexOf('.');
+            return dot > 0 && SharedGUI(setting.Substring(0, dot)) is { } sharedGUI && sharedGUI.IsShared(targets);
         }
 
         protected virtual void ResetInspector() { ResetDefaultInspector(); }
@@ -937,7 +979,7 @@ namespace Chisel.Editors
         // attributes hide are left out already
         internal virtual bool IsUsed(T generator, string setting) => true;
 
-        internal sealed override bool ShowsInScene(string setting) => !HasHandle(setting) && AnyTarget(generator => IsUsed(generator, setting));
+        internal sealed override bool ShowsInScene(string setting) => !HasHandle(setting) && !IsTakenFromShared(setting) && AnyTarget(generator => IsUsed(generator, setting));
 
         protected bool AnyTarget(Func<T, bool> predicate)
         {
@@ -988,7 +1030,7 @@ namespace Chisel.Editors
                     if (children[i].name != kSettingsName)
                     {
                         if (!m_DrawnDefinition.Contains(children[i].name))
-                            EditorGUILayout.PropertyField(children[i], true);
+                            DefinitionChild(children[i]);
                         continue;
                     }
                     var iterator = children[i].Copy();
@@ -1092,12 +1134,12 @@ namespace Chisel.Editors
         }
 
         // A value of the definition itself, beside its settings
-        protected void DefinitionField(string name, GUIContent label = null)
+        protected void DefinitionField(string name, GUIContent label = null, bool visible = true)
         {
             var dot = name.IndexOf('.');
             m_DrawnDefinition.Add(dot < 0 ? name : name.Substring(0, dot));
             var property = definitionSerializedProperty?.FindPropertyRelative(name);
-            if (property == null)
+            if (property == null || !visible)
                 return;
             ChiselIconRows.PropertyField(property, label);
         }

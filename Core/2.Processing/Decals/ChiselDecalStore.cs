@@ -54,7 +54,7 @@ namespace Chisel.Core
         internal static void DecalsChanged() => Version++;
 
         public static unsafe void SetDecals(CSGTree tree, NativeArray<ChiselDecalInstance> decals, NativeArray<ChiselDecalTarget> targets,
-                                     NativeArray<float2> outlines)
+                                     NativeArray<float2x2> shapeEdges)
         {
             if (!tree.Valid)
                 return;
@@ -66,7 +66,7 @@ namespace Chisel.Core
             var input = InputFor(data);
             input.decals   = decals;
             input.targets  = targets;
-            input.outlines = outlines;
+            input.shapeEdges = shapeEdges;
             Store(&input);
             data.transparentCutDecals = input.transparentCutDecals;
             DecalsChanged();
@@ -78,12 +78,12 @@ namespace Chisel.Core
         /// <summary>
         /// Replaces some of a tree's decals, the others staying as they are: each with where it was in the list
         /// <see cref="SetDecals"/> was given (sequences). What it is limited to must be the same, and is not given again; its
-        /// outline may be another, of as many points. False when that can't be done, after which the tree needs all of its
-        /// decals again: one isn't there, has another number of targets or points, or draws nothing now but did before, or the
+        /// shape may be another, of as many edges. False when that can't be done, after which the tree needs all of its
+        /// decals again: one isn't there, has another number of targets or edges, or draws nothing now but did before, or the
         /// other way round.
         /// </summary>
         public static unsafe bool UpdateDecals(CSGTree tree, NativeArray<int> sequences, NativeArray<ChiselDecalInstance> decals,
-                                               NativeArray<float2> outlines)
+                                               NativeArray<float2x2> shapeEdges)
         {
             if (!tree.Valid || !ChiselTreeLookup.Value.HasTree(tree))
                 return false;
@@ -95,7 +95,7 @@ namespace Chisel.Core
             var input = InputFor(data);
             input.sequences = sequences;
             input.decals    = decals;
-            input.outlines  = outlines;
+            input.shapeEdges  = shapeEdges;
             var updated = Update(&input) != 0;
             data.transparentCutDecals = input.transparentCutDecals;
             DecalsChanged();
@@ -113,12 +113,12 @@ namespace Chisel.Core
                 decalSequences     = data.decalSequences,
                 decalBounds        = data.decalBounds,
                 decalTargets       = data.decalTargets,
-                decalOutlines      = data.decalOutlines,
+                decalShapeEdges      = data.decalShapeEdges,
                 decalVolumes       = data.decalVolumes,
                 decalVolumeBounds  = data.decalVolumeBounds,
                 transparentCutDecals = data.transparentCutDecals,
                 decalVolumeTargets = data.decalVolumeTargets,
-                decalVolumeParts   = data.decalVolumeParts,
+                decalVolumeWalls   = data.decalVolumeWalls,
                 changedDecalBounds = data.changedDecalBounds
             };
         }
@@ -145,7 +145,7 @@ namespace Chisel.Core
             // Read, each may not be created
             public NativeArray<ChiselDecalInstance>  decals;
             public NativeArray<ChiselDecalTarget>    targets;
-            public NativeArray<float2>               outlines;
+            public NativeArray<float2x2>             shapeEdges;
             // where each of decals was in the list set before; only to Update
             public NativeArray<int>                  sequences;
 
@@ -154,7 +154,7 @@ namespace Chisel.Core
             public NativeList<int>                              decalSequences;
             public NativeList<MinMaxAABB>                       decalBounds;
             public NativeList<ChiselDecalTarget>                decalTargets;
-            public NativeList<float2>                           decalOutlines;
+            public NativeList<float2x2>                         decalShapeEdges;
             public NativeList<MinMaxAABB>                       changedDecalBounds;
 
             // Write
@@ -162,7 +162,7 @@ namespace Chisel.Core
             public NativeList<MinMaxAABB>                       decalVolumeBounds;
             public int                                          transparentCutDecals;
             public NativeList<ChiselDecalTarget>                decalVolumeTargets;
-            public NativeList<DecalPlanes>                      decalVolumeParts;
+            public NativeList<DecalWall>                        decalVolumeWalls;
 
             public void Store()
             {
@@ -214,21 +214,21 @@ namespace Chisel.Core
                     sorted[i] = decal;
                 }
 
-                // The outlines packed the same way; one reaching outside the array is no outline
-                var outlineCount = outlines.IsCreated ? outlines.Length : 0;
-                NativeList<float2> packedOutlines;
-                using var _packedOutlines = packedOutlines = new NativeList<float2>(math.max(1, outlineCount), Allocator.Temp);
+                // The edges of their shapes packed the same way; those reaching outside the array are none
+                var shapeEdgeCount = shapeEdges.IsCreated ? shapeEdges.Length : 0;
+                NativeList<float2x2> packedShapes;
+                using var _packedShapes = packedShapes = new NativeList<float2x2>(math.max(1, shapeEdgeCount), Allocator.Temp);
                 for (int i = 0; i < sorted.Length; i++)
                 {
                     var decal = sorted[i];
-                    var start = decal.outlineStart;
-                    var wanted = decal.outlineCount;
-                    decal.outlineStart = packedOutlines.Length;
-                    decal.outlineCount = 0;
-                    if (wanted > 0 && start >= 0 && start + wanted <= outlineCount)
+                    var start = decal.edgeStart;
+                    var wanted = decal.edgeCount;
+                    decal.edgeStart = packedShapes.Length;
+                    decal.edgeCount = 0;
+                    if (wanted > 0 && start >= 0 && start + wanted <= shapeEdgeCount)
                     {
-                        packedOutlines.AddRange(outlines.GetSubArray(start, wanted));
-                        decal.outlineCount = wanted;
+                        packedShapes.AddRange(shapeEdges.GetSubArray(start, wanted));
+                        decal.edgeCount = wanted;
                     }
                     sorted[i] = decal;
                 }
@@ -236,11 +236,11 @@ namespace Chisel.Core
                 using var bounds  = new NativeList<MinMaxAABB>(sorted.Length, Allocator.Temp);
                 NativeList<DecalVolume> volumes;
                 using var _volumes = volumes = new NativeList<DecalVolume>(sorted.Length, Allocator.Temp);
-                decalVolumeParts.Clear();
+                decalVolumeWalls.Clear();
                 for (int i = 0; i < sorted.Length; i++)
                 {
-                    var outline = packedOutlines.AsArray().GetSubArray(sorted[i].outlineStart, sorted[i].outlineCount);
-                    if (DecalVolume.TryCreate(sorted[i], outline, decalVolumeParts, out var volume))
+                    var region = packedShapes.AsArray().GetSubArray(sorted[i].edgeStart, sorted[i].edgeCount);
+                    if (DecalVolume.TryCreate(sorted[i], region, decalVolumeWalls, out var volume))
                     {
                         volume.sequence    = sequences[i];
                         volume.targetStart = sorted[i].targetStart;
@@ -271,7 +271,7 @@ namespace Chisel.Core
                         n++;
                     } else
                     {
-                        if (!SameDecal(decalInstances[o], decalTargets, decalOutlines, sorted[n], packedTargets, packedOutlines))
+                        if (!SameDecal(decalInstances[o], decalTargets, decalShapeEdges, sorted[n], packedTargets, packedShapes))
                         {
                             AddChanged(decalBounds[o]);
                             AddChanged(bounds[n]);
@@ -312,8 +312,8 @@ namespace Chisel.Core
                 decalBounds.AddRange(bounds.AsArray());
                 decalTargets.Clear();
                 decalTargets.AddRange(packedTargets.AsArray());
-                decalOutlines.Clear();
-                decalOutlines.AddRange(packedOutlines.AsArray());
+                decalShapeEdges.Clear();
+                decalShapeEdges.AddRange(packedShapes.AsArray());
 
                 // The volumes stack lowest first; their targets are packed again in that order
                 volumes.Sort(new ByStackingOrder());
@@ -343,7 +343,7 @@ namespace Chisel.Core
             // all decals afterwards finds what is left to change
             public bool Update()
             {
-                using var parts = new NativeList<DecalPlanes>(4, Allocator.Temp);
+                using var walls = new NativeList<DecalWall>(4, Allocator.Temp);
                 for (int i = 0; i < decals.Length; i++)
                 {
                     var decal = decals[i];
@@ -351,29 +351,29 @@ namespace Chisel.Core
                     if (index < 0 || decalSequences[index] != sequences[i])
                         return false;
                     var before = decalInstances[index];
-                    if (decal.targetCount != before.targetCount || decal.outlineCount != before.outlineCount)
+                    if (decal.targetCount != before.targetCount || decal.edgeCount != before.edgeCount)
                         return false;
-                    var outline = decal.outlineCount > 0 ? outlines.GetSubArray(decal.outlineStart, decal.outlineCount) : default;
+                    var region = decal.edgeCount > 0 ? shapeEdges.GetSubArray(decal.edgeStart, decal.edgeCount) : default;
                     decal.targetStart  = before.targetStart;
-                    decal.outlineStart = before.outlineStart;
-                    if (decal.Equals(before) && SameOutline(before, outline))
+                    decal.edgeStart = before.edgeStart;
+                    if (decal.Equals(before) && SameShape(before, region))
                         continue;
 
                     var volumeIndex = VolumeOf(sequences[i]);
-                    parts.Clear();
-                    if (DecalVolume.TryCreate(decal, outline, parts, out var volume) != (volumeIndex >= 0))
+                    walls.Clear();
+                    if (DecalVolume.TryCreate(decal, region, walls, out var volume) != (volumeIndex >= 0))
                         return false;
                     if (volumeIndex >= 0)
                     {
                         var volumeBefore = decalVolumes[volumeIndex];
-                        if (volume.partCount != volumeBefore.partCount)
+                        if (volume.wallCount != volumeBefore.wallCount)
                             return false;
-                        for (int p = 0; p < volume.partCount; p++)
-                            decalVolumeParts[volumeBefore.partStart + p] = parts[volume.partStart + p];
+                        for (int p = 0; p < volume.wallCount; p++)
+                            decalVolumeWalls[volumeBefore.wallStart + p] = walls[volume.wallStart + p];
                         volume.sequence    = volumeBefore.sequence;
                         volume.targetStart = volumeBefore.targetStart;
                         volume.targetCount = volumeBefore.targetCount;
-                        volume.partStart   = volumeBefore.partStart;
+                        volume.wallStart   = volumeBefore.wallStart;
                         var bounds = new MinMaxAABB { Min = volume.boundsMin, Max = volume.boundsMax };
                         AddChanged(decalBounds[index]);
                         AddChanged(bounds);
@@ -382,18 +382,18 @@ namespace Chisel.Core
                         decalVolumes[volumeIndex]      = volume;
                         decalVolumeBounds[volumeIndex] = bounds;
                     }
-                    for (int p = 0; p < decal.outlineCount; p++)
-                        decalOutlines[decal.outlineStart + p] = outline[p];
+                    for (int p = 0; p < decal.edgeCount; p++)
+                        decalShapeEdges[decal.edgeStart + p] = region[p];
                     decalInstances[index] = decal;
                 }
                 return true;
             }
 
-            bool SameOutline(in ChiselDecalInstance before, NativeArray<float2> outline)
+            bool SameShape(in ChiselDecalInstance before, NativeArray<float2x2> region)
             {
-                for (int p = 0; p < before.outlineCount; p++)
+                for (int p = 0; p < before.edgeCount; p++)
                 {
-                    if (math.any(decalOutlines[before.outlineStart + p] != outline[p]))
+                    if (!decalShapeEdges[before.edgeStart + p].Equals(region[p]))
                         return false;
                 }
                 return true;
@@ -423,26 +423,26 @@ namespace Chisel.Core
                 return lo < decalVolumes.Length && decalVolumes.ElementAt(lo).sequence == sequence ? lo : -1;
             }
 
-            // The same decal, apart from where its targets and outline sit in their arrays
-            static bool SameDecal(ChiselDecalInstance a, NativeList<ChiselDecalTarget> aTargets, NativeList<float2> aOutlines,
-                                  ChiselDecalInstance b, NativeList<ChiselDecalTarget> bTargets, NativeList<float2> bOutlines)
+            // The same decal, apart from where its targets and edges sit in their arrays
+            static bool SameDecal(ChiselDecalInstance a, NativeList<ChiselDecalTarget> aTargets, NativeList<float2x2> aShapes,
+                                  ChiselDecalInstance b, NativeList<ChiselDecalTarget> bTargets, NativeList<float2x2> bShapes)
             {
-                if (a.targetCount != b.targetCount || a.outlineCount != b.outlineCount)
+                if (a.targetCount != b.targetCount || a.edgeCount != b.edgeCount)
                     return false;
                 for (int t = 0; t < a.targetCount; t++)
                 {
                     if (!aTargets[a.targetStart + t].Equals(bTargets[b.targetStart + t]))
                         return false;
                 }
-                for (int p = 0; p < a.outlineCount; p++)
+                for (int p = 0; p < a.edgeCount; p++)
                 {
-                    if (math.any(aOutlines[a.outlineStart + p] != bOutlines[b.outlineStart + p]))
+                    if (!aShapes[a.edgeStart + p].Equals(bShapes[b.edgeStart + p]))
                         return false;
                 }
                 a.targetStart  = 0;
                 b.targetStart  = 0;
-                a.outlineStart = 0;
-                b.outlineStart = 0;
+                a.edgeStart = 0;
+                b.edgeStart = 0;
                 return a.Equals(b);
             }
 

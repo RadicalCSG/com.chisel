@@ -21,7 +21,7 @@ namespace Chisel.Core
     // on another edge is put into that edge, and where the outline passes one position twice it becomes two outlines,
     // each filled on its own (as ChiselCurve2DBlob.SplitAtCrossings does where it crosses itself). One that still
     // crosses itself is refused.
-    static class ConvexDecomposition
+    static partial class ConvexDecomposition
     {
         // Appends the pieces of the outline to pieceVertices, each piece's end to pieceEnds. False when the outline
         // crosses itself or has a coordinate that is not finite; an outline without area has no pieces.
@@ -80,7 +80,7 @@ namespace Chisel.Core
         }
 
         // p strictly between a and b, on the segment
-        static bool InsideSegment(float2 p, float2 a, float2 b)
+        internal static bool InsideSegment(float2 p, float2 a, float2 b)
         {
             return ExactFloat2.Orientation(a, b, p) == 0 && ExactFloat2.DotSign(a, p, a, b) > 0 && ExactFloat2.DotSign(b, p, b, a) > 0;
         }
@@ -272,19 +272,13 @@ namespace Chisel.Core
             }
         }
 
-        // A convex piece of the loop, its corners counted from loop corner `first` on, appended with each corner having
-        // the segment of the side it starts, and whether that side is a cut. A side along the outline has the segment of
-        // its edge, and shows. A cut
-        // doesn't show, but where the piece goes straight on from a side that does, the brush has one face for both,
-        // drawn with one surface: there the cut has the segment of that side. False when one line has sides of two
-        // segments that show, which no brush can draw.
-        static bool AddPiece(NativeList<SegmentVertex> loop, int first, NativeList<int> corners, ref UnsafeList<SegmentVertex> pieceVertices)
+        // A convex piece's corners, appended from `start` on with the segment of the side each starts and whether that side
+        // is a cut. A side along the outline has the segment of its edge, and shows. A cut doesn't show, but where the piece
+        // goes straight on from a side that does, the brush has one face for both, drawn with one surface: there the cut
+        // gets the segment of that side. False when one line has sides of two segments that show, which no brush can draw.
+        static bool ShareSegmentsAlongLines(ref UnsafeList<SegmentVertex> pieceVertices, int start)
         {
-            var n = loop.Length;
-            var count = corners.Length;
-            var start = pieceVertices.Length;
-            for (int v = 0; v < count; v++)
-                pieceVertices.Add(loop[(corners[v] + first) % n]);
+            var count = pieceVertices.Length - start;
 
             // a corner where the piece turns, to start the runs of sides on one line from
             var turn = -1;
@@ -308,7 +302,7 @@ namespace Chisel.Core
                 for (int r = runStart; r < runEnd; r++)
                 {
                     var v = (turn + r) % count;
-                    if (corners[(v + 1) % count] != (corners[v] + 1) % n)
+                    if (pieceVertices[start + v].cut)
                         continue;
                     if (shown >= 0 && pieceVertices[start + shown].segmentIndex != pieceVertices[start + v].segmentIndex)
                         return false;
@@ -323,12 +317,6 @@ namespace Chisel.Core
                 }
                 runStart = runEnd;
             }
-            for (int v = 0; v < count; v++)
-            {
-                var corner = pieceVertices[start + v];
-                corner.cut = corners[(v + 1) % count] != (corners[v] + 1) % n;
-                pieceVertices[start + v] = corner;
-            }
             return true;
         }
 
@@ -338,7 +326,8 @@ namespace Chisel.Core
         // the two pieces on either side make one convex piece (Hertel and Mehlhorn, "Fast triangulation of simple
         // polygons", 1983). A piece may go straight on only where NeedsCut allows, and the sides it has on one line that
         // show have one segment. The triangles and pieces are kept as half-edges: three per triangle, an outline edge
-        // without a twin.
+        // without a twin. The triangles of a region with holes are made elsewhere (RegionTriangulator), and only put
+        // together here.
         struct Merger
         {
             NativeList<SegmentVertex> loop;
@@ -346,6 +335,7 @@ namespace Chisel.Core
             NativeList<int>   origin;       // by half-edge: the corner it starts at
             NativeList<int>   next, prev;   // by half-edge: the next and previous of its piece
             NativeList<int>   twin;         // by half-edge: the same cut the other way, -1 along the outline
+            NativeList<int>   segment;      // by half-edge: of the outline edge, or of the corner a cut starts from
             NativeList<bool>  removed;      // by half-edge: a cut taken out
 
             public static Merger Create(NativeList<SegmentVertex> loop)
@@ -359,6 +349,7 @@ namespace Chisel.Core
                     next        = new NativeList<int>((n - 2) * 3, Allocator.Temp),
                     prev        = new NativeList<int>((n - 2) * 3, Allocator.Temp),
                     twin        = new NativeList<int>((n - 2) * 3, Allocator.Temp),
+                    segment     = new NativeList<int>((n - 2) * 3, Allocator.Temp),
                     removed     = new NativeList<bool>((n - 2) * 3, Allocator.Temp)
                 };
                 return merger;
@@ -366,15 +357,49 @@ namespace Chisel.Core
 
             public void Dispose()
             {
-                origin.Dispose(); next.Dispose(); prev.Dispose(); twin.Dispose(); removed.Dispose();
+                origin.Dispose(); next.Dispose(); prev.Dispose(); twin.Dispose(); segment.Dispose(); removed.Dispose();
             }
 
             float2 P(int c) => loop[c].position;
 
             public bool Run(ref UnsafeList<SegmentVertex> pieceVertices, ref UnsafeList<int> pieceEnds)
             {
-                if (!Triangulate())
-                    return false;
+                return Triangulate() && MergePieces(ref pieceVertices, ref pieceEnds);
+            }
+
+            // The pieces of a region: its triangles, as corners of it, and the edges of its boundary, the region on their
+            // left. The boundary's edges are the only ones one triangle alone has
+            public bool Run(NativeList<int> triangles, NativeList<ShapeRegion.Edge> boundary, ref UnsafeList<SegmentVertex> pieceVertices,
+                            ref UnsafeList<int> pieceEnds)
+            {
+                var segmentOf = new NativeHashMap<int, int>(boundary.Length, Allocator.Temp);
+                var edges     = new NativeHashMap<int, int>(triangles.Length, Allocator.Temp);
+                try
+                {
+                    for (int e = 0; e < boundary.Length; e++)
+                        segmentOf.TryAdd(boundary[e].from * n + boundary[e].to, boundary[e].segment);
+                    for (int t = 0; t < triangles.Length; t += 3)
+                    {
+                        var first = AddTriangle(triangles[t], triangles[t + 1], triangles[t + 2]);
+                        for (int h = first; h < first + 3; h++)
+                        {
+                            if (segmentOf.TryGetValue(origin[h] * n + Destination(h), out var shown))
+                                segment[h] = shown;
+                            else
+                                PairCut(h, edges);
+                        }
+                    }
+                    return MergePieces(ref pieceVertices, ref pieceEnds);
+                }
+                finally
+                {
+                    segmentOf.Dispose();
+                    edges.Dispose();
+                }
+            }
+
+            bool MergePieces(ref UnsafeList<SegmentVertex> pieceVertices, ref UnsafeList<int> pieceEnds)
+            {
                 for (int h = 0; h < origin.Length; h++)
                 {
                     if (twin[h] > h)
@@ -427,7 +452,7 @@ namespace Chisel.Core
                         }
                         tries = 0;
                         int a = before[c], b = after[c];
-                        AddTriangle(a, c, b, edges);
+                        AddEar(a, c, b, edges);
                         after[a]  = b;
                         before[b] = a;
                         left--;
@@ -442,7 +467,7 @@ namespace Chisel.Core
                         if (after[before[c]] != c)
                             continue;
                         // the last triangle: a corner still in the loop
-                        AddTriangle(before[c], c, after[c], edges);
+                        AddEar(before[c], c, after[c], edges);
                         break;
                     }
                     return true;
@@ -491,8 +516,19 @@ namespace Chisel.Core
                 return true;
             }
 
-            // The triangle a, c, b (counter-clockwise) as three half-edges, each cut paired with its twin
-            void AddTriangle(int a, int c, int b, NativeHashMap<int, int> edges)
+            // The triangle a, c, b (counter-clockwise) of the loop, each cut paired with its twin
+            void AddEar(int a, int c, int b, NativeHashMap<int, int> edges)
+            {
+                var first = AddTriangle(a, c, b);
+                for (int h = first; h < first + 3; h++)
+                {
+                    if (Destination(h) != (origin[h] + 1) % n)
+                        PairCut(h, edges);
+                }
+            }
+
+            // The triangle a, c, b (counter-clockwise) as three half-edges, none paired yet: the first of them
+            int AddTriangle(int a, int c, int b)
             {
                 var first = origin.Length;
                 origin.Add(a); origin.Add(c); origin.Add(b);
@@ -501,20 +537,21 @@ namespace Chisel.Core
                     next.Add(first + (e + 1) % 3);
                     prev.Add(first + (e + 2) % 3);
                     twin.Add(-1);
+                    segment.Add(loop[origin[first + e]].segmentIndex);
                     removed.Add(false);
                 }
-                for (int e = 0; e < 3; e++)
+                return first;
+            }
+
+            void PairCut(int h, NativeHashMap<int, int> edges)
+            {
+                int from = origin[h], to = Destination(h);
+                if (edges.TryGetValue(to * n + from, out var other))
                 {
-                    int from = origin[first + e], to = origin[first + (e + 1) % 3];
-                    if (to == (from + 1) % n)
-                        continue;
-                    if (edges.TryGetValue(to * n + from, out var other))
-                    {
-                        twin[first + e] = other;
-                        twin[other] = first + e;
-                    } else
-                        edges.TryAdd(from * n + to, first + e);
-                }
+                    twin[h] = other;
+                    twin[other] = h;
+                } else
+                    edges.TryAdd(from * n + to, h);
             }
 
             int Destination(int h) => origin[next[h]];
@@ -564,10 +601,9 @@ namespace Chisel.Core
                 {
                     if (twin[side] < 0)
                     {
-                        var segment = loop[origin[side]].segmentIndex;
-                        if (shown >= 0 && shown != segment)
+                        if (shown >= 0 && shown != segment[side])
                             return false;
-                        shown = segment;
+                        shown = segment[side];
                     }
                     side = next[side];
                     if (!Straight(side))
@@ -579,24 +615,23 @@ namespace Chisel.Core
             bool EmitPieces(ref UnsafeList<SegmentVertex> pieceVertices, ref UnsafeList<int> pieceEnds)
             {
                 var visited = new NativeArray<bool>(origin.Length, Allocator.Temp);
-                var corners = new NativeList<int>(n, Allocator.Temp);
                 try
                 {
                     for (int h = 0; h < origin.Length; h++)
                     {
                         if (removed[h] || visited[h])
                             continue;
-                        corners.Clear();
-                        var side = h;
+                        var start = pieceVertices.Length;
+                        var side  = h;
                         for (int steps = 0; !visited[side]; steps++)
                         {
                             if (steps > n)
                                 return false;
                             visited[side] = true;
-                            corners.Add(origin[side]);
+                            pieceVertices.Add(new SegmentVertex { position = P(origin[side]), segmentIndex = segment[side], cut = twin[side] >= 0 });
                             side = next[side];
                         }
-                        if (side != h || !AddPiece(loop, 0, corners, ref pieceVertices))
+                        if (side != h || !ShareSegmentsAlongLines(ref pieceVertices, start))
                             return false;
                         pieceEnds.Add(pieceVertices.Length);
                     }
@@ -605,7 +640,6 @@ namespace Chisel.Core
                 finally
                 {
                     visited.Dispose();
-                    corners.Dispose();
                 }
             }
         }

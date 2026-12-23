@@ -913,9 +913,6 @@ namespace Chisel.Editors
         }
 
         const EventModifiers    kKeyModifiers       = EventModifiers.Shift | EventModifiers.Control | EventModifiers.Alt | EventModifiers.Command;
-        
-        const string    kSelectAllCommand       = "SelectAll";
-        const string    kSoftDeleteCommand      = "SoftDelete";
 
         int         clickCount          = 0;
 
@@ -998,20 +995,20 @@ namespace Chisel.Editors
 
                 case EventType.ValidateCommand:
                 {
-                    if (evt.commandName == kSelectAllCommand ||
-                        evt.commandName == kSoftDeleteCommand)
+                    if (evt.commandName == ChiselUnityCommands.kSelectAll ||
+                        evt.commandName == ChiselUnityCommands.kSoftDelete)
                         evt.Use();
                     break;
                 }
 
                 case EventType.ExecuteCommand:
                 {
-                    if (evt.commandName == kSelectAllCommand)
+                    if (evt.commandName == ChiselUnityCommands.kSelectAll)
                     {
                         evt.Use();
                         return ClickState.SelectAll;
                     }
-                    if (evt.commandName == kSoftDeleteCommand)
+                    if (evt.commandName == ChiselUnityCommands.kSoftDelete)
                     {
                         evt.Use();
                         return ClickState.Delete;

@@ -88,6 +88,11 @@ namespace Chisel.Editors
             "The handles of the polygons of a brush being edited; those facing away are drawn fainter. Unity's Z Axis color unless it is set.",
             () => UnityEditor.Handles.zAxisColor);
 
+        // light where the window is dark, dark where it is light, so it shows on either without a color of its own
+        public static readonly ChiselColorSetting ShapeFill = Setting(kHandles, "2D Shape Fill",
+            "The area a 2D shape covers, in the 2D Shape window.",
+            () => UnityEditor.EditorGUIUtility.isProSkin ? new Color(1, 1, 1, 0.12f) : new Color(0, 0, 0, 0.12f));
+
         public static readonly ChiselColorSetting DecalHandles = Setting(kDecals, "Decal Handles",
             "A selected decal's box, outline and handles.", new Color(1.0f, 0.6f, 0.1f, 1.0f));
 
@@ -116,7 +121,7 @@ namespace Chisel.Editors
         {
             UnselectedOutline, PreSelectedOutline, SelectedOutline, SelectedHoverOutline, SubtractiveOutline, IntersectingOutline, LockedOutline,
             ProblemOutline, RemovedOutline,
-            Handles, Path, HoveredHandle, Measurements, Invalid,
+            Handles, Path, HoveredHandle, Measurements, Invalid, ShapeFill,
             BrushEditorEdges, BrushEditorPolygons,
             DecalHandles, TrimEdge,
             HotspotEdgeBorder, HotspotHiddenEdgeBorder, HotspotConnect, HotspotDisconnect,

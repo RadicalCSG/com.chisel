@@ -150,6 +150,7 @@ namespace Chisel.Core
         {
             shape ??= DefaultShape;
             shape.closed = true;
+            shape.Validate();
             return base.Validate();
         }
 
@@ -189,20 +190,19 @@ namespace Chisel.Core
         //
 
 
-        // Whether the outline goes straight on at a point of it: what goes round there is inside flat parts, not an edge.
-        // along is the way it goes there
-        static bool GoesStraightOn(NativeList<SegmentVertex> outline, float2 point, out float2 along)
+        // Whether an outline, its vertices from start to end, goes straight on at a point of it: what goes round there is
+        // inside flat parts, not an edge. along is the way it goes there
+        static bool GoesStraightOn(NativeList<SegmentVertex> vertices, int start, int end, float2 point, out float2 along)
         {
             along = float2.zero;
             const float kSamePoint = 1e-5f;
             const float kStraight  = 1e-4f;
-            var count = outline.Length;
-            for (int i = 0; i < count; i++)
+            for (int i = start; i < end; i++)
             {
-                if (math.distance(outline[i].position, point) > kSamePoint)
+                if (math.distance(vertices[i].position, point) > kSamePoint)
                     continue;
-                var before = math.normalizesafe(outline[i].position - outline[(i + count - 1) % count].position);
-                var after  = math.normalizesafe(outline[(i + 1) % count].position - outline[i].position);
+                var before = math.normalizesafe(vertices[i].position - vertices[i > start ? i - 1 : end - 1].position);
+                var after  = math.normalizesafe(vertices[i + 1 < end ? i + 1 : start].position - vertices[i].position);
                 along = after;
                 return math.dot(before, after) > 0 && math.abs(before.x * after.y - before.y * after.x) < kStraight;
             }
@@ -215,21 +215,21 @@ namespace Chisel.Core
                 DrawSegments(renderer);
         }
 
-        // The box it fills when it goes all the way round
+        // The box what it fills makes when it goes all the way round: an outline that only cuts adds nothing to it
         Bounds RoundBox()
         {
             using var shapeVertices = new NativeList<SegmentVertex>(Allocator.Temp);
+            using var shapeEnds     = new NativeList<int>(Allocator.Temp);
+            MinMaxAABB filled;
             using (var blob = ChiselCurve2DBlob.Convert(shape, Allocator.Temp))
-                blob.Value.AddPathVertices(settings.curveSegments, shapeVertices);
-            float radius = 0, low = float.PositiveInfinity, high = float.NegativeInfinity;
-            for (int i = 0; i < shapeVertices.Length; i++)
             {
-                var point = shapeVertices[i].position;
-                radius = math.max(radius, math.abs(point.x));
-                low    = math.min(low,  point.y);
-                high   = math.max(high, point.y);
+                blob.Value.AddPathVertices(settings.curveSegments, shapeVertices, shapeEnds);
+                filled = GetFilled(ref blob.Value, shapeVertices);
             }
-            return shapeVertices.Length == 0 ? default : new Bounds(new Vector3(0, (low + high) * 0.5f, 0), new Vector3(radius * 2, high - low, radius * 2));
+            if (filled.IsEmpty)
+                return default;
+            var radius = math.max(math.abs(filled.Min.x), math.abs(filled.Max.x));
+            return new Bounds(new Vector3(0, filled.GetCenter().y, 0), new Vector3(radius * 2, filled.GetSize().y, radius * 2));
         }
 
         // Its segments as they are built
@@ -238,25 +238,38 @@ namespace Chisel.Core
             var baseColor		= renderer.color;
             var normal			= Vector3.up;
 
-            // the outline as it is built, and the points of it that go round
+            // the outlines as they are built, and the points of them that go round
             using var shapeVertices = new NativeList<SegmentVertex>(Allocator.Temp);
+            using var shapeEnds     = new NativeList<int>(Allocator.Temp);
             using var ringPoints    = new NativeList<float2>(Allocator.Temp);
+            using var ringEnds      = new NativeList<int>(Allocator.Temp);
+            // for each of them whether it cuts (ShapeProgram.GetRoles)
+            using var cuts          = new NativeList<bool>(Allocator.Temp);
             using (var blob = ChiselCurve2DBlob.Convert(shape, Allocator.Temp))
             {
-                blob.Value.AddPathVertices(settings.curveSegments, shapeVertices);
-                blob.Value.AddCornerPoints(ringPoints);
+                blob.Value.AddPathVertices(settings.curveSegments, shapeVertices, shapeEnds);
+                blob.Value.AddCornerPoints(ringPoints, ringEnds);
+                using var copiesProgram = new NativeList<ShapeInstruction>(Allocator.Temp);
+                blob.Value.AddCopiesProgram(copiesProgram);
+                using var fills = new NativeArray<bool>(shapeEnds.Length, Allocator.Temp);
+                cuts.Resize(shapeEnds.Length, NativeArrayOptions.ClearMemory);
+                ShapeProgram.GetRoles(copiesProgram.AsArray(), fills, cuts.AsArray());
             }
-            // which way round the outline goes: its outside is on the right of the way it goes, or on the left
-            var area = 0.0f;
-            for (int v0 = shapeVertices.Length - 1, v1 = 0; v1 < shapeVertices.Length; v0 = v1, v1++)
-                area += shapeVertices[v0].position.x * shapeVertices[v1].position.y - shapeVertices[v1].position.x * shapeVertices[v0].position.y;
-            var outside = area < 0 ? -1.0f : 1.0f;
-            float3 Outward(float2 along) => new float3(along.y, -along.x, 0) * outside;
-
+            // for each outline whether the way its sides face is on the right (1) of the way it goes, or on the left (-1):
+            // away from what it fills, or into what it cuts out
+            using var facing = new NativeList<float>(shapeEnds.Length, Allocator.Temp);
             // where a ring is inside flat parts, the way those face at no angle; else zero
             using var ringOutward = new NativeList<float3>(ringPoints.Length, Allocator.Temp);
-            for (int p = 0; p < ringPoints.Length; p++)
-                ringOutward.Add(GoesStraightOn(shapeVertices, ringPoints[p], out var along) ? Outward(along) : float3.zero);
+            for (int o = 0, start = 0, p = 0; o < shapeEnds.Length; start = shapeEnds[o], o++)
+            {
+                var end  = shapeEnds[o];
+                var area = 0.0f;
+                for (int v0 = end - 1, v1 = start; v1 < end; v0 = v1, v1++)
+                    area += shapeVertices[v0].position.x * shapeVertices[v1].position.y - shapeVertices[v1].position.x * shapeVertices[v0].position.y;
+                facing.Add((area < 0) == cuts[o] ? 1.0f : -1.0f);
+                for (; p < ringEnds[o]; p++)
+                    ringOutward.Add(GoesStraightOn(shapeVertices, start, end, ringPoints[p], out var along) ? Outward(along, facing[o]) : float3.zero);
+            }
 
             var horzSegments			= settings.revolveSegments;
             var horzDegreePerSegment	= settings.totalAngle / horzSegments;
@@ -293,15 +306,18 @@ namespace Chisel.Core
             {
                 var rotation = quaternion.AxisAngle(normal, math.radians((h * horzDegreePerSegment) + horzOffset));
                 var isEnd    = !isClosed && (h == 0 || h == horzSegments);
-                for (int v0 = shapeVertices.Length - 1, v1 = 0; v1 < shapeVertices.Length; v0=v1, v1++)
+                for (int v1 = 0, outline = 0, start = 0; v1 < shapeVertices.Length; v1++)
                 {
+                    if (v1 == shapeEnds[outline])
+                        start = shapeEnds[outline++];
+                    var v0      = v1 > start ? v1 - 1 : shapeEnds[outline] - 1;
                     var point0	= shapeVertices[v0].position;
                     var point1	= shapeVertices[v1].position;
                     var vertexA	= math.mul(rotation, new float3(point0.x, point0.y, 0));
                     var vertexB	= math.mul(rotation, new float3(point1.x, point1.y, 0));
                     renderer.color = isEnd ? edgeColor : segmentColor;
                     if (!isEnd && point0.y == point1.y)
-                        renderer.RenderFlatLine(vertexA, vertexB, Outward(point1 - point0));
+                        renderer.RenderFlatLine(vertexA, vertexB, Outward(point1 - point0, facing[outline]));
                     else
                         renderer.RenderLine(vertexA, vertexB);
                 }
@@ -309,10 +325,40 @@ namespace Chisel.Core
             renderer.color = baseColor;
         }
 
-        // a copy, scaled sideways from the axis it turns around and up from a height
-        static Curve2D Scaled(Curve2D shape, Vector2 scale, float fromHeight)
+        // the way a side that goes along faces
+        static float3 Outward(float2 along, float facing) => new float3(along.y, -along.x, 0) * facing;
+
+        // What the shape fills, empty when that is nothing. One outline fills all it goes round, of several a part can
+        // be cut out
+        MinMaxAABB GetFilled(ref ChiselCurve2DBlob curve, NativeList<SegmentVertex> outline)
         {
-            var scaled = new Curve2D(shape);
+            var filled = MinMaxAABB.Empty;
+            if (curve.outlineEnds.Length <= 1)
+            {
+                for (int i = 0; i < outline.Length; i++)
+                    filled.Encapsulate(new float3(outline[i].position, 0));
+                return filled;
+            }
+            if (!curve.ConvexPartition(settings.curveSegments, out var corners, out var ends, Allocator.Temp))
+                return filled;
+            for (int i = 0; i < corners.Length; i++)
+                filled.Encapsulate(new float3(corners[i].position, 0));
+            corners.Dispose();
+            ends.Dispose();
+            return filled;
+        }
+
+        // A copy, scaled sideways from the axis it turns around and up from its bottom, which stays where it is. Up from the
+        // line in the middle when an outline is mirrored across that: its mirror image only fits it there
+        internal static Curve2D Scaled(Curve2D shape, Vector2 scale, float bottom)
+        {
+            var scaled     = new Curve2D(shape);
+            var fromHeight = bottom;
+            for (int o = 0; o < shape.OutlineCount; o++)
+            {
+                if ((shape.GetSymmetry(o) & ShapeSymmetry.Vertical) != 0)
+                    fromHeight = 0;
+            }
             for (int i = 0; i < scaled.controlPoints.Length; i++)
             {
                 ref var point  = ref scaled.controlPoints[i];
@@ -335,11 +381,11 @@ namespace Chisel.Core
                 handles.DrawLine(normal * 10, normal * -10, dashSize: 4.0f);
             }
 
-            // a typed size scales its shape that way, its bottom staying where it is
+            // a typed size scales its shape that way
             var sizeBefore = box.size;
             var bottom     = box.min.y;
-            if (handles.DoRoundMeasurements(ref box))
-                shape = Scaled(shape, new Vector2(box.size.x / sizeBefore.x, sizeBefore.y > 0 ? box.size.y / sizeBefore.y : 1), bottom);
+            if (sizeBefore.x > 0 && handles.shapeHandles.DoRoundMeasurements(ref box))
+                handles.DoShapeChange(ref shape, Scaled(shape, new Vector2(box.size.x / sizeBefore.x, sizeBefore.y > 0 ? box.size.y / sizeBefore.y : 1), bottom), "Typed a length");
         }
         #endregion
     }

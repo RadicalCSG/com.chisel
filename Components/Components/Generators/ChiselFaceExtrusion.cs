@@ -69,7 +69,34 @@ namespace Chisel.Components
             // the same way round whichever way the outline goes
             if (twiceArea < 0)
                 System.Array.Reverse(points);
+            return Extrude(after, new Curve2D(points), frame, height, material, operation);
+        }
 
+        /// <summary>
+        /// A 2D shape in the XY plane of a surface's frame, whose Z goes into the surface, made into an extruded shape as
+        /// <see cref="ExtrudeOutline"/> makes one of an outline, with its curves cut into curveSegments. Null for a shape of
+        /// fewer than three points.
+        /// </summary>
+        public static ChiselExtrudedShapeComponent ExtrudeShape(Transform after, Curve2D shape, Matrix4x4 surfaceFrame, float height, Material material = null,
+                                                                CSGOperationType? operation = null, int curveSegments = ChiselPolygonDecalComponent.kDefaultCurveSegments)
+        {
+            if (after == null || shape?.controlPoints == null || shape.controlPoints.Length < 3)
+                return null;
+            // the extruded shape has its shape's X and Y along its X and Z, its Y out of the surface, and no scale
+            var frame = Matrix4x4.TRS(surfaceFrame.GetColumn(3), Quaternion.LookRotation(surfaceFrame.GetColumn(1), -surfaceFrame.GetColumn(2)), Vector3.one);
+            var turn  = Matrix4x4.Rotate(Quaternion.LookRotation(Vector3.down, Vector3.forward));
+            var inFrame  = turn.inverse * frame.inverse * surfaceFrame;
+            var extruded = Extrude(after, shape.Transformed(inFrame), frame, height, material, operation);
+            if (extruded == null)
+                return null;
+            extruded.definition.settings.curveSegments = curveSegments;
+            extruded.OnValidate();
+            extruded.ClearHashes();
+            return extruded;
+        }
+
+        static ChiselExtrudedShapeComponent Extrude(Transform after, Curve2D shape, Matrix4x4 frame, float height, Material material, CSGOperationType? operation)
+        {
             var parent   = after.parent;
             var extruded = ChiselComponentFactory.Create(typeof(ChiselExtrudedShapeComponent), ChiselExtrudedShapeComponent.kNodeTypeName,
                                                          parent, frame) as ChiselExtrudedShapeComponent;
@@ -80,7 +107,7 @@ namespace Chisel.Components
             extruded.definition.Reset();
             extruded.SurfaceDefinition?.Reset();
             extruded.definition.path  = new ChiselPath(ChiselPath.Default);
-            extruded.definition.shape = new Curve2D(points);
+            extruded.definition.shape = shape;
             SetHeight(extruded, height, operation);
             if (material != null && extruded.SurfaceDefinition?.surfaces != null)
             {
