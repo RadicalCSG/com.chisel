@@ -38,7 +38,7 @@ namespace Chisel.Editors
                 previewUtility = null;
             }
             Clear();
-            s_Requests.Clear();
+            s_NeedsRepaint = false;
         }
 
         public static void Clear()
@@ -63,30 +63,45 @@ namespace Chisel.Editors
         class Styles { public readonly GUIStyle background = new GUIStyle("CurveEditorBackground"); };
         static Styles s_Styles;
 
-        class PreviewRequest
+        // What a preview shows: surfaces that show the same share its texture, others have their own
+        readonly struct PreviewKey : System.IEquatable<PreviewKey>
         {
-            public Material material;
-            public Vector3  direction;
-            public Vector3  size;
+            readonly EntityId material;
+            readonly Vector3  direction;
+            readonly Vector2  size;
+
+            public PreviewKey(Material material, Vector3 direction, Vector2 size)
+            {
+                this.material  = material.GetEntityId();
+                this.direction = direction;
+                this.size      = size;
+            }
+
+            public bool Equals(PreviewKey other) => material.Equals(other.material) && direction.Equals(other.direction) && size.Equals(other.size);
+            public override bool Equals(object other) => other is PreviewKey key && Equals(key);
+            public override int GetHashCode() => System.HashCode.Combine(material, direction, size);
         }
 
         struct Preview
         {
             public Texture2D texture;
-            public Vector3   direction;
-            public Vector2   size;
             public int       material;  // what the material was like, its parents' values included
             public uint      imports;   // and what it uses: any import can change its textures or shader
+            public uint      lastUsed;
 
-            public bool IsOf(Material shown, Vector3 shownDirection, Vector2 shownSize)
+            public bool IsOf(Material shown)
             {
-                return texture && direction == shownDirection && size == shownSize &&
-                       material == ChiselMaterialThumbnail.VersionOf(shown) && imports == AssetDatabase.GlobalArtifactDependencyVersion;
+                return texture && material == ChiselMaterialThumbnail.VersionOf(shown) && imports == AssetDatabase.GlobalArtifactDependencyVersion;
             }
         }
 
-        readonly static Dictionary<Material, Preview>    s_MaterialTextures   = new Dictionary<Material, Preview>();
-        readonly static List<PreviewRequest>             s_Requests           = new List<PreviewRequest>();
+        // Turning a preview renders one for every step: the ones used longest ago make room
+        internal const int kMostPreviews = 64;
+        internal static int PreviewCount => s_MaterialTextures.Count;
+
+        readonly static Dictionary<PreviewKey, Preview> s_MaterialTextures = new();
+        static uint s_UseCount;
+        static bool s_NeedsRepaint;
 
 
         static readonly Mesh[] s_Meshes = new Mesh[kMeshNames.Length];
@@ -138,68 +153,76 @@ namespace Chisel.Editors
             return previewUtility.EndStaticPreview();
         }
 
-        // Returns the material's last preview, rendered again on a repaint when its direction, its size or the material
-        // changed; until then the old one is shown, so dragging the preview around keeps it on screen
+        // Returns the material's preview from this direction and of this size, rendered on a repaint when there is none yet
+        // or the material changed
         public static Texture2D GetPreviewTexture(Rect region, Vector3 direction, Material material)
         {
             if (!material)
                 return null;
 
-            s_MaterialTextures.TryGetValue(material, out var preview);
-            if (preview.IsOf(material, direction, region.size))
-                return preview.texture;
-
-            if (Event.current != null && Event.current.type == EventType.Repaint)
+            var key = new PreviewKey(material, direction, region.size);
+            if (s_MaterialTextures.TryGetValue(key, out var preview) && preview.IsOf(material))
             {
-                Render(material, direction, region.size);
-                s_MaterialTextures.TryGetValue(material, out preview);
+                preview.lastUsed = ++s_UseCount;
+                s_MaterialTextures[key] = preview;
                 return preview.texture;
             }
 
-            s_Requests.Add(new PreviewRequest() { direction = direction, size = region.size, material = material });
+            if (Event.current != null && Event.current.type == EventType.Repaint)
+                return Render(key, material, direction, region.size);
+
+            s_NeedsRepaint = true;
             return preview.texture;
         }
 
-        static void Render(Material material, Vector3 direction, Vector2 size)
+        static Texture2D Render(in PreviewKey key, Material material, Vector3 direction, Vector2 size)
         {
             Init();
             var texture = GetPreviewTexture(previewUtility, direction, new Rect(Vector2.zero, size), material) as Texture2D;
             if (!texture)
-                return;
-            if (s_MaterialTextures.TryGetValue(material, out var old) && old.texture)
-                UnityEngine.Object.DestroyImmediate(old.texture);
-            s_MaterialTextures[material] = new Preview
+                return null;
+            Remove(key);
+            if (s_MaterialTextures.Count >= kMostPreviews)
+                RemoveLeastRecentlyUsed();
+            s_MaterialTextures[key] = new Preview
             {
                 texture   = texture,
-                direction = direction,
-                size      = size,
                 material  = ChiselMaterialThumbnail.VersionOf(material),
-                imports   = AssetDatabase.GlobalArtifactDependencyVersion
+                imports   = AssetDatabase.GlobalArtifactDependencyVersion,
+                lastUsed  = ++s_UseCount
             };
+            return texture;
         }
 
+        static void RemoveLeastRecentlyUsed()
+        {
+            PreviewKey oldest = default;
+            uint longestAgo = 0;
+            foreach (var pair in s_MaterialTextures)
+            {
+                // unsigned, so it holds when the count wraps
+                var ago = unchecked(s_UseCount - pair.Value.lastUsed);
+                if (ago < longestAgo)
+                    continue;
+                longestAgo = ago;
+                oldest = pair.Key;
+            }
+            Remove(oldest);
+        }
+
+        static void Remove(in PreviewKey key)
+        {
+            if (s_MaterialTextures.Remove(key, out var preview) && preview.texture)
+                UnityEngine.Object.DestroyImmediate(preview.texture);
+        }
+
+        // Whether a preview is still to be rendered, which the next repaint does
         public static bool Update()
         {
-            Init();
-
-            bool needRepaint = s_Requests.Count > 0;
+            var needsRepaint = s_NeedsRepaint;
             if (Event.current.type == EventType.Repaint)
-            { 
-                // the newest request for a material wins
-                for (int i = s_Requests.Count - 1; i >= 0; i--)
-                {
-                    var request  = s_Requests[i];
-                    var material = request.material;
-                    if (material)
-                    {
-                        s_MaterialTextures.TryGetValue(material, out var preview);
-                        if (!preview.IsOf(material, request.direction, request.size))
-                            Render(material, request.direction, request.size);
-                    }
-                }
-                s_Requests.Clear();
-            }
-            return needRepaint;
+                s_NeedsRepaint = false;
+            return needsRepaint;
         }
     }
 }

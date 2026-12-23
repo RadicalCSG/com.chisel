@@ -100,7 +100,6 @@ namespace Chisel.Editors
         }
 
         static readonly System.Text.RegularExpressions.Regex kDescriptionIndex = new(@"data\[(\d+)\]\.[^.\[]+$");
-        static readonly System.Collections.Generic.List<SurfaceReference> s_Surfaces = new();
 
         // The surfaces connected to the edited one take its hotspot settings (ChiselHotspotGroupEdit)
         static void SpreadToConnected(SerializedProperty property)
@@ -116,13 +115,14 @@ namespace Chisel.Editors
             if (!match.Success)
                 return edited;
             var descriptionIndex = int.Parse(match.Groups[1].Value);
+            var surfaces = new System.Collections.Generic.List<SurfaceReference>();
             foreach (var target in property.serializedObject.targetObjects)
             {
-                s_Surfaces.Clear();
+                surfaces.Clear();
                 if (target is Chisel.Components.ChiselGeneratorComponent generator &&
-                    ChiselSurfaceSelectionManager.GetAllSurfaceReferences(generator, s_Surfaces))
+                    ChiselSurfaceSelectionManager.GetAllSurfaceReferences(generator, surfaces))
                 {
-                    foreach (var surface in s_Surfaces)
+                    foreach (var surface in surfaces)
                     {
                         if (surface.descriptionIndex == descriptionIndex)
                             edited.Add(surface);
