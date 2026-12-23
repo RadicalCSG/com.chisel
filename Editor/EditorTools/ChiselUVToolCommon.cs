@@ -180,6 +180,10 @@ namespace Chisel.Editors
 			return MaterialPropHeightOf(1);
 		}
 
+		// The same with the flags one to a row, which fits every width. The inspector's block always is this high: a height
+		// that follows the width goes back and forth with the inspector's scrollbar, which takes some of that width.
+		internal static float FixedMaterialPropHeight => MaterialPropHeightOf(1);
+
 		// The least width ShowMaterialProp takes the least height in, with its preview
 		internal static float WidthForShortestMaterialProp
 		{
@@ -197,6 +201,15 @@ namespace Chisel.Editors
 			var rect = new Rect(position.x, position.y + lineHeight, position.width, position.height - 2 * lineHeight);
 			if (position.width > kMinPreviewWidth)
 				rect.xMin += position.height + kSpacing;
+			return rect;
+		}
+
+		// one line under the material, where the flags would be
+		internal static Rect AddMetadataRect(Rect position)
+		{
+			var rect = FlagsRect(position);
+			rect.y     += kSpacing;
+			rect.height = EditorGUIUtility.singleLineHeight;
 			return rect;
 		}
 
@@ -286,10 +299,20 @@ namespace Chisel.Editors
 			}
 		}
 
-        readonly static GUIContent kAddMaterialMetadataContent = new ("Add Chisel metadata to Material");
+        internal readonly static GUIContent kAddMaterialMetadataContent = new("Add Chisel Metadata", "Add Chisel metadata to this material: whether its surfaces are visible, collide and cast or receive shadows, and which physics material they have");
 
+        // Every selected object's material on this surface gets metadata when it has none
+        internal static void AddMaterialMetadata(SerializedProperty renderMaterialProp)
+        {
+            foreach (var material in IterateOverPropertyUnityObjects<Material>(renderMaterialProp))
+            {
+                if (material == null ||
+                    material.HasMetadataOfType<ChiselSurfaceMetadata>())
+                    continue;
 
-        readonly static List<UnityEngine.Object> s_AllChiselSurfaces = new();
+                material.AddMetadataOfType<ChiselSurfaceMetadata>();
+            }
+        }
 
 		// surface: the one whose tile is shown instead of the material, when it is drawn with a hotspot tile
 		public static void ShowMaterialProp(Rect position, SerializedProperty chiselMaterialProp, SurfaceReference surface = null)
@@ -334,11 +357,11 @@ namespace Chisel.Editors
                     }
 				} else
                 { 
-				    s_AllChiselSurfaces.Clear();
-                    GetAllUnityObjects(metadataProp, s_AllChiselSurfaces);
-                    if (s_AllChiselSurfaces.Count > 0)
+                    var allMetadata = new List<UnityEngine.Object>();
+                    GetAllUnityObjects(metadataProp, allMetadata);
+                    if (allMetadata.Count > 0)
 				    {
-					    var serializedObject = new SerializedObject(s_AllChiselSurfaces.ToArray());
+					    var serializedObject = new SerializedObject(allMetadata.ToArray());
                         serializedObject.UpdateIfRequiredOrScript();
                         surfaceDestinationFlagsProp = serializedObject.FindProperty(ChiselSurfaceMetadata.kDestinationFlagsFieldName);
                         physicsMaterialProp = serializedObject.FindProperty(ChiselSurfaceMetadata.kPhysicsMaterialFieldName);
@@ -372,17 +395,8 @@ namespace Chisel.Editors
                     {
                         if (renderMaterialProp.objectReferenceValue != null)
                         {
-                            if (GUI.Button(surfacePropRect, kAddMaterialMetadataContent))
-                            {
-                                foreach (var material in IterateOverPropertyUnityObjects<Material>(renderMaterialProp))
-                                {
-                                    if (material != null &&
-                                        material.HasMetadataOfType<ChiselSurfaceMetadata>())
-                                        continue;
-
-                                    material.AddMetadataOfType<ChiselSurfaceMetadata>();
-                                }
-                            }
+                            if (GUI.Button(AddMetadataRect(position), kAddMaterialMetadataContent))
+                                AddMaterialMetadata(renderMaterialProp);
                         }
                     }
                 }
@@ -401,15 +415,27 @@ namespace Chisel.Editors
 				if (hasTile)
 					OnTilePreviewGUI(materialPreviewRect, s_Styles.background, material, tile);
 				else
-					OnPreviewGUI(materialPreviewRect, s_Styles.background, material);
+					OnPreviewGUI(materialPreviewRect, s_Styles.background, material, PreviewDirectionKey(chiselMaterialProp));
 			}
 		}
 
-		static Vector2 s_PreviewDir = new(-120, 20);
+		static readonly Vector2 kDefaultPreviewDirection = new(-120, 20);
 
-		public static Vector2 Drag2D(Vector2 scrollPosition, Rect position)
+		// Which way a surface's preview is turned is remembered for that surface, in the inspector and in the overlay apart
+		internal static string PreviewDirectionKey(SerializedProperty chiselMaterialProp)
 		{
-			int id = GUIUtility.GetControlID(kSliderHash, FocusType.Passive);
+			var target = chiselMaterialProp.serializedObject.targetObject;
+			// the overlay makes its objects again for every selection: the surface they are of stays
+			if (target is ChiselSelectedSurface selected && selected.SurfaceReference != null)
+				return $"Chisel.PreviewDirection.Overlay.{selected.SurfaceReference.node.GetEntityId()}.{selected.SurfaceReference.descriptionIndex}";
+			return $"Chisel.PreviewDirection.{target.GetEntityId()}.{chiselMaterialProp.propertyPath}";
+		}
+
+		internal static Vector2 GetPreviewDirection(string key) => SessionState.GetVector3(key, kDefaultPreviewDirection);
+		internal static void SetPreviewDirection(string key, Vector2 direction) => SessionState.SetVector3(key, direction);
+
+		static Vector2 Drag2D(int id, Vector2 scrollPosition, Rect position)
+		{
 			Event evt = Event.current;
 			switch (evt.GetTypeForControl(id))
 			{
@@ -447,7 +473,7 @@ namespace Chisel.Editors
 		// A hotspot tile, whole and as large as fits, over the preview's background; clicked as the material's preview is
 		static void OnTilePreviewGUI(Rect region, GUIStyle background, Material material, in ChiselHotspotGroupEdit.DrawnTile tile)
 		{
-			PreviewClicks(region, material, hasShape: false);
+			PreviewClicks(GUIUtility.GetControlID(kSliderHash, FocusType.Passive), region, material, hasShape: false);
 			if (Event.current.type != EventType.Repaint)
 				return;
 			background.Draw(region, false, false, false, false);
@@ -475,11 +501,21 @@ namespace Chisel.Editors
 			}
 		}
 
+		// Where the mouse went down on a preview, kept with its control until the button is let go
+		sealed class PreviewPress { public Vector2? position; }
+
 		// Clicked as the material's field is: once shows the material, twice opens it; a right click picks the preview's
 		// shape, when it has one
-		static bool PreviewClicks(Rect region, Material material, bool hasShape = true)
+		static bool PreviewClicks(int id, Rect region, Material material, bool hasShape = true)
 		{
 			var evt = Event.current;
+			Vector2? pressed = null;
+			if (evt.type == EventType.MouseUp)
+			{
+				var press = (PreviewPress)GUIUtility.GetStateObject(typeof(PreviewPress), id);
+				pressed = press.position;
+				press.position = null;
+			}
 			if (!region.Contains(evt.mousePosition))
 				return false;
 			if (evt.type == EventType.MouseDown && evt.button == 0 && evt.clickCount == 2 && material)
@@ -489,12 +525,10 @@ namespace Chisel.Editors
 				GUIUtility.ExitGUI();
 			}
 			if (evt.type == EventType.MouseDown && evt.button == 0 && evt.clickCount == 1)
-				s_PreviewClick = evt.mousePosition;
-			if (evt.type == EventType.MouseUp && evt.button == 0 && s_PreviewClick.HasValue &&
-				(evt.mousePosition - s_PreviewClick.Value).sqrMagnitude < 9 && material)
+				((PreviewPress)GUIUtility.GetStateObject(typeof(PreviewPress), id)).position = evt.mousePosition;
+			if (evt.type == EventType.MouseUp && evt.button == 0 && pressed.HasValue &&
+				(evt.mousePosition - pressed.Value).sqrMagnitude < 9 && material)
 				ChiselMaterialPing.Show(material);
-			if (evt.type == EventType.MouseUp)
-				s_PreviewClick = null;
 			if (hasShape && evt.type == EventType.ContextClick)
 			{
 				var menu = new GenericMenu();
@@ -510,16 +544,16 @@ namespace Chisel.Editors
 			return false;
 		}
 
-		static Vector2? s_PreviewClick;
-
-		public static bool OnPreviewGUI(Rect region, GUIStyle background, Material material)
+		static bool OnPreviewGUI(Rect region, GUIStyle background, Material material, string directionKey)
 		{
-			PreviewClicks(region, material);
-			var newPreviewDir = Drag2D(s_PreviewDir, region);
-			if (newPreviewDir != s_PreviewDir)
-				s_PreviewDir = newPreviewDir;
+			var id = GUIUtility.GetControlID(kSliderHash, FocusType.Passive);
+			PreviewClicks(id, region, material);
+			var direction = GetPreviewDirection(directionKey);
+			var dragged   = Drag2D(id, direction, region);
+			if (dragged != direction)
+				SetPreviewDirection(directionKey, dragged);
 
-			var texture = PreviewTextureManager.GetPreviewTexture(region, s_PreviewDir, material);
+			var texture = PreviewTextureManager.GetPreviewTexture(region, dragged, material);
 			if (!texture)
 			{
 				if (Event.current.type == EventType.Repaint)

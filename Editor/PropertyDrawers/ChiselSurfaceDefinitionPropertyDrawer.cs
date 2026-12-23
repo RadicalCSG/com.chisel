@@ -13,7 +13,6 @@ namespace Chisel.Editors
     {
 		private readonly static GUIContent  kSurfacesContent        = new("Surfaces");
 		private const string                kSurfacePropertyName    = "Surface {0}";
-        private static GUIContent           s_SurfacePropertyContent = new();
 
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
@@ -54,9 +53,9 @@ namespace Chisel.Editors
                                 if (generator && !generator.IsSurfaceUsed(i))
                                     continue;
                                 var name = generator ? generator.GetSurfaceName(i) : null;
-                                s_SurfacePropertyContent.text = name ?? string.Format(kSurfacePropertyName, (i + 1));
+                                var surfaceContent = new GUIContent(name ?? string.Format(kSurfacePropertyName, (i + 1)));
                                 elementProperty = surfacesProp.GetArrayElementAtIndex(i);
-                                EditorGUILayout.PropertyField(elementProperty, s_SurfacePropertyContent, true);
+                                EditorGUILayout.PropertyField(elementProperty, surfaceContent, true);
                                 if (Event.current.type == EventType.Repaint)
                                 {
                                     // its name is on the first line of it

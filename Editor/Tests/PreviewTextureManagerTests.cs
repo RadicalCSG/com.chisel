@@ -25,11 +25,13 @@ namespace Chisel.Editors.Tests
             PreviewTextureManager.CleanUp();
         }
 
-        static Texture2D Paint(Material shown)
+        static Texture2D Paint(Material shown) => Paint(shown, kRegion, Vector3.zero);
+
+        static Texture2D Paint(Material shown, Rect region, Vector3 direction)
         {
             Texture2D texture = null;
             GUIEventWindow.Run(new Event { type = EventType.Repaint },
-                               () => texture = PreviewTextureManager.GetPreviewTexture(kRegion, Vector3.zero, shown));
+                               () => texture = PreviewTextureManager.GetPreviewTexture(region, direction, shown));
             return texture;
         }
 
@@ -79,6 +81,37 @@ namespace Chisel.Editors.Tests
             var texture = Paint(material);
             Assert.That(texture, Is.Not.Null);
             Assert.That(Paint(material), Is.SameAs(texture));
+        }
+
+        // Two surfaces with one material, turned differently or shown at another size, don't take each other's preview
+        [Test]
+        public void PreviewsOfOneMaterial_KeepTheirOwnTexture()
+        {
+            var first  = Paint(material);
+            var turned = Paint(material, kRegion, new Vector3(30, 0, 0));
+            var larger = Paint(material, new Rect(0, 0, 96, 96), Vector3.zero);
+            Assert.That(first && turned && larger, Is.True, "none of them destroyed");
+            Assert.That(Paint(material), Is.SameAs(first));
+            Assert.That(Paint(material, kRegion, new Vector3(30, 0, 0)), Is.SameAs(turned));
+        }
+
+        // Turning a preview makes a texture for every step: the ones used longest ago are destroyed
+        [Test]
+        public void TurningAPreview_KeepsALimitedNumberOfTextures()
+        {
+            var region   = new Rect(0, 0, 8, 8);
+            var textures = new System.Collections.Generic.List<Texture2D>();
+            GUIEventWindow.Run(new Event { type = EventType.Repaint }, () =>
+            {
+                for (int i = 0; i < PreviewTextureManager.kMostPreviews + 10; i++)
+                {
+                    textures.Add(PreviewTextureManager.GetPreviewTexture(region, new Vector3(i, 0, 0), material));
+                    PreviewTextureManager.GetPreviewTexture(region, Vector3.zero, material);
+                }
+            });
+            Assert.That(PreviewTextureManager.PreviewCount, Is.EqualTo(PreviewTextureManager.kMostPreviews));
+            Assert.That(textures.FindAll(texture => texture).Count, Is.EqualTo(PreviewTextureManager.kMostPreviews), "the others are destroyed");
+            Assert.That(textures[0] && textures[^1], Is.True, "the ones in use are kept");
         }
     }
 }

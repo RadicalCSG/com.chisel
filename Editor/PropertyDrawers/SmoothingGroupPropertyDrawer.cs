@@ -22,7 +22,6 @@ namespace Chisel.Editors
         }
         internal static GUIContent BitContent(int i) => kBits[i];
 
-        readonly static GUIContent s_TooltipContent = new(string.Empty);
         const float kSpacing = 2.0f;
 
         public static float GetDefaultHeight(string propertyPath, bool hasLabel)
@@ -54,10 +53,9 @@ namespace Chisel.Editors
                 // a foldout doesn't show its label's tooltip; a label without text over it does
                 if (!string.IsNullOrEmpty(label.tooltip))
                 {
-                    s_TooltipContent.tooltip = label.tooltip;
                     var labelPosition = foldOutPosition;
                     labelPosition.width = EditorGUIUtility.labelWidth;
-                    GUI.Label(labelPosition, s_TooltipContent);
+                    GUI.Label(labelPosition, new GUIContent(string.Empty, label.tooltip));
                 }
                 if (EditorGUI.EndChangeCheck())
                     SessionState.SetBool(property.propertyPath, visible);

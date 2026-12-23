@@ -18,17 +18,6 @@ namespace Chisel.Editors
         public override bool CanCacheInspectorGUI(SerializedProperty property) { return true; }
 #endif
 
-		// How high the material block is with a field this wide: its flags go one to a row when they don't fit two
-		internal static float HeightFor(float fieldWidth)
-		{
-			return ChiselUVToolCommon.MaterialPropHeight(fieldWidth);
-		}
-
-		// the field's width is only known when it's drawn, so the last one is used; before that, the view's less the label
-		// and margins
-		float lastFieldWidth;
-		float FieldWidth => lastFieldWidth > 0 ? lastFieldWidth : EditorGUIUtility.currentViewWidth - EditorGUIUtility.labelWidth - 24;
-
 		// The first surface with this material, when the material has a hotspot layout: its tile is shown
 		static SurfaceReference FirstHotspotSurface(SerializedProperty chiselMaterialProp)
 		{
@@ -41,7 +30,7 @@ namespace Chisel.Editors
 
 		public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
 		{
-			return HeightFor(FieldWidth);
+			return ChiselUVToolCommon.FixedMaterialPropHeight;
 		}
 
 		public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
@@ -63,14 +52,6 @@ namespace Chisel.Editors
 				{
 					var materialLabelID = EditorGUIUtility.GetControlID(kBrushMaterialEditorHashCode, FocusType.Keyboard, materialPrefixRect);
 					Rect propRect = EditorGUI.PrefixLabel(materialPrefixRect, materialLabelID, !hasLabel ? GUIContent.none : kRenderMaterialContents);
-					if (Event.current.type == EventType.Repaint && propRect.width > 1 && !Mathf.Approximately(propRect.width, lastFieldWidth))
-					{
-						var neededBefore = HeightFor(FieldWidth);
-						lastFieldWidth = propRect.width;
-						if (!Mathf.Approximately(HeightFor(lastFieldWidth), neededBefore))
-							UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
-					}
-
 					propRect.height = previewSize;
 					ChiselUVToolCommon.ShowMaterialProp(propRect, chiselMaterialProp, FirstHotspotSurface(chiselMaterialProp));
 				}
