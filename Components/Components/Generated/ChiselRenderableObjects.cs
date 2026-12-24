@@ -77,7 +77,7 @@ namespace Chisel.Components
         [System.NonSerialized] public bool selectionMeshDirty = true;
         [System.NonSerialized] public bool partialMeshDirty = true;
         [System.NonSerialized] int  partialMeshVisibilityVersion = -1;
-        [System.NonSerialized] bool partialMeshShown;
+        [System.NonSerialized] bool partialMeshMade;
         // every brush of the mesh is visible: the scene view draws the mesh itself, not a partial copy of it
         [System.NonSerialized] bool partialIsShared;
         public Mesh DrawnMesh => partialIsShared ? sharedMesh : partialMesh;
@@ -1081,33 +1081,27 @@ namespace Chisel.Components
         internal static int VisibilityMeshUpdates { get; private set; }
 
         // the copy without the hidden brushes is what UpdateVisibilityMesh would make of it
-        internal bool VisibilityMeshIsCurrent(in BrushVisibilityLookup visibilityLookup, bool showMesh)
+        internal bool VisibilityMeshIsCurrent(in BrushVisibilityLookup visibilityLookup)
         {
             return !partialMeshDirty &&
-                   partialMeshShown == showMesh &&
+                   partialMeshMade &&
                    partialMeshVisibilityVersion == visibilityLookup.Version;
         }
 
-        internal void UpdateVisibilityMesh(BrushVisibilityLookup visibilityLookup, bool showMesh)
+        internal void UpdateVisibilityMesh(BrushVisibilityLookup visibilityLookup)
         {
             VisibilityMeshUpdates++;
             EnsureMeshesAllocated();
-            if (VisibilityMeshIsCurrent(in visibilityLookup, showMesh))
+            if (VisibilityMeshIsCurrent(in visibilityLookup))
                 return;
             partialMeshDirty             = false;
-            partialMeshShown             = showMesh;
+            partialMeshMade              = true;
             partialMeshVisibilityVersion = visibilityLookup.Version;
 
             var srcMesh = sharedMesh;
             var dstMesh = partialMesh;
 
             partialIsShared = false;
-            if (!showMesh)
-            {
-                dstMesh.Clear(keepVertexLayout: true);
-                return;
-            }
-
             if (AllBrushesVisible(visibilityLookup))
             {
                 partialIsShared = true;
@@ -1482,18 +1476,16 @@ namespace Chisel.Components
 
 			if (model.VisibilityState != VisibilityState.Mixed)
 			{
-				if ((drawModeFlags & DrawModeFlags.HideRenderables) == DrawModeFlags.None)
-					RenderChiselRenderObjects(model.generated.renderables, model.materialPropertyBlock, matrix, layer, camera, lightmapStatic);
+				RenderChiselRenderObjects(model.generated.renderables, model.materialPropertyBlock, matrix, layer, camera, lightmapStatic);
 
-				if ((drawModeFlags & ~DrawModeFlags.HideRenderables) != DrawModeFlags.None)
+				if (drawModeFlags != DrawModeFlags.None)
 					RenderChiselRenderObjects(model.generated.debugVisualizationRenderables, model.materialPropertyBlock, matrix, layer, camera, false);
 				return;
 			}
 
-			if ((drawModeFlags & DrawModeFlags.HideRenderables) == DrawModeFlags.None)
-				RenderChiselRenderPartialObjects(model.generated.renderables, model.materialPropertyBlock, matrix, layer, camera, lightmapStatic);
+			RenderChiselRenderPartialObjects(model.generated.renderables, model.materialPropertyBlock, matrix, layer, camera, lightmapStatic);
 
-			if ((drawModeFlags & ~DrawModeFlags.HideRenderables) != DrawModeFlags.None)
+			if (drawModeFlags != DrawModeFlags.None)
 				RenderChiselRenderPartialObjects(model.generated.debugVisualizationRenderables, model.materialPropertyBlock, matrix, layer, camera, false);
 		}
 #endif

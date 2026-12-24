@@ -2064,7 +2064,7 @@ namespace Chisel.Editors
                 {
                     case Tool.Rotate: if (HandleVertexRotation()) return true; break;
                     case Tool.Scale:  if (HandleVertexScale())    return true; break;
-                    // the move gizmo as the Chisel Global toggle says, out of the way of the outline's own handles
+                    // the move gizmo as the Chisel View Options toggle says, out of the way of the outline's own handles
                     default:
                     {
                         if (ChiselEditorSettings.ShowMoveGizmo && !IsOwnHandleHeld(GUIUtility.hotControl) &&

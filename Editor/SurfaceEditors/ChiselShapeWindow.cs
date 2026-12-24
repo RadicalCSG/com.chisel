@@ -23,7 +23,7 @@ namespace Chisel.Editors
         const int   kFillSegments  = 16;
         static readonly int   kSelectHash = "ChiselShapeWindowSelect".GetHashCode();
 
-        internal enum Tool { Select, Move, Rotate, Scale, Rect, Draw }
+        internal enum Tool { Move, Rotate, Scale, Rect, Draw }
 
         // the generator whose own shape it is, or the shared shape
         [SerializeField] Object  edited;
@@ -112,7 +112,7 @@ namespace Chisel.Editors
         }
 
         const string kLockName = "Lock";
-        const string kLockText = "keep this shape when something else is selected";
+        const string kLockText = "keep this shape open when the selection changes";
         static readonly GUIContent kLockContent = new();
 
         // called by Unity for a window's tab, where the Inspector has its lock too
@@ -154,7 +154,9 @@ namespace Chisel.Editors
         internal Curve2DSelection SelectedPoints => selection;
         internal Tool             CurrentTool    => tool;
 
-        internal Curve2D Shape => (edited as IChiselHasShape)?.Shape;
+        /// <summary>The shape that is edited; null without one, and while what has it is destroyed (undo can bring that
+        /// back, FindEditedAgain)</summary>
+        internal Curve2D Shape => edited ? (edited as IChiselHasShape)?.Shape : null;
 
         internal void Edit(Object shape)
         {
@@ -164,7 +166,7 @@ namespace Chisel.Editors
                 return;
             edited = shape;
             selection.Clear();
-            SetTool(Tool.Select);
+            SetTool(Tool.Move);
             fitWhenShown = true;
             Repaint();
         }
@@ -206,14 +208,16 @@ namespace Chisel.Editors
                 edited = found;
         }
 
+        /// <summary>Shows the shape of what is selected, as the Inspector shows what is selected: nothing when that has no
+        /// shape, or nothing is selected. Locked, it keeps what it shows</summary>
         internal void FollowSelection()
         {
             if (IsLocked)
                 return;
             var shape = ShapeOf(Selection.activeObject);
-            if (!shape)
+            // what it was locked to may be gone; until something with a shape is selected undo can bring it back, still locked
+            if (!shape && isLocked)
                 return;
-            // what it was locked to may be gone; until then undo can bring it back, still locked
             isLocked = false;
             Edit(shape);
         }
@@ -234,6 +238,10 @@ namespace Chisel.Editors
 
         /// <summary>Changes the shape, undone in one step, for every generator using it when it is shared. False, with
         /// nothing changed, when it is locked or change gives null</summary>
+        /// <summary>A change to points and sides on the canvas, which only the Move tool makes: with a tool that turns or
+        /// sizes (Rotate, Scale, Rect) it is not made. The outline list changes outlines with any tool (Change)</summary>
+        internal bool ChangeOnCanvas(string name, System.Func<Curve2D, Curve2D> change) => CanChangeOnCanvas && Change(name, change);
+
         internal bool Change(string name, System.Func<Curve2D, Curve2D> change)
         {
             var before = Shape;
@@ -247,11 +255,13 @@ namespace Chisel.Editors
                     ChiselLockGUI.ShowRefused(ChiselEditability.LockReason(edited));
                     return false;
                 }
+                PivotFollowsMoved(before, after);
                 shared.Shape = after;
             } else
             {
                 if (!ChiselLockGUI.TryRecord(edited, name))
                     return false;
+                PivotFollowsMoved(before, after);
                 ((IChiselHasShape)edited).Shape = after;
             }
             Repaint();
@@ -263,6 +273,9 @@ namespace Chisel.Editors
 
         // the canvas's controls, taken before any other: a drag is lost when the id it started with changes
         int handleId, selectId;
+
+        /// <summary>The control of the handle that edits the shape</summary>
+        internal int HandleId => handleId;
 
         void OnGUI()
         {
@@ -300,7 +313,7 @@ namespace Chisel.Editors
             if (shape == null)
             {
                 GUILayout.BeginArea(new Rect(right, area.y, area.xMax - right, area.height));
-                EditorGUILayout.HelpBox("Select an Extruded Shape, a Revolved Shape, Pathed Stairs, a Polygon Decal or a shared 2D shape (Assets > Create > Chisel > 2D Shape).", MessageType.Info);
+                EditorGUILayout.HelpBox("Select something that has a 2D shape, or a shared 2D shape (Assets > Create > Chisel > 2D Shape).", MessageType.Info);
                 GUILayout.EndArea();
                 EndHover();
                 return;
@@ -330,12 +343,11 @@ namespace Chisel.Editors
         // what each tool's button shows: Unity's icons for what Unity's tools do, Chisel's for the others
         static readonly (Tool tool, string unityIcon, ChiselIcon chiselIcon, string name, string tooltip)[] kTools =
         {
-            (Tool.Select, null,         ChiselIcon.ShapeSelect, "Select", "drag points, sides, tangents and radiuses; click a side to select its two points, an outline's surface to select the outline, with Shift to add it to the selection and Ctrl (Command on macOS) to take it out; drag a surface to move its outline; Shift-drag a side to add a point, click a point to select it and again to change how its sides meet, drag a rectangle from beside the shape to select points"),
-            (Tool.Move,   "MoveTool",   default,                "Move",   "move the selected points with Unity's move handle"),
-            (Tool.Rotate, "RotateTool", default,                "Rotate", "turn the selected points with Unity's rotate handle"),
-            (Tool.Scale,  "ScaleTool",  default,                "Scale",  "size the selected points with Unity's scale handle"),
-            (Tool.Rect,   "RectTool",   default,                "Rect",   "size the selected points by the rectangle round them, or turn them by dragging from just outside a corner"),
-            (Tool.Draw,   null,         ChiselIcon.ShapeDraw,   "Draw",   "click the corners of another outline, then the first one again or Enter to finish; drawn inside the shape it is a hole; drag from a point to another of its outline to split the outline in two there"),
+            (Tool.Move,   "MoveTool",   default,                "Move",   "move points, sides and outlines"),
+            (Tool.Rotate, "RotateTool", default,                "Rotate", "turn the selected points around the pivot"),
+            (Tool.Scale,  "ScaleTool",  default,                "Scale",  "size the selected points from the pivot"),
+            (Tool.Rect,   "RectTool",   default,                "Rect",   "size the selected points by their rectangle"),
+            (Tool.Draw,   null,         ChiselIcon.ShapeDraw,   "Draw",   "draw an outline"),
         };
         static readonly GUIContent[] s_ToolContents = System.Array.ConvertAll(kTools, _ => new GUIContent());
 
@@ -357,23 +369,23 @@ namespace Chisel.Editors
         static readonly GUIContent kSnapToGridContent = new();
         static readonly GUIContent kFrameContent      = new();
         const string kShowGridName    = "Show Grid";
-        const string kShowGridText    = "show the grid behind the shape";
+        const string kShowGridText    = "show the grid";
         const string kGridSnapName    = "Grid Snapping";
-        const string kGridSnapText    = "points snap to the grid; Unity's grid snapping, for the scene too";
-        const string kGridSizeText    = "the size of the grid, the same as in the scene";
+        const string kGridSnapText    = "snap points to the grid";
+        const string kGridSizeText    = "grid size";
         const string kFlipXName       = "Flip Horizontally";
-        const string kFlipXText       = "mirror the selected points, or every point, left to right";
+        const string kFlipXText       = "mirror the points left to right";
         const string kFlipYName       = "Flip Vertically";
-        const string kFlipYText       = "mirror the selected points, or every point, top to bottom";
+        const string kFlipYText       = "mirror the points top to bottom";
         const string kSnapToGridName  = "Snap to Grid";
-        const string kSnapToGridText  = "move the selected points, or every point, onto the grid";
+        const string kSnapToGridText  = "move the points onto the grid";
         static readonly GUIContent kPivotContent      = new("Pivot");
         static readonly GUIContent kCenterContent     = new("Center");
         static readonly GUIContent kCheckAgainContent = new();
         const string kFrameName       = "Frame Selected";
-        const string kFrameText       = "show the selected points, or the whole shape";
-        const string kPivotText       = "the handles turn and size the selected points round the shape's origin, where the generator using it is; drag the ring there to turn them round another place, Reset Pivot in the context menu puts it back; Unity's Pivot/Center toggle";
-        const string kCenterText      = "the handles turn and size the selected points round the middle of them; drag the ring there to turn them round another place, Reset Pivot in the context menu puts it back; Unity's Pivot/Center toggle";
+        const string kFrameText       = "frame the selection, or the whole shape";
+        const string kPivotText       = "turn and size around the shape's origin";
+        const string kCenterText      = "turn and size around the middle of the outline";
         const string kCheckAgainName  = "Check Locks Again";
         const string kCheckAgainText  = "a lock may be gone, a checkout that failed may work now";
         // Unity's Frame Selected, which the Edit menu sends the window under the mouse as a command
@@ -419,9 +431,9 @@ namespace Chisel.Editors
         const string kSymmetricXName    = "Symmetric Horizontally";
         const string kSymmetricYName    = "Symmetric Vertically";
         const string kApplySymmetryName = "Apply Symmetry";
-        const string kSymmetricXText    = "mirror the outlines with selected points across the up line through the shape's origin, so left and right are alike; the fainter mirror images are part of the shape and follow the outline";
-        const string kSymmetricYText    = "mirror the outlines with selected points across the sideways line through the shape's origin, so top and bottom are alike; the fainter mirror images are part of the shape and follow the outline";
-        const string kApplySymmetryText = "make the mirror images outlines of their own, that can be edited";
+        const string kSymmetricXText    = "keep left and right alike";
+        const string kSymmetricYText    = "keep top and bottom alike";
+        const string kApplySymmetryText = "make the mirror images outlines of their own";
 
         internal static GUIContent SymmetryContent(ShapeSymmetry across, bool on)
         {
@@ -466,7 +478,7 @@ namespace Chisel.Editors
                     foreach (var known in kTools)
                     {
                         // a locked shape can only be looked at
-                        using (new EditorGUI.DisabledScope(known.tool != Tool.Select && lockReason != null))
+                        using (new EditorGUI.DisabledScope(known.tool != Tool.Move && lockReason != null))
                         {
                             var isOn = tool == known.tool;
                             if (GUILayout.Toggle(isOn, ToolContent(known.tool, isOn), EditorStyles.toolbarButton) && !isOn)
@@ -474,13 +486,18 @@ namespace Chisel.Editors
                         }
                     }
                     GUILayout.Space(6);
-                    if (GUILayout.Button(PivotContent(Tools.pivotMode), EditorStyles.toolbarButton))
-                        TogglePivotMode();
+                    // the Rect tool sizes from its own sides: nothing goes by the toggle while it is picked
+                    using (new EditorGUI.DisabledScope(tool == Tool.Rect))
+                    {
+                        if (GUILayout.Button(PivotContent(Tools.pivotMode), EditorStyles.toolbarButton))
+                            TogglePivotMode();
+                    }
                     GUILayout.Space(6);
                     GridButtons();
                     GUILayout.Space(6);
-                    // as their keys do: on the selected points, or on every point when none are
-                    using (new EditorGUI.DisabledScope(lockReason != null || Shape == null))
+                    // as their keys do: on the selected points, or on every point when none are. Grayed out with a tool
+                    // that only turns and sizes the points
+                    using (new EditorGUI.DisabledScope(!CanChangeOnCanvas || Shape == null))
                     {
                         if (GUILayout.Button(FlipContent(horizontally: true), EditorStyles.toolbarButton))
                             Flip(horizontally: true);
@@ -503,7 +520,7 @@ namespace Chisel.Editors
         void SymmetryButtons()
         {
             var shape    = Shape;
-            var outlines = shape != null && shape.closed && lockReason == null ? OutlinesWithSelection() : null;
+            var outlines = shape != null && shape.closed && CanChangeOnCanvas ? OutlinesWithSelection() : null;
             using (new EditorGUI.DisabledScope(outlines == null || outlines.Count == 0))
             {
                 SymmetryToggle(shape, outlines, ShapeSymmetry.Horizontal);
@@ -593,10 +610,10 @@ namespace Chisel.Editors
             }
         }
 
-        /// <summary>Picks a tool, as its button and key do: none but Select for a locked shape</summary>
+        /// <summary>Picks a tool, as its button and key do: none but Move for a locked shape</summary>
         internal void PickTool(Tool which)
         {
-            if (which != Tool.Select && lockReason != null)
+            if (which != Tool.Move && lockReason != null)
                 return;
             if (which != tool)
                 SetTool(which);
@@ -612,7 +629,7 @@ namespace Chisel.Editors
         }
 
         // short enough for the status bar; the tools' tooltips tell the rest
-        const string kSelectHint = "Click an outline, side or point to select it, drag to move, Shift-drag a side to add a point, right-click for more";
+        const string kMoveHint = "Click an outline, side or point to select it, drag to move, Shift-drag a side to add a point, right-click for more";
         const string kHandleHint = "Drag the handle to change the selected points; click or drag a rectangle to select";
         const string kDrawHint   = "Click corners, then the first one again or Enter; drag from point to point to split";
         const string kSplitHint  = "Let go on another point of the outline to split it there";
@@ -672,7 +689,7 @@ namespace Chisel.Editors
                 {
                     case 0:  FinishDrawing(); break;
                     case 1:  TakeBackPoint(); break;
-                    default: SetTool(Tool.Select); break;
+                    default: SetTool(Tool.Move); break;
                 }
             }
             return x - 4;
@@ -681,7 +698,7 @@ namespace Chisel.Editors
         static GUIContent DrawingButtonContent(int button) => button switch { 0 => kFinishContent, 1 => kTakeBackContent, _ => kCancelContent };
         static GUIStyle   DrawingButtonStyle(int button)   => button switch { 0 => EditorStyles.miniButtonLeft, 1 => EditorStyles.miniButtonMid, _ => EditorStyles.miniButtonRight };
 
-        string StatusHint => lockReason != null ? ChiselLockGUI.LockedText(lockReason) : tool == Tool.Draw ? (splitFrom >= 0 ? kSplitHint : cursor.HasValue && ClosesAt(cursor.Value) ? kCloseHint : kDrawHint) : IsTransformTool(tool) ? kHandleHint : kSelectHint;
+        string StatusHint => lockReason != null ? ChiselLockGUI.LockedText(lockReason) : tool == Tool.Draw ? (splitFrom >= 0 ? kSplitHint : cursor.HasValue && ClosesAt(cursor.Value) ? kCloseHint : kDrawHint) : IsTransformTool(tool) ? kHandleHint : kMoveHint;
 
         // the place the status bar shows, null when there is none
         Vector2? shownPlace;
@@ -991,7 +1008,12 @@ namespace Chisel.Editors
             var selected = ShownSelection(evt);
             try
             {
-                changed = SceneHandles.Curve2DHandle(id, shape, ref selected, CanvasGrid, hoveredOutlines);
+                // with a tool that turns or sizes, points and sides are selected and not changed: dragging them is moving
+                // them, which the Move tool does
+                if (IsTransformTool(tool))
+                    SceneHandles.Curve2DSelectHandle(id, shape, ref selected, hoveredOutlines);
+                else
+                    changed = SceneHandles.Curve2DHandle(id, shape, ref selected, CanvasGrid, hoveredOutlines);
             }
             finally { SceneHandles.Disabled = wasDisabled; }
             if (evt.type == EventType.Layout)
@@ -1029,7 +1051,7 @@ namespace Chisel.Editors
                     pressedSymmetry = pressedOutline >= 0 ? Shape.GetSymmetry(pressedOutline) : ShapeSymmetry.None;
                     moveFrom       = null;
                     // nothing is selected or moved before the press has become a drag
-                    pressMoves     = pressedOutline >= 0 && ChiselRectSelectionManager.GetSelectionType(evt) == SelectionType.Replace;
+                    pressMoves     = pressedOutline >= 0 && !IsTransformTool(tool) && ChiselRectSelectionManager.GetSelectionType(evt) == SelectionType.Replace;
                     evt.Use();
                     break;
                 case EventType.MouseDrag when isHot:
@@ -1063,7 +1085,7 @@ namespace Chisel.Editors
                     SceneHandleUtility.DrawSelectionRectangle(Rect.MinMaxRect(Mathf.Min(selectFrom.x, selectTo.x), Mathf.Min(selectFrom.y, selectTo.y),
                                                                               Mathf.Max(selectFrom.x, selectTo.x), Mathf.Max(selectFrom.y, selectTo.y)));
                     break;
-                case EventType.Repaint when inside && lockReason == null && (pressMoves || (GUIUtility.hotControl == 0 && Shape.OutlineAt(ToShape(local)) >= 0)):
+                case EventType.Repaint when inside && lockReason == null && !IsTransformTool(tool) && (pressMoves || (GUIUtility.hotControl == 0 && Shape.OutlineAt(ToShape(local)) >= 0)):
                     SceneHandles.SetCursor(id, MouseCursor.MoveArrow);
                     break;
             }
@@ -1323,7 +1345,7 @@ namespace Chisel.Editors
             if (!Change("Draw 2D Outline", shape => shape.WithOutline(points, shape.OperationFor(points))))
                 return false;
             SelectOutline(Shape.OutlineCount - 1);
-            SetTool(Tool.Select);
+            SetTool(Tool.Move);
             return true;
         }
 
@@ -1332,7 +1354,7 @@ namespace Chisel.Editors
             switch (evt.keyCode)
             {
                 case ChiselKeyboardDefaults.kCancelKey when tool == Tool.Draw:
-                    SetTool(Tool.Select);
+                    SetTool(Tool.Move);
                     break;
                 // with nothing going on, the points are deselected
                 case ChiselKeyboardDefaults.kCancelKey when SelectedIndices().Count > 0:
@@ -1370,6 +1392,11 @@ namespace Chisel.Editors
                 group          = transformGroup;
                 transformFrom  = null;
                 transformGroup = -1;
+            } else if (IsPivotHeld)
+            {
+                // back where it was; it is no change to the shape
+                PutPivotBack();
+                group = -1;
             } else if (hot == handleId)
                 group = undoGroup;
             else
@@ -1402,7 +1429,9 @@ namespace Chisel.Editors
                 return;
             var execute  = evt.type == EventType.ExecuteCommand;
             var selected = SelectedIndices().Count > 0;
-            var editable = lockReason == null;
+            // where the shape can't be changed (it is locked, or the tool only turns or sizes) what would change it is not
+            // taken, so the Edit menu shows it can't be done. Unity does nothing with a command the focused window leaves
+            var editable = CanChangeOnCanvas;
             switch (evt.commandName)
             {
                 case ChiselUnityCommands.kSelectAll:
@@ -1477,7 +1506,13 @@ namespace Chisel.Editors
         }
 
         /// <summary>Whether the shape can be changed now</summary>
+        /// <summary>Whether the shape can be changed: it isn't locked. The outline list goes by it, with any tool</summary>
         internal bool CanChange => edited && lockReason == null;
+
+        /// <summary>Whether what changes points and sides on the canvas is on: only with the Move tool (and while drawing),
+        /// not with a tool that turns and sizes the points that are there (Rotate, Scale, Rect). The canvas, its menu, the
+        /// toolbar's buttons, the Edit menu's keys and the points' fields go by it</summary>
+        internal bool CanChangeOnCanvas => CanChange && !IsTransformTool(tool);
 
         /// <summary>Selects the points of these outlines, and no others</summary>
         internal void SelectOutlines(IEnumerable<int> outlines)
@@ -1559,16 +1594,18 @@ namespace Chisel.Editors
         }
 
         /// <summary>Selects what the context menu at a place on the canvas is for, unless it is selected: the point there, the
-        /// two points of the side there (isPoint for both), or the outline whose surface is there. Returns the outline, -1
-        /// without one</summary>
+        /// two points of the side there (isPoint for both), or the outline whose surface is there. With a tool that turns
+        /// or sizes, what is selected stays selected. Returns the outline, -1 without one</summary>
         internal int SelectForMenu(Vector2 local, out bool isPoint)
         {
             var shape = Shape;
             var point = PointAt(local);
+            // with a tool that turns or sizes, the menu is for what is selected already: where its pivot goes
+            var keeps = IsTransformTool(tool) && SelectedIndices().Count > 0;
             isPoint = point >= 0;
             if (isPoint)
             {
-                if (!SelectedIndices().Contains(point))
+                if (!keeps && !SelectedIndices().Contains(point))
                 {
                     selection.selectedPoints        = new bool[shape.controlPoints.Length];
                     selection.selectedPoints[point] = true;
@@ -1582,12 +1619,12 @@ namespace Chisel.Editors
                 isPoint = true;
                 var next     = shape.NextPoint(side);
                 var selected = SelectedIndices();
-                if (!selected.Contains(side) || !selected.Contains(next))
+                if (!keeps && (!selected.Contains(side) || !selected.Contains(next)))
                     SelectPoints(new[] { side, next });
                 return shape.OutlineOf(side);
             }
             var outline = shape.OutlineAt(ToShape(local));
-            if (outline >= 0 && !IsOutlineSelected(outline))
+            if (!keeps && outline >= 0 && !IsOutlineSelected(outline))
                 SelectOutline(outline);
             return outline;
         }
@@ -1626,36 +1663,48 @@ namespace Chisel.Editors
         internal GenericMenu MenuAt(Vector2 local)
         {
             var shape   = Shape;
+            var point   = PointAt(local);
             var outline = SelectForMenu(local, out var isPoint);
             var menu    = new Menu();
+            // What changes points and sides is the Move tool's: with a tool that turns or sizes it is there, grayed out
+            var canEdit = CanChangeOnCanvas;
+            void Edit(string name, bool isSet, GenericMenu.MenuFunction chosen)
+            {
+                if (canEdit) menu.Add(name, isSet, chosen);
+                else         menu.AddDisabled(name, isSet);
+            }
             if (outline >= 0)
             {
                 var selected = SelectedIndices();
+                if (point >= 0 && HasPivot(tool))
+                    menu.Add(kPlacePivotAtPoint, false, () => PlacePivotAtPoint(point));
+                AddPivotItems(menu);
+                menu.Line();
                 foreach (var (type, name, _) in kPointTypes)
                 {
                     var chosen = type;
-                    menu.Add(name, selected.TrueForAll(p => shape.controlPoints[p].constraint1 == chosen), () => SetType(chosen));
+                    Edit(name, selected.TrueForAll(p => shape.controlPoints[p].constraint1 == chosen), () => SetType(chosen));
                 }
                 menu.Line();
-                menu.Add("Flip Horizontally", false, () => Flip(horizontally: true));
-                menu.Add("Flip Vertically",   false, () => Flip(horizontally: false));
-                menu.Add("Snap to Grid",      false, () => SnapSelectedToGrid());
-                AddResetPivot(menu);
+                Edit("Flip Horizontally", false, () => Flip(horizontally: true));
+                Edit("Flip Vertically",   false, () => Flip(horizontally: false));
+                menu.Line();
+                Edit("Snap to Grid",      false, () => SnapSelectedToGrid());
                 if (selected.Count >= 3)
-                    menu.Add("Shape from Selection", false, () => ShapeFromSelection());
+                    Edit("Shape from Selection", false, () => ShapeFromSelection());
                 if (isPoint)
-                    menu.Add(selected.Count > 1 ? "Delete Points" : "Delete Point", false, () => RemoveSelected());
+                    Edit(selected.Count > 1 ? "Delete Points" : "Delete Point", false, () => RemoveSelected());
 
                 var outlines = OutlinesWithSelection();
                 menu.Line();
                 if (shape.closed)
                 {
-                    AddOperations(menu, CanChange);
+                    AddOperations(menu, canEdit);
                     menu.Line();
-                    AddSymmetry(menu, shape, outlines, "Symmetric Horizontally", ShapeSymmetry.Horizontal);
-                    AddSymmetry(menu, shape, outlines, "Symmetric Vertically",   ShapeSymmetry.Vertical);
+                    AddSymmetry(menu, shape, outlines, "Symmetric Horizontally", ShapeSymmetry.Horizontal, canEdit);
+                    AddSymmetry(menu, shape, outlines, "Symmetric Vertically",   ShapeSymmetry.Vertical, canEdit);
                     if (outlines.Exists(o => shape.GetSymmetry(o) != ShapeSymmetry.None))
-                        menu.Add("Apply Symmetry", false, () => ApplySymmetry());
+                        Edit("Apply Symmetry", false, () => ApplySymmetry());
                     menu.Line();
                 }
                 if (isPoint && !IsOutlineSelected(outline))
@@ -1663,33 +1712,40 @@ namespace Chisel.Editors
                 if (SelectedOutlines().Count > 0)
                 {
                     if (shape.closed)
-                        menu.Add("Group Selection", false, () => GroupSelection());
-                    menu.Add("Cut",       false, () => ClipboardCommand(ChiselUnityCommands.kCut, true, true));
-                    menu.Add("Copy",      false, () => ClipboardCommand(ChiselUnityCommands.kCopy, true, true));
-                    menu.Add("Duplicate", false, () => ClipboardCommand(ChiselUnityCommands.kDuplicate, true, true));
+                        Edit("Group Selection", false, () => GroupSelection());
+                    Edit("Cut",       false, () => ClipboardCommand(ChiselUnityCommands.kCut, true, true));
+                    menu.Add("Copy",  false, () => ClipboardCommand(ChiselUnityCommands.kCopy, true, true));
+                    Edit("Duplicate", false, () => ClipboardCommand(ChiselUnityCommands.kDuplicate, true, true));
                 }
                 if (!isPoint)
-                    menu.Add("Delete Outline", false, () => RemoveSelected());
+                    Edit("Delete Outline", false, () => RemoveSelected());
             }
             else
-                AddResetPivot(menu);
+                AddPivotItems(menu);
             menu.Line();
             if (OutlinesOnClipboard() != null)
-                menu.Add("Paste", false, () => ClipboardCommand(ChiselUnityCommands.kPaste, true, true));
-            menu.Add("Draw Outline", false, () => SetTool(Tool.Draw));
+                Edit("Paste", false, () => ClipboardCommand(ChiselUnityCommands.kPaste, true, true));
+            Edit("Draw Outline", false, () => SetTool(Tool.Draw));
             return menu.items;
         }
 
-        void AddResetPivot(Menu menu)
+        internal const string kPlacePivotAtPoint = "Place Pivot at Point";
+
+        // Where the selected points are turned and sized round, whatever Unity's Pivot/Center toggle says: with the tools
+        // that have a pivot
+        void AddPivotItems(Menu menu)
         {
-            if (IsPivotPlaced)
-                menu.Add("Reset Pivot", false, () => { ResetPivot(); Repaint(); });
+            if (!HasPivot(tool) || SelectedIndices().Count == 0)
+                return;
+            menu.Add("Move Pivot to Selection Center", false, () => MovePivotToSelectionCenter());
+            menu.Add("Move Pivot to Origin",           false, () => MovePivotToOrigin());
         }
 
-        void AddSymmetry(Menu menu, Curve2D shape, List<int> outlines, string name, ShapeSymmetry across)
+        void AddSymmetry(Menu menu, Curve2D shape, List<int> outlines, string name, ShapeSymmetry across, bool editable)
         {
             var isSet = outlines.TrueForAll(o => (shape.GetSymmetry(o) & across) != 0);
-            menu.Add(name, isSet, () => SetSymmetry(across, !isSet));
+            if (editable) menu.Add(name, isSet, () => SetSymmetry(across, !isSet));
+            else          menu.AddDisabled(name, isSet);
         }
 
         // What the selected outlines and groups do; set when they all do it. The first outline is always additive: there

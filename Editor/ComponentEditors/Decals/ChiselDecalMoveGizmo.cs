@@ -5,7 +5,7 @@ namespace Chisel.Editors
 {
     /// <summary>
     /// The move gizmo on a selected decal, as on a generator: with the Move tool it always has one, while editing (the
-    /// Edit Generator tool) only when the Chisel Global move gizmo toggle says so (<see cref="ChiselEditorSettings.ShowMoveGizmo"/>).
+    /// Edit Generator tool) only when the Chisel View Options move gizmo toggle says so (<see cref="ChiselEditorSettings.ShowMoveGizmo"/>).
     /// </summary>
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]

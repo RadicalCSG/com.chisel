@@ -193,7 +193,7 @@ namespace Chisel.Editors
         NativeList<OutlineLines>                             outlineLines;
         NativeList<float4x4>                                 outlineMatrices;
 
-        // A generator built from several brushes, outlined as its shape (unless its pieces are shown), in its own space
+        // A generator built from several brushes, outlined as its shape, in its own space
         sealed class ShapeOutline
         {
             public Transform        modelTransform;
@@ -211,7 +211,7 @@ namespace Chisel.Editors
 
         static bool IsOutlinedAsAShape(ChiselGeneratorComponent generator)
         {
-            return !ChiselCarvingOutlines.BrushPiecesShown && generator.TopTreeNode.Valid && generator.TopTreeNode.Type == CSGNodeType.Branch;
+            return generator.TopTreeNode.Valid && generator.TopTreeNode.Type == CSGNodeType.Branch;
         }
 
         void MarkShape(ChiselGeneratorComponent generator, Transform modelTransform, bool selected, bool locked, CSGOperationType carving,

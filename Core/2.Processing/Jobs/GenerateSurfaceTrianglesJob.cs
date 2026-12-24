@@ -106,9 +106,7 @@ namespace Chisel.Core
 			var flags = baseSurfaces[surf].destinationFlags;
 			var outputFlags = baseSurfaces[surf].outputFlags;
 			var parms = baseSurfaces[surf].destinationParameters;
-			// a texture that isn't square is scaled along its short axis; a hotspot tile maps the surface without it
-			var UV0 = baseSurfaces[surf].UV0.Scaled(TextureScaleOf(ref baseSurfaces, surf));
-			var uvMat = math.mul(UV0.ToFloat4x4(), treeToPlane);
+			var uvMat = UVMatrixOf(ref baseSurfaces, surf, treeToPlane);
 			// A surface whose material has a hotspot layout takes its uvs from the tile that fits what it draws
 			var hotspot = baseSurfaces[surf].hotspotLayout;
 			var sectionInput  = default(HotspotSectionInput);
@@ -457,6 +455,14 @@ namespace Chisel.Core
 		{
 			var scale = baseSurfaces[surf].textureScale;
 			return math.select(scale, 1, scale <= 0);
+		}
+
+		// From the tree to a surface's own uvs, without a hotspot tile. A texture that isn't square is scaled along its short
+		// axis; a hotspot tile maps the surface without it
+		static float4x4 UVMatrixOf(ref BlobArray<BaseSurface> baseSurfaces, int surf, float4x4 treeToPlane)
+		{
+			var UV0 = baseSurfaces[surf].UV0.Scaled(TextureScaleOf(ref baseSurfaces, surf));
+			return math.mul(UV0.ToFloat4x4(), treeToPlane);
 		}
 
 		// How far from a surface a vertex may be and still be on it, for smoothing
@@ -814,8 +820,8 @@ namespace Chisel.Core
 
 		// What the CSG removed of a surface, in its own slot, only for the Discarded debug visualization. Marked with the
 		// brush's own entity: like a decal's pieces it is drawn over the output, so the weld and hotspot mapping leave it
-		// alone, and picking it picks the brush.
-		void FinishDiscarded(int surf, ref BlobArray<BaseSurface> baseSurfaces, NativeList<int4> parts, NativeList<int> partIndices,
+		// alone, and picking it picks the brush. Textured by the surface's own uvs, as the other helper surfaces are.
+		void FinishDiscarded(int surf, int brushNodeOrder, ref BlobArray<BaseSurface> baseSurfaces, float4x4 treeToPlane, NativeList<int4> parts, NativeList<int> partIndices,
 							 UnsafeList<float3> vertices, float3 finalFaceNormal, ulong entityID, NativeList<int> surfaceIndexList,
 							 ref UniqueVertexMapper uniqueVertexMapper, BlobBuilder builder,
 							 BlobBuilderArray<ChiselSurfaceRenderBuffer> surfaceBuffers, SlotLayout layout)
@@ -836,13 +842,15 @@ namespace Chisel.Core
 			}
 			if (surfaceIndexList.Length == 0)
 				return;
+			var frontNormal = subtractiveWorkflow ? -finalFaceNormal : finalFaceNormal;
+			var texturing   = SurfaceTexturing.Of(UVMatrixOf(ref baseSurfaces, surf, treeToPlane), true, finalFaceNormal, frontNormal, StraighteningOf(surf, brushNodeOrder));
 			var slot = layout.FirstDiscardedSlot + surf;
 			ref var buffer = ref surfaceBuffers[slot];
 			buffer.Construct(builder, surfaceIndexList,
 							 uniqueVertexMapper.surfaceColliderVertices,
 							 uniqueVertexMapper.surfaceSelectVertices,
 							 uniqueVertexMapper.surfaceRenderVertices,
-							 slot, surf, SurfaceDestinationFlags.Discarded, baseSurfaces[surf].destinationParameters, baseSurfaces[surf].outputFlags);
+							 slot, surf, SurfaceDestinationFlags.Discarded, baseSurfaces[surf].destinationParameters, baseSurfaces[surf].outputFlags, texturing);
 			buffer.decalEntityID = entityID;
 		}
 
@@ -1126,7 +1134,7 @@ namespace Chisel.Core
 					SurfaceFrame(ref baseSurfaces, surf, treeToNode, nodeToTreeInvTrans, out var treeToPlane, out var finalFaceNormal);
 					if (anyDiscarded)
 					{
-						FinishDiscarded(surf, ref baseSurfaces, parts, partIndices, vertices, finalFaceNormal, entityID, surfaceIndexList, ref uniqueVertexMapper,
+						FinishDiscarded(surf, brushNodeOrder, ref baseSurfaces, treeToPlane, parts, partIndices, vertices, finalFaceNormal, entityID, surfaceIndexList, ref uniqueVertexMapper,
 										builder, surfaceBuffers, layout);
 						uniqueVertexMapper.Reset();
 						surfaceIndexList.Clear();

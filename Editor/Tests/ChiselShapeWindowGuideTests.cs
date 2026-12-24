@@ -219,7 +219,7 @@ namespace Chisel.Editors.Tests
             window.SetTool(ChiselShapeWindow.Tool.Draw);
             Send(EventType.Repaint, mouse);
             Assert.That(window.PointsOverlayRect.width, Is.Zero, "while drawing");
-            window.SetTool(ChiselShapeWindow.Tool.Select);
+            window.SetTool(ChiselShapeWindow.Tool.Move);
             Send(EventType.Repaint, mouse);
             // the window's keys work after a click in it
             title = new Vector2(window.PointsOverlayRect.center.x, window.PointsOverlayRect.y + 8);
@@ -232,6 +232,23 @@ namespace Chisel.Editors.Tests
         }
 
         // a shape is framed with room for it, so all its points can be clicked
+        // The overlay has what the Move tool changes point by point: it is only there with that tool
+        [Test]
+        public void TheSelectedPointsOverlay_IsOnlyThereWithTheMoveTool([Values("Rotate", "Scale", "Rect")] string tool)
+        {
+            window.Edit(Shared());
+            Show();
+            window.SelectPoints(new[] { 0, 1 });
+            Send(EventType.Repaint, mouse);
+            Assume.That(window.PointsOverlayRect.width, Is.GreaterThan(0), "with the Move tool");
+            window.PickTool(System.Enum.Parse<ChiselShapeWindow.Tool>(tool));
+            Send(EventType.Repaint, mouse);
+            Assert.That(window.PointsOverlayRect.width, Is.Zero);
+            window.PickTool(ChiselShapeWindow.Tool.Move);
+            Send(EventType.Repaint, mouse);
+            Assert.That(window.PointsOverlayRect.width, Is.GreaterThan(0), "back with the Move tool");
+        }
+
         [Test]
         public void AFramedShape_HasNoPointUnderTheOverlay([Values(700, 840, 1180, 1800)] int width)
         {
@@ -292,6 +309,41 @@ namespace Chisel.Editors.Tests
                 Assert.That(window.Edited, Is.SameAs(first), "follows again");
             }
             finally { Selection.objects = wasSelected; }
+        }
+
+        // As the Inspector: it shows the shape of what is selected, and nothing when that has no shape or nothing is
+        // selected; locked, it keeps what it shows
+        [Test]
+        public void TheWindow_ShowsNothing_WhenNothingWithAShapeIsSelected([Values] bool locked)
+        {
+            var wasSelected = Selection.objects;
+            var other       = new GameObject("no shape");
+            try
+            {
+                var shared = Shared();
+                Selection.activeObject = shared;
+                window.FollowSelection();
+                Assume.That(window.Edited, Is.SameAs(shared));
+                window.IsLocked = locked;
+
+                Selection.activeObject = null;
+                window.FollowSelection();
+                Assert.That(window.Edited, locked ? Is.SameAs(shared) : Is.Null, "nothing selected");
+                Assert.That(window.Shape, locked ? Is.Not.Null : Is.Null);
+
+                Selection.activeObject = shared;
+                window.FollowSelection();
+                Assert.That(window.Edited, Is.SameAs(shared), "selected again");
+
+                Selection.activeObject = other;
+                window.FollowSelection();
+                Assert.That(window.Edited, locked ? Is.SameAs(shared) : Is.Null, "something without a shape selected");
+            }
+            finally
+            {
+                Selection.objects = wasSelected;
+                Object.DestroyImmediate(other);
+            }
         }
 
         // when what it was locked to is gone, it isn't stuck without a shape, nor locked to the next one
@@ -497,11 +549,11 @@ namespace Chisel.Editors.Tests
         [Test]
         public void Escape_CancelsATransformHandleDragged()
         {
-            HandleOnTheSquare(ChiselShapeWindow.Tool.Move);
+            HandleOnTheSquare(ChiselShapeWindow.Tool.Scale);
             var pivot = new Vector2(2, 2);
             var size  = window.HandleSize;
-            var from  = window.ToWindow(pivot + new Vector2(size * 0.9f, 0));
-            var to    = window.ToWindow(pivot + new Vector2(size * 0.9f + 1.02f, 0.3f));
+            var from  = window.ToWindow(pivot + new Vector2(size, 0));
+            var to    = window.ToWindow(pivot + new Vector2(size * 2.1f, 0.3f));
             Send(EventType.MouseMove, from);
             Send(EventType.MouseDown, from);
             Send(EventType.MouseDrag, to, to - from);

@@ -143,9 +143,18 @@ namespace Chisel.Editors
 
 				if (GUILayout.Button("Reset materials to defaults"))
 				{
-					ChiselProjectSettings.instance.ResetMaterials();
+					ResetMaterials();
 				}
 			}
+		}
+
+		internal static void ResetMaterials()
+		{
+			var settings = ChiselProjectSettings.instance;
+			if (!ChiselLockGUI.TryRecord(settings, "Reset Materials"))
+				return;
+			settings.ResetMaterials();
+			settings.Save();
 		}
 
 		static void HotspotsGUI()
@@ -206,6 +215,19 @@ namespace Chisel.Editors
 
 		UnityEditor.IMGUI.Controls.TreeViewState<int> foldersTreeState;
 		ChiselHiddenFoldersTreeView foldersTree;
+
+		[InitializeOnLoadMethod]
+		static void Initialize()
+		{
+			EditorApplication.delayCall += EnsureMaterials;
+		}
+
+		// A project whose settings were saved before a default material was added gets the package's own for it
+		static void EnsureMaterials()
+		{
+			if (!EditorApplication.isPlayingOrWillChangePlaymode)
+				ChiselProjectSettings.FillEmptyMaterials();
+		}
 
 		/// <summary>The folders hidden by default: Unity's own packages, and Chisel's debug visualization materials</summary>
 		internal static System.Collections.Generic.List<string> DefaultHiddenFolders()

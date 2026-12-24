@@ -24,15 +24,14 @@ namespace Chisel.Editors
 	{
 		const string kChiselSection	= "Chisel";
 
-		readonly static (string, DrawModeFlags)[] s_DrawModes = new[]
+		// The hotspot diagnostic views (ChiselHotspotDiagnosticsView). The helper surfaces are no draw modes: any number of
+		// them can be shown at once, in the Chisel View Options toolbar
+		internal readonly static (string name, HotspotDiagnosticMode mode)[] kHotspotModes = new[]
 		{
-			("Shadow Only Surfaces",		DrawModeFlags.HideRenderables | DrawModeFlags.ShowShadowOnly),
-			("Collider Surfaces",			DrawModeFlags.HideRenderables | DrawModeFlags.ShowColliders),
-			("Shadow Casting Surfaces",		DrawModeFlags.HideRenderables | DrawModeFlags.ShowShadowCasters | DrawModeFlags.ShowShadowOnly),
-			("Shadow Receiving Surfaces",	DrawModeFlags.HideRenderables | DrawModeFlags.ShowShadowReceivers),
-			("Hidden Surfaces",				DrawModeFlags.ShowShadowOnly | DrawModeFlags.ShowDiscarded | DrawModeFlags.ShowUserHidden)
+			("Hotspot Density",    HotspotDiagnosticMode.Density),
+			("Hotspot Anisotropy", HotspotDiagnosticMode.Anisotropy),
+			("Hotspot Distortion", HotspotDiagnosticMode.Distortion)
 		};
-		readonly static Dictionary<string, DrawModeFlags> s_DrawModeLookup = new();
 		readonly static HashSet<Camera> s_KnownCameras = new();
 
 
@@ -58,13 +57,9 @@ namespace Chisel.Editors
 			if (s_DrawModesInitialized)
 				return;
 
-			s_DrawModeLookup.Clear();
 			SceneView.ClearUserDefinedCameraModes();
-			foreach (var item in s_DrawModes)
-            {
-				s_DrawModeLookup[item.Item1] = item.Item2;
-				SceneView.AddCameraMode(item.Item1, kChiselSection);
-			}
+			foreach (var (name, _) in kHotspotModes)
+				SceneView.AddCameraMode(name, kChiselSection);
 
 			s_DrawModesInitialized = true;
 		}
@@ -117,12 +112,20 @@ namespace Chisel.Editors
 			ChiselUnityVisibilityManager.Update(); // <- ensures selection works (rendering partial meshes hides regular meshes)
 		}
 
-		/// <summary>Whether <paramref name="cameraModeName"/> is one of the Chisel camera modes, and
-		/// so overrides <see cref="ChiselEditorSettings.HelperSurfaceFlags"/>.</summary>
-		public static bool IsChiselCameraMode(string cameraModeName)
+		/// <summary>The hotspot diagnostic view a Scene view's draw mode shows, Off with any other draw mode</summary>
+		internal static HotspotDiagnosticMode HotspotModeOf(SceneView sceneView)
 		{
-			SetupDrawModes();
-			return s_DrawModeLookup.ContainsKey(cameraModeName);
+			if (!sceneView)
+				return HotspotDiagnosticMode.Off;
+			var cameraMode = sceneView.cameraMode;
+			if (cameraMode.drawMode != DrawCameraMode.UserDefined || cameraMode.section != kChiselSection)
+				return HotspotDiagnosticMode.Off;
+			foreach (var (name, mode) in kHotspotModes)
+			{
+				if (name == cameraMode.name)
+					return mode;
+			}
+			return HotspotDiagnosticMode.Off;
 		}
 
 		public static void HandleDrawMode(SceneView sceneView)
@@ -138,11 +141,6 @@ namespace Chisel.Editors
 			s_KnownCameras.Add(camera);
 
 			var desiredDrawModeFlags = ChiselEditorSettings.HelperSurfaceFlags;
-			if (sceneView.cameraMode.drawMode == DrawCameraMode.UserDefined)
-			{
-				if (s_DrawModeLookup.TryGetValue(sceneView.cameraMode.name, out var flags))
-					desiredDrawModeFlags = flags;
-			}
 			var prevDrawMode = ChiselUnityVisibilityManager.GetCameraDrawMode(camera);
 			if (prevDrawMode != desiredDrawModeFlags)
 			{

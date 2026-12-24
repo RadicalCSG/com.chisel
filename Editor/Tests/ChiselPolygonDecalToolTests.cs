@@ -32,7 +32,7 @@ namespace Chisel.Editors.Tests
                 Object.DestroyImmediate(root);
         }
 
-        // The Edit Generator tool shows its corners, edges and extrude arrow, and its move gizmo as the Chisel Global
+        // The Edit Generator tool shows its corners, edges and extrude arrow, and its move gizmo as the Chisel View Options
         // toggle says; other tools, the Move tool too, show nothing of it
         [TestCase(true,  true,  true,  true)]
         [TestCase(true,  false, true,  false)]

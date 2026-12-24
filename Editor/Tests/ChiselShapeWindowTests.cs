@@ -113,7 +113,7 @@ namespace Chisel.Editors.Tests
 
             Assert.That(generator.Shape.OutlineCount, Is.EqualTo(2));
             Assert.That(generator.Shape.GetOperation(1), Is.EqualTo(ShapeOperation.Subtractive));
-            Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Select));
+            Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Move));
             Assert.That(window.SelectedIndices(), Is.EqualTo(new[] { 4, 5, 6 }), "what was drawn is selected");
 
             Undo.PerformUndo();
@@ -451,7 +451,7 @@ namespace Chisel.Editors.Tests
             Click(new Vector2(7, 1));
             Click(new Vector2(6, 0) + offset);
 
-            Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Select));
+            Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Move));
             Assert.That(window.Shape.OutlineCount, Is.EqualTo(2));
             Assert.That(Positions(window.Shape)[4..], Is.EqualTo(new Vector2[] { new(6, 0), new(7, 0), new(7, 1) }), "each corner once");
         }
@@ -575,7 +575,7 @@ namespace Chisel.Editors.Tests
             Assert.That(Positions(shared.Shape)[4], Is.EqualTo(dragged ? new Vector2(1.5f, 0.75f) : new Vector2(1, 1)));
         }
 
-        public enum Dragged { Surface, Point, MoveTool }
+        public enum Dragged { Surface, Point, ScaleTool }
 
         // a drag's undo group holds nothing but the drag: a change made before it, in the same group, stays
         [Test]
@@ -588,17 +588,18 @@ namespace Chisel.Editors.Tests
             Vector2 from = new(2, 2);
             if (dragged == Dragged.Point)
                 from = new Vector2(3, 3);
-            if (dragged == Dragged.MoveTool)
+            if (dragged == Dragged.ScaleTool)
             {
                 window.SelectOutline(1);
-                window.PickTool(ChiselShapeWindow.Tool.Move);
+                window.PickTool(ChiselShapeWindow.Tool.Scale);
                 Send(EventType.Repaint, mouse);
                 Assume.That(window.HandleSize, Is.GreaterThan(0));
-                // on its arrow along x, from the middle of the hole
-                from = new Vector2(2, 2) + new Vector2(window.HandleSize * 0.9f, 0);
+                // on the end of its x axis, from the middle of the hole
+                from = new Vector2(2, 2) + new Vector2(window.HandleSize, 0);
             }
             var a = window.ToWindow(from);
-            var b = window.ToWindow(from + new Vector2(0.5f, 0.5f));
+            // the scale handle past twice its length, which is twice the size whatever Unity's scale snap is
+            var b = window.ToWindow(from + (dragged == Dragged.ScaleTool ? new Vector2(window.HandleSize * 1.1f, 0.3f) : new Vector2(0.5f, 0.5f)));
             Send(EventType.MouseMove, a);
             Send(EventType.MouseDown, a);
             Send(EventType.MouseDrag, b, b - a);
@@ -629,7 +630,7 @@ namespace Chisel.Editors.Tests
             Send(EventType.MouseMove, away);
             Assume.That(window.Cursor, Is.Null, "off the canvas");
             Key(finish ? KeyCode.Return : KeyCode.Escape, away);
-            Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Select));
+            Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Move));
             Assert.That(window.Shape.OutlineCount, Is.EqualTo(finish ? 2 : 1));
         }
 
@@ -672,7 +673,7 @@ namespace Chisel.Editors.Tests
             switch (button)
             {
                 case DrawingButton.Finish:
-                    Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Select));
+                    Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Move));
                     Assert.That(window.Shape.OutlineCount, Is.EqualTo(2));
                     break;
                 case DrawingButton.TakeBackPoint:
@@ -680,7 +681,7 @@ namespace Chisel.Editors.Tests
                     Assert.That(window.FinishDrawing(), Is.False, "two corners left");
                     break;
                 case DrawingButton.Cancel:
-                    Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Select));
+                    Assert.That(window.CurrentTool, Is.EqualTo(ChiselShapeWindow.Tool.Move));
                     Assert.That(window.Shape.OutlineCount, Is.EqualTo(1));
                     break;
             }

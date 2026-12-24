@@ -71,7 +71,6 @@ namespace Chisel.Editors
         public static readonly ChiselIcon UVConnect         = new("surface_connect");
 
         // the 2D Shape window's tools that Unity has no icon for
-        public static readonly ChiselIcon ShapeSelect       = new("shape_select");
         public static readonly ChiselIcon ShapeDraw         = new("shape_draw");
         // and its toolbar's buttons
         public static readonly ChiselIcon FlipHorizontal    = new("flip_horizontal");
@@ -81,6 +80,17 @@ namespace Chisel.Editors
         public static readonly ChiselIcon SymmetricHorizontally = new("symmetric_horizontally");
         public static readonly ChiselIcon SymmetricVertically   = new("symmetric_vertically");
         public static readonly ChiselIcon ApplySymmetry         = new("apply_symmetry");
+
+        // The Chisel View Options toolbar's toggles
+        public static readonly ChiselIcon HelperCollision       = new("helper_collision");
+        public static readonly ChiselIcon HelperDiscarded       = new("helper_discarded");
+        public static readonly ChiselIcon HelperUserHidden      = new("helper_user_hidden");
+        public static readonly ChiselIcon HelperShadowOnly      = new("helper_shadow_only");
+        public static readonly ChiselIcon HelperShadowCasting   = new("helper_shadow_casting");
+        public static readonly ChiselIcon HelperShadowReceiving = new("helper_shadow_receiving");
+        public static readonly ChiselIcon OutlinesSubtractive   = new("outlines_subtractive");
+        public static readonly ChiselIcon OutlinesIntersecting  = new("outlines_intersecting");
+        public static readonly ChiselIcon SelectBackFaces       = new("select_back_faces");
 
         // Windows
         public static readonly ChiselIcon SurfaceBrowser    = new("box_surfaces");

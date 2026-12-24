@@ -97,8 +97,11 @@ namespace Chisel.Editors
 
             if (Event.current.type == EventType.Repaint)
             {
-                var handleSize = UnityEditor.HandleUtility.GetHandleSize(position);
-                HandleRendering.DrawCameraAlignedCircle(position, handleSize * 0.1f, Color.white, Color.black);
+                // the circle a pivot has in the 2D Shape window too, facing the camera. It shows the pivot: the arrows and
+                // planes that move it show for themselves that they are under the mouse
+                var camera = Camera.current;
+                if (camera)
+                    SceneHandles.DrawPivot(position, camera.transform.forward, PivotRadius(position));
 
                 if ((handleIDs.combinedState & (ControlState.Focused | ControlState.Active)) != ControlState.None)
                 {
@@ -121,6 +124,9 @@ namespace Chisel.Editors
             }
         }
 
+
+        /// <summary>How big the pivot's circle is at a place in the scene</summary>
+        internal static float PivotRadius(Vector3 position) => SceneHandles.PivotRadius(UnityEditor.HandleUtility.GetHandleSize(position));
 
         const float kEdgeDistanceEpsilon    = 0.01f;
         const float kVertexDistanceEpsilon  = 0.02f;

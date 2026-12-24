@@ -130,6 +130,38 @@ namespace Chisel.Components.Tests
             Assert.That(DiscardedArea(model), Is.EqualTo(4.0).Within(1e-4), "the two inner sides and one of each pair on one another");
         }
 
+        // It shows its material's texture as the other helper surfaces do: a unit of its uvs to a unit of the surface
+        [Test]
+        public void WhatTheCSGRemoved_HasTheTextureOfItsSurface()
+        {
+            var model = OverlappingBoxes();
+            CompactHierarchyManager.DebugVisualizations |= 1 << kDiscarded;
+            Update();
+            var triangleCount = 0;
+            foreach (var renderable in model.generated.debugVisualizationRenderables)
+            {
+                if (renderable == null || renderable.debugMode != kDiscarded || !renderable.sharedMesh)
+                    continue;
+                var mesh = renderable.sharedMesh;
+                var positions = mesh.vertices; var uvs = mesh.uv; var tangents = mesh.tangents; var normals = mesh.normals;
+                var triangles = mesh.triangles;
+                for (int t = 0; t < triangles.Length; t += 3)
+                {
+                    int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
+                    var area   = Vector3.Cross(positions[b] - positions[a], positions[c] - positions[a]).magnitude;
+                    var uvArea = Mathf.Abs((uvs[b].x - uvs[a].x) * (uvs[c].y - uvs[a].y) - (uvs[c].x - uvs[a].x) * (uvs[b].y - uvs[a].y));
+                    Assert.That(uvArea, Is.EqualTo(area).Within(1e-4f), "the area of its uvs");
+                    triangleCount++;
+                }
+                for (int v = 0; v < positions.Length; v++)
+                {
+                    Assert.That(((Vector3)tangents[v]).magnitude, Is.EqualTo(1).Within(1e-4f), "tangent");
+                    Assert.That(Vector3.Dot(tangents[v], normals[v]), Is.EqualTo(0).Within(1e-4f), "tangent along the surface");
+                }
+            }
+            Assert.That(triangleCount, Is.GreaterThan(0));
+        }
+
         // What is removed doesn't change what is drawn or what collides
         [Test]
         public void ShowingIt_LeavesTheOutputAsItIs()

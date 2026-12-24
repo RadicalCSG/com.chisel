@@ -16,7 +16,6 @@ namespace Chisel.Editors
     static class ChiselShapeWindowShortcuts
     {
         const string kBase = "Chisel/2D Shape/";
-        internal const string kSelectId        = kBase + "Select";
         internal const string kMoveId          = kBase + "Move";
         internal const string kRotateId        = kBase + "Rotate";
         internal const string kScaleId         = kBase + "Scale";
@@ -51,6 +50,9 @@ namespace Chisel.Editors
         internal const string kSmoothPointsId          = kBase + "Smooth Points";
         internal const string kBrokenPointsId          = kBase + "Broken Points";
         internal const string kRoundedPointsId         = kBase + "Rounded Points";
+        internal const string kMovePivotToSelectionCenterId = kBase + "Move Pivot to Selection Center";
+        internal const string kMovePivotToOriginId     = kBase + "Move Pivot to Origin";
+        internal const string kPlacePivotAtPointId     = kBase + "Place Pivot at Point";
 
         internal sealed class Context : IShortcutContext
         {
@@ -100,7 +102,6 @@ namespace Chisel.Editors
 
         static void Pick(ChiselShapeWindow.Tool tool) => Do(window => window.PickTool(tool));
 
-        [Shortcut(kSelectId, typeof(Context), K.ShapeSelectKey)] static void Select() { Pick(ChiselShapeWindow.Tool.Select); }
         [Shortcut(kMoveId,   typeof(Context), K.ShapeMoveKey)]   static void Move()   { Pick(ChiselShapeWindow.Tool.Move); }
         [Shortcut(kRotateId, typeof(Context), K.ShapeRotateKey)] static void Rotate() { Pick(ChiselShapeWindow.Tool.Rotate); }
         [Shortcut(kScaleId,  typeof(Context), K.ShapeScaleKey)]  static void Scale()  { Pick(ChiselShapeWindow.Tool.Scale); }
@@ -163,6 +164,11 @@ namespace Chisel.Editors
         [Shortcut(kBrokenPointsId,          typeof(Context))] static void BrokenPoints()          { Do(window => window.SetType(ControlPointConstraint.Broken)); }
         [Shortcut(kRoundedPointsId,         typeof(Context))] static void RoundedPoints()         { Do(window => window.SetType(ControlPointConstraint.Rounded)); }
 
+        // where the pivot of the Rotate and Scale tools goes; the last one to the point under the mouse
+        [Shortcut(kMovePivotToSelectionCenterId, typeof(Context))] static void MovePivotToSelectionCenter() { Do(window => window.MovePivotToSelectionCenter()); }
+        [Shortcut(kMovePivotToOriginId,     typeof(Context))] static void MovePivotToOrigin()     { Do(window => window.MovePivotToOrigin()); }
+        [Shortcut(kPlacePivotAtPointId,     typeof(Context))] static void PlacePivotAtPoint()     { Do(window => window.PlacePivotAtPointUnderMouse()); }
+
         /// <summary>The shortcut that sets the selected points to a type</summary>
         internal static string IdOf(ControlPointConstraint type) => type switch
         {
@@ -187,7 +193,7 @@ namespace Chisel.Editors
             ChiselShapeWindow.Tool.Scale  => kScaleId,
             ChiselShapeWindow.Tool.Rect   => kRectId,
             ChiselShapeWindow.Tool.Draw   => kDrawId,
-            _                             => kSelectId,
+            _                             => kMoveId,
         };
     }
 }
