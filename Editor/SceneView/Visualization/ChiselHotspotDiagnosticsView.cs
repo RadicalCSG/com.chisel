@@ -22,8 +22,8 @@ namespace Chisel.Editors
     // The hotspot diagnostic view: every drawn triangle of a hotspot surface colored by how its texture lies on it against
     // its tile's density (HotspotDiagnostics.Measure), triangles mirrored against the rest of their surface in magenta; the
     // outlines of surfaces repeated as a last resort and of surfaces that are all border; optionally the drawn triangles'
-    // edges, the seams where the uvs jump, the outlines of groups of surfaces mapped as one, and the links made by hand
-    // (with or without the rest).
+    // edges, the seams where the uvs jump and the outlines of groups of surfaces mapped as one. Drawn in every Scene view
+    // whose draw mode is one of them (ChiselDrawModes), each in its own.
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -54,46 +54,28 @@ namespace Chisel.Editors
         public static readonly Color kMirroredColor   = new(1, 0, 1, 0.75f);
         public static readonly Color kGroupColor      = new(0.25f, 0.45f, 1.0f, 1);
         public static readonly Color kBudgetColor     = new(0.85f, 0.1f, 0.55f, 1);
-        public static readonly Color kConnectedColor  = new(0.2f, 1.0f, 0.2f, 1);
-        public static readonly Color kApartColor      = new(1.0f, 0.25f, 0.2f, 1);
-        public static readonly Color kBorderOnlyColor = new(1.0f, 1.0f, 1.0f, 1);
         const float kAlpha = 0.55f;
 
-        const string kModeKey   = "ChiselHotspotDiagnostics.Mode";
         const string kEdgesKey  = "ChiselHotspotDiagnostics.Edges";
         const string kSeamsKey  = "ChiselHotspotDiagnostics.Seams";
         const string kGroupsKey = "ChiselHotspotDiagnostics.Groups";
-        const string kLinksKey  = "ChiselHotspotDiagnostics.Links";
 
-        public static HotspotDiagnosticMode Mode
-        {
-            get => (HotspotDiagnosticMode)EditorPrefs.GetInt(kModeKey, 0);
-            set { if (value != Mode) { EditorPrefs.SetInt(kModeKey, (int)value); s_Dirty = true; SceneView.RepaintAll(); } }
-        }
         public static bool ShowEdges
         {
             get => EditorPrefs.GetBool(kEdgesKey, false);
-            set { if (value != ShowEdges) { EditorPrefs.SetBool(kEdgesKey, value); s_Dirty = true; SceneView.RepaintAll(); } }
+            set { if (value != ShowEdges) { EditorPrefs.SetBool(kEdgesKey, value); SetDirty(); SceneView.RepaintAll(); } }
         }
         public static bool ShowSeams
         {
             get => EditorPrefs.GetBool(kSeamsKey, true);
-            set { if (value != ShowSeams) { EditorPrefs.SetBool(kSeamsKey, value); s_Dirty = true; SceneView.RepaintAll(); } }
+            set { if (value != ShowSeams) { EditorPrefs.SetBool(kSeamsKey, value); SetDirty(); SceneView.RepaintAll(); } }
         }
 
         public static bool ShowGroups
         {
             get => EditorPrefs.GetBool(kGroupsKey, true);
-            set { if (value != ShowGroups) { EditorPrefs.SetBool(kGroupsKey, value); s_Dirty = true; SceneView.RepaintAll(); } }
+            set { if (value != ShowGroups) { EditorPrefs.SetBool(kGroupsKey, value); SetDirty(); SceneView.RepaintAll(); } }
         }
-        public static bool ShowLinks
-        {
-            get => EditorPrefs.GetBool(kLinksKey, false);
-            set { if (value != ShowLinks) { EditorPrefs.SetBool(kLinksKey, value); SceneView.RepaintAll(); } }
-        }
-
-        public static Summary LastSummary { get; private set; }
-
         sealed class View
         {
             public Matrix4x4 matrix;
@@ -101,9 +83,17 @@ namespace Chisel.Editors
             public Mesh      lines;
         }
 
-        static readonly List<View> s_Views    = new();
-        static readonly List<View> s_Captures = new();
-        static bool s_Dirty = true;
+        // What a mode draws, made when a Scene view first shows it and again after the models changed
+        sealed class ModeView
+        {
+            public readonly List<View> views = new();
+            public Summary summary;
+            public bool    dirty = true;
+        }
+
+        // by HotspotDiagnosticMode, without Off
+        static readonly ModeView[] s_ModeViews = { null, new(), new(), new() };
+        static readonly List<View> s_Captures  = new();
 
         [InitializeOnLoadMethod]
         static void Initialize()
@@ -118,36 +108,78 @@ namespace Chisel.Editors
             AssemblyReloadEvents.beforeAssemblyReload += ClearCaptures;
         }
 
-        static void OnPostUpdateModels() { s_Dirty = true; }
+        static void OnPostUpdateModels() { SetDirty(); }
 
-        // Whether a scene view draws the view: only while it shows the overlay with its controls, so it can't be left on
-        // unseen
-        internal static bool DrawsIn(SceneView sceneView) => ChiselDiagnosticsOverlay.IsShownIn(sceneView);
+        static void SetDirty()
+        {
+            for (int i = 1; i < s_ModeViews.Length; i++)
+                s_ModeViews[i].dirty = true;
+        }
+
+        // What was measured for a mode when it was last drawn
+        internal static Summary SummaryOf(HotspotDiagnosticMode mode) => mode == HotspotDiagnosticMode.Off ? default : s_ModeViews[(int)mode].summary;
 
         static void OnSceneGUI(SceneView sceneView)
         {
-            if (Event.current.type != EventType.Repaint || !DrawsIn(sceneView))
+            if (Event.current.type != EventType.Repaint)
                 return;
-            if (ShowLinks)
-                DrawLinks();
-            if (Mode == HotspotDiagnosticMode.Off)
+            FreeHiddenModes();
+            var mode = ChiselDrawModes.HotspotModeOf(sceneView);
+            if (mode == HotspotDiagnosticMode.Off)
                 return;
-            if (s_Dirty)
-                Rebuild();
+            var modeView = s_ModeViews[(int)mode];
+            if (modeView.dirty)
+            {
+                Free(modeView);
+                modeView.summary = Gather(mode, modeView.views);
+                modeView.dirty   = false;
+                // the overlay shows what was measured, and is laid out before this
+                sceneView.Repaint();
+            }
             var material = SceneHandleMaterialManager.ColoredPolygonMaterial;
             if (!material || !material.SetPass(0))
                 return;
-            foreach (var view in s_Views)
+            foreach (var view in modeView.views)
             {
                 if (view.triangles) Graphics.DrawMeshNow(view.triangles, view.matrix);
                 if (view.lines)     Graphics.DrawMeshNow(view.lines, view.matrix);
             }
         }
 
+        // The meshes of a mode no Scene view shows anymore are let go of
+        static void FreeHiddenModes()
+        {
+            for (int i = 1; i < s_ModeViews.Length; i++)
+            {
+                if (s_ModeViews[i].views.Count > 0 && !IsShown((HotspotDiagnosticMode)i))
+                    Free(s_ModeViews[i]);
+            }
+        }
+
+        static bool IsShown(HotspotDiagnosticMode mode)
+        {
+            foreach (SceneView sceneView in SceneView.sceneViews)
+            {
+                if (ChiselDrawModes.HotspotModeOf(sceneView) == mode)
+                    return true;
+            }
+            return false;
+        }
+
+        // How many meshes are kept for a mode, for tests
+        internal static int MeshCountOf(HotspotDiagnosticMode mode) => s_ModeViews[(int)mode].views.Count;
+
+        static void Free(ModeView modeView)
+        {
+            Destroy(modeView.views);
+            modeView.summary = default;
+            modeView.dirty   = true;
+        }
+
         static void Clear()
         {
-            Destroy(s_Views);
-            s_Dirty = true;
+            for (int i = 1; i < s_ModeViews.Length; i++)
+                Free(s_ModeViews[i]);
         }
 
         static void Destroy(List<View> views)
@@ -217,13 +249,6 @@ namespace Chisel.Editors
         }
 
         const double kSliverHeight = 1e-4;
-
-        static void Rebuild()
-        {
-            Clear();
-            s_Dirty = false;
-            LastSummary = Gather(Mode, s_Views);
-        }
 
         static Summary Gather(HotspotDiagnosticMode mode, List<View> views)
         {
@@ -311,7 +336,9 @@ namespace Chisel.Editors
                     index = infos.Count;
                     infos.Add(info);
                     keys.Add(key, index);
-                    summary.uncutTriangles += surfaces[description.surfaceIndex].physicsIndices.Length / 3;
+                    // a surface that isn't cut has no triangles of its own for its collider: they are the ones it draws
+                    ref var surface = ref surfaces[description.surfaceIndex];
+                    summary.uncutTriangles += (surface.physicsIndices.Length > 0 ? surface.physicsIndices.Length : surface.indices.Length) / 3;
                 }
                 surfaceOf[d] = index;
             }
@@ -456,116 +483,6 @@ namespace Chisel.Editors
                 view.lines.SetIndices(lineOrder, MeshTopology.Lines, 0);
             }
             return view;
-        }
-
-        // The links made by hand (ChiselHotspotLinks): a line along each part of the edge the two surfaces share, with its
-        // order and what it sets; dotted between the surfaces while they do not touch (the link waits)
-        static readonly List<Vector3> s_PolygonA = new(), s_PolygonB = new(), s_Shared = new();
-        static GUIStyle s_LabelStyle;
-
-        static void DrawLinks()
-        {
-            s_LabelStyle ??= new GUIStyle(EditorStyles.whiteMiniLabel) { alignment = TextAnchor.MiddleCenter };
-            var previousColor = Handles.color;
-            foreach (var model in ChiselModelManager.Instance.Models)
-            {
-                if (!model || !model.isActiveAndEnabled)
-                    continue;
-                var links = ChiselHotspotLinks.LinksOf(model);
-                if (links.Count == 0)
-                    continue;
-                var modelMatrix = model.transform.localToWorldMatrix;
-                foreach (var link in links)
-                {
-                    // the border along one edge of a surface by itself: along that edge
-                    if (link.single)
-                    {
-                        if (!ChiselHotspotLinks.Resolve(link, out var brush, out _) || !Polygon(brush, link.surfaceA, modelMatrix, s_PolygonA) ||
-                            link.edge < 0 || link.edge >= s_PolygonA.Count)
-                            continue;
-                        var from = s_PolygonA[link.edge]; var to = s_PolygonA[(link.edge + 1) % s_PolygonA.Count];
-                        Handles.color = kBorderOnlyColor;
-                        Handles.DrawAAPolyLine(6, from, to);
-                        Handles.Label((from + to) * 0.5f, $"#{link.order} border " + (link.border == ChiselHotspotBorderState.Hidden ? "hidden" : "shown"), s_LabelStyle);
-                        continue;
-                    }
-                    if (!ChiselHotspotLinks.Resolve(link, out var brushA, out var brushB) ||
-                        !Polygon(brushA, link.surfaceA, modelMatrix, s_PolygonA) || !Polygon(brushB, link.surfaceB, modelMatrix, s_PolygonB))
-                        continue;
-                    var color = link.automatic ? kBorderOnlyColor : (link.connect ? kConnectedColor : kApartColor);
-                    var text  = $"#{link.order} " + (link.automatic ? "" : (link.connect ? "connected" : "apart")) +
-                                (link.border == ChiselHotspotBorderState.Shown ? " border shown" : link.border == ChiselHotspotBorderState.Hidden ? " border hidden" : "");
-                    Handles.color = color;
-                    SharedSegments(s_PolygonA, s_PolygonB, s_Shared);
-                    Vector3 at;
-                    if (s_Shared.Count > 0)
-                    {
-                        for (int i = 0; i + 1 < s_Shared.Count; i += 2)
-                            Handles.DrawAAPolyLine(6, s_Shared[i], s_Shared[i + 1]);
-                        at = (s_Shared[0] + s_Shared[1]) * 0.5f;
-                    } else
-                    {
-                        var ca = Center(s_PolygonA); var cb = Center(s_PolygonB);
-                        Handles.DrawDottedLine(ca, cb, 4);
-                        at = (ca + cb) * 0.5f;
-                        text += " (not touching)";
-                    }
-                    Handles.Label(at, text.Trim(), s_LabelStyle);
-                }
-            }
-            Handles.color = previousColor;
-        }
-
-        // A brush polygon's corners in world space
-        static bool Polygon(CSGTreeBrush brush, int polygon, Matrix4x4 modelMatrix, List<Vector3> corners)
-        {
-            corners.Clear();
-            var blob = BrushMeshManager.GetBrushMeshBlob(brush.BrushMesh);
-            if (!blob.IsCreated)
-                return false;
-            ref var mesh = ref blob.Value;
-            if (polygon < 0 || polygon >= mesh.polygons.Length)
-                return false;
-            var matrix = modelMatrix * (Matrix4x4)brush.NodeToTreeSpaceMatrix;
-            var first = mesh.polygons[polygon].firstEdge;
-            for (int e = 0; e < mesh.polygons[polygon].edgeCount; e++)
-                corners.Add(matrix.MultiplyPoint3x4(mesh.localVertices[mesh.halfEdges[first + e].vertexIndex]));
-            return corners.Count >= 3;
-        }
-
-        static Vector3 Center(List<Vector3> corners)
-        {
-            var sum = Vector3.zero;
-            foreach (var p in corners)
-                sum += p;
-            return sum / corners.Count;
-        }
-
-        // Where an edge of one polygon lies along an edge of the other: the parts both have, two points each
-        static void SharedSegments(List<Vector3> a, List<Vector3> b, List<Vector3> shared)
-        {
-            shared.Clear();
-            for (int i = 0; i < a.Count; i++)
-            {
-                var p0 = a[i]; var p1 = a[(i + 1) % a.Count];
-                var length = Vector3.Distance(p0, p1);
-                if (!(length > 0))
-                    continue;
-                var d = (p1 - p0) / length;
-                var tolerance = 1e-4f * Mathf.Max(1, length);
-                for (int j = 0; j < b.Count; j++)
-                {
-                    var q0 = b[j]; var q1 = b[(j + 1) % b.Count];
-                    var t0 = Vector3.Dot(q0 - p0, d); var t1 = Vector3.Dot(q1 - p0, d);
-                    if (Vector3.Distance(p0 + d * t0, q0) > tolerance || Vector3.Distance(p0 + d * t1, q1) > tolerance)
-                        continue;
-                    var from = Mathf.Max(0, Mathf.Min(t0, t1)); var to = Mathf.Min(length, Mathf.Max(t0, t1));
-                    if (to - from <= tolerance)
-                        continue;
-                    shared.Add(p0 + d * from);
-                    shared.Add(p0 + d * to);
-                }
-            }
         }
 
         static bool Less(Vector3 a, Vector3 b)

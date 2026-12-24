@@ -68,6 +68,12 @@ namespace Chisel.Editors
         /// in the color of what is hovered</summary>
         internal static Curve2D Curve2DHandle(int id, Curve2D curve, ref Curve2DSelection curveSelection, Grid grid, System.Collections.Generic.List<int> hoveredOutlines = null) { return Curve2DHandleLogic.Do(id, curve, ref curveSelection, grid: grid, hoveredOutlines: hoveredOutlines); }
 
+        /// <summary>The handle with nothing to change: its points and sides are clicked to select them, as in the handle that
+        /// edits, and show which one is under the mouse. A click selects when it is let go of; a press that became a drag
+        /// does nothing. Nothing is dragged, added or given another type, and tangents and radiuses have no handles. The
+        /// curve is never another one</summary>
+        internal static void Curve2DSelectHandle(int id, Curve2D curve, ref Curve2DSelection curveSelection, System.Collections.Generic.List<int> hoveredOutlines = null) { Curve2DHandleLogic.Do(id, curve, ref curveSelection, hoveredOutlines: hoveredOutlines, selectOnly: true); }
+
         internal class Curve2DHandleUtility
         {
             public const float kCurvePointSize      = 0.05f;
@@ -637,7 +643,9 @@ namespace Chisel.Editors
                 SceneHandles.Color = color;
             }
 
-            public static void PaintCurve(Curve2D curve, int id, Curve2DSelection curveSelection, int hoverOverPointID, int hoverOverTangentID, int hoverOverEdgeID, int hoverOverRadiusID, int draggedRadiusID = -1, Vector3 draggedRadiusPosition = default, System.Collections.Generic.List<int> hoveredOutlines = null)
+            // selectOnly: its points and sides are only selected. The sides of a hovered point aren't shown as going with it,
+            // and tangents and radiuses have no handles
+            public static void PaintCurve(Curve2D curve, int id, Curve2DSelection curveSelection, int hoverOverPointID, int hoverOverTangentID, int hoverOverEdgeID, int hoverOverRadiusID, int draggedRadiusID = -1, Vector3 draggedRadiusPosition = default, System.Collections.Generic.List<int> hoveredOutlines = null, bool selectOnly = false)
             {
                 var originalDisabled    = SceneHandles.Disabled;
                 var originalColor       = SceneHandles.Color;
@@ -651,11 +659,14 @@ namespace Chisel.Editors
                 var outline = GetOutline(curve, kCurveEdges);
                 PaintShapeLines(curve, outline, (hotControl == id) ? hoverOverRadiusID : -1);
                 PaintMirrorImages(curve, outline);
-                PaintCurveOutline(curve, outline, curveSelection, haveFocus, hoverOverPointID, hoverOverTangentID, hoverOverEdgeID, hoverOverRadiusID, hoveredOutlines);
+                PaintCurveOutline(curve, outline, curveSelection, haveFocus, selectOnly ? -1 : hoverOverPointID, hoverOverTangentID, hoverOverEdgeID, hoverOverRadiusID, hoveredOutlines);
                 if (!SceneHandles.Disabled)
                 {
-                    PaintConstraintHandles(curve, haveFocus, hoverOverPointID, hoverOverTangentID);
-                    PaintRadiusHandles(curve, outline, haveFocus, hoverOverPointID, hoverOverRadiusID, draggedRadiusID, draggedRadiusPosition);
+                    if (!selectOnly)
+                    {
+                        PaintConstraintHandles(curve, haveFocus, hoverOverPointID, hoverOverTangentID);
+                        PaintRadiusHandles(curve, outline, haveFocus, hoverOverPointID, hoverOverRadiusID, draggedRadiusID, draggedRadiusPosition);
+                    }
                     PaintCurveHandles(curve, curveSelection, haveFocus, hoverOverPointID, hoverOverTangentID);
                 }
 
@@ -664,7 +675,8 @@ namespace Chisel.Editors
                 SceneHandles.Color = originalColor;
             }
 
-            public static void LayoutCurve(Curve2D curve, int id, out int closestPoint, out int closestTangent, out int closestEdge, out Vector3 pointOnEdge, out int closestRadius)
+            // pointsAndSidesOnly: the handles of tangents and radiuses take no press
+            public static void LayoutCurve(Curve2D curve, int id, out int closestPoint, out int closestTangent, out int closestEdge, out Vector3 pointOnEdge, out int closestRadius, bool pointsAndSidesOnly = false)
             {
                 var closestDistance = float.PositiveInfinity;
                 var controlPoints   = curve.controlPoints;
@@ -693,6 +705,9 @@ namespace Chisel.Editors
                         closestTangent = -1;
                         closestRadius = -1;
                     }
+
+                    if (pointsAndSidesOnly)
+                        continue;
 
                     if (outline.rounded[i])
                     {
@@ -926,7 +941,9 @@ namespace Chisel.Editors
                 }
             }
 
-            public static Curve2D Do(int id, Curve2D curve, ref Curve2DSelection curveSelection, int defaultControlID = 0, Grid grid = null, System.Collections.Generic.List<int> hoveredOutlines = null)
+            // selectOnly: points and sides are clicked to select them and show which is under the mouse, and that is all
+            // (Curve2DSelectHandle)
+            public static Curve2D Do(int id, Curve2D curve, ref Curve2DSelection curveSelection, int defaultControlID = 0, Grid grid = null, System.Collections.Generic.List<int> hoveredOutlines = null, bool selectOnly = false)
             {
                 grid ??= Grid.ActiveGrid;
                 if (curve == null ||
@@ -940,15 +957,15 @@ namespace Chisel.Editors
                 {
                     case EventType.Layout:
                     {
-                        Curve2DHandleUtility.LayoutCurve(curve, id, out state.s_ClosestPoint, out state.s_ClosestTangent, out state.s_ClosestEdge, out state.s_ClosestEdgePoint, out state.s_ClosestRadius);
-                        if (state.s_ClosestPoint >= 0)
+                        Curve2DHandleUtility.LayoutCurve(curve, id, out state.s_ClosestPoint, out state.s_ClosestTangent, out state.s_ClosestEdge, out state.s_ClosestEdgePoint, out state.s_ClosestRadius, selectOnly);
+                        if (state.s_ClosestPoint >= 0 && !selectOnly)
                             ChiselPointTypeMenu.ShapePointInLayout(id, state.s_ClosestPoint, curve.controlPoints[state.s_ClosestPoint].constraint1);
                         break;
                     }
                     // the type chosen in the Scene view's context menu for a point of this handle
                     case EventType.ExecuteCommand:
                     {
-                        if (SceneHandles.Disabled ||
+                        if (SceneHandles.Disabled || selectOnly ||
                             !ChiselPointTypeMenu.TryGetChosen(ChiselPointTypeMenu.Kind.Shape, out var control, out var chosenPoint, out var chosenType) ||
                             control != id || chosenPoint >= curve.controlPoints.Length)
                             break;
@@ -973,7 +990,10 @@ namespace Chisel.Editors
                         state.s_HoverShown = hovering;
 
                         var dragged  = (held && state.s_PointHasMoved) ? radius : -1;
-                        Curve2DHandleUtility.PaintCurve(curve, id, curveSelection, point, tangent, edge, radius, dragged, state.s_RadiusDragPosition, hoveredOutlines);
+                        Curve2DHandleUtility.PaintCurve(curve, id, curveSelection, point, tangent, edge, radius, dragged, state.s_RadiusDragPosition, hoveredOutlines, selectOnly);
+                        // nothing is added or dragged where points are only selected
+                        if (selectOnly)
+                            break;
                         if (edge != -1 && InCreateVertexMode() && !state.s_PointHasMoved)
                         {
                             var size = UnityEditor.HandleUtility.GetHandleSize(edgePoint) * Curve2DHandleUtility.kCurvePointSize;
@@ -1051,6 +1071,20 @@ namespace Chisel.Editors
                              GUIUtility.hotControl == 0)
                         {
                             state.s_PointHasMoved = false;
+
+                            // only held: what was pressed is selected when it is let go of, unless it was dragged
+                            if (selectOnly)
+                            {
+                                state.s_StartCurve          = curve;
+                                state.s_NewCurveSelection   = null;
+                                state.s_ClickChangesType    = false;
+                                state.s_AddsPointOnDrag     = false;
+                                state.s_DraggedBeforeAdding = Vector2.zero;
+                                GUIUtility.hotControl = GUIUtility.keyboardControl = id;
+                                EditorGUIUtility.editingTextField = false;
+                                evt.Use();
+                                break;
+                            }
 
                             if (curveSelection != null)
                             {
@@ -1143,6 +1177,16 @@ namespace Chisel.Editors
                         if (GUIUtility.hotControl != id)
                             break;
 
+                        // nothing goes with the mouse: once it has gone further than a click does, letting go selects nothing
+                        if (selectOnly)
+                        {
+                            state.s_DraggedBeforeAdding += evt.delta;
+                            if (state.s_DraggedBeforeAdding.magnitude > SceneHandleUtility.kDragThreshold)
+                                state.s_PointHasMoved = true;
+                            evt.Use();
+                            break;
+                        }
+
                         if (state.s_AddsPointOnDrag)
                         {
                             evt.Use();
@@ -1220,6 +1264,24 @@ namespace Chisel.Editors
                         if (GUIUtility.hotControl != id || (evt.button != 0 && evt.button != 2))
                             break;
 
+                        if (selectOnly)
+                        {
+                            // a click: what was pressed is selected, as a click on it with the handle that edits selects
+                            if (!state.s_PointHasMoved && curveSelection != null)
+                            {
+                                var selectionType = SelectionUtility.GetCurrentSelectionType(evt);
+                                var pointCount    = curve.controlPoints.Length;
+                                var selected      = curveSelection.selectedPoints != null && curveSelection.selectedPoints.Length == pointCount
+                                                  ? curveSelection.selectedPoints.ToArray() : new bool[pointCount];
+                                state.s_NewCurveSelection = new Curve2DSelection { selectedPoints = selected };
+                                ClickSelect(state, selectionType, forceClear: selectionType == SelectionType.Replace);
+                                curveSelection.selectedPoints = selected;
+                                GUI.changed = true;
+                            }
+                            Release(state, evt);
+                            break;
+                        }
+
                         if (curveSelection != null &&
                             state.s_NewCurveSelection != null)
                         {
@@ -1276,17 +1338,23 @@ namespace Chisel.Editors
                             }
                         }
 
-                        state.s_NewCurveSelection = null;
-                        GUIUtility.hotControl = 0;
-                        GUIUtility.keyboardControl = 0;
-                        EditorGUIUtility.editingTextField = false;
-                        state.s_StartCurve = null;
-                        evt.Use();
-                        EditorGUIUtility.SetWantsMouseJumping(0);
+                        Release(state, evt);
                         break;
                     }
                 }
                 return curve;
+            }
+
+            // the handle is let go of
+            static void Release(State state, Event evt)
+            {
+                state.s_NewCurveSelection = null;
+                GUIUtility.hotControl = 0;
+                GUIUtility.keyboardControl = 0;
+                EditorGUIUtility.editingTextField = false;
+                state.s_StartCurve = null;
+                evt.Use();
+                EditorGUIUtility.SetWantsMouseJumping(0);
             }
             const float kInGridPlane = 0.9999f;
 

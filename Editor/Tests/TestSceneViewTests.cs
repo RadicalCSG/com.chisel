@@ -89,7 +89,7 @@ namespace Chisel.Editors.Tests
             {
                 position = view.position; pivot = view.pivot; rotation = view.rotation; size = view.size;
                 orthographic = view.orthographic; cameraMode = view.cameraMode; overlaysEnabled = view.overlayCanvas.overlaysEnabled;
-                Assume.That(view.TryGetOverlay("chisel-diagnostics", out var overlay), Is.True);
+                Assume.That(view.TryGetOverlay(ChiselViewOptionsToolbar.kOverlayId, out var overlay), Is.True);
                 overlayID = overlay.id;
                 displayed = overlay.displayed;
 

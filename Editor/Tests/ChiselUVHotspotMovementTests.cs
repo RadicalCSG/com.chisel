@@ -185,6 +185,35 @@ namespace Chisel.Editors.Tests
             AssertMovesAQuarterRepeat(b, "the second");
         }
 
+        // The Connect mode draws the links there are: also between surfaces that were moved apart, and of a border alone
+        [Test]
+        public void TheLinksMadeByHand_AreDrawn()
+        {
+            var model  = Model();
+            var first  = HotspotBox(model, new float3(-2, 0, 0), new float3(0, 2, 0.25f));
+            var second = HotspotBox(model, new float3( 0, 0, 0), new float3(2, 2, 0.25f));
+            Assert.That(Drawn(), Is.Zero, "with none");
+
+            Assert.That(ChiselHotspotLinks.Connect(SideOf(first, Vector3.back), SideOf(second, Vector3.back)), Is.True);
+            Update();
+            Assert.That(Drawn(), Is.EqualTo(1), "connected");
+
+            second.transform.localPosition = new Vector3(3, 0, 0);
+            Update();
+            Assert.That(Drawn(), Is.EqualTo(1), "moved apart");
+
+            ChiselHotspotLinks.SetEdgeBorder(SideOf(first, Vector3.back), 0, ChiselHotspotBorderState.Hidden);
+            Update();
+            Assert.That(Drawn(), Is.EqualTo(2), "with an edge's border hidden");
+
+            static int Drawn()
+            {
+                var drawn = 0;
+                TestSceneView.Paint(() => { if (Event.current.type == EventType.Repaint) drawn = ChiselHotspotLinksView.Draw(); });
+                return drawn;
+            }
+        }
+
         // The uvs of what is drawn toward -z, by position
         static Dictionary<int3, Vector2> FrontUVs(ChiselModelComponent model)
         {

@@ -40,14 +40,14 @@ namespace Chisel.Editors
             var points = SelectedOrAll();
             var pivot  = (Vector3)PivotFor(Shape, points);
             var mirror = Matrix4x4.Translate(pivot) * Matrix4x4.Scale(horizontally ? new Vector3(-1, 1, 1) : new Vector3(1, -1, 1)) * Matrix4x4.Translate(-pivot);
-            return Change(horizontally ? "Flip 2D Points Horizontally" : "Flip 2D Points Vertically", shape => Transformed(shape, points, mirror));
+            return ChangeOnCanvas(horizontally ? "Flip 2D Points Horizontally" : "Flip 2D Points Vertically", shape => Transformed(shape, points, mirror));
         }
 
         /// <summary>Puts the selected points, or every one, on the grid, whether points snap to it or not</summary>
         internal bool SnapSelectedToGrid()
         {
             var points = SelectedOrAll();
-            return Change("Snap 2D Points to Grid", before =>
+            return ChangeOnCanvas("Snap 2D Points to Grid", before =>
             {
                 var after = new Curve2D(before);
                 foreach (var p in points)
@@ -71,7 +71,7 @@ namespace Chisel.Editors
                 return false;
             }
             var points = Array.ConvertAll(corners, place => new CurveControlPoint2D(place));
-            if (!Change("Add 2D Outline from Selection", before => before.WithOutline(points, before.OperationFor(points))))
+            if (!ChangeOnCanvas("Add 2D Outline from Selection", before => before.WithOutline(points, before.OperationFor(points))))
                 return false;
             SelectOutline(Shape.OutlineCount - 1);
             return true;
@@ -96,7 +96,7 @@ namespace Chisel.Editors
         internal bool SetSymmetry(ShapeSymmetry across, bool symmetric)
         {
             var outlines = OutlinesWithSelection();
-            return outlines.Count > 0 && Change("Set 2D Outline Symmetry", before =>
+            return outlines.Count > 0 && ChangeOnCanvas("Set 2D Outline Symmetry", before =>
             {
                 var after = before;
                 foreach (var outline in outlines)
@@ -119,7 +119,7 @@ namespace Chisel.Editors
         {
             var applied = OutlinesWithSelection();
             var before  = Shape;
-            if (!Change("Apply 2D Outline Symmetry", shape => shape.WithSymmetryApplied(applied)))
+            if (!ChangeOnCanvas("Apply 2D Outline Symmetry", shape => shape.WithSymmetryApplied(applied)))
                 return false;
             var selected = new List<int>();
             for (int o = 0, now = 0; o < before.OutlineCount; o++)

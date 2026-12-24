@@ -135,7 +135,7 @@ namespace Chisel.Editors
             MoveGizmo = 2   // arrows and a square that slide it in its surface's plane
         }
 
-        /// <summary>While editing (the Edit Generator tool) its shape, and its move gizmo as the Chisel Global toggle says;
+        /// <summary>While editing (the Edit Generator tool) its shape, and its move gizmo as the Chisel View Options toggle says;
         /// with any other tool nothing</summary>
         internal static ShownHandles HandlesFor(bool editing, bool showMoveGizmo)
         {

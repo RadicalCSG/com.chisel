@@ -42,14 +42,20 @@ namespace Chisel.Editors
         /// <summary>Which helper surfaces (collider, shadow-only, discarded, ...) are drawn in the
         /// scene view on top of the regular geometry. Read by <see cref="ChiselDrawModes"/> every
         /// time it refreshes a scene view camera's draw mode.</summary>
-        public static DrawModeFlags		HelperSurfaceFlags { get; set; } = DrawModeFlags.Default;
+        public static DrawModeFlags		HelperSurfaceFlags { get; set; } = DrawModeFlags.None;
+
+        /// <summary>Every flag <see cref="HelperSurfaceFlags"/> can have: a saved value can have others.</summary>
+        internal const DrawModeFlags	kHelperSurfaces = DrawModeFlags.ShowUserHidden |
+                                                      DrawModeFlags.ShowShadowCasters |
+                                                      DrawModeFlags.ShowShadowOnly |
+                                                      DrawModeFlags.ShowShadowReceivers |
+                                                      DrawModeFlags.ShowColliders |
+                                                      DrawModeFlags.ShowDiscarded;
 
         // the outlines of subtractive and of intersecting brushes drawn whether they're selected or not, as on their own
         // they can't be seen (ChiselCarvingOutlines)
         public static bool				ShowSubtractiveOutlines   { get; set; }
         public static bool				ShowIntersectingOutlines  { get; set; }
-        // every brush a generator is built from outlined, rather than its shape as a whole (ChiselShapeOutline)
-        public static bool				ShowBrushPieces           { get; set; }
         // while a brush is edited, the vertices, edges and faces on its faces turned away from the camera are shown and
         // can be selected too (ChiselEditableOutline)
         public static bool				SelectBackFaces           { get; set; }
@@ -72,10 +78,9 @@ namespace Chisel.Editors
             DefaultUVScale	= EditorPrefs.GetFloat("DefaultUVScale", 1);
             MatchSurface	= EditorPrefs.GetBool ("MatchSurface",		false);
 
-            HelperSurfaceFlags = (DrawModeFlags)EditorPrefs.GetInt("HelperSurfaceFlags", (int)DrawModeFlags.Default);
+            HelperSurfaceFlags = (DrawModeFlags)EditorPrefs.GetInt("HelperSurfaceFlags", (int)DrawModeFlags.None) & kHelperSurfaces;
             ShowSubtractiveOutlines  = EditorPrefs.GetBool("ShowSubtractiveOutlines",  false);
             ShowIntersectingOutlines = EditorPrefs.GetBool("ShowIntersectingOutlines", false);
-            ShowBrushPieces          = EditorPrefs.GetBool("ShowBrushPieces",          false);
             SelectBackFaces          = EditorPrefs.GetBool("SelectBackFaces",          false);
             ClipMode                 = (ChiselClipMode)EditorPrefs.GetInt("ClipMode", (int)ChiselClipMode.KeepBehind);
 
@@ -109,7 +114,6 @@ namespace Chisel.Editors
             EditorPrefs.SetInt("HelperSurfaceFlags", (int)HelperSurfaceFlags);
             EditorPrefs.SetBool("ShowSubtractiveOutlines",  ShowSubtractiveOutlines);
             EditorPrefs.SetBool("ShowIntersectingOutlines", ShowIntersectingOutlines);
-            EditorPrefs.SetBool("ShowBrushPieces",          ShowBrushPieces);
             EditorPrefs.SetBool("SelectBackFaces",          SelectBackFaces);
             EditorPrefs.SetInt("ClipMode",                  (int)ClipMode);
 

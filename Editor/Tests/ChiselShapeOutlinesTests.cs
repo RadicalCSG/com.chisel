@@ -7,14 +7,14 @@ using UnityEngine;
 
 namespace Chisel.Editors.Tests
 {
-    // A selected generator built from several brushes is outlined as its shape, not as every brush in it, unless its
-    // pieces are asked for; one of a single brush is that brush's outline
+    // A selected generator built from several brushes is outlined as its shape, not as every brush in it; one of a single
+    // brush is that brush's outline
     [TestFixture]
     public sealed class ChiselShapeOutlinesTests
     {
         readonly List<Object> created = new();
         int undoGroup;
-        bool showedPieces, showedSubtractive;
+        bool showedSubtractive;
         Object[] selection;
         ChiselModelComponent model;
 
@@ -24,11 +24,9 @@ namespace Chisel.Editors.Tests
         {
             Undo.IncrementCurrentGroup();
             undoGroup         = Undo.GetCurrentGroup();
-            showedPieces      = ChiselCarvingOutlines.BrushPiecesShown;
             showedSubtractive = ChiselCarvingOutlines.Shows(CSGOperationType.Subtractive);
             selection         = Selection.objects;
             Selection.objects = new Object[0];
-            ChiselCarvingOutlines.ShowBrushPieces(false);
             ChiselCarvingOutlines.Show(CSGOperationType.Subtractive, false);
 
             model = new GameObject("Model").AddComponent<ChiselModelComponent>();
@@ -46,7 +44,6 @@ namespace Chisel.Editors.Tests
             }
             created.Clear();
             Update();
-            ChiselCarvingOutlines.ShowBrushPieces(showedPieces);
             ChiselCarvingOutlines.Show(CSGOperationType.Subtractive, showedSubtractive);
             ChiselOutlineRenderer.Instance.UpdateBrushOutlinesNow();
         }
@@ -166,19 +163,6 @@ namespace Chisel.Editors.Tests
         }
 
         [Test]
-        public void WithItsPiecesShown_EveryBrushInItIsOutlined()
-        {
-            var stairs = Add<ChiselLinearStairsComponent>("Stairs");
-            ChiselCarvingOutlines.ShowBrushPieces(true);
-            Select(stairs.gameObject);
-
-            var renderer = ChiselOutlineRenderer.Instance;
-            Assert.That(renderer.ShapeOutlineOf(stairs.TopTreeNode), Is.Null, "its shape");
-            foreach (var brush in BrushesOf(stairs))
-                Assert.That(renderer.HasOutline(brush), Is.True, "a brush in it");
-        }
-
-        [Test]
         public void AGeneratorOfOneBrush_IsThatBrushesOutline()
         {
             var box = Add<ChiselBoxComponent>("Box");
@@ -207,14 +191,6 @@ namespace Chisel.Editors.Tests
                 Assert.That(renderer.TryGetOutlineColor(brush, out var color, out _), Is.True);
                 Assert.That((Vector4)color, Is.EqualTo((Vector4)ColorManager.SubtractiveOutlineColor), "its color");
             }
-        }
-
-        [Test]
-        public void BrushPiecesShown_IsRemembered()
-        {
-            ChiselCarvingOutlines.ShowBrushPieces(true);
-            ChiselEditorSettings.Load();
-            Assert.That(ChiselCarvingOutlines.BrushPiecesShown, Is.True);
         }
     }
 }

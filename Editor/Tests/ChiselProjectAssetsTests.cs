@@ -92,6 +92,93 @@ namespace Chisel.Editors.Tests
             Assert.That(IsPreloaded(settings), Is.True);
         }
 
+        // Settings saved before a default material existed have none for it, and show the package's own from then on. One
+        // that is chosen stays, also while it can't be found (it can still have to be imported)
+        [Test]
+        public void EmptyDefaultMaterials_AreFilledIn_AndTheOthersStay()
+        {
+            var defaults = ChiselDefaultMaterials.Defaults;
+            var stored   = ChiselProjectSettings.Materials;
+            var chosen   = new Material(defaults.defaultWallMaterial);
+            var missing  = new Material(defaults.defaultWallMaterial);
+            try
+            {
+                ChiselProjectSettings.Materials = new ChiselPipelineMaterialsSet { defaultFloorMaterial = chosen, defaultColumnMaterial = missing };
+                Object.DestroyImmediate(missing);
+
+                Assert.That(ChiselProjectSettings.FillEmptyMaterials(), Is.True);
+                var filled = ChiselProjectSettings.Materials;
+                Assert.That(filled.defaultFloorMaterial, Is.SameAs(chosen), "chosen");
+                Assert.That(filled.defaultColumnMaterial == null, Is.True, "missing");
+                Assert.That(filled.defaultStepNoseMaterial, Is.Not.Null);
+                foreach (var field in typeof(ChiselPipelineMaterialsSet).GetFields())
+                {
+                    if (field.IsLiteral || field.Name is nameof(filled.defaultFloorMaterial) or nameof(filled.defaultColumnMaterial))
+                        continue;
+                    Assert.That(field.GetValue(filled), Is.SameAs(field.GetValue(defaults)), field.Name);
+                }
+                Assert.That(ChiselProjectSettings.FillEmptyMaterials(), Is.False, "nothing left to fill in");
+            }
+            finally
+            {
+                ChiselProjectSettings.Materials = stored;
+                Object.DestroyImmediate(chosen);
+            }
+        }
+
+        // The package's own set stays as it is, whatever a project then makes of its materials
+        [Test]
+        public void TheMaterials_AreACopyOfTheDefaults([Values] bool reset)
+        {
+            var defaults = ChiselDefaultMaterials.Defaults;
+            var wall     = defaults.defaultWallMaterial;
+            var stored   = ChiselProjectSettings.Materials;
+            try
+            {
+                ChiselProjectSettings.Materials = null;
+                if (reset)
+                    ChiselProjectSettings.instance.ResetMaterials();
+                Assert.That(ChiselProjectSettings.DefaultWallMaterial, Is.SameAs(wall));
+
+                ChiselProjectSettings.DefaultWallMaterial = defaults.defaultFloorMaterial;
+                Assert.That(defaults.defaultWallMaterial, Is.SameAs(wall));
+                Assert.That(ChiselProjectSettings.DebugVisualizationMaterials, Is.Not.SameAs(defaults.DebugVisualizationMaterials));
+            }
+            finally
+            {
+                defaults.defaultWallMaterial = wall;
+                ChiselProjectSettings.Materials = stored;
+            }
+        }
+
+        // The settings page's reset button
+        [Test]
+        public void ResettingTheMaterials_IsSaved_AndCanBeUndone()
+        {
+            var settings = ChiselProjectSettings.instance;
+            var stored   = ChiselProjectSettings.Materials;
+            var chosen   = new Material(ChiselDefaultMaterials.Defaults.defaultWallMaterial);
+            try
+            {
+                ChiselProjectSettings.Materials = new ChiselPipelineMaterialsSet { defaultWallMaterial = chosen };
+                var saves = settings.savesHeldBack;
+
+                ChiselProjectSettingsEditor.ResetMaterials();
+                Undo.FlushUndoRecordObjects();
+                Assert.That(ChiselProjectSettings.DefaultWallMaterial, Is.SameAs(ChiselDefaultMaterials.Defaults.defaultWallMaterial));
+                Assert.That(settings.savesHeldBack, Is.EqualTo(saves + 1), "saved");
+
+                Undo.PerformUndo();
+                Assert.That(ChiselProjectSettings.DefaultWallMaterial, Is.SameAs(chosen), "undone");
+            }
+            finally
+            {
+                Undo.ClearUndo(settings);
+                ChiselProjectSettings.Materials = stored;
+                Object.DestroyImmediate(chosen);
+            }
+        }
+
         // Making a project asset saves only that asset: one changed elsewhere stays as unsaved as it was
         [Test]
         public void MakingTheProjectsAssets_LeavesOtherAssetsUnsaved()

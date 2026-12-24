@@ -4,14 +4,13 @@ using UnityEditor.ShortcutManagement;
 
 namespace Chisel.Editors
 {
-    // Which outlines are drawn (ChiselOutlineRenderer), switched in the Chisel Diagnostics overlay:
-    // - Subtractive and intersecting brushes carve the model, so on their own they can't be seen: their outlines can be
-    //   drawn whether they're selected or not, also switched with a shortcut.
-    // - A generator built from several brushes is outlined as its shape (ChiselShapeOutline), or as every brush in it
-    //   (its pieces).
+    // Subtractive and intersecting brushes carve the model, so on their own they can't be seen: their outlines can be drawn
+    // whether they're selected or not (ChiselOutlineRenderer), switched in the Chisel View Options toolbar or with a shortcut
     public static class ChiselCarvingOutlines
     {
         const string kShortcutBase = "Chisel/Show/";
+        internal const string kSubtractiveOutlinesId  = kShortcutBase + "Subtractive Outlines";
+        internal const string kIntersectingOutlinesId = kShortcutBase + "Intersecting Outlines";
 
         public static bool AnyShown => ChiselEditorSettings.ShowSubtractiveOutlines || ChiselEditorSettings.ShowIntersectingOutlines;
 
@@ -38,27 +37,16 @@ namespace Chisel.Editors
             Changed();
         }
 
-        public static bool BrushPiecesShown => ChiselEditorSettings.ShowBrushPieces;
-
-        public static void ShowBrushPieces(bool show)
-        {
-            if (ChiselEditorSettings.ShowBrushPieces == show)
-                return;
-            ChiselEditorSettings.ShowBrushPieces = show;
-            Changed();
-        }
-
         static void Changed()
         {
-            ChiselEditorSettings.Save();
             ChiselOutlineRenderer.OnOutlineOptionsChanged();
-            SceneView.RepaintAll();
+            ChiselViewOptions.OnChanged();
         }
 
-        [Shortcut(kShortcutBase + "Subtractive Outlines", typeof(SceneView))]
+        [Shortcut(kSubtractiveOutlinesId, typeof(SceneView))]
         static void ToggleSubtractive() { Show(CSGOperationType.Subtractive, !Shows(CSGOperationType.Subtractive)); }
 
-        [Shortcut(kShortcutBase + "Intersecting Outlines", typeof(SceneView))]
+        [Shortcut(kIntersectingOutlinesId, typeof(SceneView))]
         static void ToggleIntersecting() { Show(CSGOperationType.Intersecting, !Shows(CSGOperationType.Intersecting)); }
     }
 }

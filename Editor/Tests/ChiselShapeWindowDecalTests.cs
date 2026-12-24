@@ -27,6 +27,23 @@ namespace Chisel.Editors.Tests
             return decal;
         }
 
+        // A decal that is destroyed while the window shows it: the window has no shape, and draws without an error. A
+        // destroyed decal can't say what its shape is, as it lies on a surface
+        [Test]
+        public void ADecalDestroyedWhileItIsShown_LeavesTheWindowWithoutAShape()
+        {
+            var decal = Decal();
+            window.Edit(decal);
+            Show();
+            window.IsLocked = true;
+            Object.DestroyImmediate(decal.gameObject);
+            Assert.That(window.Shape, Is.Null);
+            Send(EventType.Repaint, mouse);
+            Send(EventType.MouseMove, mouse);
+            Assert.That(window.Shape, Is.Null);
+            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
+        }
+
         [Test]
         public void APolygonDecal_IsEditedInTheWindow()
         {

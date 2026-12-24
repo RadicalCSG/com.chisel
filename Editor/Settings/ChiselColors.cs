@@ -42,11 +42,11 @@ namespace Chisel.Editors
             "The outline of a selected surface under the mouse.", new Color(246f / 255f, 242f / 255f, 50f / 255f, 1f));
 
         public static readonly ChiselColorSetting SubtractiveOutline = Setting(kOutlines, "Subtractive Outline",
-            "The outline of a subtractive brush that isn't selected, when subtractive outlines are shown (Chisel Diagnostics).",
+            "The outline of a subtractive brush that isn't selected, when subtractive outlines are shown (Chisel View Options).",
             new Color(214f / 255f, 92f / 255f, 92f / 255f, 1f));
 
         public static readonly ChiselColorSetting IntersectingOutline = Setting(kOutlines, "Intersecting Outline",
-            "The outline of an intersecting brush that isn't selected, when intersecting outlines are shown (Chisel Diagnostics).",
+            "The outline of an intersecting brush that isn't selected, when intersecting outlines are shown (Chisel View Options).",
             new Color(110f / 255f, 196f / 255f, 120f / 255f, 1f));
 
         public static readonly ChiselColorSetting LockedOutline = Setting(kOutlines, "Locked Outline",
@@ -93,6 +93,11 @@ namespace Chisel.Editors
             "The area a 2D shape covers, in the 2D Shape window.",
             () => UnityEditor.EditorGUIUtility.isProSkin ? new Color(1, 1, 1, 0.12f) : new Color(0, 0, 0, 0.12f));
 
+        // the red a pivot has in Chisel's icons (pivot, center_pivot_on_each), in the light and the dark skin
+        public static readonly ChiselColorSetting Pivot = Setting(kHandles, "Pivot",
+            "The circle at a pivot: what the selected points are turned and sized around in the 2D Shape window, and the pivot the Move Pivot tool moves in the Scene view.",
+            () => UnityEditor.EditorGUIUtility.isProSkin ? new Color(255f / 255f, 111f / 255f, 64f / 255f, 1f) : new Color(177f / 255f, 12f / 255f, 12f / 255f, 1f));
+
         public static readonly ChiselColorSetting DecalHandles = Setting(kDecals, "Decal Handles",
             "A selected decal's box, outline and handles.", new Color(1.0f, 0.6f, 0.1f, 1.0f));
 
@@ -106,10 +111,10 @@ namespace Chisel.Editors
             "UV Connect: an edge under the mouse without a border, which a click brings back.", Color.cyan);
 
         public static readonly ChiselColorSetting HotspotConnect = Setting(kHotspots, "Connect",
-            "UV Connect: dragging onto a surface that will be connected.", Color.green);
+            "UV Connect: connected surfaces.", Color.green);
 
         public static readonly ChiselColorSetting HotspotDisconnect = Setting(kHotspots, "Disconnect",
-            "UV Connect: dragging onto a connected surface, which will be disconnected.", Color.red);
+            "UV Connect: disconnected surfaces.", Color.red);
 
         public static readonly ChiselColorSetting PaintBrush = Setting(kPaint, "Paint Brush",
             "The circles of the paint brush on a surface.", new Color(1, 1, 1, 0.8f));
@@ -121,7 +126,7 @@ namespace Chisel.Editors
         {
             UnselectedOutline, PreSelectedOutline, SelectedOutline, SelectedHoverOutline, SubtractiveOutline, IntersectingOutline, LockedOutline,
             ProblemOutline, RemovedOutline,
-            Handles, Path, HoveredHandle, Measurements, Invalid, ShapeFill,
+            Handles, Path, HoveredHandle, Measurements, Invalid, ShapeFill, Pivot,
             BrushEditorEdges, BrushEditorPolygons,
             DecalHandles, TrimEdge,
             HotspotEdgeBorder, HotspotHiddenEdgeBorder, HotspotConnect, HotspotDisconnect,

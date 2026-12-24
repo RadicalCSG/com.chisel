@@ -382,30 +382,6 @@ namespace Chisel.Editors
         public ChiselSetIntersectingOperationToggle() : base(CSGOperationType.Intersecting, ChiselIcon.Intersecting) { }
     }
 
-    // on, a generator or decal being edited shows no move gizmo
-    [EditorToolbarElement(id, typeof(SceneView))]
-    class MoveGizmoToggle : EditorToolbarToggle
-    {
-        public const string id       = nameof(ChiselGlobalToolbar) + "/" + nameof(MoveGizmoToggle);
-        public const string kTooltip = "Hide the move gizmo on a generator or decal while editing it";
-
-        public MoveGizmoToggle()
-        {
-            text    = string.Empty;
-            tooltip = kTooltip;
-            // Unity's own move tool icon, for the move gizmo it shows
-            onIcon  = EditorGUIUtility.IconContent("MoveTool On").image as Texture2D;
-            offIcon = EditorGUIUtility.IconContent("MoveTool").image as Texture2D;
-            SetValueWithoutNotify(!ChiselEditorSettings.ShowMoveGizmo);
-            this.RegisterValueChangedCallback(evt =>
-            {
-                ChiselEditorSettings.ShowMoveGizmo = !evt.newValue;
-                ChiselEditorSettings.Save();
-                SceneView.RepaintAll();
-            });
-        }
-    }
-
     [Overlay(typeof(SceneView), "Chisel Global")]
     [Icon(ChiselNodeComponent.kIconBasePath + "chisel_tools" + ChiselNodeComponent.kIconExtension)]
     public class ChiselGlobalToolbar : ToolbarOverlay
@@ -425,7 +401,6 @@ namespace Chisel.Editors
             UVGridSnappingToggle.id,
             UVEdgeSnappingToggle.id,
             UVVertexSnappingToggle.id,
-            MoveGizmoToggle.id,
             RebuildAllButton.id)
         {
         }

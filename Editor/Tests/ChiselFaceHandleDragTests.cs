@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace Chisel.Editors.Tests
 {
-    // A brush's move gizmo in a Scene view: shown as the Chisel Global toggle says, moving the selection when there is
+    // A brush's move gizmo in a Scene view: shown as the Chisel View Options toggle says, moving the selection when there is
     // one and the brush otherwise, and out of the way while a face's handle is dragged
     public sealed class ChiselFaceHandleDragTests
     {

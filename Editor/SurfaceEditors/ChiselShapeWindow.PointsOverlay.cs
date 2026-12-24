@@ -36,8 +36,8 @@ namespace Chisel.Editors
         /// <summary>Where the selected points' values are in the window, empty while they aren't shown</summary>
         internal Rect PointsOverlayRect => overlayRect;
 
-        // drawing, nothing is done to the selected points, and the corners may go where it is
-        bool ShowsPointsOverlay => HasSelectedPoints && tool != Tool.Draw;
+        // only with the Move tool, which is the one that changes points one by one
+        bool ShowsPointsOverlay => HasSelectedPoints && tool == Tool.Move;
 
         // before the canvas, which leaves the mouse to it; between BeginWindows and EndWindows
         void PointsOverlay()

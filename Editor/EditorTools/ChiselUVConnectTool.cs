@@ -10,6 +10,7 @@ namespace Chisel.Editors
     // Dragging from a hotspot mapped surface onto another connects the two: the other takes the first one's material, and
     // loses its own links when it had another hotspot material. Dragging between two that are connected disconnects them.
     // Clicking an edge of a hotspot mapped surface (it lights up under the mouse) hides the border along it, or brings it back.
+    // The links there are, made here or in the surface settings, are shown (ChiselHotspotLinksView).
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -21,6 +22,9 @@ namespace Chisel.Editors
         internal static bool OnSceneGUI(Rect dragArea)
         {
             var repaint = false;
+            // under what is dragged or under the mouse
+            if (Event.current.type == EventType.Repaint)
+                ChiselHotspotLinksView.Draw();
             if (Event.current.type == EventType.MouseMove)
                 repaint = UpdateHoverEdge(Event.current.mousePosition);
             repaint = ChiselUVToolCommon.UpdateSurfaceHover(dragArea, SelectionType.Replace) || repaint;

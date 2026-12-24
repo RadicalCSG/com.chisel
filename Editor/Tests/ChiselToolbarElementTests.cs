@@ -30,6 +30,7 @@ namespace Chisel.Editors.Tests
             (typeof(ChiselSelectionManager), nameof(ChiselSelectionManager.NodeOperationUpdated)),
             (typeof(ChiselEditToolBase),     nameof(ChiselEditToolBase.SnapSettingChanged)),
             (typeof(ToolManager),            nameof(ToolManager.activeToolChanged)),
+            (typeof(ChiselViewOptions),      nameof(ChiselViewOptions.Changed)),
         };
 
         EditorWindow window;

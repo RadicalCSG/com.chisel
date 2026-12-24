@@ -51,7 +51,6 @@ namespace Chisel.Editors
         public const KeyCode UVScaleModeKey             = KeyCode.R;
 
         // in the 2D Shape window, its tools; Unity's View, Move, Rotate, Scale and Rect keys
-        public const KeyCode ShapeSelectKey             = KeyCode.Q;
         public const KeyCode ShapeMoveKey               = KeyCode.W;
         public const KeyCode ShapeRotateKey             = KeyCode.E;
         public const KeyCode ShapeScaleKey              = KeyCode.R;

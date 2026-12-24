@@ -4,7 +4,7 @@ using UnityEditor;
 namespace Chisel.Editors.Tests
 {
     // A decal has a move gizmo as a generator does: always with the Move tool, and while editing (the Edit Generator
-    // tool) as the Chisel Global move gizmo toggle says
+    // tool) as the Chisel View Options move gizmo toggle says
     [TestFixture]
     public sealed class ChiselDecalMoveGizmoTests
     {

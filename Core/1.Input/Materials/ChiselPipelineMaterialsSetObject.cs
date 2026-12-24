@@ -51,7 +51,15 @@ namespace Chisel.Core
 		public Material userHiddenSurfacesMaterial;
 				
 
-		readonly Material[] debugVisualizationMaterials = new Material[6];
+		/// <summary>A set of its own with the same materials: changing one leaves the other as it is</summary>
+		public ChiselPipelineMaterialsSet Copy()
+		{
+			var copy = (ChiselPipelineMaterialsSet)MemberwiseClone();
+			copy.debugVisualizationMaterials = new Material[debugVisualizationMaterials.Length];
+			return copy;
+		}
+
+		[NonSerialized] Material[] debugVisualizationMaterials = new Material[6];
 		public Material[] DebugVisualizationMaterials
 		{
 			get

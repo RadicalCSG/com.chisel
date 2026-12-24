@@ -12,7 +12,6 @@ namespace Chisel.Components
     {
         None                = 0,
         Default             = None,
-        HideRenderables     = 1,
         ShowColliders       = 2,
         ShowShadowCasters   = 4,
         ShowShadowOnly      = 8,
@@ -105,7 +104,6 @@ namespace Chisel.Components
         [NonSerialized] int            lastVisibilityVersion;
         [NonSerialized] DrawModeFlags  lastDrawModeFlags;
         [NonSerialized] bool           lastShowWhole;
-        [NonSerialized] bool           lastShowRenderables;
 
         public Hash128                 inputHash;
 
@@ -1059,7 +1057,6 @@ namespace Chisel.Components
 			//if (!ignoreBrushVisibility)
 			ChiselUnityVisibilityManager.UpdateVisibility();
             
-            var showRenderables = (drawModeFlags & DrawModeFlags.HideRenderables) == DrawModeFlags.None;
             // the occlusion culling visualizer shows what occlusion culling sees: every mesh whole, hidden brushes too
 #if UNITY_6000_7_OR_NEWER
             var showWhole = false;
@@ -1067,20 +1064,19 @@ namespace Chisel.Components
             var showWhole = UnityEditor.StaticOcclusionCullingVisualization.showOcclusionCulling;
 #endif
 
-            // The renderables depend on the brushes' visibility, on whether renderables are shown and on the occlusion
-            // culling visualizer; the helper surfaces also on which of them the draw mode shows. A camera with a draw mode
+            // The renderables depend on the brushes' visibility and on the occlusion culling visualizer; the helper
+            // surfaces also on which of them the draw mode shows. A camera with a draw mode
             // switches to it before it renders and back after, every frame: only the helper surfaces' flags change then.
             // With nothing changed only the renderables whose meshes changed have anything to do
             var renderablesUnchanged = visibilityStateKnown &&
                                        lastVisibilityVersion == brushVisibilityLookup.Version &&
-                                       lastShowRenderables == showRenderables && lastShowWhole == showWhole;
+                                       lastShowWhole == showWhole;
             if (renderablesUnchanged && lastDrawModeFlags == drawModeFlags && !needVisibilityMeshUpdate)
                 return;
             visibilityStateKnown  = true;
             lastVisibilityVersion = brushVisibilityLookup.Version;
             lastDrawModeFlags     = drawModeFlags;
             lastShowWhole         = showWhole;
-            lastShowRenderables   = showRenderables;
 
             for (int i = 0; i < renderables.Length; i++)
             {
@@ -1090,13 +1086,13 @@ namespace Chisel.Components
                     (renderablesUnchanged && !renderable.partialMeshDirty))
                     continue;
 
-                renderable.UpdateVisibilityMesh(brushVisibilityLookup, showRenderables);
+                renderable.UpdateVisibilityMesh(brushVisibilityLookup);
 
                 // A renderer whose brushes are all shown draws itself, so Unity culls it (occlusion culling, its
                 // visualizer); otherwise it is drawn by OnRenderModel, through its copy without the hidden brushes
                 if (renderable.meshRenderer == null)
                     continue;
-                var drawsItself = showRenderables && (renderable.AllBrushesShown || showWhole);
+                var drawsItself = renderable.AllBrushesShown || showWhole;
                 if (renderable.meshRenderer.forceRenderingOff == drawsItself)
                     renderable.meshRenderer.forceRenderingOff = !drawsItself;
                 if (drawsItself)
@@ -1115,8 +1111,8 @@ namespace Chisel.Components
 
                     var shown = ShowsDebugMode(drawModeFlags, debugVisualizationRenderable.debugMode);
                     debugVisualizationRenderable.visible = shown;
-                    if (shown && !debugVisualizationRenderable.VisibilityMeshIsCurrent(in brushVisibilityLookup, true))
-                        debugVisualizationRenderable.UpdateVisibilityMesh(brushVisibilityLookup, true);
+                    if (shown && !debugVisualizationRenderable.VisibilityMeshIsCurrent(in brushVisibilityLookup))
+                        debugVisualizationRenderable.UpdateVisibilityMesh(brushVisibilityLookup);
                 }
             }
 

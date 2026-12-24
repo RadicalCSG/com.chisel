@@ -144,40 +144,5 @@ namespace Chisel.Editors.Tests
             var surfaces = serializedObject.FindProperty(nameof(ChiselBoxComponent.surfaceArray) + "." + nameof(ChiselSurfaceArray.surfaces));
             return surfaces.GetArrayElementAtIndex(surface).FindPropertyRelative(ChiselSurface.kChiselMaterialName);
         }
-
-        // The helper surfaces and the hotspot diagnostics share one overlay, Chisel Diagnostics
-        [Test]
-        public void HelperSurfacesAndHotspotDiagnostics_ShareTheDiagnosticsOverlay()
-        {
-            var titles = TypeCache.GetTypesWithAttribute<UnityEditor.Overlays.OverlayAttribute>()
-                                  .Where(type => type.Namespace != null && type.Namespace.StartsWith("Chisel", System.StringComparison.Ordinal))
-                                  .Select(type => ((UnityEditor.Overlays.OverlayAttribute)System.Attribute.GetCustomAttribute(type, typeof(UnityEditor.Overlays.OverlayAttribute))).displayName)
-                                  .ToList();
-            Assert.That(titles, Has.Exactly(1).EqualTo("Chisel Diagnostics"));
-            Assert.That(titles, Has.None.EqualTo("Chisel Helper Surfaces"));
-            Assert.That(titles, Has.None.EqualTo("Chisel Hotspot Diagnostics"));
-        }
-
-        // A view mode left on doesn't color the scene where its overlay (with the controls to turn it off) isn't shown
-        [Test]
-        public void HotspotDiagnostics_AreOnlyDrawnWhereTheirOverlayIs()
-        {
-            var mode = ChiselHotspotDiagnosticsView.Mode;
-            var sceneView = TestSceneView.Open();
-            try
-            {
-                ChiselHotspotDiagnosticsView.Mode = HotspotDiagnosticMode.Distortion;
-                Assume.That(sceneView.TryGetOverlay("chisel-diagnostics", out var overlay), Is.True);
-                overlay.displayed = false;
-                Assert.That(ChiselHotspotDiagnosticsView.DrawsIn(sceneView), Is.False);
-                overlay.displayed = true;
-                Assert.That(ChiselHotspotDiagnosticsView.DrawsIn(sceneView), Is.True);
-            }
-            finally
-            {
-                ChiselHotspotDiagnosticsView.Mode = mode;
-                TestSceneView.Close(sceneView);
-            }
-        }
     }
 }

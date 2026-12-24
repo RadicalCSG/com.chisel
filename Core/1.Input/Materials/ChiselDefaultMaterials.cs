@@ -29,6 +29,8 @@ namespace Chisel.Core
 
 		[SerializeField] private ChiselPipelineMaterialsSetObject URP;
 
+		internal static ChiselPipelineMaterialsSetObject DefaultSet => Instance.URP;
+
 		public static ChiselPipelineMaterialsSet Defaults
 		{
 			get

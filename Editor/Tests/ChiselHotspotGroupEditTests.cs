@@ -162,6 +162,52 @@ namespace Chisel.Editors.Tests
             Assert.That(HotspotTilePreviews.IsCurrent(apart), Is.False, "it has another tile");
         }
 
+        // A surface hotspots don't cut has no triangles of its own for its collider: what is drawn is counted
+        [Test]
+        public void UncutTriangles_CountTheSurfacesThatAreNotCut()
+        {
+            Box(Model(), new float3(0, 0, 0), new float3(2, 2, 2));
+            var camera = new GameObject("hotspot group edit test camera");
+            roots.Add(camera);
+            try
+            {
+                var summary = ChiselHotspotDiagnosticsView.Capture(camera.AddComponent<Camera>(), HotspotDiagnosticMode.Density);
+                Assert.That(summary.surfaces, Is.EqualTo(6));
+                Assert.That(summary.uncutTriangles, Is.EqualTo(12), "two for each side of the box");
+            }
+            finally { ChiselHotspotDiagnosticsView.ClearCaptures(); }
+        }
+
+        // The meshes of a view are made when a Scene view first draws it, and let go of when none does anymore
+        [Test]
+        public void TheDiagnosticsMeshes_AreKept_OnlyWhileASceneViewShowsThem()
+        {
+            Box(Model(), new float3(0, 0, 0), new float3(2, 2, 2));
+            var sceneView = TestSceneView.Open();
+            try
+            {
+                ChiselDrawModes.HandleDrawMode(sceneView);
+                Paint(sceneView);
+                Assert.That(ChiselHotspotDiagnosticsView.MeshCountOf(HotspotDiagnosticMode.Density), Is.Zero);
+
+                sceneView.cameraMode = new SceneView.CameraMode { drawMode = DrawCameraMode.UserDefined, name = "Hotspot Density", section = "Chisel" };
+                Paint(sceneView);
+                Assert.That(ChiselHotspotDiagnosticsView.MeshCountOf(HotspotDiagnosticMode.Density), Is.GreaterThan(0));
+                Assert.That(ChiselHotspotDiagnosticsView.SummaryOf(HotspotDiagnosticMode.Density).surfaces, Is.EqualTo(6));
+
+                sceneView.cameraMode = SceneView.GetBuiltinCameraMode(DrawCameraMode.Textured);
+                Paint(sceneView);
+                Assert.That(ChiselHotspotDiagnosticsView.MeshCountOf(HotspotDiagnosticMode.Density), Is.Zero);
+            }
+            finally { TestSceneView.Close(sceneView); }
+
+            static void Paint(SceneView view)
+            {
+                view.SendEvent(new Event { type = EventType.Layout });
+                view.SendEvent(new Event { type = EventType.Repaint });
+            }
+        }
+
         // Connected surfaces are measured against the tile they are drawn with, not the one each would take by itself: B1,
         // here of 512 pixels a unit, lies over the 4 units of the two fronts with its 1024 pixels
         [Test]

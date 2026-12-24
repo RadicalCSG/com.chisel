@@ -190,7 +190,7 @@ namespace Chisel.Editors
             EditorGUIUtility.labelWidth = CurveControlPoint2DPropertyDrawer.LabelsWidth() + 4;
             try
             {
-                using (new EditorGUI.DisabledScope(lockReason != null))
+                using (new EditorGUI.DisabledScope(!CanChangeOnCanvas))
                 {
                     VectorRow(width, CurveControlPoint2DPropertyDrawer.kPositionContent, "Move 2D Points", shape, _ => true, point => point.position,
                               (after, p, value) => after.controlPoints[p].position = value);
@@ -313,7 +313,7 @@ namespace Chisel.Editors
         // changes the points a field is of, of a new shape, so undo keeps the one it was
         void ChangePoints(string name, System.Action<Curve2D, int> change)
         {
-            Change(name, before =>
+            ChangeOnCanvas(name, before =>
             {
                 var after = new Curve2D(before);
                 foreach (var p in fieldPoints)
@@ -326,7 +326,7 @@ namespace Chisel.Editors
         bool ChangeSelected(string name, System.Action<Curve2D, int> change)
         {
             var selected = SelectedIndices();
-            return Change(name, before =>
+            return ChangeOnCanvas(name, before =>
             {
                 var after = new Curve2D(before);
                 foreach (var p in selected)

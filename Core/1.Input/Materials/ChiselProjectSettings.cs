@@ -155,7 +155,7 @@ namespace Chisel.Core
 		{
 			get
 			{
-				instance.materials ??= ChiselDefaultMaterials.Defaults;
+				instance.materials ??= ChiselDefaultMaterials.Defaults?.Copy();
 				return instance.materials;
 			}
 			set { instance.materials = value; }
@@ -186,22 +186,58 @@ namespace Chisel.Core
 
 		public void ResetMaterials() 
 		{ 
-			materials = ChiselDefaultMaterials.Defaults;
+			materials = ChiselDefaultMaterials.Defaults?.Copy();
 #if UNITY_EDITOR
 			UnityEditor.EditorUtility.SetDirty(this);
 #endif
 		}
 
 #if UNITY_EDITOR
+		/// <summary>Gives each material the settings have none for the package's own: settings saved before a material was
+		/// added have none for it. False when there was nothing to fill in, or the settings are locked.</summary>
+		public static bool FillEmptyMaterials()
+		{
+			// not there yet while the package is being imported
+			var defaultSet = ChiselDefaultMaterials.DefaultSet;
+			if (!defaultSet)
+				return false;
+			using var settings = new UnityEditor.SerializedObject(instance);
+			using var defaults = new UnityEditor.SerializedObject(defaultSet);
+			using var material = settings.FindProperty(kMaterialsName);
+			using var end      = material.GetEndProperty();
+			var filled = false;
+			for (var enter = true; material.NextVisible(enter) && !UnityEditor.SerializedProperty.EqualContents(material, end); enter = false)
+			{
+				// one that was chosen but can't be found, as while it still has to be imported, has an id
+				if (material.propertyType != UnityEditor.SerializedPropertyType.ObjectReference || material.objectReferenceEntityIdValue != EntityId.None)
+					continue;
+				using var own = defaults.FindProperty(nameof(ChiselPipelineMaterialsSetObject.Set) + "." + material.name);
+				if (own == null || !own.objectReferenceValue)
+					continue;
+				material.objectReferenceValue = own.objectReferenceValue;
+				filled = true;
+			}
+			// checked out here: saving writes the settings' file itself, which checks nothing out
+			if (!filled || !ChiselEditability.TryMakeEditable(new UnityEngine.Object[] { instance }) ||
+				!ChiselEditability.ApplyUnlessLocked(settings))
+				return false;
+			SaveChange();
+			return true;
+		}
+
 		public const string kSettingsFilePath = "ProjectSettings/Packages/com.chisel/ChiselSettings.asset";
 		string IChiselSavedInFile.SavedInFile => kSettingsFilePath;
 		public void Reset() { ResetMaterials(); }
 		public void OnValidate() { if (materials == null) { Reset(); } }
 		// set while a test changes the settings: the project's file stays as it is
 		[NonSerialized] internal bool keepUnsaved;
+		// how often it would have been saved meanwhile
+		[NonSerialized] internal int  savesHeldBack;
 		public void Save()
 		{
-			if (!keepUnsaved)
+			if (keepUnsaved)
+				savesHeldBack++;
+			else
 				Save(true);
 		}
 #else
@@ -215,7 +251,7 @@ namespace Chisel.Core
 				{
 					s_Instance = ScriptableObject.CreateInstance<ChiselProjectSettings>();
 					s_Instance.hideFlags = HideFlags.DontSave | HideFlags.HideInHierarchy;
-					s_Instance.materials ??= ChiselDefaultMaterials.Defaults;
+					s_Instance.materials ??= ChiselDefaultMaterials.Defaults?.Copy();
 				}
 
 				return s_Instance;
